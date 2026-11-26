@@ -720,6 +720,63 @@ BoundaryGraph Attach::boundaryGraph(const std::vector<int>& group) const
   return graph;
 }
 
+bool Attach::sheetReversed(int k, double middle) const
+{
+  const Piece& piece = pieces[k];
+  const Sheet& sheet = piece.sheet;
+  const double rail  = sheet.rail(middle);
+  gp_Pnt       p;
+  gp_Vec       du, dv, outward;
+  int          alignment = 0;
+  for (int side = 0; side < 2; ++side)
+  {
+    const gp_Pnt2d foot = piece.fitted.contact[side]->Value(middle);
+    Jet            support;
+    if (!jetAt(piece.rail.s[side], foot.X(), foot.Y(), support))
+    {
+      if (retainedBoundaries[k])
+        fail(op,
+             no_solution,
+             "a retained contact has no regular support normal",
+             {piece.rail.edge});
+      continue;
+    }
+    outward += support.n;
+    if (piece.rail.law == Law::G2 || piece.rail.law == Law::Conic)
+    {
+      // At a tangent contact the two normals are parallel. The middle of a curved
+      // section can face away from both supports, for example near a cone apex.
+      const gp_Pnt2d contact = sheet.uv(rail, sheet.across[side]);
+      sheet.surface->D1(contact.X(), contact.Y(), p, du, dv);
+      const gp_Vec normal = du.Crossed(dv);
+      if (normal.Magnitude() > gp::Resolution()
+          && normal.IsParallel(support.n, tol::angularResolution))
+        alignment += normal.Dot(support.n) < 0 ? -1 : 1;
+    }
+  }
+  if (alignment != 0)
+    return alignment < 0;
+
+  const gp_Pnt2d at = sheet.uv(rail, (sheet.across[0] + sheet.across[1]) / 2);
+  sheet.surface->D1(at.X(), at.Y(), p, du, dv);
+  // A full round's supports may face apart: the face between, which its middle touches.
+  if (piece.rail.law == Law::Full)
+  {
+    GeomAPI_ProjectPointOnSurf on(p, piece.rail.middle.surface);
+    double                     mu, mv;
+    Jet                        j;
+    if (on.NbPoints() == 0)
+      fail(op,
+           no_solution,
+           "a full round does not touch the face between its edges",
+           {piece.rail.edge});
+    on.LowerDistanceParameters(mu, mv);
+    if (jetAt(piece.rail.middle, mu, mv, j))
+      outward = j.n;
+  }
+  return du.Crossed(dv).Dot(outward) < 0;
+}
+
 void Attach::blendFaces()
 {
   // Faces bounded by the retained cycles, facing out as the supports do.
@@ -753,34 +810,7 @@ void Attach::blendFaces()
       wire.Closed(true);
       builder.Add(blends[k], wire);
     }
-    gp_Pnt         p;
-    gp_Vec         du, dv, outward;
-    const double   middle = piece.uAt(0) / 2 + piece.uAt(1) / 2;
-    const gp_Pnt2d at     = sheet.uv(sheet.rail(middle), (sheet.across[0] + sheet.across[1]) / 2);
-    sheet.surface->D1(at.X(), at.Y(), p, du, dv);
-    for (int side = 0; side < 2; ++side)
-    {
-      const gp_Pnt2d foot = piece.fitted.contact[side]->Value(middle);
-      Jet            j;
-      if (jetAt(piece.rail.s[side], foot.X(), foot.Y(), j))
-        outward += j.n;
-    }
-    // A full round's supports may face apart: the face between, which its middle touches.
-    if (piece.rail.law == Law::Full)
-    {
-      GeomAPI_ProjectPointOnSurf on(p, piece.rail.middle.surface);
-      double                     mu, mv;
-      Jet                        j;
-      if (on.NbPoints() == 0)
-        fail(op,
-             no_solution,
-             "a full round does not touch the face between its edges",
-             {piece.rail.edge});
-      on.LowerDistanceParameters(mu, mv);
-      if (jetAt(piece.rail.middle, mu, mv, j))
-        outward = j.n;
-    }
-    if (du.Crossed(dv).Dot(outward) < 0)
+    if (sheetReversed(k, piece.uAt(0) / 2 + piece.uAt(1) / 2))
       blends[k].Reverse();
     for (int m : group)
       blends[m] = blends[k];

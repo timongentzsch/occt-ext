@@ -684,18 +684,9 @@ void Attach::installBoundaries()
     if (!retainedBoundaries[k])
       continue;
     const auto& piece = pieces[k];
-    gp_Pnt p; gp_Vec du, dv, outward;
-    piece.sheet.surface->D1(.5, .5, p, du, dv);
-    for (int side = 0; side < 2; ++side)
-    {
-      const auto uv = piece.fitted.contact[side]->Value(.5);
-      Jet jet;
-      if (!jetAt(piece.rail.s[side], uv.X(), uv.Y(), jet))
-        fail(op, no_solution, "a retained contact has no regular support normal", {piece.rail.edge});
-      outward += jet.n;
-      contactIntervals[k][side].clear();
-    }
-    reversed[k] = du.Crossed(dv).Dot(outward) < 0;
+    reversed[k]       = sheetReversed(k, .5);
+    for (auto& intervals : contactIntervals[k])
+      intervals.clear();
     BoundaryGraph next;
     for (const auto& arc : retainedBoundaries[k]->arcs)
     {

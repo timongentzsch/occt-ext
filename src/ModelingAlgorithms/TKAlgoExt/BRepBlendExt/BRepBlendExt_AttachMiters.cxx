@@ -71,11 +71,21 @@ void Attach::miters()
              unsupported_geometry,
              "two blended edges that meet at an angle have no edge between their other faces",
              {a.rail.edge});
-      const auto [a0, a1] = halfOf(a, ea);
-      const auto [b0, b1] = halfOf(b, eb);
+      const auto aRange   = halfOf(a, ea);
+      const auto bRange   = halfOf(b, eb);
       const auto q        = commonCrossing(k, ea, sa);
-      const auto pa = crossing(a.fitted.contact[oa], a0, a1, a.uAt(ea), third, a.rail.s[oa].face);
-      const auto pb = crossing(b.fitted.contact[ob], b0, b1, b.uAt(eb), third, b.rail.s[ob].face);
+      const auto pa       = crossing(a.fitted.contact[oa],
+                               aRange.first,
+                               aRange.second,
+                               a.uAt(ea),
+                               third,
+                               a.rail.s[oa].face);
+      const auto pb       = crossing(b.fitted.contact[ob],
+                               bRange.first,
+                               bRange.second,
+                               b.uAt(eb),
+                               third,
+                               b.rail.s[ob].face);
       if (!q || !pa || !pb)
         fail(op,
              unsupported_geometry,
@@ -132,9 +142,10 @@ void Attach::miters()
         // and parameter-curve certificates can replace it; the contact trims follow it.
         if (!met && fittedSheets)
         {
-          for (const auto& alternative : meetings(between(a.fitted.contact[sa], a0, a1),
-                                                  between(b.fitted.contact[sb], b0, b1),
-                                                  a.rail.s[sa].surface))
+          for (const auto& alternative :
+               meetings(between(a.fitted.contact[sa], aRange.first, aRange.second),
+                        between(b.fitted.contact[sb], bRange.first, bRange.second),
+                        a.rail.s[sa].surface))
           {
             if (std::abs(alternative.first - q->first) <= tol::parameter
                 && std::abs(alternative.second - q->second) <= tol::parameter)

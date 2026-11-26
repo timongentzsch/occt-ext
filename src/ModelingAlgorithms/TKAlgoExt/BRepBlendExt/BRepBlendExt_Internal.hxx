@@ -1367,7 +1367,7 @@ struct Fold
   int    side = 0;
   double from = 0, to = 0;
   //! Where the sheet crosses itself between its contacts instead (crossings): its crease.
-  std::shared_ptr<const Crease> crease;
+  std::shared_ptr<const Crease> crease = nullptr;
 };
 
 //! Where a round blend's sheet S(u, v) (the fit's u, v across from side 0's contact at 0 to side
@@ -1761,7 +1761,7 @@ struct Piece
     int         side    = 0;
     TopoDS_Edge crossed;
     //! A fold between the contacts (Fold::crease): where the two parts' faces meet.
-    std::shared_ptr<const Crease> crease;
+    std::shared_ptr<const Crease> crease = nullptr;
   } joint[2];
 
   struct TerminalContact

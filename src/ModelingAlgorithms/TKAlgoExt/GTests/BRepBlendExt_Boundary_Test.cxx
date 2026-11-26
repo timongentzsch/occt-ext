@@ -8,6 +8,8 @@
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <Geom_BezierCurve.hxx>
+#include <Geom_CylindricalSurface.hxx>
+#include <Geom_Plane.hxx>
 #include <Geom_Line.hxx>
 #include <Geom2d_BezierCurve.hxx>
 #include <BRepTools.hxx>
@@ -42,6 +44,47 @@ std::string serialized(const TopoDS_Shape& shape)
   return stream.str();
 }
 } // namespace
+
+// A cylindrical section wider than a half-turn faces away from both contact planes
+// at its middle. Its boundary tangents still determine its orientation exactly.
+TEST(BRepBlendExt, OrientTangentSheetAtItsContacts)
+{
+  for (double sweep : {M_PI / 2, 3 * M_PI / 2})
+    for (double outward : {-1., 1.})
+    {
+      Piece piece;
+      piece.rail.law        = BRepExt::blending::Law::Conic;
+      piece.sheet.surface   = new Geom_CylindricalSurface(gp::XOY(), 2);
+      piece.sheet.swapped   = true;
+      piece.sheet.across[1] = sweep;
+      NCollection_Array1<double> knots(1, 2);
+      NCollection_Array1<int>    mult(1, 2);
+      knots(1) = 0;
+      knots(2) = 1;
+      mult.Init(2);
+      NCollection_Array1<gp_Pnt2d> feet(1, 2);
+      feet(1) = gp_Pnt2d(0, 0);
+      feet(2) = gp_Pnt2d(1, 0);
+      for (int side = 0; side < 2; ++side)
+      {
+        const double angle   = piece.sheet.across[side];
+        auto&        support = piece.rail.s[side];
+        const gp_Pnt at      = piece.sheet.surface->Value(angle, 0);
+        support.surface      = new Geom_Plane(gp_Ax3(at, gp_Dir(at.X(), at.Y(), 0), gp::DZ()));
+        support.face         = BRepBuilderAPI_MakeFace(support.surface, -1, 2, -1, 1, tol::length);
+        support.outward      = outward;
+        piece.fitted.contact[side] = new Geom2d_BSplineCurve(feet, knots, mult, 1);
+      }
+      const std::vector<Corner> corners;
+      const Attach              attachment(piece.rail.s[0].face,
+                                           {piece},
+                              corners,
+                              new BRepTools_History,
+                              false,
+                              nullptr);
+      EXPECT_EQ(attachment.sheetReversed(0, .5), outward < 0);
+    }
+}
 
 TEST(BRepBlendExt, BoundaryCurveBoundContainsIndependentEvaluations)
 {

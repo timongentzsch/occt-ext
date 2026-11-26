@@ -100,6 +100,7 @@ struct Attach
   void              ridges();
   void              contacts();
   BoundaryGraph     boundaryGraph(const std::vector<int>& group) const;
+  bool              sheetReversed(int k, double middle) const;
   void              blendFaces();
   void              continuity();
   std::vector<Join> joins;
@@ -299,14 +300,14 @@ struct Attach
     TopoDS_Vertex              vertex;
     double                     middle     = 0;
     double                     carried[2] = {0, 0};
-    StopWalk                   walk[2];
-    std::vector<TopoDS_Face>   faces;
-    std::vector<TopoDS_Edge>   between;
-    std::vector<TopoDS_Vertex> from;
-    std::vector<TopoDS_Vertex> at;
-    std::vector<double>        param;
-    std::vector<bool>          touched;
-    std::vector<TopoDS_Edge>   made;
+    StopWalk                   walk[2]{};
+    std::vector<TopoDS_Face>   faces{};
+    std::vector<TopoDS_Edge>   between{};
+    std::vector<TopoDS_Vertex> from{};
+    std::vector<TopoDS_Vertex> at{};
+    std::vector<double>        param{};
+    std::vector<bool>          touched{};
+    std::vector<TopoDS_Edge>   made{};
   };
 
   std::map<std::pair<int, int>, StopEnd> stopWalks;
