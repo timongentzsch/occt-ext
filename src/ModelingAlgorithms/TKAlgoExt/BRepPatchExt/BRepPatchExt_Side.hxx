@@ -49,10 +49,9 @@ struct Side
   //! quintic that goes from one to none with its first two derivatives none at both ends, so
   //! that the bend asked stays twice differentiable along the side and agrees at the corner to
   //! second order with what the side on the other side asks there.
-  SurfaceJet jet(double fraction) const
+  SurfaceJet easedJet(SurfaceJet jet, double fraction) const
   {
-    SurfaceJet jet  = faceJet(fraction);
-    double     bend = 0;
+    double bend = 0;
     for (int end = 0; end < 2; ++end)
       if (eases[end].length > 0)
       {
@@ -70,13 +69,13 @@ struct Side
     return jet;
   }
 
+  SurfaceJet jet(double fraction) const { return easedJet(faceJet(fraction), fraction); }
+
   //! The jet of the face itself, uneased.
   SurfaceJet faceJet(double fraction) const
   {
     return surfaceJet("patch", edge, support, parameter(fraction));
   }
-
-  bool eased() const { return eases[0].length > 0 || eases[1].length > 0; }
 
   //! The largest ease that reaches a place, as a difference of curvature, or 0. Within it the
   //! bend asked runs from the corner's to the face's, and a miss is a share of no less than

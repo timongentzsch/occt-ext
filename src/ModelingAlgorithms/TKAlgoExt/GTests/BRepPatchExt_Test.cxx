@@ -1262,12 +1262,14 @@ TEST(BRepPatchExt, FillsAreMadeTheSameAtAThousandthAndAThousandTimesTheirSize)
     cases.push_back({"elbow", bend});
   }
   cases.push_back({"square on rounds", asking(pillow(4, {30}, {1}, gp_Trsf()))});
-  cases.push_back({"pentagon on rounds", asking(pillow(5, {25, 40, 80}, {1, -1}, turned(1)))});
+  cases.push_back({"pentagon on rounds",
+                   asking(pillow(5, {25, 40, 80}, {1, -1}, turned(1))),
+                   {1e-3, 13.25, 1e3}});
   cases.push_back({"split side", asking(pillow(4, {30}, {1}, gp_Trsf(), true))});
   {
     Asking corner{{}, {}, {2, 2, 2}, 1e-6, 0.1, 0.05};
     cornerOfRounds(corner.edges, corner.supports);
-    cases.push_back({"corner of rounds", corner, {1e3}});
+    cases.push_back({"corner of rounds", corner, {0.375, 13.25, 1e3}});
   }
   for (const Case& c : cases)
   {

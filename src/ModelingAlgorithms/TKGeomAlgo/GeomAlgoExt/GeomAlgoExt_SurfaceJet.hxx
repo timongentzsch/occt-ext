@@ -122,6 +122,12 @@ struct BoundaryJet
       fail(op, invalid_input, "shared edge has no surface parameter curve");
   }
 
+  gp_Pnt point(double parameter) const
+  {
+    const gp_Pnt2d uv = pc->Value(parameter);
+    return surface.Value(uv.X(), uv.Y());
+  }
+
   SurfaceJet at(double parameter) const
   {
     const auto uv = pc->Value(parameter);

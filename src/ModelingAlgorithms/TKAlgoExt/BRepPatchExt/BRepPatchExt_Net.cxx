@@ -249,6 +249,15 @@ occ::handle<Geom_BSplineSurface> fit(SplineNet&                                 
       const gp_Vec q = vector(v);
       return gp_Vec(coordinate(q.X()), coordinate(q.Y()), coordinate(q.Z()));
     };
+    // Length ratios enter the solver as quadrature weights and stopping tolerances.
+    // Unit changes perturb their low bits even when poles and knots on the frame grid match.
+    // Retain 40 significant binary digits, finer than the coordinate grid, without
+    // rounding a small positive weight to zero.
+    const auto roundedRatio = [](double value) {
+      int          exponent;
+      const double mantissa = std::frexp(value, &exponent);
+      return std::ldexp(std::round(std::ldexp(mantissa, 40)), exponent - 40);
+    };
     for (gp_XYZ& pole : net.poles)
       pole = scaled(gp_Vec(frame->origin, gp_Pnt(pole))).XYZ();
     for (auto* knots : {&net.knotsU, &net.knotsV})
@@ -256,6 +265,12 @@ occ::handle<Geom_BSplineSurface> fit(SplineNet&                                 
         knot = coordinate(knot);
     for (Target& target : targets)
     {
+      target.share = roundedRatio(target.share);
+      // The spatial G2 solve linearizes about its last net. Use the normal's
+      // angular resolution for its transverse direction before each linearization.
+      if (graph == GraphFit::none)
+        for (int c = 1; c <= 2; ++c)
+          target.across.SetCoord(c, std::round(target.across.Coord(c) * frameSteps) / frameSteps);
       if (target.perpendicular)
         target.perpendicular = vector(*target.perpendicular);
       if (target.leave)
@@ -263,7 +278,7 @@ occ::handle<Geom_BSplineSurface> fit(SplineNet&                                 
       target.point = gp_Pnt(scaled(gp_Vec(frame->origin, target.point)).XYZ());
       target.uv.SetCoord(coordinate(target.uv.X()), coordinate(target.uv.Y()));
       // A bend, as the jets' are, in the units of the size.
-      target.easing *= size;
+      target.easing = roundedRatio(target.easing * size);
       if (target.jet)
       {
         auto& j = *target.jet;
@@ -291,7 +306,7 @@ occ::handle<Geom_BSplineSurface> fit(SplineNet&                                 
         fixed,
         std::move(targets),
         1,
-        {limits.g0 / size, limits.g1, limits.g2},
+        {roundedRatio(limits.g0 / size), limits.g1, limits.g2},
         surface.IsNull() ? occ::handle<Geom_BSplineSurface>{} : surfaceOf(net),
         localDensity,
         along ? &localAlong : nullptr,

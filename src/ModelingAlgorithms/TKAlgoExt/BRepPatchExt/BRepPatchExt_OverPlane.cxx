@@ -18,6 +18,7 @@
 #include <GeomConvert_CompCurveToBSplineCurve.hxx>
 #include <Geom_BezierCurve.hxx>
 #include <ShapeAnalysis_Surface.hxx>
+#include <gp_GTrsf2d.hxx>
 
 #include <limits>
 #include <tuple>
@@ -886,11 +887,18 @@ std::vector<Target> PlaneFill::targetsOf(const SplineNet&         net,
                                          const std::vector<char>& forced) const
 {
   std::vector<Target> targets;
+  gp_Trsf             modelScale;
+  modelScale.SetScale(gp::Origin(), asked.size);
   for (const auto* curves : {&asked.sides, &asked.guides})
     for (const Side& side : *curves)
     {
       if (side.free)
         continue;
+      // Analytic supports can use lengths along one or both UV axes. Express their
+      // derivatives in the unit model's parameters before the fit rounds spatial vectors.
+      const gp_GTrsf2d uvScale =
+        side.order > 0 ? side.held->ParametricTransformation(modelScale) : gp_GTrsf2d();
+      const double uUnit = uvScale.Value(1, 1), vUnit = uvScale.Value(2, 2);
       // The same number of places in every span of the net that the curve passes
       // through, however briefly: a span it only clips has poles of its own, and
       // without a place there nothing but the energy would say where they go.
@@ -939,7 +947,13 @@ std::vector<Target> PlaneFill::targetsOf(const SplineNet&         net,
                       smooth && wish && side.order == 1};
         if (smooth)
         {
-          target.jet          = side.jet(f);
+          target.jet = side.jet(f);
+          auto& jet  = *target.jet;
+          jet.u *= uUnit;
+          jet.v *= vUnit;
+          jet.uu *= uUnit * uUnit;
+          jet.uv *= uUnit * vUnit;
+          jet.vv *= vUnit * vUnit;
           target.easing       = side.easing(f);
           const gp_Vec along3 = side.tangent(f);
           const gp_XY  along2(along3.Dot(frame.x), along3.Dot(frame.y));

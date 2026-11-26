@@ -239,6 +239,9 @@ const std::vector<double>& measuredFractions()
 Miss measure(const occ::handle<Geom_Surface>& surface, const Side& side, const Known& known)
 {
   ShapeAnalysis_Surface      project(surface);
+  std::optional<BoundaryJet> boundary;
+  if (side.order > 0)
+    boundary.emplace(op, side.edge, side.support);
   Miss                       miss;
   gp_Pnt2d                   uv;
   const std::vector<double>& reads = measuredFractions();
@@ -274,27 +277,29 @@ Miss measure(const occ::handle<Geom_Surface>& surface, const Side& side, const K
     // Not at the ends: there the neighbours on both sides have their say.
     if (side.order < 1 || end)
       continue;
-    const SurfaceJet mine = surfaceJet(op, surface, uv.X(), uv.Y()), theirs = side.jet(fraction);
+    const SurfaceJet support = boundary->at(side.parameter(fraction));
+    const SurfaceJet mine    = surfaceJet(op, surface, uv.X(), uv.Y()),
+                     theirs  = side.easedJet(support, fraction);
     const double     cosine = theirs.n.Dot(mine.n);
     miss.g1 = std::max(miss.g1, std::acos(std::min(1.0, std::abs(cosine))) * 180 / M_PI);
     // The bend is read up to a corner too, but not within an ease that the corner's faces are
     // shown to ask for (see agreeAtCorners): there it is read from the first place on, as the
     // ease's own allowance was set.
     const bool nearEnd = fraction < 0.5 / places || fraction > 1 - 0.5 / places;
-    if (side.order < 2 || (nearEnd && side.easing(fraction) > 0))
+    if (side.order < 2)
       continue;
-    auto [bend, relative] =
-      bendDifference(theirs, mine, side.tangent(fraction).Normalized(), cosine < 0 ? -1 : 1);
-    if (const double easing = side.easing(fraction); easing > 0)
+    const double easing = side.easing(fraction);
+    if (nearEnd && easing > 0)
+      continue;
+    const gp_Vec tangent  = side.tangent(fraction).Normalized();
+    auto [bend, relative] = bendDifference(theirs, mine, tangent, cosine < 0 ? -1 : 1);
+    if (easing > 0)
       relative = std::min(relative, bend / easing);
     miss.g2                             = std::max(miss.g2, bend);
     miss.g2Relative                     = std::max(miss.g2Relative, relative);
-    const auto [faceBend, faceRelative] = side.eased()
-                                            ? bendDifference(side.faceJet(fraction),
-                                                             mine,
-                                                             side.tangent(fraction).Normalized(),
-                                                             cosine < 0 ? -1 : 1)
-                                            : std::pair<double, double>(bend, relative);
+    const auto [faceBend, faceRelative] =
+      easing > 0 ? bendDifference(support, mine, tangent, cosine < 0 ? -1 : 1)
+                 : std::pair<double, double>(bend, relative);
     miss.faceG2                         = std::max(miss.faceG2, faceBend);
     miss.faceG2Relative                 = std::max(miss.faceG2Relative, faceRelative);
   }
@@ -1013,13 +1018,12 @@ void verifySewn(Built& built, const Asked& asked)
           continue;
         const BRepAdaptor_Curve curve(edge);
         const double            from = curve.FirstParameter(), to = curve.LastParameter();
-        double                  gap = 0;
+        const BoundaryJet patchBoundary(op, edge, sewnPatch), supportBoundary(op, edge, support);
+        double            gap = 0;
         for (int k = 0; k < places; ++k)
         {
           const double t = from + (to - from) * (k + .5) / places;
-          const auto   a = surfaceJet(op, edge, sewnPatch, t);
-          const auto   b = surfaceJet(op, edge, support, t);
-          gap            = std::max(gap, a.p.Distance(b.p));
+          gap            = std::max(gap, patchBoundary.point(t).Distance(supportBoundary.point(t)));
         }
         double allowance = asked.limits.g0;
         for (const Side& side : asked.sides)
