@@ -708,6 +708,7 @@ void NetFit::factor()
     for (int i = 0; i < size; ++i)
       matrix.row(i)[i] += hold;
   }
+  matrix.compactFactor();
 }
 
 std::vector<double> NetFit::poles(const std::vector<double>& shift, bool homogeneous)

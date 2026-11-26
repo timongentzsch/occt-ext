@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <vector>
 
 namespace GeomAlgoExt
@@ -19,6 +20,7 @@ struct Band
   std::vector<double> data;
   std::vector<int>    first;
   bool                paired;
+  std::vector<size_t> rowOffsets;
   //! Three equal blocks along the diagonal that nothing joins, each block's rows beginning
   //! where the first's do: see sideBySide.
   bool threeBlocks = false;
@@ -49,7 +51,29 @@ struct Band
     return true;
   }
 
-  double* row(int r) { return data.data() + static_cast<size_t>(r) * (half + 1) + half - r; }
+  double* row(int r)
+  {
+    return data.data() + (rowOffsets.empty() ? static_cast<size_t>(r + 1) * half : rowOffsets[r]);
+  }
+
+  //! Pack the nonzero profile of a completed factor for repeated triangular solves.
+  //! Keep the fixed stride used to solve three independent coordinate blocks together.
+  void compactFactor()
+  {
+    if (!paired || !rowOffsets.empty())
+      return;
+    rowOffsets.resize(size);
+    size_t used = 0;
+    for (int i = 0; i < size; ++i)
+    {
+      const size_t begin = static_cast<size_t>(i + 1) * half + first[i];
+      const size_t count = i - first[i] + 1;
+      std::memmove(data.data() + used, data.data() + begin, count * sizeof(double));
+      rowOffsets[i] = used - first[i];
+      used += count;
+    }
+    data.resize(used);
+  }
 
   void add(int r, int c, double value)
   {

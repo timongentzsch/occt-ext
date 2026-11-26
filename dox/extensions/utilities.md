@@ -106,9 +106,9 @@ five terms per condition. Rim: 8 Newton steps, determinant cutoff 1e-12, squared
 compaction; these are scheduling choices, not latency bounds. The interior acceptance heuristic and the flat G2
 limit of Patch remain outside these modules and unproven.
 
-*Portable SIMD.* The WebAssembly SIMD path is kept. A portable two-lane path rounds each operation through
-volatile binary64 stores to prevent FMA contraction. The harness `adm/scripts/extensions/band-parity.cxx`
-exercises paired and ordinary factors and solves; its digest must agree between native, WebAssembly SIMD and
+*Portable SIMD.* The native two-lane operations use the toolkit’s floating-point flags to preserve each binary64
+rounding. Compile the standalone native harness with `-ffp-contract=off` (MSVC `/fp:precise`). The harness `adm/scripts/extensions/band-parity.cxx`
+compares compacted and original factors through their solutions, including paired and ordinary solves. Its digest must agree between native, WebAssembly SIMD and
 forced scalar WebAssembly (`OCCT_GEOMALGOEXT_SCALAR`). The digest `27232afcfea55306` is the same for all 48
 finite matrix configurations in all three modes. This is finite test evidence, not a proof for all NaN payloads
 or non-default rounding modes. The GTests use closed-form Bernstein derivatives, tensor polynomials, SPD

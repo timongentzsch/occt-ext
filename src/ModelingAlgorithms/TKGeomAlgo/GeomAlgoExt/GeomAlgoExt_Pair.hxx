@@ -9,6 +9,8 @@
 
 namespace GeomAlgoExt
 {
+// OCCT builds native solvers with floating-point contraction disabled, so each
+// lane has the same operation order as WebAssembly SIMD.
 struct v128_t
 {
   double lane[2];
@@ -33,20 +35,17 @@ inline void wasm_v128_store(void* p, v128_t a)
 
 inline v128_t wasm_f64x2_add(v128_t a, v128_t b)
 {
-  volatile double x = a.lane[0] + b.lane[0], y = a.lane[1] + b.lane[1];
-  return {{x, y}};
+  return {{a.lane[0] + b.lane[0], a.lane[1] + b.lane[1]}};
 }
 
 inline v128_t wasm_f64x2_sub(v128_t a, v128_t b)
 {
-  volatile double x = a.lane[0] - b.lane[0], y = a.lane[1] - b.lane[1];
-  return {{x, y}};
+  return {{a.lane[0] - b.lane[0], a.lane[1] - b.lane[1]}};
 }
 
 inline v128_t wasm_f64x2_mul(v128_t a, v128_t b)
 {
-  volatile double x = a.lane[0] * b.lane[0], y = a.lane[1] * b.lane[1];
-  return {{x, y}};
+  return {{a.lane[0] * b.lane[0], a.lane[1] * b.lane[1]}};
 }
 
 inline double wasm_f64x2_extract_lane(v128_t a, int lane)

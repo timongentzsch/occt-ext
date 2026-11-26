@@ -53,6 +53,7 @@ TEST(GeomAlgoExtSplineFit, BandedCholeskyResidual)
                - (i + 1 < n ? .25 * expected[i + 1] : 0);
       }
       ASSERT_TRUE(a.factor());
+      a.compactFactor();
       a.solve(x);
       for (int i = 0; i < n; ++i)
         EXPECT_NEAR(x[i], expected[i], Precision::PConfusion());

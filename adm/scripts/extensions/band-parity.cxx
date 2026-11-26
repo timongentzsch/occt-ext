@@ -44,7 +44,13 @@ int main()
           return 1;
         for (double v : a.data)
           record(v);
+        auto compact = a;
+        compact.compactFactor();
+        auto other = x;
         a.solve(x);
+        compact.solve(other);
+        if (std::memcmp(x.data(), other.data(), x.size() * sizeof(double)) != 0)
+          return 1;
         for (double v : x)
           record(v);
       }
