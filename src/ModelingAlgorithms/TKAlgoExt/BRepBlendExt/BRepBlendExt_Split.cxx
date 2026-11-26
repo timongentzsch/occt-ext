@@ -1138,8 +1138,7 @@ bool reparameterizeGroup(const char*                                op,
                          const std::vector<int>&                    group,
                          const SplitRequirements&                   requirements)
 {
-  const auto& frames          = requirements.frames;
-  bool        reparameterized = false;
+  const auto& frames    = requirements.frames;
   bool        defective = false, eligible = true, carried = false;
   for (int index : group)
   {
@@ -1149,57 +1148,75 @@ bool reparameterizeGroup(const char*                                op,
     defective |= defectiveRailKnot(p.rail, p.fitted);
     carried |= !p.rail.spine.IsNull();
   }
-  if (eligible && (defective || carried))
+  if (!eligible || (!defective && !carried))
+    return false;
+
+  Rail carrier = pieces[group.front()].rail;
+  carrier.to   = pieces[group.back()].rail.to;
+  std::vector<Rail> centreRails;
+  centreRails.reserve(group.size());
+  std::vector<std::unique_ptr<Stations>> stations;
+  std::vector<double>                    joins;
+  std::map<double, int>                  events;
+  for (int index : group)
   {
-    Rail carrier = pieces[group.front()].rail;
-    carrier.to   = pieces[group.back()].rail.to;
-    std::vector<Rail> centreRails;
-    centreRails.reserve(group.size());
-    std::vector<std::unique_ptr<Stations>> stations;
-    std::vector<double>                    joins;
-    std::map<double, int>                  events;
-    for (int index : group)
-    {
-      centreRails.push_back(pieces[index].rail);
-      centreRails.back().centreInterpolation = true;
-      stations.push_back(std::make_unique<Stations>(centreRails.back()));
-      stations.back()->march(seeds[index]);
-      const auto& rail = centreRails.back();
-      for (const auto& [u, multiplicity] : breaksOf(rail, *stations.back(), true, true))
-        events[rail.t(u)] = multiplicity;
-      if (index != group.back())
-        joins.push_back(pieces[index].rail.to);
-    }
-    const auto parameter = centreParameter(
-      carrier,
-      [&](double t) {
-        size_t m = 0;
-        while (m + 1 < group.size() && t > pieces[group[m]].rail.to)
-          ++m;
-        Station at;
-        if (!stations[m]->at(t, at))
-          fail(op, no_solution, "a connected centre path has no station");
-        return at.centre;
-      },
-      joins,
-      events);
+    centreRails.push_back(pieces[index].rail);
+    centreRails.back().centreInterpolation = true;
+    stations.push_back(std::make_unique<Stations>(centreRails.back()));
+    stations.back()->march(seeds[index]);
+    const auto& rail = centreRails.back();
+    for (const auto& [u, multiplicity] : breaksOf(rail, *stations.back(), true, true))
+      events[rail.t(u)] = multiplicity;
+    if (index != group.back())
+      joins.push_back(pieces[index].rail.to);
+  }
+  const auto parameter = centreParameter(
+    carrier,
+    [&](double t) {
+      size_t m = 0;
+      while (m + 1 < group.size() && t > pieces[group[m]].rail.to)
+        ++m;
+      Station at;
+      if (!stations[m]->at(t, at))
+        fail(op, no_solution, "a connected centre path has no station");
+      return at.centre;
+    },
+    joins,
+    events);
+  // An arc-length chart can be singular where the centre turns but its contacts
+  // keep moving. Keep the original fits until every part meets the fit tolerance.
+  std::vector<Fitted> fits;
+  fits.reserve(group.size());
+  try
+  {
     for (size_t m = 0; m < group.size(); ++m)
     {
-      auto&        piece         = pieces[group[m]];
-      const Fitted reference     = piece.fitted;
-      piece.rail.centreParameter = parameter;
-      const auto frame           = frames.find(group[m]);
-      piece.fitted = fit(piece.rail,
+      const auto& piece         = pieces[group[m]];
+      Rail        candidate     = piece.rail;
+      candidate.centreParameter = parameter;
+      const auto frame          = frames.find(group[m]);
+      fits.push_back(fit(candidate,
                          *stations[m],
                          false,
                          frame == frames.end() ? std::vector<SectionFrame>{} : frame->second,
-                         &reference,
-                         true);
-      piece.sheet  = Sheet{piece.fitted.blend};
+                         &piece.fitted,
+                         true));
     }
-    reparameterized = true;
   }
-  return reparameterized;
+  catch (const Failure& error)
+  {
+    if (error.reason != no_solution)
+      throw;
+    return false;
+  }
+  for (size_t m = 0; m < group.size(); ++m)
+  {
+    auto& piece                = pieces[group[m]];
+    piece.rail.centreParameter = parameter;
+    piece.fitted               = std::move(fits[m]);
+    piece.sheet                = Sheet{piece.fitted.blend};
+  }
+  return true;
 }
 
 //! At each framed join the two parts' normals coupled.
