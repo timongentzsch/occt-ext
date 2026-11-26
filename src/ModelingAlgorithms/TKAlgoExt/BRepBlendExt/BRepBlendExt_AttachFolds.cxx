@@ -60,7 +60,7 @@ void Attach::fold(int a, int ea, int b, int eb)
     builder.Range(x, lo, hi);
     section[k][end] = x;
   }
-  Folded     f{a, ea, b, eb, {}, {}};
+  Folded     f{a, ea, b, eb, {}, {}, {}};
   const auto runOn = [&](const Piece&         p,
                          int                  side,
                          const TopoDS_Vertex& from,
@@ -308,7 +308,7 @@ void Attach::creaseFold(int a, int ea, int b, int eb)
       if (share < 1e-6)
         fail(op,
              no_solution,
-             "the crease where the chamfer's sheets cross cannot be traced to where they part",
+             "the chamfer folds and its crease cannot be traced to where the sheets part",
              {one.rail.edge});
       continue;
     }

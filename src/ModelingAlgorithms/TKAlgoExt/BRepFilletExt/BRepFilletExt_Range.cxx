@@ -26,6 +26,7 @@
 #include <GProp_GProps.hxx>
 #include <TopoDS.hxx>
 #include <cmath>
+#include <optional>
 #include <NCollection_Array1.hxx>
 #include <gp_Pnt2d.hxx>
 #include <gp_Pln.hxx>
@@ -42,6 +43,7 @@
 #include <GeomAPI.hxx>
 #include <GeomAPI_IntSS.hxx>
 #include <GeomAPI_ProjectPointOnCurve.hxx>
+#include <GeomAdaptor_Curve.hxx>
 #include <GeomAdaptor_Surface.hxx>
 #include <GeomProjLib.hxx>
 #include <Geom_BSplineCurve.hxx>
@@ -241,9 +243,18 @@ struct DirectPlan
 
 //! Root of the plane's signed distance along `curve` within [lo, hi], where it changes sign:
 //! bisection kept by Newton steps that stay inside the bracket.
-static double crossingOf(const Adaptor3d_Curve& curve, const Limit& limit, double lo, double hi)
+static std::optional<double> crossingOf(const Adaptor3d_Curve& curve,
+                                        const Limit&           limit,
+                                        double                 lo,
+                                        double                 hi)
 {
-  double glo = offPlane(limit, curve.Value(lo));
+  const double glo = offPlane(limit, curve.Value(lo)), ghi = offPlane(limit, curve.Value(hi));
+  if (glo == 0)
+    return lo;
+  if (ghi == 0)
+    return hi;
+  if ((glo < 0) == (ghi < 0))
+    return std::nullopt;
   for (int i = 0; i < 200 && hi - lo > 1e-15 * (1 + std::abs(lo) + std::abs(hi)); ++i)
   {
     const double mid = 0.5 * (lo + hi);
@@ -255,7 +266,7 @@ static double crossingOf(const Adaptor3d_Curve& curve, const Limit& limit, doubl
       return mid;
     double next = slope != 0 ? mid - g / slope : mid;
     if ((g < 0) == (glo < 0))
-      lo = mid, glo = g;
+      lo = mid;
     else
       hi = mid;
     if (next > lo && next < hi)
@@ -264,7 +275,7 @@ static double crossingOf(const Adaptor3d_Curve& curve, const Limit& limit, doubl
       if (gn == 0)
         return next;
       if ((gn < 0) == (glo < 0))
-        lo = next, glo = gn;
+        lo = next;
       else
         hi = next;
     }
@@ -390,11 +401,10 @@ static bool directPremise(const TopoDS_Shape&      shape,
     const double outof[2] = {f + (l - f) * last / samples, f + (l - f) * (last + 1) / samples};
     for (const auto& [k, bracket] : {std::pair{entry, into}, std::pair{1 - entry, outof}})
     {
-      const double g0 = offPlane(limit[k], contact.Value(bracket[0])),
-                   g1 = offPlane(limit[k], contact.Value(bracket[1]));
-      if ((g0 < 0) == (g1 < 0) && g0 != 0 && g1 != 0)
+      const auto crossing = crossingOf(contact, limit[k], bracket[0], bracket[1]);
+      if (!crossing)
         return false;
-      plan.crossing[i][k] = crossingOf(contact, limit[k], bracket[0], bracket[1]);
+      plan.crossing[i][k] = *crossing;
     }
   }
   // The faces as the body's shell holds them (an unplaced shell: faces are put back in it).
@@ -506,10 +516,50 @@ static Section planeSection(const char*                    op,
     }
     return gap;
   };
+  const auto isoSection = [&](bool alongV, double iso, const occ::handle<Geom_Curve>& curve) {
+    section.curve = curve;
+    section.first = alongV ? a.Y() : a.X();
+    section.last  = alongV ? b.Y() : b.X();
+    double sense = 1, origin = 0;
+    if (section.last < section.first)
+    {
+      origin        = curve->ReversedParameter(0);
+      sense         = -1;
+      section.first = curve->ReversedParameter(section.first);
+      section.last  = curve->ReversedParameter(section.last);
+      section.curve = curve->Reversed();
+    }
+    section.onFace  = alongV ? new Geom2d_Line(gp_Pnt2d(iso, origin), gp_Dir2d(0, sense))
+                             : new Geom2d_Line(gp_Pnt2d(origin, iso), gp_Dir2d(sense, 0));
+    section.onPlane = inPlane(section.curve, section.first, section.last, plane);
+  };
   const auto type = adaptor.GetType();
   if (type == GeomAbs_Plane || type == GeomAbs_Cylinder || type == GeomAbs_Cone || type == GeomAbs_Sphere
       || type == GeomAbs_Torus)
   {
+    // A meridian on a torus can be returned by IntSS as a closed, nonperiodic
+    // spline. The two endpoints then also bound the complementary arc. Keep the
+    // contact parameters when their iso circle lies in the stopping plane.
+    for (const bool alongV : {false, true})
+    {
+      const double first = alongV ? a.X() : a.Y(), last = alongV ? b.X() : b.Y();
+      if (std::abs(first - last) > Precision::PConfusion())
+        continue;
+      const double            iso   = (first + last) / 2;
+      const auto              curve = alongV ? surface->UIso(iso) : surface->VIso(iso);
+      const GeomAdaptor_Curve sectionCurve(curve);
+      if (sectionCurve.GetType() != GeomAbs_Circle)
+        continue;
+      const auto   circle = sectionCurve.Circle();
+      const double gap =
+        std::abs(offPlane(limit, circle.Location()))
+        + circle.Radius() * gp_Vec(limit.normal).CrossMagnitude(gp_Vec(circle.Axis().Direction()));
+      if (gap > BRepExt::tolerance::length)
+        continue;
+      isoSection(alongV, iso, curve);
+      section.gap = measure(16);
+      return section;
+    }
     GeomAPI_IntSS crossing(plane, surface, BRepExt::tolerance::length);
     if (!crossing.IsDone())
       fail(op, no_solution, "a limit's plane does not cross a face");
@@ -616,23 +666,7 @@ static Section planeSection(const char*                    op,
       }
       if (!flat)
         continue;
-      section.curve = alongV ? surface->UIso(iso) : surface->VIso(iso);
-      section.first = alongV ? a.Y() : a.X();
-      section.last  = alongV ? b.Y() : b.X();
-      // On the face the line t -> (iso, t); reversed, the curve's parameter is r(t) = c - t, so
-      // the line through (iso, r(0)) backwards.
-      double sense = 1, origin = 0;
-      if (section.last < section.first)
-      {
-        origin         = section.curve->ReversedParameter(0);
-        sense          = -1;
-        section.curve  = section.curve->Reversed();
-        section.first  = section.curve->ReversedParameter(section.first);
-        section.last   = section.curve->ReversedParameter(section.last);
-      }
-      section.onFace = alongV ? new Geom2d_Line(gp_Pnt2d(iso, origin), gp_Dir2d(0, sense))
-                              : new Geom2d_Line(gp_Pnt2d(origin, iso), gp_Dir2d(sense, 0));
-      section.onPlane = inPlane(section.curve, section.first, section.last, plane);
+      isoSection(alongV, iso, alongV ? surface->UIso(iso) : surface->VIso(iso));
       section.gap     = measure(2 * samples);
       return section;
     }

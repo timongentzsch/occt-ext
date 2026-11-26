@@ -317,14 +317,33 @@ TEST(BRepFilletExt, LimitedBlendTakesTheRangeShareOfTheChange)
           const double   before = exactVolume(body);
           const auto     whole  = BRepExt::blendRange(session(), id, picked, scale, 0, law, .5, 0, 0, 0, 1, {},
                                                  BRepExt::failureHashBound);
-          const auto     ranged = BRepExt::blendRange(session(), id, picked, scale, 0, law, .5, 0, 0, .17, .63, {},
-                                                  BRepExt::failureHashBound);
-          const TopoDS_Shape& made = BRepExt::get(session(), ranged.resultId);
-          EXPECT_TRUE(BRepExt::invalidity(made).empty());
           const double change = exactVolume(BRepExt::get(session(), whole.resultId)) - before;
-          EXPECT_NEAR(exactVolume(made) - before, (.63 - .17) * change, 1e-6 * std::abs(change));
-          for (TopExp_Explorer v(made, TopAbs_VERTEX); v.More(); v.Next())
-            EXPECT_LE(BRep_Tool::Tolerance(TopoDS::Vertex(v.Current())), loosest);
+          // The quarter points land exactly at endpoints of the sampled brackets.
+          for (const auto [first, last] : {std::pair{.17, .63}, std::pair{.25, .75}})
+          {
+            SCOPED_TRACE(testing::Message() << "range " << first << " to " << last);
+            BRepExt::EvolutionData ranged;
+            ASSERT_NO_THROW(ranged = BRepExt::blendRange(session(),
+                                                         id,
+                                                         picked,
+                                                         scale,
+                                                         0,
+                                                         law,
+                                                         .5,
+                                                         0,
+                                                         0,
+                                                         first,
+                                                         last,
+                                                         {},
+                                                         BRepExt::failureHashBound));
+            const TopoDS_Shape& made = BRepExt::get(session(), ranged.resultId);
+            EXPECT_TRUE(BRepExt::invalidity(made).empty());
+            EXPECT_NEAR(exactVolume(made) - before,
+                        (last - first) * change,
+                        1e-6 * std::abs(change));
+            for (TopExp_Explorer v(made, TopAbs_VERTEX); v.More(); v.Next())
+              EXPECT_LE(BRep_Tool::Tolerance(TopoDS::Vertex(v.Current())), loosest);
+          }
         }
 }
 
