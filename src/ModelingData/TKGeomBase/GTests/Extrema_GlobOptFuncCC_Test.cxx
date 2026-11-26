@@ -2,10 +2,14 @@
 // SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
 
 #include <Extrema_GlobOptFuncCC.hxx>
+#include <Extrema_ECC.hxx>
+#include <Extrema_ECC2d.hxx>
 #include <Geom2dAdaptor_Curve.hxx>
+#include <Geom2d_BezierCurve.hxx>
 #include <Geom2d_Circle.hxx>
 #include <Geom2d_Line.hxx>
 #include <GeomAdaptor_Curve.hxx>
+#include <Geom_BezierCurve.hxx>
 #include <Geom_Ellipse.hxx>
 #include <Geom_Line.hxx>
 #include <gtest/gtest.h>
@@ -72,4 +76,51 @@ TEST(Extrema_GlobOptFuncCC, CoincidenceHasZeroDistanceAndNoHessian)
   EXPECT_DOUBLE_EQ(gradient(1), 1.);
   EXPECT_DOUBLE_EQ(hessian(1, 1), 0.);
   EXPECT_NEAR(hessian(2, 2) * distance, 1., 1e-14);
+}
+
+TEST(Extrema_GlobOptFuncCC, ResolvesTransverseCrossingsOnBothBoundedCurves)
+{
+  for (double scale : {.1, 1., 10.})
+  {
+    NCollection_Array1<gp_Pnt> poles(1, 4);
+    poles(1).SetCoord(-4 * scale, 0, 0);
+    poles(2).SetCoord(-2 * scale, 3 * scale, 0);
+    poles(3).SetCoord(2 * scale, 2 * scale, 0);
+    poles(4).SetCoord(5 * scale, -scale, 0);
+    const Handle(Geom_BezierCurve) curve = new Geom_BezierCurve(poles);
+    const GeomAdaptor_Curve a(curve);
+    NCollection_Array1<gp_Pnt2d> flat(1, 4);
+    for (int i = 1; i <= 4; ++i)
+      flat(i) = gp_Pnt2d(poles(i).X(), poles(i).Y());
+    const Geom2dAdaptor_Curve planar(new Geom2d_BezierCurve(flat));
+    for (double u : {.163, .37, .817})
+    {
+      SCOPED_TRACE(::testing::Message() << scale << " " << u);
+      const auto point = curve->Value(u);
+      const gp_Vec direction(scale, 2 * scale, 10 * scale);
+      NCollection_Array1<gp_Pnt> line(1, 2);
+      line(1) = point.Translated(-direction * .31);
+      line(2) = point.Translated(direction * .69);
+      const GeomAdaptor_Curve guide(new Geom_BezierCurve(line));
+      Extrema_ECC spatial(a, guide);
+      spatial.Perform();
+      ASSERT_TRUE(spatial.IsDone());
+      EXPECT_LT(spatial.SquareDistance(), 1e-20 * scale * scale);
+
+      NCollection_Array1<gp_Pnt2d> projected(1, 2);
+      for (int i = 1; i <= 2; ++i)
+        projected(i) = gp_Pnt2d(line(i).X(), line(i).Y());
+      const Geom2dAdaptor_Curve guide2d(new Geom2d_BezierCurve(projected));
+      Extrema_ECC2d inPlane(planar, guide2d);
+      inPlane.Perform();
+      ASSERT_TRUE(inPlane.IsDone());
+      EXPECT_LT(inPlane.SquareDistance(), 1e-20 * scale * scale);
+
+      // Removing the crossing from the guide domain leaves a true positive clearance.
+      Extrema_ECC trimmed(a, guide, 0., 1., .6, 1.);
+      trimmed.Perform();
+      ASSERT_TRUE(trimmed.IsDone());
+      EXPECT_GE(trimmed.SquareDistance(), (2.9 * scale) * (2.9 * scale) * (1 - 1e-12));
+    }
+  }
 }

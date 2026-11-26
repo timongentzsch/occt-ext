@@ -18,8 +18,11 @@
 #define _Extrema_GGenExtCC_HeaderFile
 
 #include <algorithm>
+#include <type_traits>
 
 #include <Extrema_GlobOptFuncCC.hxx>
+#include <Extrema_LocateExtCC.hxx>
+#include <Extrema_LocateExtCC2d.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
 #include <math_GlobOptMin.hxx>
 #include <math_Vector.hxx>
@@ -641,15 +644,47 @@ void Extrema_GGenExtCC<TheCurve1,
   {
     for (j = 1; j <= aNbInter[1]; j++)
     {
-      aFirstBorderInterval(1)  = anIntervals1->Value(i);
-      aFirstBorderInterval(2)  = anIntervals2->Value(j);
-      aSecondBorderInterval(1) = anIntervals1->Value(i + 1);
-      aSecondBorderInterval(2) = anIntervals2->Value(j + 1);
+      aFirstBorderInterval(1)  = std::max(anIntervals1->Value(i), myLowBorder(1));
+      aFirstBorderInterval(2)  = std::max(anIntervals2->Value(j), myLowBorder(2));
+      aSecondBorderInterval(1) = std::min(anIntervals1->Value(i + 1), myUppBorder(1));
+      aSecondBorderInterval(2) = std::min(anIntervals2->Value(j + 1), myUppBorder(2));
+      if (aFirstBorderInterval(1) > aSecondBorderInterval(1)
+          || aFirstBorderInterval(2) > aSecondBorderInterval(2))
+        continue;
 
       aFinder.SetLocalParams(aFirstBorderInterval, aSecondBorderInterval);
       aFinder.Perform(GetSingleSolutionFlag());
 
       aCurrF = aFinder.GetF();
+      // Distance has a cusp at an intersection. A smooth local minimizer of the norm
+      // can stop at a nearby positive value. Within one search step, refine the same
+      // candidate with the stationary equations for squared distance. Only accept a
+      // crossing on both bounded spans, verified against the geometric tolerance.
+      NCollection_DynamicArray<gp_XY> crossings;
+      math_Vector sol(1, 2);
+      const double step = aDiscTol * (aMaxDer1 * (aSecondBorderInterval(1) - aFirstBorderInterval(1))
+                                      + aMaxDer2 * (aSecondBorderInterval(2) - aFirstBorderInterval(2)));
+      if (aCurrF > Precision::Confusion() && aCurrF <= step)
+      {
+        using Locator = std::conditional_t<std::is_same_v<ThePOnC, Extrema_POnCurv>,
+                                            Extrema_LocateExtCC, Extrema_LocateExtCC2d>;
+        for (k = 1; k <= aFinder.NbExtrema(); ++k)
+        {
+          aFinder.Points(k, sol);
+          Locator local(C1, C2, sol(1), sol(2));
+          if (!local.IsDone() || local.SquareDistance() > Precision::SquareConfusion())
+            continue;
+          ThePOnC p, q;
+          local.Point(p, q);
+          const double u = p.Parameter(), v = q.Parameter();
+          if (u >= aFirstBorderInterval(1) && u <= aSecondBorderInterval(1)
+              && v >= aFirstBorderInterval(2) && v <= aSecondBorderInterval(2))
+          {
+            crossings.Append(gp_XY(u, v));
+            aCurrF = std::min(aCurrF, std::sqrt(local.SquareDistance()));
+          }
+        }
+      }
       if (aCurrF >= aF + aSameTol * aValueTol)
       {
         continue;
@@ -667,11 +702,17 @@ void Extrema_GGenExtCC<TheCurve1,
         aPnts.Clear();
       }
 
-      math_Vector sol(1, 2);
-      for (k = 1; k <= aFinder.NbExtrema(); k++)
+      const int count = crossings.IsEmpty() ? aFinder.NbExtrema() : crossings.Length();
+      for (k = 1; k <= count; ++k)
       {
-        aFinder.Points(k, sol);
-        gp_XY aPnt2d(sol(1), sol(2));
+        gp_XY aPnt2d;
+        if (crossings.IsEmpty())
+        {
+          aFinder.Points(k, sol);
+          aPnt2d.SetCoord(sol(1), sol(2));
+        }
+        else
+          aPnt2d = crossings(k - 1);
 
         gp_XY aXYmin = anInspector.Shift(aPnt2d, -aCellSize);
         gp_XY aXYmax = anInspector.Shift(aPnt2d, aCellSize);
@@ -682,7 +723,7 @@ void Extrema_GGenExtCC<TheCurve1,
         if (!anInspector.isFind())
         {
           aFilter.Add(aPnt2d, aPnt2d);
-          aPnts.Append(gp_XY(sol(1), sol(2)));
+          aPnts.Append(aPnt2d);
         }
       }
     }
