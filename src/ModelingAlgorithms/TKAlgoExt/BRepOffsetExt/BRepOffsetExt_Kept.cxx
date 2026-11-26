@@ -455,6 +455,29 @@ bool stationOf(const Handle(Geom_Curve)& curve, const gp_Pnt& p, double& t)
   return false;
 }
 
+//! Finite fallback when a Newton step leaves a short spline span. Confirm that the
+//! projected point is stationary even when the closest point is an endpoint.
+bool stationOnSpan(const Handle(Geom_Curve)& curve,
+                   const gp_Pnt&             point,
+                   double                    first,
+                   double                    last,
+                   double&                   t)
+{
+  GeomAPI_ProjectPointOnCurve foot(point, curve, first, last);
+  if (!foot.NbPoints())
+    return false;
+  const double u = foot.LowerDistanceParameter();
+  gp_Pnt       at;
+  gp_Vec       tangent;
+  curve->D1(u, at, tangent);
+  const double speed = tangent.Magnitude();
+  if (!(speed > gp::Resolution())
+      || !(std::abs(gp_Vec(at, point).Dot(tangent)) <= settled(point) * speed))
+    return false;
+  t = u;
+  return true;
+}
+
 //! The parameter near `t` of the point of a curve q nearest to `p`; `q` gives a point and its
 //! derivative.
 bool nearestOn(const std::function<gp_Pnt(double, gp_Vec&)>& q, const gp_Pnt& p, double& t)
@@ -1850,7 +1873,11 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape&           body,
             }
           }
         }
-        return stationOf(old, point, t);
+        if (stationOf(old, point, t))
+          return true;
+        const bool recovered = tangentEnds && stationOnSpan(old, point, f0, l0, t);
+        usedEnd |= recovered;
+        return recovered;
       };
       if (!start.IsNull() && !stationAt(start, made.first))
       {
