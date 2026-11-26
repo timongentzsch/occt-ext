@@ -1592,9 +1592,9 @@ void Attach::walkSupport(StopEnd& st, int side)
         const gp_Pnt2d             onOwnUV = contact->Value(found->first);
         const gp_Pnt               at      = ownSurface->Value(onOwnUV.X(), onOwnUV.Y());
         GeomAPI_ProjectPointOnSurf onBefore(at, BRep_Tool::Surface(w.faces[facesBefore - 1]));
-        if (one && w.faces.size() > facesBefore && w.faces.back().IsSame(beyond)
-            && (onBefore.NbPoints() == 0
-                || onBefore.LowerDistance() > rail.resolved(limit::together)))
+        const bool onStop = onBefore.NbPoints() > 0
+                            && onBefore.LowerDistance() <= rail.resolved(limit::together);
+        if (one && !onStop && w.faces.size() > facesBefore && w.faces.back().IsSame(beyond))
         {
           w.passed.push_back({edge, from, *found, beyond});
           own  = beyond;
@@ -1607,10 +1607,15 @@ void Attach::walkSupport(StopEnd& st, int side)
           onOwn = -1;
           continue;
         }
-        w.faces.resize(facesBefore);
-        w.between.resize(betweenBefore);
-        w.from.resize(betweenBefore);
-        w.level = beyond;
+        // A tangent neighbour can bend away from the support after the common edge.
+        // Keep its part of the stop unless the preceding face reaches the contact.
+        if (onStop)
+        {
+          w.faces.resize(facesBefore);
+          w.between.resize(betweenBefore);
+          w.from.resize(betweenBefore);
+          w.level = beyond;
+        }
       }
       w.crossed     = edge;
       w.crossedFrom = from;
