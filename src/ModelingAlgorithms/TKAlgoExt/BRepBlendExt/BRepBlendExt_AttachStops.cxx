@@ -798,6 +798,46 @@ void Attach::continuedStopCorner(int                  k,
   cornerOnStop = more.onStop->Value(more.from);
 }
 
+//! An extended contact has two witnesses for its end: its pcurve crosses the
+//! support's trimmed edge, and its 3D curve meets the stopping surface. Place
+//! the shared vertex within one model tolerance of both representations.
+static void reconcileTerminalCrossing(const Sheet&       sheet,
+                                      int                side,
+                                      const TopoDS_Edge& edge,
+                                      const TopoDS_Face& stop,
+                                      double             tolerance,
+                                      Meeting&           crossing)
+{
+  double     first, last;
+  const auto arc = BRep_Tool::Curve(edge, first, last);
+  if (arc.IsNull())
+    return;
+  const auto    contact = sheet.contact(side);
+  const double  witness = sheet.rail(crossing.first);
+  const gp_Pnt  onTrim  = contact->Value(witness);
+  GeomAPI_IntCS intersections(contact, BRep_Tool::Surface(stop));
+  double        best = 2 * tolerance;
+  for (int i = 1; intersections.IsDone() && i <= intersections.NbPoints(); ++i)
+  {
+    double u, v, t;
+    intersections.Parameters(i, u, v, t);
+    const gp_Pnt onStop = contact->Value(t);
+    const double gap    = onTrim.Distance(onStop);
+    if (gap >= best)
+      continue;
+    const double middle = witness + (t - witness) / 2;
+    const gp_Pnt point  = contact->Value(middle);
+    if (point.Distance(onTrim) > tolerance || point.Distance(onStop) > tolerance)
+      continue;
+    GeomAPI_ProjectPointOnCurve onEdge(point, arc, first, last);
+    if (!onEdge.NbPoints() || onEdge.LowerDistance() > tolerance)
+      continue;
+    best            = gap;
+    crossing.first  = (middle - sheet.alpha) / sheet.beta;
+    crossing.second = onEdge.LowerDistanceParameter();
+  }
+}
+
 void Attach::stopCorner(int                  k,
                         int                  end,
                         int                  side,
@@ -859,6 +899,8 @@ void Attach::stopCorner(int                  k,
     continuedStopCorner(k, end, side, vertex, s, *more, cornerOnStop);
     return;
   }
+  if (piece.terminalContact[end][0] || piece.terminalContact[end][1])
+    reconcileTerminalCrossing(sheet, side, beside[side], stop, tolerance, *found);
   contactEnd(k, side, end).parameter = found->first;
   builder.MakeVertex(contactEnd(k, side, end).vertex,
                      sheet.contact(side)->Value(sheet.rail(found->first)),

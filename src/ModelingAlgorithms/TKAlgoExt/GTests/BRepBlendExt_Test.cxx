@@ -1569,45 +1569,99 @@ TEST(BRepBlendExt, CompactRoundingPreservesBoundsAndEndpointJets)
   }
 }
 
+namespace
+{
+TopoDS_Shape crossedTorusAndPrism()
+{
+  BRepBuilderAPI_MakeWire boundary;
+  constexpr double handle = 0.5522847498307936;
+  const double quarter[4][2] = {{1, 0}, {1, handle}, {handle, 1}, {0, 1}};
+  for (int quadrant = 0; quadrant < 4; ++quadrant)
+  {
+    NCollection_Array1<gp_Pnt> poles(1, 4);
+    const double angle = quadrant * M_PI / 2;
+    for (int j = 0; j < 4; ++j)
+    {
+      const auto& p = quarter[j];
+      poles(j + 1) = gp_Pnt(10 * (p[0] * std::cos(angle) - p[1] * std::sin(angle)),
+                            7 * (p[0] * std::sin(angle) + p[1] * std::cos(angle)), -10);
+    }
+    boundary.Add(BRepBuilderAPI_MakeEdge(new Geom_BezierCurve(poles)).Edge());
+  }
+  const auto prism = BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(boundary.Wire()),
+                                           gp_Vec(0, 0, 20)).Shape();
+  gp_Trsf turn;
+  turn.SetRotation(gp_Ax1(gp::Origin(), gp_Dir(1, .3, 0)), .7);
+  turn.SetTranslationPart(gp_Vec(6, 3, 2));
+  const auto tool = BRepBuilderAPI_Transform(prism, turn, true).Shape();
+  BRepAlgoAPI_Common common(BRepPrimAPI_MakeTorus(9, 4).Shape(), tool);
+  return unified(common.Shape());
+}
+
+std::vector<TopoDS_Edge> torusPrismJunction(const TopoDS_Shape& body)
+{
+  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>
+    adjacent;
+  TopExp::MapShapesAndUniqueAncestors(body, TopAbs_EDGE, TopAbs_FACE, adjacent);
+  std::vector<TopoDS_Edge> junction;
+  for (int i = 1; i <= adjacent.Extent(); ++i)
+  {
+    const auto& faces = adjacent.FindFromIndex(i);
+    if (faces.Extent() != 2)
+      continue;
+    const auto a = BRepAdaptor_Surface(TopoDS::Face(faces.First())).GetType();
+    const auto b = BRepAdaptor_Surface(TopoDS::Face(faces.Last())).GetType();
+    if ((a == GeomAbs_Torus && b == GeomAbs_SurfaceOfExtrusion)
+        || (b == GeomAbs_Torus && a == GeomAbs_SurfaceOfExtrusion))
+      junction.push_back(TopoDS::Edge(adjacent.FindKey(i)));
+  }
+  return junction;
+}
+} // namespace
+
+TEST(BRepBlendExt, ConicContactEndsOnBothItsRestrictionAndStop)
+{
+  using namespace BRepExt::blending;
+  const auto body = crossedTorusAndPrism();
+  const auto junction = torusPrismJunction(body);
+  ASSERT_FALSE(junction.empty());
+  const auto seed = *std::max_element(junction.begin(), junction.end(), [](const auto& a,
+                                                                          const auto& b) {
+    return length(a) < length(b);
+  });
+  for (double scale : {1., .5})
+  {
+    SCOPED_TRACE(scale);
+    gp_Trsf transform;
+    transform.SetScale(gp::Origin(), scale);
+    BRepBuilderAPI_Transform moved(body, transform, true);
+    auto request = roundOf(moved.Shape(), {TopoDS::Edge(moved.ModifiedShape(seed))}, .2 * scale);
+    request.rho  = .3;
+    const auto result = blend(request);
+    EXPECT_NO_THROW(accepted("conic", request.body, result.shape, request.first, &result));
+    EXPECT_TRUE(BRepExt::invalidity(result.shape).empty());
+    const double remaining = volume(result.shape);
+    EXPECT_GT(remaining, 0);
+    EXPECT_LT(remaining, volume(request.body));
+  }
+}
+
 TEST(BRepBlendExt, ReenteredSupportRetainsTheIntervalBetweenCrossings)
 {
   using namespace BRepExt::blending;
-  BRepBuilderAPI_MakeWire boundary;
-  const double q[4][2] = {{1,0},{1,.5522847498307936},{.5522847498307936,1},{0,1}};
-  for (int quadrant = 0; quadrant < 4; ++quadrant)
-  {
-    NCollection_Array1<gp_Pnt> poles(1,4);
-    const double a = quadrant * M_PI / 2;
-    for (int j = 0; j < 4; ++j)
-      poles(j+1) = gp_Pnt(10*(q[j][0]*std::cos(a)-q[j][1]*std::sin(a)),
-                           7*(q[j][0]*std::sin(a)+q[j][1]*std::cos(a)), -10);
-    boundary.Add(BRepBuilderAPI_MakeEdge(new Geom_BezierCurve(poles)).Edge());
-  }
-  const auto prism = BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(boundary.Wire()),gp_Vec(0,0,20)).Shape();
-  gp_Trsf turn;
-  turn.SetRotation(gp_Ax1(gp::Origin(),gp_Dir(1,.3,0)),.7);
-  turn.SetTranslationPart(gp_Vec(6,3,2));
-  const auto tool = BRepBuilderAPI_Transform(prism,turn,true).Shape();
-  BRepAlgoAPI_Common common(BRepPrimAPI_MakeTorus(9,4).Shape(),tool);
-  const auto body = unified(common.Shape());
-  NCollection_IndexedDataMap<TopoDS_Shape,NCollection_List<TopoDS_Shape>,TopTools_ShapeMapHasher> adjacent;
-  TopExp::MapShapesAndUniqueAncestors(body,TopAbs_EDGE,TopAbs_FACE,adjacent);
-  std::vector<TopoDS_Edge> junction;
+  const auto body = crossedTorusAndPrism();
+  const auto junction = torusPrismJunction(body);
   TopoDS_Edge upper;
   double highest = -HUGE_VAL;
-  for (int i=1;i<=adjacent.Extent();++i)
+  for (const auto& edge : junction)
   {
-    const auto& faces = adjacent.FindFromIndex(i);
-    if (faces.Extent()!=2) continue;
-    const auto a=BRepAdaptor_Surface(TopoDS::Face(faces.First())).GetType();
-    const auto b=BRepAdaptor_Surface(TopoDS::Face(faces.Last())).GetType();
-    if (!((a==GeomAbs_Torus && b==GeomAbs_SurfaceOfExtrusion)
-          ||(b==GeomAbs_Torus && a==GeomAbs_SurfaceOfExtrusion))) continue;
-    const auto edge=TopoDS::Edge(adjacent.FindKey(i));
-    junction.push_back(edge);
     BRepAdaptor_Curve curve(edge);
-    const double z=curve.Value((curve.FirstParameter()+curve.LastParameter())/2).Z();
-    if (z>highest) { highest=z;upper=edge; }
+    const double z = curve.Value((curve.FirstParameter() + curve.LastParameter()) / 2).Z();
+    if (z > highest)
+    {
+      highest = z;
+      upper   = edge;
+    }
   }
   ASSERT_FALSE(upper.IsNull());
   std::vector<TopoDS_Edge> chain={upper};
