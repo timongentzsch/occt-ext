@@ -817,12 +817,15 @@ static void reconcileTerminalCrossing(const Sheet&       sheet,
   const gp_Pnt  onTrim  = contact->Value(witness);
   GeomAPI_IntCS intersections(contact, BRep_Tool::Surface(stop));
   double        best = 2 * tolerance;
+  Meeting       shared = crossing;
   for (int i = 1; intersections.IsDone() && i <= intersections.NbPoints(); ++i)
   {
     double u, v, t;
     intersections.Parameters(i, u, v, t);
     const gp_Pnt onStop = contact->Value(t);
     const double gap    = onTrim.Distance(onStop);
+    if (gap <= tolerance)
+      return;
     if (gap >= best)
       continue;
     const double middle = witness + (t - witness) / 2;
@@ -833,9 +836,10 @@ static void reconcileTerminalCrossing(const Sheet&       sheet,
     if (!onEdge.NbPoints() || onEdge.LowerDistance() > tolerance)
       continue;
     best            = gap;
-    crossing.first  = (middle - sheet.alpha) / sheet.beta;
-    crossing.second = onEdge.LowerDistanceParameter();
+    shared.first    = (middle - sheet.alpha) / sheet.beta;
+    shared.second   = onEdge.LowerDistanceParameter();
   }
+  crossing = shared;
 }
 
 void Attach::stopCorner(int                  k,
