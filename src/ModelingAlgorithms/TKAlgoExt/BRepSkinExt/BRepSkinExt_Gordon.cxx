@@ -19,7 +19,7 @@
 #include <BSplCLib.hxx>
 #include <BRep_Builder.hxx>
 #include <NCollection_Sequence.hxx>
-#include <functional>
+#include <limits>
 #include <BRepBuilderAPI_MakeSolid.hxx>
 #include <BRepBuilderAPI_Sewing.hxx>
 #include <BRepBndLib.hxx>
@@ -1872,33 +1872,42 @@ std::vector<double> sectionPlaces(const SectionCurves& curves,
                                   const gp_Pnt*        end,
                                   bool                 loops)
 {
-  const auto sampled = [&](size_t s, const std::vector<Handle(Geom_BSplineCurve)>& edge, int k) {
-    return edge[s]->Value(k / 64.0);
+  const bool closedRings = loops && curves.size() == 1
+                           && std::all_of(curves.front().begin(), curves.front().end(),
+                                          [](const Handle(Geom_BSplineCurve)& curve) {
+    return curve->IsClosed() && curve->IsG1(0., 1., Precision::Angular());
+  });
+  std::vector<double> places{0.};
+  const auto stretch = [&](const auto& from, const auto& to) {
+    if (closedRings)
+    {
+      // The outside of a bend travels farther than its inside. Use the same three
+      // section landmarks around the loop, including the interval across the seam.
+      const auto& edge = curves.front();
+      double shortest = std::numeric_limits<double>::infinity();
+      for (double u : {0., 1. / 3., 2. / 3.})
+        shortest = std::min(shortest, from(edge, u).Distance(to(edge, u)));
+      if (shortest > Precision::Confusion())
+      {
+        places.push_back(places.back() + shortest);
+        return;
+      }
+    }
+    const int samples = curves.size() == 1 ? 64 : 1;
+    double sum = 0;
+    for (const auto& edge : curves)
+      for (int i = 0; i < samples; ++i)
+      {
+        const double u = samples == 1 ? .5 : double(i) / samples;
+        sum += from(edge, u).Distance(to(edge, u));
+      }
+    places.push_back(places.back() + sum / (curves.size() * samples));
   };
-  std::vector<double> places{0.0};
-  const auto          stretch =
-    [&](const std::function<gp_Pnt(const std::vector<Handle(Geom_BSplineCurve)>&, int)>& from,
-        const std::function<gp_Pnt(const std::vector<Handle(Geom_BSplineCurve)>&, int)>& to) {
-      double sum   = 0;
-      int    count = 0;
-      for (const auto& edge : curves)
-        if (curves.size() > 1)
-        {
-          sum += from(edge, 32).Distance(to(edge, 32));
-          ++count;
-        }
-        else
-          for (int k = 0; k < 64; ++k, ++count)
-            sum += from(edge, k).Distance(to(edge, k));
-      places.push_back(places.back() + sum / count);
-    };
-  const auto onSection = [&](size_t s) {
-    return [&, s](const std::vector<Handle(Geom_BSplineCurve)>& edge, int k) {
-      return sampled(s, edge, k);
-    };
+  const auto onSection = [](size_t s) {
+    return [s](const auto& edge, double u) { return edge[s]->Value(u); };
   };
   const auto atPoint = [](const gp_Pnt& p) {
-    return [p](const std::vector<Handle(Geom_BSplineCurve)>&, int) { return p; };
+    return [p](const auto&, double) { return p; };
   };
   if (start)
     stretch(atPoint(*start), onSection(0));
