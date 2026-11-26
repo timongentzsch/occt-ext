@@ -506,8 +506,14 @@ void fitPlaces(const occ::handle<Geom2d_BSplineCurve>& flat,
   }
 }
 
-//! How far `flat` is from where it should be between its places, in space; `rim` gets the
-//! furthest the surface is there from the side, and `middles` the middle of every knot span.
+struct TraceSpan
+{
+  double middle;
+  double error;
+};
+
+//! Measure the spatial error of the trim in each knot span, independently of the gap
+//! between the input curve and the surface itself.
 double readBeside(const occ::handle<Geom2d_BSplineCurve>& flat,
                   const occ::handle<Geom_BSplineSurface>& surface,
                   const Side&                             side,
@@ -516,7 +522,7 @@ double readBeside(const occ::handle<Geom2d_BSplineCurve>& flat,
                   double                                  last,
                   const std::function<gp_XY(double)>&     parameterLayout,
                   Rim&                                    rim,
-                  std::vector<double>&                    middles)
+                  std::vector<TraceSpan>&                 spans)
 {
   const int  degree = flat->Degree();
   const auto off    = [&](double t, const gp_Pnt2d& uv) {
@@ -529,18 +535,19 @@ double readBeside(const occ::handle<Geom2d_BSplineCurve>& flat,
     const double from = sequence(k), to = sequence(k + 1);
     if (to <= from)
       continue;
-    middles.push_back((from + to) / 2);
+    double error = 0;
     for (int part = 1; part <= 31; ++part)
     {
       const double   t  = from + (to - from) * part / 32;
       const gp_Pnt2d uv = flat->Value(t);
       const gp_XY    best =
         nearest(surface, parameterLayout ? parameterLayout(t) : uv.XY(), side.meetAt(t));
-      beside =
-        std::max(beside,
-                 surface->Value(uv.X(), uv.Y()).Distance(surface->Value(best.X(), best.Y())));
+      error = std::max(error,
+                       surface->Value(uv.X(), uv.Y()).Distance(surface->Value(best.X(), best.Y())));
       rim.deviation = std::max(rim.deviation, off(t, uv));
     }
+    spans.push_back({(from + to) / 2, error});
+    beside = std::max(beside, error);
   }
   return beside;
 }
@@ -560,7 +567,8 @@ Rim preimage(const occ::handle<Geom_BSplineSurface>&    surface,
     laidCurve(side, frame, size, layout, parameterLayout);
   heldKnots(flat, side, first, last);
   Rim    rim{flat, 0};
-  double before = HUGE_VAL;
+  double before          = HUGE_VAL;
+  bool   localRefinement = false;
   for (;;)
   {
     const int                        count = flat->NbPoles(), degree = flat->Degree();
@@ -579,19 +587,30 @@ Rim preimage(const occ::handle<Geom_BSplineSurface>&    surface,
                           side.meetAt(at[i]));
     }
     fitPlaces(flat, surface, sequence, at, wanted, tolerance);
-    std::vector<double> middles;
-    const double        beside =
-      readBeside(flat, surface, side, sequence, first, last, parameterLayout, rim, middles);
-    // Twice the knots bring a curve that is being followed at all sixteen times nearer;
-    // one that comes no nearer by half is not following (the surface has no one nearest
-    // point there), and more knots would not make it.
-
-    if (beside <= preimageShare * tolerance || beside > before / 2
-        || count + static_cast<int>(middles.size()) > preimagePoles)
+    std::vector<TraceSpan> spans;
+    const double           beside =
+      readBeside(flat, surface, side, sequence, first, last, parameterLayout, rim, spans);
+    const double budget = preimageShare * tolerance;
+    if (beside <= budget)
       break;
+    // If uniform refinement stalls and the rim still misses its tolerance, spend the
+    // remaining poles only in spans where the trim adds a measurable spatial error.
+    const int remaining = preimagePoles - count;
+    if (localRefinement || beside > before / 2 || static_cast<int>(spans.size()) > remaining)
+    {
+      if (rim.deviation <= tolerance || (localRefinement && beside >= before))
+        break;
+      localRefinement = true;
+      spans.erase(std::remove_if(spans.begin(),
+                                 spans.end(),
+                                 [&](const TraceSpan& span) { return span.error <= budget; }),
+                  spans.end());
+      if (spans.empty() || static_cast<int>(spans.size()) > remaining)
+        break;
+    }
     before = beside;
-    for (double middle : middles)
-      flat->InsertKnot(middle);
+    for (const auto& span : spans)
+      flat->InsertKnot(span.middle);
   }
   return rim;
 }

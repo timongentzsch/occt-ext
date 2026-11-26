@@ -168,7 +168,7 @@ private:
   void placeGuides(std::vector<Target>& targets, double smallest) const;
 
   //! Where curves and points are only met: the fit moved onto them.
-  void correctPositions(SplineNet& net, occ::handle<Geom_BSplineSurface>& surface) const;
+  void correctPositions(occ::handle<Geom_BSplineSurface>& surface) const;
 
   //! The breaks made finer in every span where a place along an edge is missed, the surface
   //! folds or the shape wished for is not followed; whether any span was.
@@ -205,6 +205,18 @@ Built ChartFill::run()
   std::optional<Built> best;
   std::vector<Target>  bestTargets;
   int                  idle = 0, unkept = 0, iterations = 0;
+  const bool           constrainedInside = !asked.guides.empty() || !asked.points.empty();
+  // Interior targets follow the natural fill. A regular solution that meets its
+  // boundary is still usable when the chart can only approximate those targets.
+  const double wishedWithin =
+    asked.controls.open ? std::max(asked.limits.g0, fitReach * asked.size) : asked.limits.g0;
+  const auto followsInterior = [&](const occ::handle<Geom_BSplineSurface>& surface,
+                                   const std::vector<Target>&              targets) {
+    return std::all_of(targets.begin(), targets.end(), [&](const Target& target) {
+      return !target.soft
+             || surface->Value(target.uv.X(), target.uv.Y()).Distance(target.point) <= wishedWithin;
+    });
+  };
   for (double before = HUGE_VAL;;)
   {
     ++iterations;
@@ -231,25 +243,14 @@ Built ChartFill::run()
     // residual. Use the shared geometric correction rather than relaxing the
     // delivery tolerance. Supported derivatives remain the responsibility of
     // the constrained fit; this correction applies only to positional inputs.
-    correctPositions(net, surface);
-    auto        checked = certify(surface);
-    Built&      built   = checked.built;
-    const auto& folded  = checked.folded;
-    const bool  folds   = checked.folds;
-    // The fill's shape is wished for, not asked: a net that meets everything asked is kept
-    // and is made finer only where the shape is followed by less than the tolerance, so
-    // that the chart is followed and U and V come out square. That is never a refusal.
-    // It is asked no more than a fair surface over its net comes to a curve (see
-    // fitReach): a finer net beyond that costs more than the flow gains.
-    const double wishedWithin =
-      asked.controls.open ? std::max(asked.limits.g0, fitReach * asked.size) : asked.limits.g0;
-    bool followed = true;
-    for (const Target& target : targets)
-      followed =
-        followed
-        && (!target.soft
-            || surface->Value(target.uv.X(), target.uv.Y()).Distance(target.point) <= wishedWithin);
-    built.shapeTarget = {followed ? 1.0 : 0.0, static_cast<double>(iterations)};
+    if (order == 0 && constrainedInside)
+      correctPositions(surface);
+    auto        checked  = certify(surface);
+    Built&      built    = checked.built;
+    const auto& folded   = checked.folded;
+    const bool  folds    = checked.folds;
+    const bool  followed = followsInterior(surface, targets);
+    built.shapeTarget    = {followed ? 1.0 : 0.0, static_cast<double>(iterations)};
     if (built.measured.within)
     {
       best        = built;
@@ -260,26 +261,55 @@ Built ChartFill::run()
     else if (!best || (!best->measured.within && built.measured.excess < best->measured.excess))
     {
       best = built;
+      if (order == 0 && !constrainedInside)
+        bestTargets = targets;
     }
     // Nets that come no nearer, more than the coarsest few may: what is left is not the net's.
-    if (built.measured.within)
+    if (!built.measured.within)
     {
-    }
-    else if (built.measured.excess > stillFalling * before)
-    {
-      if (++idle > unruly)
+      if (built.measured.excess <= stillFalling * before)
+      {
+        idle   = 0;
+        before = built.measured.excess;
+      }
+      else if (++idle > unruly)
       {
         best->measured.worst += ". A finer net came no nearer";
         break;
       }
     }
-    else
-    {
-      idle   = 0;
-      before = built.measured.excess;
-    }
     if (!refine(surface, targets, built, folded, folds, wishedWithin, smallest, unkept))
       break;
+  }
+  // A positional rim on the conformal chart can still miss between fitted rows.
+  // Correct the best regular surface and recheck its trim and interior.
+  if (order == 0 && !constrainedInside && !best->measured.within && !best->measured.unkept)
+  {
+    auto surface = occ::down_cast<Geom_BSplineSurface>(BRep_Tool::Surface(best->face));
+    if (!surface.IsNull())
+    {
+      try
+      {
+        correctPositions(surface);
+        auto checked = certify(surface, true);
+        measureSpatialBoundary(checked.built, asked, false);
+        if (checked.built.measured.within && !checked.built.measured.unkept)
+        {
+          checked.built.shapeTarget = {followsInterior(surface, bestTargets) ? 1.0 : 0.0,
+                                       static_cast<double>(iterations)};
+          best                      = std::move(checked.built);
+        }
+      }
+      catch (const Failure& failure)
+      {
+        if (failure.reason != no_solution)
+          throw;
+      }
+      catch (const Standard_Failure&)
+      {
+        // Keep the measured refusal if the corrected trim cannot be constructed.
+      }
+    }
   }
   compactBest(best, bestTargets);
   best->shapeTarget[1] = static_cast<double>(iterations);
@@ -536,58 +566,55 @@ void ChartFill::placeGuides(std::vector<Target>& targets, double smallest) const
     targets.push_back({point, interiorPlace(point), 0, {}, {}, 1});
 }
 
-void ChartFill::correctPositions(SplineNet& net, occ::handle<Geom_BSplineSurface>& surface) const
+void ChartFill::correctPositions(occ::handle<Geom_BSplineSurface>& surface) const
 {
-  if (order == 0 && (!asked.guides.empty() || !asked.points.empty()))
-  {
-    const auto onto = [&](double span) {
-      std::vector<RimPlace> places;
-      for (size_t s = 0; s < asked.sides.size(); ++s)
+  const auto onto = [&](double span) {
+    std::vector<RimPlace> places;
+    for (size_t s = 0; s < asked.sides.size(); ++s)
+    {
+      const Side& side = asked.sides[s];
+      if (side.free)
+        continue;
+      const auto place = layout(s);
+      const int  count = std::clamp(static_cast<int>(rimPlacesPerSpan * side.length / span),
+                                    fewestRimPlaces,
+                                    mostRimPlaces);
+      for (int i = 0; i <= count; ++i)
       {
-        const Side& side = asked.sides[s];
-        if (side.free)
-          continue;
-        const auto place = layout(s);
-        const int  count = std::clamp(static_cast<int>(rimPlacesPerSpan * side.length / span),
-                                     fewestRimPlaces,
-                                     mostRimPlaces);
-        for (int i = 0; i <= count; ++i)
-        {
-          const double f = static_cast<double>(i) / count;
-          places.push_back({side.meet(f), place(side.parameter(f)), {}, false});
-        }
+        const double f = static_cast<double>(i) / count;
+        places.push_back({side.meet(f), place(side.parameter(f)), {}, false});
       }
-      for (const Side& guide : asked.guides)
+    }
+    for (const Side& guide : asked.guides)
+    {
+      const int count = std::clamp(static_cast<int>(rimPlacesPerSpan * guide.length / span),
+                                   fewestRimPlaces,
+                                   mostRimPlaces);
+      for (int i = 0; i <= count; ++i)
       {
-        const int count = std::clamp(static_cast<int>(rimPlacesPerSpan * guide.length / span),
-                                     fewestRimPlaces,
-                                     mostRimPlaces);
-        for (int i = 0; i <= count; ++i)
-        {
-          const gp_Pnt point = guide.meet(static_cast<double>(i) / count);
-          places.push_back({point, interiorPlace(point), {}, false});
-        }
-      }
-      for (const gp_Pnt& point : asked.points)
+        const gp_Pnt point = guide.meet(static_cast<double>(i) / count);
         places.push_back({point, interiorPlace(point), {}, false});
-      return places;
-    };
-    net = netOf(surface);
-    // The correction is held to the net's own scale, as over the mean plane: a coarse
-    // net that is far off is made finer by the fit, and not by thousands of knots here.
-    correctRim(
-      op,
-      net,
-      onto,
-      frame.z.XYZ(),
-      rimShare * asked.limits.g0,
-      enoughShare * asked.limits.g0,
-      asked.controls.open
-        ? std::min(mostRimSpans,
-                   rimFinerMet * static_cast<int>(std::max(breaksU.size(), breaksV.size()) - 1))
-        : mostRimSpans);
-    surface = surfaceOf(net);
-  }
+      }
+    }
+    for (const gp_Pnt& point : asked.points)
+      places.push_back({point, interiorPlace(point), {}, false});
+    return places;
+  };
+  auto net = netOf(surface);
+  // The correction is held to the net's own scale, as over the mean plane: a coarse
+  // net that is far off is made finer by the fit, and not by thousands of knots here.
+  correctRim(
+    op,
+    net,
+    onto,
+    frame.z.XYZ(),
+    rimShare * asked.limits.g0,
+    enoughShare * asked.limits.g0,
+    asked.controls.open
+      ? std::min(mostRimSpans,
+                 rimFinerMet * static_cast<int>(std::max(breaksU.size(), breaksV.size()) - 1))
+      : mostRimSpans);
+  surface = surfaceOf(net);
 }
 
 bool ChartFill::refine(const occ::handle<Geom_BSplineSurface>& surface,

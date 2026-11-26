@@ -2106,3 +2106,66 @@ TEST(BRepPatchExt, CyclicParabolicRimsRetainTheirShapeUnderReorderingAndScale)
         }
       }
 }
+
+TEST(BRepPatchExt, ConformalTrimsMeetClosedAndGappedSplineBoundaries)
+{
+  for (const auto& variant : {std::pair{4, true}, std::pair{5, false}, std::pair{5, true}})
+  {
+    const int  count  = variant.first;
+    const bool gapped = variant.second;
+    const auto corner = [&](int i) {
+      const double angle = 2 * M_PI * i / count;
+      return gp_XYZ(20 * std::cos(angle), 20 * std::sin(angle), 3 * std::cos(3 * angle));
+    };
+    std::vector<uint32_t> sides;
+    for (int i = 0; i < count; i += gapped ? 2 : 1)
+    {
+      const auto   a = corner(i), b = corner(i + 1);
+      const gp_XYZ crown(0.05 * (a.X() + b.X()), 0.05 * (a.Y() + b.Y()), 2);
+      sides.push_back(BRepExt::store(
+        session(),
+        through([&](double t) { return gp_Pnt((1 - t) * a + t * b + (4 * t * (1 - t)) * crown); },
+                3)));
+    }
+    BRepExt::PatchControls controls;
+    controls.quad         = BRepExt::PatchQuad::Off;
+    controls.flow         = BRepExt::PatchFlow::Adjacent;
+    controls.open         = true;
+    constexpr double tol  = 1e-6;
+    const auto       made = BRepExt::patch(session(),
+                                           sides,
+                                           std::vector<uint32_t>(sides.size()),
+                                           std::vector<int>(sides.size()),
+                                           {},
+                                           {},
+                                           tol,
+                                           0.1,
+                                           0.05,
+                                           BRepExt::PatchMethod::Auto,
+                                           0.95,
+                                           controls);
+    const auto       face = onlyFace(BRepExt::get(session(), made.evolution.resultId));
+    ASSERT_TRUE(BRepCheck_Analyzer(face).IsValid());
+    const auto surface   = BRep_Tool::Surface(face);
+    int        edgeCount = 0;
+    for (TopExp_Explorer it(face, TopAbs_EDGE); it.More(); it.Next())
+    {
+      ++edgeCount;
+      const auto edge = TopoDS::Edge(it.Current());
+      double     first, last, uvFirst, uvLast;
+      const auto curve = BRep_Tool::Curve(edge, first, last);
+      const auto trace = BRep_Tool::CurveOnSurface(edge, face, uvFirst, uvLast);
+      ASSERT_FALSE(curve.IsNull());
+      ASSERT_FALSE(trace.IsNull());
+      EXPECT_DOUBLE_EQ(first, uvFirst);
+      EXPECT_DOUBLE_EQ(last, uvLast);
+      for (int i = 0; i <= 256; ++i)
+      {
+        const double t  = first + (last - first) * (i / 256.0);
+        const auto   uv = trace->Value(t);
+        EXPECT_LE(curve->Value(t).Distance(surface->Value(uv.X(), uv.Y())), tol);
+      }
+    }
+    EXPECT_EQ(edgeCount, count);
+  }
+}
