@@ -582,18 +582,19 @@ void Extrema_GGenExtCC<TheCurve1,
   if (aLC < aMaxLC || aMaxDer > aMaxLC)
   {
     math_Vector aT(1, 2), aG(1, 2);
-    double      aF, aMaxG = 0.;
+    double      aMaxG = 0.;
     double      t1, t2, dt1, dt2;
     int         n1 = 21, n2 = 21, i1, i2;
     dt1 = (C1.LastParameter() - C1.FirstParameter()) / (n1 - 1);
     dt2 = (C2.LastParameter() - C2.FirstParameter()) / (n2 - 1);
     for (i1 = 1, t1 = C1.FirstParameter(); i1 <= n1; ++i1, t1 += dt1)
     {
-      aT(1) = t1;
+      aT(1) = i1 == n1 ? C1.LastParameter() : t1;
       for (i2 = 1, t2 = C2.FirstParameter(); i2 <= n2; ++i2, t2 += dt2)
       {
-        aT(2) = t2;
-        aFunc.Values(aT, aF, aG);
+        aT(2) = i2 == n2 ? C2.LastParameter() : t2;
+        if (!aFunc.Gradient(aT, aG))
+          continue;
         double aMod = aG(1) * aG(1) + aG(2) * aG(2);
         aMaxG       = std::max(aMaxG, aMod);
       }

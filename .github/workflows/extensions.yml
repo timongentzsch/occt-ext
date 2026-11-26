@@ -20,7 +20,7 @@ permissions:
 
 env:
   CCACHE_DIR: ${{ github.workspace }}/.ccache
-  GTEST_FILTER: 'BRep*Ext*:GeomAlgoExt*:CSLib_Class2d*:BRepTopAdaptor*:BndLib*:gp_Dir*:BRepTools*:GeomGridEval_*:ShapeAnalysis_SurfaceTest.*'
+  GTEST_FILTER: 'BRep*Ext*:GeomAlgoExt*:CSLib_Class2d*:BRepTopAdaptor*:BndLib*:gp_Dir*:BRepTools*:Extrema_GlobOptFuncCC.*:GeomGridEval_*:ShapeAnalysis_SurfaceTest.*'
 
 jobs:
   build-and-test:

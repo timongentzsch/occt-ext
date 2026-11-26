@@ -21,168 +21,77 @@
 #include <gp_Vec2d.hxx>
 #include <math_Vector.hxx>
 
-static int _NbVariables()
+namespace
 {
-  return 2;
+template <class Curve>
+bool inRange(const Curve& a, const Curve& b, const math_Vector& x)
+{
+  return x(1) >= a.FirstParameter() && x(1) <= a.LastParameter() && x(2) >= b.FirstParameter()
+         && x(2) <= b.LastParameter();
 }
 
-// 3d _Value
-static bool _Value(const Adaptor3d_Curve& C1,
-                   const Adaptor3d_Curve& C2,
-                   const math_Vector&     X,
-                   double&                F)
+template <class Curve>
+bool value(const Curve& a, const Curve& b, const math_Vector& x, double& f)
 {
-  double u = X(1);
-  double v = X(2);
-
-  if (u < C1.FirstParameter() || u > C1.LastParameter() || v < C2.FirstParameter()
-      || v > C2.LastParameter())
-  {
+  if (!inRange(a, b, x))
     return false;
-  }
-
-  F = C2.Value(v).Distance(C1.Value(u));
+  f = b.Value(x(2)).Distance(a.Value(x(1)));
   return true;
 }
 
-// 2d _Value
-static bool _Value(const Adaptor2d_Curve2d& C1,
-                   const Adaptor2d_Curve2d& C2,
-                   const math_Vector&       X,
-                   double&                  F)
+//! Each gradient component is the signed projection of its curve tangent onto the
+//! separation direction. At a zero-distance minimum choose the zero subgradient.
+template <class Jet>
+auto gradient(const Jet& a, const Jet& b, double& f, math_Vector& g)
 {
-  double u = X(1);
-  double v = X(2);
+  using Vector = decltype(a.D1);
+  Vector n(b.Point, a.Point);
+  f = n.Magnitude();
+  if (f > gp::Resolution())
+    n.Divide(f);
+  else
+    n = Vector();
+  g(1) = n.Dot(a.D1);
+  g(2) = -n.Dot(b.D1);
+  return n;
+}
 
-  if (u < C1.FirstParameter() || u > C1.LastParameter() || v < C2.FirstParameter()
-      || v > C2.LastParameter())
-  {
+template <class Curve>
+bool firstDerivatives(const Curve&       a,
+                      const Curve&       b,
+                      const math_Vector& x,
+                      double&            f,
+                      math_Vector&       g)
+{
+  if (!inRange(a, b, x))
     return false;
-  }
-
-  F = C2.Value(v).Distance(C1.Value(u));
+  gradient(a.EvalD1(x(1)), b.EvalD1(x(2)), f, g);
   return true;
 }
 
-//! F = (x2(v) - x1(u))^2 + (y2(v) - y1(u))^2 + (z2(v) - z1(u))^2
-
-// 3d _Gradient
-static bool _Gradient(const Adaptor3d_Curve& C1,
-                      const Adaptor3d_Curve& C2,
-                      const math_Vector&     X,
-                      math_Vector&           G)
+template <class Curve>
+bool secondDerivatives(const Curve&       a,
+                       const Curve&       b,
+                       const math_Vector& x,
+                       double&            f,
+                       math_Vector&       g,
+                       math_Matrix&       h)
 {
-  gp_Pnt C1D0, C2D0;
-  gp_Vec C1D1, C2D1;
-
-  if (X(1) < C1.FirstParameter() || X(1) > C1.LastParameter() || X(2) < C2.FirstParameter()
-      || X(2) > C2.LastParameter())
-  {
+  if (!inRange(a, b, x))
     return false;
-  }
-
-  C1.D1(X(1), C1D0, C1D1);
-  C2.D1(X(2), C2D0, C2D1);
-
-  G(1) = -(C2D0.X() - C1D0.X()) * C1D1.X() - (C2D0.Y() - C1D0.Y()) * C1D1.Y()
-         - (C2D0.Z() - C1D0.Z()) * C1D1.Z();
-  G(2) = (C2D0.X() - C1D0.X()) * C2D1.X() + (C2D0.Y() - C1D0.Y()) * C2D1.Y()
-         + (C2D0.Z() - C1D0.Z()) * C2D1.Z();
-  G *= 2.;
+  const auto p = a.EvalD2(x(1)), q = b.EvalD2(x(2));
+  const auto n = gradient(p, q, f, g);
+  // At coincidence the Euclidean norm has no Hessian.
+  if (f <= gp::Resolution())
+    return false;
+  // Tangents transverse to the separation give the derivative of its direction.
+  const auto u = p.D1 - n * g(1), v = q.D1 + n * g(2);
+  h(1, 1) = u.SquareMagnitude() / f + n.Dot(p.D2);
+  h(1, 2) = h(2, 1) = -u.Dot(v) / f;
+  h(2, 2)           = v.SquareMagnitude() / f - n.Dot(q.D2);
   return true;
 }
-
-// 2d _Graient
-static bool _Gradient(const Adaptor2d_Curve2d& C1,
-                      const Adaptor2d_Curve2d& C2,
-                      const math_Vector&       X,
-                      math_Vector&             G)
-{
-  gp_Pnt2d C1D0, C2D0;
-  gp_Vec2d C1D1, C2D1;
-
-  if (X(1) < C1.FirstParameter() || X(1) > C1.LastParameter() || X(2) < C2.FirstParameter()
-      || X(2) > C2.LastParameter())
-  {
-    return false;
-  }
-
-  C1.D1(X(1), C1D0, C1D1);
-  C2.D1(X(2), C2D0, C2D1);
-
-  G(1) = -(C2D0.X() - C1D0.X()) * C1D1.X() - (C2D0.Y() - C1D0.Y()) * C1D1.Y();
-
-  G(2) = (C2D0.X() - C1D0.X()) * C2D1.X() + (C2D0.Y() - C1D0.Y()) * C2D1.Y();
-  G *= 2.;
-
-  return true;
-}
-
-// 3d _Hessian
-static bool _Hessian(const Adaptor3d_Curve& C1,
-                     const Adaptor3d_Curve& C2,
-                     const math_Vector&     X,
-                     math_Matrix&           H)
-{
-  gp_Pnt C1D0, C2D0;
-  gp_Vec C1D1, C2D1;
-  gp_Vec C1D2, C2D2;
-
-  if (X(1) < C1.FirstParameter() || X(1) > C1.LastParameter() || X(2) < C2.FirstParameter()
-      || X(2) > C2.LastParameter())
-  {
-    return false;
-  }
-
-  C1.D2(X(1), C1D0, C1D1, C1D2);
-  C2.D2(X(2), C2D0, C2D1, C2D2);
-
-  H(1, 1) = C1D1.X() * C1D1.X() + C1D1.Y() * C1D1.Y() + C1D1.Z() * C1D1.Z()
-            - (C2D0.X() - C1D0.X()) * C1D2.X() - (C2D0.Y() - C1D0.Y()) * C1D2.Y()
-            - (C2D0.Z() - C1D0.Z()) * C1D2.Z();
-
-  H(1, 2) = -C2D1.X() * C1D1.X() - C2D1.Y() * C1D1.Y() - C2D1.Z() * C1D1.Z();
-
-  H(2, 1) = H(1, 2);
-
-  H(2, 2) = C2D1.X() * C2D1.X() + C2D1.Y() * C2D1.Y() + C2D1.Z() * C2D1.Z()
-            + (C2D0.X() - C1D0.X()) * C2D2.X() + (C2D0.Y() - C1D0.Y()) * C2D2.Y()
-            + (C2D0.Z() - C1D0.Z()) * C2D2.Z();
-  H *= 2.;
-  return true;
-}
-
-// 2d _Hessian
-static bool _Hessian(const Adaptor2d_Curve2d& C1,
-                     const Adaptor2d_Curve2d& C2,
-                     const math_Vector&       X,
-                     math_Matrix&             H)
-{
-  gp_Pnt2d C1D0, C2D0;
-  gp_Vec2d C1D1, C2D1;
-  gp_Vec2d C1D2, C2D2;
-
-  if (X(1) < C1.FirstParameter() || X(1) > C1.LastParameter() || X(2) < C2.FirstParameter()
-      || X(2) > C2.LastParameter())
-  {
-    return false;
-  }
-
-  C1.D2(X(1), C1D0, C1D1, C1D2);
-  C2.D2(X(2), C2D0, C2D1, C2D2);
-
-  H(1, 1) = C1D1.X() * C1D1.X() + C1D1.Y() * C1D1.Y() - (C2D0.X() - C1D0.X()) * C1D2.X()
-            - (C2D0.Y() - C1D0.Y()) * C1D2.Y();
-
-  H(1, 2) = -C2D1.X() * C1D1.X() - C2D1.Y() * C1D1.Y();
-
-  H(2, 1) = H(1, 2);
-
-  H(2, 2) = C2D1.X() * C2D1.X() + C2D1.Y() * C2D1.Y() + (C2D0.X() - C1D0.X()) * C2D2.X()
-            + (C2D0.Y() - C1D0.Y()) * C2D2.Y();
-  H *= 2.;
-  return true;
-}
+} // namespace
 
 // C0
 
@@ -214,7 +123,7 @@ Extrema_GlobOptFuncCCC0::Extrema_GlobOptFuncCCC0(const Adaptor2d_Curve2d& C1,
 
 int Extrema_GlobOptFuncCCC0::NbVariables() const
 {
-  return _NbVariables();
+  return 2;
 }
 
 //=================================================================================================
@@ -223,11 +132,11 @@ bool Extrema_GlobOptFuncCCC0::Value(const math_Vector& X, double& F)
 {
   if (myType == 1)
   {
-    return _Value(*myC1_3d, *myC2_3d, X, F);
+    return value(*myC1_3d, *myC2_3d, X, F);
   }
   else
   {
-    return _Value(*myC1_2d, *myC2_2d, X, F);
+    return value(*myC1_2d, *myC2_2d, X, F);
   }
 }
 
@@ -261,7 +170,7 @@ Extrema_GlobOptFuncCCC1::Extrema_GlobOptFuncCCC1(const Adaptor2d_Curve2d& C1,
 
 int Extrema_GlobOptFuncCCC1::NbVariables() const
 {
-  return _NbVariables();
+  return 2;
 }
 
 //=================================================================================================
@@ -270,11 +179,11 @@ bool Extrema_GlobOptFuncCCC1::Value(const math_Vector& X, double& F)
 {
   if (myType == 1)
   {
-    return _Value(*myC1_3d, *myC2_3d, X, F);
+    return value(*myC1_3d, *myC2_3d, X, F);
   }
   else
   {
-    return _Value(*myC1_2d, *myC2_2d, X, F);
+    return value(*myC1_2d, *myC2_2d, X, F);
   }
 }
 
@@ -282,21 +191,14 @@ bool Extrema_GlobOptFuncCCC1::Value(const math_Vector& X, double& F)
 
 bool Extrema_GlobOptFuncCCC1::Gradient(const math_Vector& X, math_Vector& G)
 {
-  if (myType == 1)
-  {
-    return _Gradient(*myC1_3d, *myC2_3d, X, G);
-  }
-  else
-  {
-    return _Gradient(*myC1_2d, *myC2_2d, X, G);
-  }
+  double f;
+  return Values(X, f, G);
 }
-
-//=================================================================================================
 
 bool Extrema_GlobOptFuncCCC1::Values(const math_Vector& X, double& F, math_Vector& G)
 {
-  return (Value(X, F) && Gradient(X, G));
+  return myType == 1 ? firstDerivatives(*myC1_3d, *myC2_3d, X, F, G)
+                     : firstDerivatives(*myC1_2d, *myC2_2d, X, F, G);
 }
 
 // C2
@@ -329,7 +231,7 @@ Extrema_GlobOptFuncCCC2::Extrema_GlobOptFuncCCC2(const Adaptor2d_Curve2d& C1,
 
 int Extrema_GlobOptFuncCCC2::NbVariables() const
 {
-  return _NbVariables();
+  return 2;
 }
 
 //=================================================================================================
@@ -338,11 +240,11 @@ bool Extrema_GlobOptFuncCCC2::Value(const math_Vector& X, double& F)
 {
   if (myType == 1)
   {
-    return _Value(*myC1_3d, *myC2_3d, X, F);
+    return value(*myC1_3d, *myC2_3d, X, F);
   }
   else
   {
-    return _Value(*myC1_2d, *myC2_2d, X, F);
+    return value(*myC1_2d, *myC2_2d, X, F);
   }
 }
 
@@ -350,39 +252,21 @@ bool Extrema_GlobOptFuncCCC2::Value(const math_Vector& X, double& F)
 
 bool Extrema_GlobOptFuncCCC2::Gradient(const math_Vector& X, math_Vector& G)
 {
-  if (myType == 1)
-  {
-    return _Gradient(*myC1_3d, *myC2_3d, X, G);
-  }
-  else
-  {
-    return _Gradient(*myC1_2d, *myC2_2d, X, G);
-  }
+  double f;
+  return Values(X, f, G);
 }
-
-//=================================================================================================
 
 bool Extrema_GlobOptFuncCCC2::Values(const math_Vector& X, double& F, math_Vector& G)
 {
-  return (Value(X, F) && Gradient(X, G));
+  return myType == 1 ? firstDerivatives(*myC1_3d, *myC2_3d, X, F, G)
+                     : firstDerivatives(*myC1_2d, *myC2_2d, X, F, G);
 }
-
-//=================================================================================================
 
 bool Extrema_GlobOptFuncCCC2::Values(const math_Vector& X,
                                      double&            F,
                                      math_Vector&       G,
                                      math_Matrix&       H)
 {
-  bool isHessianComputed = false;
-  if (myType == 1)
-  {
-    isHessianComputed = _Hessian(*myC1_3d, *myC2_3d, X, H);
-  }
-  else
-  {
-    isHessianComputed = _Hessian(*myC1_2d, *myC2_2d, X, H);
-  }
-
-  return (Value(X, F) && Gradient(X, G) && isHessianComputed);
+  return myType == 1 ? secondDerivatives(*myC1_3d, *myC2_3d, X, F, G, H)
+                     : secondDerivatives(*myC1_2d, *myC2_2d, X, F, G, H);
 }
