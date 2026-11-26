@@ -334,17 +334,22 @@ Moved moveFaces(const TopoDS_Shape&              body,
     return {swept, faces};
   if (solid && every)
   {
-    Lineage recovered(body);
-    try
-    {
-      const auto shape = keptOffsetAcrossCreases(body, set, distance, tolerance, recovered);
-      if (!shape.IsNull())
-        return {shape, std::move(recovered)};
-    }
-    catch (const Standard_Failure&)
-    {
-      checkCancelled(op);
-    }
+    const auto recover = [&](OffsetRecovery mode) -> std::optional<Moved> {
+      try
+      {
+        Lineage    lineage(body);
+        const auto shape = recoverKeptOffset(body, set, distance, tolerance, lineage, mode);
+        if (!shape.IsNull())
+          return Moved{shape, std::move(lineage)};
+      }
+      catch (const Standard_Failure&)
+      {
+        checkCancelled(op);
+      }
+      return {};
+    };
+    if (auto joined = recover(OffsetRecovery::JoinCreases))
+      return std::move(*joined);
     try
     {
       if (auto divided = offsetDividedFaces(body, set, distance, tolerance))
@@ -354,6 +359,8 @@ Moved moveFaces(const TopoDS_Shape&              body,
     {
       checkCancelled(op);
     }
+    if (auto continued = recover(OffsetRecovery::ContinueEnds))
+      return std::move(*continued);
   }
   if (tangent)
     fail(op,

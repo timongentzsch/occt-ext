@@ -404,11 +404,15 @@ bool section(const Handle(Geom_Curve)&   curve,
              const Handle(Geom_Surface)& one,
              const Handle(Geom_Surface)& other,
              math_Vector&                z,
-             double                      accuracy)
+             double                      accuracy,
+             std::optional<double>       endpoint = {})
 {
   gp_Pnt c;
   gp_Vec tangent;
-  curve->D1(t, c, tangent);
+  const double base = endpoint.value_or(t);
+  curve->D1(base, c, tangent);
+  if (base != t)
+    c.Translate(tangent * (t - base));
   if (tangent.Magnitude() <= gp::Resolution())
     return false;
   tangent.Normalize();
@@ -1179,21 +1183,24 @@ bool crossesItself(const TopoDS_Shape& result, double eps)
 
 } // namespace
 
-static TopoDS_Shape offsetWithContacts(const TopoDS_Shape& body,
-                                       const FaceSet&      moved,
-                                       double              distance,
-                                       double              tolerance,
-                                       Lineage&            lineage,
-                                       std::string&        why,
-                                       bool                joinCreases,
-                                       bool                splitContacts,
-                                       bool&               separatedContact)
+static TopoDS_Shape offsetWithContacts(const TopoDS_Shape&           body,
+                                       const FaceSet&                moved,
+                                       double                        distance,
+                                       double                        tolerance,
+                                       Lineage&                      lineage,
+                                       std::string&                  why,
+                                       std::optional<OffsetRecovery> recovery,
+                                       bool                          splitContacts,
+                                       bool&                         separatedContact)
 {
   separatedContact = false;
   Handle(Plan) plan = new Plan;
   const double accuracy = 1e-3 * tolerance;
 
+  const bool joinCreases  = recovery.has_value();
+  const bool continueEnds = recovery == OffsetRecovery::ContinueEnds;
   bool joined = false;
+  bool       usedEnd      = false;
   // Faces.
   for (TopExp_Explorer all(body, TopAbs_FACE); all.More(); all.Next())
   {
@@ -1239,7 +1246,7 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape& body,
     plan->faces.Bind(face, m);
   }
 
-  if (joinCreases && !joined)
+  if (recovery == OffsetRecovery::JoinCreases && !joined)
     return {};
 
   Adjacency facesOfEdge, edgesOfVertex, facesOfVertex;
@@ -1821,9 +1828,29 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape& body,
         why = "an edge has no curve";
         return {};
       }
-      const auto stationAt = [&](const TopoDS_Vertex& vertex, double& t) {
-        return stationOf(old, endpoint(vertex, edge),
-                         t);
+      // A fitted edge can turn back immediately outside its finite range.
+      // Beyond an open end, its tangent gives a regular family of section
+      // planes. The intersection is still solved on both offset surfaces.
+      const bool tangentEnds = continueEnds && !closed;
+      const auto stationAt   = [&](const TopoDS_Vertex& vertex, double& t) {
+        const gp_Pnt point = endpoint(vertex, edge);
+        if (tangentEnds)
+        {
+          gp_Pnt endPoint;
+          gp_Vec tangent;
+          old->D1(t, endPoint, tangent);
+          if (tangent.SquareMagnitude() > gp::Resolution())
+          {
+            const double shift = gp_Vec(endPoint, point).Dot(tangent) / tangent.SquareMagnitude();
+            if ((t == f0 && shift < 0) || (t == l0 && shift > 0))
+            {
+              t += shift;
+              usedEnd = true;
+              return true;
+            }
+          }
+        }
+        return stationOf(old, point, t);
       };
       if (!start.IsNull() && !stationAt(start, made.first))
       {
@@ -1848,13 +1875,23 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape& body,
       double                     c0, c1;
       const Handle(Geom2d_Curve) onOne   = BRep_Tool::CurveOnSurface(edge, one, c0, c1);
       const Handle(Geom2d_Curve) onOther = BRep_Tool::CurveOnSurface(edge, other, c0, c1);
-      const auto station = [&](double t, math_Vector& z) {
-        const gp_Pnt2d w1 = onOne->Value(t), w2 = onOther->Value(t);
-        z(1)              = w1.X();
-        z(2)              = w1.Y();
-        z(3)              = w2.X();
-        z(4)              = w2.Y();
-        return section(old, t, a.surface, b.surface, z, accuracy);
+      const auto                 station = [&](double t, math_Vector& z) {
+        const double base = tangentEnds ? std::clamp(t, f0, l0) : t;
+        const auto   seed = [&](const Handle(Geom2d_Curve)& curve) {
+          if (base == t)
+            return curve->Value(t);
+          gp_Pnt2d uv;
+          gp_Vec2d derivative;
+          curve->D1(base, uv, derivative);
+          return uv.Translated(derivative * (t - base));
+        };
+        const auto w1 = seed(onOne), w2 = seed(onOther);
+        z(1) = w1.X();
+        z(2) = w1.Y();
+        z(3) = w2.X();
+        z(4) = w2.Y();
+        usedEnd |= base != t;
+        return section(old, t, a.surface, b.surface, z, accuracy, base);
       };
       // A closed topological edge need not have a periodic spline parameter. Its two
       // endpoint occurrences must both belong to the junction. Reusing the old parameter
@@ -1915,6 +1952,8 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape& body,
       // section planes, less than C2), and where the crossing runs over a line of either surface
       // where it is less than C2.
       std::vector<double> breaks;
+      if (tangentEnds)
+        breaks = {f0, l0};
       if (curves.empty())
         curveBreaks(GeomAdaptor_Curve(old), GeomAbs_C3, breaks);
       for (int f = 0; f < 2 && curves.empty(); ++f)
@@ -2347,6 +2386,9 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape& body,
       }
 
   // An edge's tolerance is the largest distance between its curve and its curves on its faces.
+  if (continueEnds && !usedEnd)
+    return {};
+
   // The fits above meet their bound at the stations they were checked at; between them the
   // representations may part a little further. That distance is found over the whole edge
   // (`largestApart`), and the tolerance raised to it where it is still within the operation's
@@ -2500,15 +2542,24 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape& body,
   return result;
 }
 
-TopoDS_Shape keptOffsetAcrossCreases(const TopoDS_Shape& body,
-                                     const FaceSet& moved,
-                                     double distance,
-                                     double tolerance,
-                                     Lineage& lineage)
+TopoDS_Shape recoverKeptOffset(const TopoDS_Shape& body,
+                               const FaceSet&      moved,
+                               double              distance,
+                               double              tolerance,
+                               Lineage&            lineage,
+                               OffsetRecovery      recovery)
 {
   bool separated = false;
   std::string why;
-  return offsetWithContacts(body, moved, distance, tolerance, lineage, why, true, true, separated);
+  return offsetWithContacts(body,
+                            moved,
+                            distance,
+                            tolerance,
+                            lineage,
+                            why,
+                            recovery,
+                            true,
+                            separated);
 }
 
 TopoDS_Shape keptOffset(const TopoDS_Shape& body,
@@ -2519,8 +2570,8 @@ TopoDS_Shape keptOffset(const TopoDS_Shape& body,
                         std::string&        why)
 {
   bool separatedContact = false;
-  auto result = offsetWithContacts(body, moved, distance, tolerance, lineage, why, false, false,
-                                   separatedContact);
+  auto result =
+    offsetWithContacts(body, moved, distance, tolerance, lineage, why, {}, false, separatedContact);
   if (!result.IsNull())
     return result;
   if (!separatedContact)
@@ -2528,7 +2579,15 @@ TopoDS_Shape keptOffset(const TopoDS_Shape& body,
   Lineage recovered(lineage);
   try
   {
-    result = offsetWithContacts(body, moved, distance, tolerance, recovered, why, false, true, separatedContact);
+    result = offsetWithContacts(body,
+                                moved,
+                                distance,
+                                tolerance,
+                                recovered,
+                                why,
+                                {},
+                                true,
+                                separatedContact);
   }
   catch (const Standard_Failure&)
   {

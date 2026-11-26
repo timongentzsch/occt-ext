@@ -101,6 +101,17 @@ contacts and their connecting strip describe the changed topology.
 [OCCT surface approximation](https://occt3d.com/dev/doc/refman/html/class_geom_convert___approx_surface.html)
 and [B-spline knot insertion](https://occt3d.com/dev/doc/refman/html/class_geom___b_spline_surface.html).
 
+#### Continuing a sharp intersection past an old edge
+
+A section of the two offset carriers is solved in a plane normal to the old edge. A moved
+junction may lie beyond the finite edge. A fitted spline extrapolated there can turn back,
+giving the intersection two different sections at the same position. After the ordinary
+constructions refuse, continue the section planes along the endpoint tangent and extend
+the UV seeds by their endpoint derivatives. Projecting the moved vertex onto that tangent
+sets the terminal station. The finite endpoints are explicit breaks in the fit. Every
+intersection still lies on both offset surfaces and must meet its assigned vertex and the
+original solid's clearance bound. A closed edge keeps its periodic section construction.
+
 #### Tangent edges
 
 If two faces have the same normal n along an edge c and move by the same d, the point `c + d n` lies on both

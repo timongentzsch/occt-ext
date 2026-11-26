@@ -24,12 +24,19 @@ Standard_EXPORT TopoDS_Shape keptOffset(const TopoDS_Shape& body,
                                         Lineage&            faces,
                                         std::string&        why);
 
-//! Retry an otherwise refused whole-solid offset using joined one-sided spline offsets.
-//! Returns null unless at least one carrier was joined and the ordinary offset checks pass.
-TopoDS_Shape keptOffsetAcrossCreases(const TopoDS_Shape& body,
-                                     const FaceSet&      moved,
-                                     double              distance,
-                                     double              tolerance,
-                                     Lineage&            faces);
+enum class OffsetRecovery
+{
+  JoinCreases,
+  ContinueEnds
+};
+
+//! Recover an otherwise refused uniform offset. Both constructions retain the
+//! ordinary intersection, solid and clearance checks against the original body.
+TopoDS_Shape recoverKeptOffset(const TopoDS_Shape& body,
+                               const FaceSet&      moved,
+                               double              distance,
+                               double              tolerance,
+                               Lineage&            faces,
+                               OffsetRecovery      recovery);
 
 } // namespace BRepExt
