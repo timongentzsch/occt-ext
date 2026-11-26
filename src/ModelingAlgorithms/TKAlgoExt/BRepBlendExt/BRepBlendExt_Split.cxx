@@ -969,7 +969,7 @@ static void sheetJoins(const char*                                op,
                        const std::vector<Piece>&                  pieces,
                        const std::vector<std::optional<Station>>& seeds)
 {
-  NCollection_Map<Standard_Address> seen;
+  NCollection_Map<const Geom_BSplineSurface*> seen;
   // Transferring one strip can expose a retained knot on another strip of the
   // same construction. Check the assembled sheets, not only the transferred strip.
   const bool continued = std::any_of(pieces.begin(), pieces.end(), [](const Piece& piece) {

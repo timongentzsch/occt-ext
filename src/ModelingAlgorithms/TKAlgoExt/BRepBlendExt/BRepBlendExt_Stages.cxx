@@ -2378,8 +2378,8 @@ void Blend::crossFolds(const std::vector<std::pair<int, std::vector<Fold>>>& fol
   for (const auto& [k, places] : open)
     for (const Fold& place : places)
     {
-      if (std::any_of(crosses.begin(), crosses.end(), [&](const Cross& c) {
-            return inLoop(c, k, place.from);
+      if (std::any_of(crosses.begin(), crosses.end(), [&, pieceIndex = k](const Cross& c) {
+            return inLoop(c, pieceIndex, place.from);
           }))
         continue;
       const Piece&         one = pieces[k];
@@ -2433,8 +2433,8 @@ void Blend::crossFolds(const std::vector<std::pair<int, std::vector<Fold>>>& fol
   // Each place where a contact runs back lies in one loop, and no loop overlaps one within a piece.
   for (const auto& [k, places] : open)
     for (const Fold& place : places)
-      if (std::none_of(crosses.begin(), crosses.end(), [&](const Cross& c) {
-            return inLoop(c, k, place.from);
+      if (std::none_of(crosses.begin(), crosses.end(), [&, pieceIndex = k](const Cross& c) {
+            return inLoop(c, pieceIndex, place.from);
           }))
         refuseFold(k, "a contact on the cap folds where the blend finds no loop");
   for (const auto& c : crosses)

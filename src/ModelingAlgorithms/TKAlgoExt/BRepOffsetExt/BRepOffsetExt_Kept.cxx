@@ -783,8 +783,8 @@ double largestAngle(const TopoDS_Edge& edge, const TopoDS_Face& one, const TopoD
     curveBreaks(Geom2dAdaptor_Curve(on, first, last), GeomAbs_CN, pieces);
     knotCrossings(
       BRep_Tool::Surface(face),
-      [&](double t, gp_Pnt2d& uv) {
-        uv = on->Value(t);
+      [pcurve = on](double t, gp_Pnt2d& uv) {
+        uv = pcurve->Value(t);
         return true;
       },
       first,
@@ -1734,8 +1734,8 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape& body,
         curveBreaks(Geom2dAdaptor_Curve(on), GeomAbs_C2, breaks);
         knotCrossings(
           plan->faces.Find(face).surface,
-          [&](double t, gp_Pnt2d& uv) {
-            uv = on->Value(t);
+          [pcurve = on](double t, gp_Pnt2d& uv) {
+            uv = pcurve->Value(t);
             return true;
           },
           made.first,

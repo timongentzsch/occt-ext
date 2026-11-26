@@ -1100,8 +1100,7 @@ static std::optional<TopoDS_Edge> extrusionMeetsPlane(const Placed&        one,
     const int                    n = section->NbPoles();
     NCollection_Array1<gp_Pnt>   poles(1, n);
     NCollection_Array1<gp_Pnt2d> onSheet(1, n);
-    NCollection_Array1<double>   flat(1, section->NbPoles() + section->Degree() + 1);
-    section->KnotSequence(flat);
+    const auto&                  flat = section->KnotSequence();
     for (int i = 1; i <= n; ++i)
     {
       const gp_Pnt p = section->Pole(i);
@@ -1114,10 +1113,8 @@ static std::optional<TopoDS_Edge> extrusionMeetsPlane(const Placed&        one,
         greville += flat(i + j);
       onSheet(i) = gp_Pnt2d(greville / section->Degree(), v);
     }
-    NCollection_Array1<double> knots(1, section->NbKnots());
-    NCollection_Array1<int>    multiplicities(1, section->NbKnots());
-    section->Knots(knots);
-    section->Multiplicities(multiplicities);
+    const auto&                     knots          = section->Knots();
+    const auto&                     multiplicities = section->Multiplicities();
     const Handle(Geom_BSplineCurve) curve =
       new Geom_BSplineCurve(poles, knots, multiplicities, section->Degree());
     const Handle(Geom2d_Curve) onSheetCurve =

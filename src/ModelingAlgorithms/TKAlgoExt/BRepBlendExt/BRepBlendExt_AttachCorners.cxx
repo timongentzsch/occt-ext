@@ -1035,10 +1035,12 @@ struct Attach::CentralSplit
         if (p.ref.var >= 0)
         {
           for (const auto& q : stencil)
+          {
             if (q.ref.var >= 0)
               K(p.ref.var + 1, q.ref.var + 1) += p.coefficient * q.coefficient;
             else
               fixedPart(p.ref.var + 1, p.coefficient * q.coefficient, q.ref.at);
+          }
         }
     for (size_t r = 0; r < conditions.size(); ++r)
     {

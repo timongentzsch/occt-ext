@@ -62,8 +62,7 @@ EvolutionData openSections(OcctKernel& kernel, uint32_t a, uint32_t b, double to
   builder.MakeCompound(out);
   if (!edges->IsEmpty())
   {
-    Handle(NCollection_HSequence<TopoDS_Shape>) wires;
-    ShapeAnalysis_FreeBounds::ConnectEdgesToWires(edges, tolerance, false, wires);
+    const auto wires = ShapeAnalysis_FreeBounds::ConnectEdgesToWires(edges, tolerance, false);
     for (int i = 1; i <= wires->Length(); ++i)
     {
       const TopoDS_Wire wire = TopoDS::Wire(wires->Value(i));

@@ -1806,8 +1806,7 @@ bool matchedCurves(const std::vector<TopoDS_Wire>& given,
       return false;
     for (auto& c : edge)
     {
-      NCollection_Array1<double> knots(1, c->NbKnots());
-      c->Knots(knots);
+      auto knots = c->Knots();
       BSplCLib::Reparametrize(0, 1, knots);
       c->SetKnots(knots);
     }

@@ -58,8 +58,7 @@ Handle(Geom_BSplineCurve) unitCurve(const TopoDS_Edge& edge, bool reversed)
     GeomConvert::CurveToBSplineCurve(new Geom_TrimmedCurve(curve, a, b));
   if ((edge.Orientation() == TopAbs_REVERSED) != reversed)
     spline->Reverse();
-  NCollection_Array1<double> knots(1, spline->NbKnots());
-  spline->Knots(knots);
+  auto knots = spline->Knots();
   BSplCLib::Reparametrize(0, 1, knots);
   spline->SetKnots(knots);
   return spline;
@@ -467,9 +466,7 @@ Handle(Geom_BSplineSurface) gordonSurface(OcctKernel&                  kernel,
       }
     if (spread * std::sqrt(box.SquareExtent()) > tolerance / 100)
       return {};
-    NCollection_Array2<gp_Pnt> poles(1, surface->NbUPoles(), 1, surface->NbVPoles());
-    surface->Poles(poles);
-    surface = new Geom_BSplineSurface(poles,
+    surface = new Geom_BSplineSurface(surface->Poles(),
                                       surface->UKnots(),
                                       surface->VKnots(),
                                       surface->UMultiplicities(),
@@ -516,8 +513,7 @@ bool orientNet(OcctKernel&                        kernel,
     return false;
   for (const bool alongU : {true, false})
   {
-    NCollection_Array1<double> knots(1, alongU ? surface->NbUKnots() : surface->NbVKnots());
-    alongU ? surface->UKnots(knots) : surface->VKnots(knots);
+    auto knots = alongU ? surface->UKnots() : surface->VKnots();
     BSplCLib::Reparametrize(0, 1, knots);
     alongU ? surface->SetUKnots(knots) : surface->SetVKnots(knots);
   }
@@ -573,11 +569,12 @@ Handle(Geom_BSplineSurface) endCorrection(OcctKernel&                        ker
     const gp_Vec d2  = asked >= 2 ? jet.n * (jet.curvature(d1, d1) - svv.Dot(jet.n)) : gp_Vec();
     return std::pair{d1 - sv, d2};
   };
-  const auto [m1a, m2a] = moves(0);
-  const auto [m1b, m2b] = moves(1);
+  const auto start      = moves(0);
+  const auto end        = moves(1);
   const auto corrected  = [&](double u) {
     const auto [m1, m2] = moves(u);
-    return std::pair{m1 - m1a * (1 - u) - m1b * u, m2 - m2a * (1 - u) - m2b * u};
+    return std::pair{m1 - start.first * (1 - u) - end.first * u,
+                     m2 - start.second * (1 - u) - end.second * u};
   };
   // The two moves as splines along the profile, to a quarter of the tolerance: on the unit
   // parameter across they are lengths.

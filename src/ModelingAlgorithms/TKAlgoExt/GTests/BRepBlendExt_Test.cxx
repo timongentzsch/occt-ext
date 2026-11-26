@@ -446,8 +446,10 @@ TEST(BRepBlendExt, RoundWhoseSizeChangesHasCircularSectionsAcrossTheEdge)
             {{{0, 0.5}, {1, 2.5}}, [](double s) { return 0.5 + 2 * s; }},
             {{{0, 1}, {0.5, 3}, {1, 1}}, [&](double s) { return half(s, 1, 6, -8); }},
             {{{0, 2}, {0.5, 0.8}, {1, 2}}, [&](double s) { return half(s, 2, -3.6, 4.8); }}};
-  for (const auto& [points, law] : laws)
+  for (const auto& entry : laws)
   {
+    const auto& points = entry.first;
+    const auto& law    = entry.second;
     SCOPED_TRACE(points.size());
     const auto edges = edgesWhere(box, up);
     ASSERT_EQ(edges.size(), 1u);
@@ -735,10 +737,11 @@ TEST(BRepBlendExt, RoundBesideAHoleTangentToItsFaceIsRefusedByName)
 TEST(BRepBlendExt, BlendOfARimOverASideNarrowerThanItUsesTheSideUp)
 {
   const double R = 10;
-  for (const auto& [h, r] :
+  for (const auto& dimensions :
        std::vector<std::pair<double, double>>{{1, 1}, {1, 3}, {2, 3}, {0.5, 1}})
     for (const bool chamfer : {false, true})
     {
+      const double       h = dimensions.first, r = dimensions.second;
       const TopoDS_Shape cylinder = BRepPrimAPI_MakeCylinder(R, h).Shape();
       const auto         rim =
         edgesWhere(cylinder, [&](const double* b) { return near(b[2], h) && near(b[5], h); });
