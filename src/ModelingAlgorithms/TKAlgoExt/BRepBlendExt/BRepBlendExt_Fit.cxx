@@ -233,12 +233,13 @@ std::shared_ptr<const std::vector<Rail::KnotWindow>> supportKnotWindows(const Ra
           continue;
         const double value = knot(k);
         // Both continued spans must stay within their neighbours, and neighbouring windows apart.
-        const double widest = std::min(value - knot(k - 1), knot(k + 1) - value) / 2;
+        const double widest     = std::min(value - knot(k - 1), knot(k + 1) - value) / 2;
         const auto   coordinate = [&](double u) {
           Station s;
           station(u, s);
           return s.uv[side][parameter] - value;
         };
+        const size_t firstWindow = windows->size();
         constexpr int scan   = 256;
         double        before = coordinate(0);
         for (int n = 1; n <= scan; ++n)
@@ -320,6 +321,17 @@ std::shared_ptr<const std::vector<Rail::KnotWindow>> supportKnotWindows(const Ra
             Section pair[2];
             if (!sectionsBesideSupportKnot(rail, s, side, parameter, k, pair))
               continue;
+            // A continuation of a support span can reach a different rolling contact.
+            // This window applies at every crossing of the knot line.
+            const auto leavesContact = [&](const Section& section) {
+              return section.poles.front().Distance(s.foot[0]) > sectionShare
+                     || section.poles.back().Distance(s.foot[1]) > sectionShare;
+            };
+            if (leavesContact(pair[0]) || leavesContact(pair[1]))
+            {
+              windows->resize(firstWindow);
+              break;
+            }
             double apart = 0;
             for (size_t j = 0; j < pair[0].poles.size(); ++j)
               apart = std::max(apart, pair[0].poles[j].Distance(pair[1].poles[j]));
