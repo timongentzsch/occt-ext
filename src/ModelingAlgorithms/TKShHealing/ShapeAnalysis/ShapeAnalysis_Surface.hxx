@@ -256,6 +256,7 @@ public:
   //! tool GeomAPI_ProjectPointOnSurface by treatment of cases when
   //! the projected point is near to the surface boundaries and
   //! when this standard tool fails.
+  //! Raises Standard_DomainError for nonfinite coordinates or precision.
   Standard_EXPORT gp_Pnt2d ValueOfUV(const gp_Pnt& P3D, const double preci);
 
   //! Projects a point P3D on the surface.
@@ -265,7 +266,7 @@ public:
   //! If <maxpreci> >0. and distance between solution and
   //! P3D is greater than <maxpreci>, that solution is considered
   //! as bad, and ValueOfUV() is used.
-  //! If not succeeded, calls ValueOfUV()
+  //! Falls back to ValueOfUV() if the seed is nonfinite or refinement fails.
   Standard_EXPORT gp_Pnt2d NextValueOfUV(const gp_Pnt2d& p2dPrev,
                                          const gp_Pnt&   P3D,
                                          const double    preci,
@@ -332,6 +333,9 @@ protected:
   double                           myVCloseVal;
 
 private:
+  //! Try a bounded local inverse before constructing the spline extrema grid.
+  bool TrySplineInverse(const gp_Pnt& thePoint, double thePrecision, gp_Pnt2d& theUV);
+
   //! Computes singularities on the surface.
   //! Computes the sizes of boundaries or singular ares of the
   //! surface. Then each boundary or area is considered as

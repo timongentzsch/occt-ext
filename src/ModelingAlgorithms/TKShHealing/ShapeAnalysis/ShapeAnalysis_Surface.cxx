@@ -53,6 +53,7 @@
 #include <ShapeAnalysis.hxx>
 #include <ShapeAnalysis_Curve.hxx>
 #include <ShapeAnalysis_Surface.hxx>
+#include <Standard_DomainError.hxx>
 #include <Standard_ErrorHandler.hxx>
 #include <Standard_Failure.hxx>
 #include <Standard_Type.hxx>
@@ -89,6 +90,15 @@ inline void RestrictBounds(double& theUf, double& theUl, double& theVf, double& 
 {
   RestrictBounds(theUf, theUl);
   RestrictBounds(theVf, theVl);
+}
+
+void checkProjectionPoint(const gp_Pnt& thePoint, double thePrecision)
+{
+  if (!std::isfinite(thePoint.X()) || !std::isfinite(thePoint.Y()) || !std::isfinite(thePoint.Z())
+      || !std::isfinite(thePrecision))
+  {
+    throw Standard_DomainError("Surface projection requires finite coordinates and precision");
+  }
 }
 } // namespace
 
@@ -1166,6 +1176,11 @@ gp_Pnt2d ShapeAnalysis_Surface::NextValueOfUV(const gp_Pnt2d& p2dPrev,
                                               const double    preci,
                                               const double    maxpreci)
 {
+  if (!std::isfinite(p2dPrev.X()) || !std::isfinite(p2dPrev.Y()))
+  {
+    return ValueOfUV(P3D, preci);
+  }
+  checkProjectionPoint(P3D, preci);
   GeomAdaptor_Surface& SurfAdapt = *Adaptor3d();
   GeomAbs_SurfaceType  surftype  = SurfAdapt.GetType();
 
@@ -1242,8 +1257,47 @@ gp_Pnt2d ShapeAnalysis_Surface::NextValueOfUV(const gp_Pnt2d& p2dPrev,
 
 //=================================================================================================
 
+bool ShapeAnalysis_Surface::TrySplineInverse(const gp_Pnt& thePoint,
+                                             double        thePrecision,
+                                             gp_Pnt2d&     theUV)
+{
+  const occ::handle<Geom_BSplineSurface> aSpline = Adaptor3d()->BSpline();
+  if ((aSpline->NbUKnots() == 2 && aSpline->NbVKnots() == 2) || aSpline->IsUPeriodic()
+      || aSpline->IsVPeriodic())
+  {
+    return false;
+  }
+
+  // A verified 3D residual bounds the possible improvement of any other projection.
+  // Keep the global search for ambiguous seams, nonregular steps and off-surface queries.
+  try
+  {
+    const gp_Pnt2d aMiddle(0.5 * (myUF + myUL), 0.5 * (myVF + myVL));
+    if (SurfaceNewton(aMiddle, thePoint, thePrecision, theUV) != 1 || theUV.X() < myUF
+        || theUV.X() > myUL || theUV.Y() < myVF || theUV.Y() > myVL)
+    {
+      return false;
+    }
+    const double aGap = thePoint.Distance(Adaptor3d()->Value(theUV.X(), theUV.Y()));
+    if (aGap <= std::min(thePrecision, Precision::Confusion()) && !aSpline->IsUClosed()
+        && !aSpline->IsVClosed())
+    {
+      myGap = aGap;
+      return true;
+    }
+  }
+  catch (const Standard_Failure&)
+  {
+    // The trial requires second derivatives. The global projection may still succeed.
+  }
+  return false;
+}
+
+//=================================================================================================
+
 gp_Pnt2d ShapeAnalysis_Surface::ValueOfUV(const gp_Pnt& P3D, const double preci)
 {
+  checkProjectionPoint(P3D, preci);
   GeomAdaptor_Surface& SurfAdapt = *Adaptor3d();
   double               S = 0., T = 0.;
   myGap         = -1.;  // devra etre calcule
@@ -1318,6 +1372,15 @@ gp_Pnt2d ShapeAnalysis_Surface::ValueOfUV(const gp_Pnt& P3D, const double preci)
 #endif
             uf = -500;
             ul = 500;
+          }
+
+          if (surftype == GeomAbs_BSplineSurface && !myExtOK)
+          {
+            gp_Pnt2d aUV;
+            if (TrySplineInverse(P3D, preci, aUV))
+            {
+              return aUV;
+            }
           }
 
           RestrictBounds(uf, ul, vf, vl);

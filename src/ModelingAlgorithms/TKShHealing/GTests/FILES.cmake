@@ -5,6 +5,7 @@ set(OCCT_TKShHealing_GTests_FILES
   ShapeAnalysis_CanonicalRecognition_Test.cxx
   ShapeAnalysis_Edge_Test.cxx
   ShapeAnalysis_FreeBounds_Test.cxx
+  ShapeAnalysis_Surface_Test.cxx
   ShapeBuild_ReShape_Test.cxx
   ShapeConstruct_ProjectCurveOnSurface_Test.cxx
   ShapeFix_Face_Test.cxx
