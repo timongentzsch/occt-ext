@@ -231,6 +231,9 @@ occ::handle<Geom_BSplineSurface> fit(SplineNet&                                 
                                      bool                                         leastSquares,
                                      GraphFit                                     graph)
 {
+  const bool asked = std::any_of(targets.begin(), targets.end(), [](const Target& target) {
+    return target.order > 1;
+  });
   if (frame)
   {
     // Solve in the loop's orthonormal frame, including the unknowns and the energy's
@@ -253,7 +256,10 @@ occ::handle<Geom_BSplineSurface> fit(SplineNet&                                 
     // Unit changes perturb their low bits even when poles and knots on the frame grid match.
     // Retain 40 significant binary digits, finer than the coordinate grid, without
     // rounding a small positive weight to zero.
-    const auto roundedRatio = [](double value) {
+    const bool spatialBend  = graph == GraphFit::none && asked;
+    const auto roundedRatio = [spatialBend](double value) {
+      if (!spatialBend)
+        return value;
       int          exponent;
       const double mantissa = std::frexp(value, &exponent);
       return std::ldexp(std::round(std::ldexp(mantissa, 40)), exponent - 40);
@@ -268,7 +274,7 @@ occ::handle<Geom_BSplineSurface> fit(SplineNet&                                 
       target.share = roundedRatio(target.share);
       // The spatial G2 solve linearizes about its last net. Use the normal's
       // angular resolution for its transverse direction before each linearization.
-      if (graph == GraphFit::none)
+      if (spatialBend)
         for (int c = 1; c <= 2; ++c)
           target.across.SetCoord(c, std::round(target.across.Coord(c) * frameSteps) / frameSteps);
       if (target.perpendicular)
@@ -336,9 +342,6 @@ occ::handle<Geom_BSplineSurface> fit(SplineNet&                                 
                                                     : variationMet)
                                        : flatness)
                            * bendingWeight * size * size};
-  const bool      asked = std::any_of(targets.begin(), targets.end(), [](const Target& target) {
-    return target.order > 1;
-  });
   // Only free spatial fits need to iterate their nonlinear bend conditions. A graph's
   // tangents are fixed by the support normal, so its first solve already asks for G2.
   for (int pass = 0; pass < (graph != GraphFit::none ? 1
