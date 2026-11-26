@@ -482,7 +482,7 @@ private:
                      std::vector<char>&                forced) const;
 
   //! The trimmed face of `surface`, measured along its edges and inside.
-  Built trimmedFill(const occ::handle<Geom_BSplineSurface>& surface) const;
+  Built trimmedFill(const occ::handle<Geom_BSplineSurface>& surface, const Frame& chart) const;
 
   //! Whether the ladder stops at `built`, keeping the best found so far in `rungs`.
   bool settles(const Built& built, double change, bool wasWithin, bool moved, double left);
@@ -683,6 +683,13 @@ void PlaneFill::setUp()
 
 Built PlaneFill::chooseFill()
 {
+  if (fairRim)
+    if (const auto dome = cyclicPatch(asked, frame))
+    {
+      Built candidate = trimmedFill(dome->surface, dome->frame);
+      if (candidate.measured.within)
+        return candidate;
+    }
   if (nearlyQuadratic)
     if (const auto guided = nearlyQuadraticFill())
       return *guided;
@@ -777,7 +784,7 @@ Built PlaneFill::ladderFit(bool wish, int nets)
     double left = 0;
     if (moved)
       left = correctOnto(net, surface, spansU, spansV, up, rungs.forced);
-    Built        built     = trimmedFill(surface);
+    Built        built     = trimmedFill(surface, frame);
     const double change    = rungs.previous.IsNull() || spatial != rungs.previousSpatial
                                ? HUGE_VAL
                                : apart(rungs.previous,
@@ -1162,7 +1169,7 @@ double PlaneFill::correctOnto(SplineNet&                        net,
   return left;
 }
 
-Built PlaneFill::trimmedFill(const occ::handle<Geom_BSplineSurface>& surface) const
+Built PlaneFill::trimmedFill(const occ::handle<Geom_BSplineSurface>& surface, const Frame& chart) const
 {
   std::vector<Rim> rims;
   for (const Side& side : asked.sides)
@@ -1170,7 +1177,7 @@ Built PlaneFill::trimmedFill(const occ::handle<Geom_BSplineSurface>& surface) co
                      ? Rim{}
                      : preimage(surface,
                                 side,
-                                frame,
+                                chart,
                                 std::min(asked.limits.g0, exchange ? exchangeWithin : HUGE_VAL),
                                 asked.size));
   closeGaps(asked.sides, rims);
@@ -1181,7 +1188,7 @@ Built PlaneFill::trimmedFill(const occ::handle<Geom_BSplineSurface>& surface) co
                 const auto s = asked.boundaryIndex(side);
                 return std::optional<Place>(
                   s ? Place{rims[*s].onSurface->Value(side.parameter(f)).XY(), true}
-                    : Place{frame.project(point), false});
+                    : Place{chart.project(point), false});
               })};
   for (size_t s = 0; s < rims.size(); ++s)
     rims[s].deviation =

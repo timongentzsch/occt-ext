@@ -432,6 +432,15 @@ void measureTrimmedInterior(Built& built, const Asked& asked);
 
 std::vector<double> clampedKnots(double from, double to, int spans, int degree);
 
+//! A convex cyclic polygon with parabolic sides of common lift. The chart is
+//! perpendicular to the common direction of lift, including for nonlevel vertices.
+struct CyclicPatch
+{
+  Frame frame;
+  occ::handle<Geom_BSplineSurface> surface;
+};
+std::optional<CyclicPatch> cyclicPatch(const Asked& asked, const Frame& flat);
+
 //! A harmonic height polynomial for a free rim, or a quadratic fixed by interior positions.
 //! Seed the exact polynomial rather than driving tiny interpolation errors into the fit.
 //! The later correction and measurement hold the same limits as for a general fitted surface.

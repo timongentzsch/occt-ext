@@ -60,7 +60,10 @@ Side sideOf(const TopoDS_Shape& shape, const TopoDS_Shape& face, int order, int 
     fail(op, invalid_input, "the boundary and the guides must be edges");
   if (order < 0 || order > 2)
     fail(op, invalid_input, "continuity is 0 (G0), 1 (G1) or 2 (G2)");
-  Side side{input, TopoDS::Edge(shape), {}, !face.IsNull() ? order : 0, {}, 0, 0, 0, 0, {}, {}};
+  Side side;
+  side.input = input;
+  side.edge  = TopoDS::Edge(shape);
+  side.order = face.IsNull() ? 0 : order;
   if (order > 0 && face.IsNull())
     fail(op, invalid_input, "G1 and G2 need the face that the edge is to be smooth with");
   if (!face.IsNull())

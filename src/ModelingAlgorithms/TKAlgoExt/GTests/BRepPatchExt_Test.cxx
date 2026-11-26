@@ -8,6 +8,8 @@
 #include "BRepExtTest_Support.hxx"
 
 #include <BRepToolsExt_Operations.hxx>
+#include <ShapeAnalysis_Surface.hxx>
+#include <BRepCheck_Analyzer.hxx>
 #include <BRepPatchExt_Chart.hxx>
 #include <BRepPatchExt_Inside.hxx>
 #include <BRepPatchExt_Side.hxx>
@@ -1962,5 +1964,74 @@ TEST(BRepPatchExt, TrimCellOwnershipIsLocalToPcurveEndpointGaps)
           for (double y : {.4, .5, .6})
             EXPECT_EQ(BRepClass_FaceClassifier(face, gp_Pnt2d(x * scale, y * scale), 1e-10).State(),
                       TopAbs_IN);
+      }
+}
+
+TEST(BRepPatchExt, CyclicParabolicRimsRetainTheirShapeUnderReorderingAndScale)
+{
+  const gp_Ax3 frame(gp_Pnt(13, -7, 4), gp_Dir(1, 2, 4));
+  for (const int n : {5, 6, 7})
+    for (const double scale : {0.1, 10.0})
+      for (const bool level : {false, true})
+      {
+        const double radius = 9. * scale, crown = -2.4 * scale, tolerance = 1.e-6 * scale;
+        auto         place = [&](double x, double y, double z) {
+          return frame.Location().Translated(gp_Vec(frame.XDirection()) * x
+                                             + gp_Vec(frame.YDirection()) * y
+                                             + gp_Vec(frame.Direction()) * z);
+        };
+        auto vertex = [&](int i) {
+          const double angle = 2 * M_PI * (i % n) / n;
+          return gp_XYZ(radius * std::cos(angle),
+                        radius * std::sin(angle),
+                        level ? 0 : scale * std::cos(2 * angle));
+        };
+        std::vector<uint32_t>                      edges;
+        std::vector<occ::handle<Geom_BezierCurve>> sources;
+        for (int i = 0; i < n; ++i)
+        {
+          const auto   a = vertex(i), b = vertex(i + 1), m = (a + b) * .5;
+          const double z =
+            m.Z() + crown * (1 - (m.X() * m.X() + m.Y() * m.Y()) / (radius * radius));
+          NCollection_Array1<gp_Pnt> poles(1, 3);
+          poles(1)                                  = place(a.X(), a.Y(), a.Z());
+          poles(2)                                  = place(m.X(), m.Y(), 2 * z - m.Z());
+          poles(3)                                  = place(b.X(), b.Y(), b.Z());
+          const occ::handle<Geom_BezierCurve> curve = new Geom_BezierCurve(poles);
+          edges.push_back(BRepExt::store(session(), BRepBuilderAPI_MakeEdge(curve).Edge()));
+          sources.push_back(curve);
+        }
+        std::rotate(edges.begin(), edges.begin() + 2, edges.end());
+        std::reverse(edges.begin(), edges.end());
+        const auto made = BRepExt::patch(session(),
+                                         edges,
+                                         std::vector<uint32_t>(n),
+                                         std::vector<int>(n),
+                                         {},
+                                         {},
+                                         tolerance,
+                                         1,
+                                         .1,
+                                         BRepExt::PatchMethod::Auto);
+        const auto face = onlyFace(BRepExt::get(session(), made.evolution.resultId));
+        ASSERT_TRUE(BRepCheck_Analyzer(face).IsValid());
+        const auto spline = occ::down_cast<Geom_BSplineSurface>(BRep_Tool::Surface(face));
+        ASSERT_FALSE(spline.IsNull());
+        EXPECT_LE(spline->NbUPoles() * spline->NbVPoles(), (2 * n + 1) * (2 * n + 1));
+        ShapeAnalysis_Surface project(spline);
+        for (const auto& curve : sources)
+          for (int i = 0; i <= 64; i++)
+          {
+            const auto p  = curve->Value(i / 64.);
+            const auto uv = project.ValueOfUV(p, tolerance * .01);
+            EXPECT_LE(p.Distance(spline->Value(uv.X(), uv.Y())), tolerance);
+          }
+        if (level)
+        {
+          const double slope = 2 * crown / radius;
+          const auto   p     = place(0, 0, 2 * crown / (1 + std::hypot(1., slope)));
+          const auto   uv    = project.ValueOfUV(p, tolerance * .01);
+          EXPECT_LE(p.Distance(spline->Value(uv.X(), uv.Y())), tolerance);
+        }
       }
 }
