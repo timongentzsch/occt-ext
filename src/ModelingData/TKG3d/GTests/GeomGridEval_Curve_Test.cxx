@@ -1024,3 +1024,60 @@ TEST(GeomGridEval_BSplineCurveTest, DerivativeDN_MultiSpan)
     }
   }
 }
+
+TEST(GeomGridEval_BSplineCurveTest, DecreasingSamplesCrossSpanBoundary)
+{
+  NCollection_Array1<gp_Pnt> aPoles(1, 3);
+  aPoles.ChangeAt(0) = gp_Pnt(0, 0, 0);
+  aPoles.ChangeAt(1) = gp_Pnt(0.5, 0, 0);
+  aPoles.ChangeAt(2) = gp_Pnt(2, 0, 0);
+  NCollection_Array1<double> aKnots(1, 3);
+  aKnots.ChangeAt(0) = 0;
+  aKnots.ChangeAt(1) = 0.5;
+  aKnots.ChangeAt(2) = 1;
+  NCollection_Array1<int> aMultiplicities(1, 3);
+  aMultiplicities.ChangeAt(0) = 2;
+  aMultiplicities.ChangeAt(1) = 1;
+  aMultiplicities.ChangeAt(2) = 2;
+  const occ::handle<Geom_BSplineCurve> aCurve =
+    new Geom_BSplineCurve(aPoles, aKnots, aMultiplicities, 1);
+  const GeomGridEval_BSplineCurve anEvaluator(aCurve);
+  NCollection_Array1<double>      aParameters(1, 4);
+  aParameters.ChangeAt(0)                  = 0.75;
+  aParameters.ChangeAt(1)                  = 0.8;
+  aParameters.ChangeAt(2)                  = 0.85;
+  aParameters.ChangeAt(3)                  = 0.25;
+  const NCollection_Array1<gp_Pnt> aPoints = anEvaluator.EvaluateGrid(aParameters);
+  ASSERT_EQ(aPoints.Size(), aParameters.Size());
+  for (size_t anIndex = 0; anIndex < aParameters.Size(); ++anIndex)
+  {
+    EXPECT_LT(aPoints.At(anIndex).Distance(aCurve->EvalD0(aParameters.At(anIndex))), 1.e-13);
+  }
+}
+
+TEST(GeomGridEval_CurveTest, RationalDerivativeAbovePolynomialDegree)
+{
+  NCollection_Array1<gp_Pnt> aPoles(2);
+  aPoles.ChangeAt(0) = gp_Pnt(0, 0, 0);
+  aPoles.ChangeAt(1) = gp_Pnt(1, 0, 0);
+  NCollection_Array1<double> aWeights(2);
+  aWeights.ChangeAt(0) = 2;
+  aWeights.ChangeAt(1) = 1;
+  NCollection_Array1<double> aKnots(2);
+  aKnots.ChangeAt(0) = 0;
+  aKnots.ChangeAt(1) = 1;
+  NCollection_Array1<int> aMultiplicities(2);
+  aMultiplicities.Init(2);
+  const occ::handle<Geom_BSplineCurve> aCurve =
+    new Geom_BSplineCurve(aPoles, aWeights, aKnots, aMultiplicities, 1);
+  const GeomGridEval_BSplineCurve anEvaluator(aCurve);
+  NCollection_Array1<double>      aParameters(3);
+  aParameters.ChangeAt(0)                  = 1;
+  aParameters.ChangeAt(1)                  = 0.3;
+  aParameters.ChangeAt(2)                  = 0;
+  const NCollection_Array1<gp_Vec> aValues = anEvaluator.EvaluateGridDN(aParameters, 3);
+  for (size_t anIndex = 0; anIndex < aParameters.Size(); ++anIndex)
+  {
+    EXPECT_NEAR(aValues.At(anIndex).X(), 12 / std::pow(2 - aParameters.At(anIndex), 4), 1.e-10);
+  }
+}

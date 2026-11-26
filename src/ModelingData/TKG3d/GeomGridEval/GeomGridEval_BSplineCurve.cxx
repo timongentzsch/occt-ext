@@ -30,8 +30,6 @@ struct CurveData
   const NCollection_Array1<double>* FlatKnots;
   const NCollection_Array1<gp_Pnt>* Poles;
   const NCollection_Array1<double>* Weights;
-  const NCollection_Array1<double>* Knots;
-  const NCollection_Array1<int>*    Mults;
   int                               Degree;
   bool                              IsPeriodic;
 };
@@ -47,8 +45,6 @@ bool extractCurveData(const occ::handle<Geom_BSplineCurve>& theGeom, CurveData& 
   theData.FlatKnots  = &theGeom->KnotSequence();
   theData.Poles      = &theGeom->Poles();
   theData.Weights    = theGeom->Weights();
-  theData.Knots      = &theGeom->Knots();
-  theData.Mults      = &theGeom->Multiplicities();
   theData.Degree     = theGeom->Degree();
   theData.IsPeriodic = theGeom->IsPeriodic();
   return true;
@@ -88,16 +84,16 @@ inline int countSpanSize(const NCollection_Array1<double>& theParams,
 
   if (!theIsPeriodic)
   {
-    // Fast path: params are sorted (ascending from buildKnotAwareParams),
-    // so just compare against the next knot boundary.
     if (theTargetSpan + 1 > theFlatKnots.Upper())
     {
       return aCount;
     }
+    const double aFirstKnot = theFlatKnots.Value(theTargetSpan);
     const double aNextKnot = theFlatKnots.Value(theTargetSpan + 1);
     for (int i = theStartIdx + 1; i < aNb; ++i)
     {
-      if (theParams.Value(aLower + i) >= aNextKnot)
+      const double aParam = theParams.Value(aLower + i);
+      if (aParam < aFirstKnot || aParam >= aNextKnot)
       {
         break;
       }
@@ -175,11 +171,8 @@ NCollection_Array1<ResultT> evaluateGridCached(const CurveData&                 
     double       aAdjParam = aParam;
     int          aSpan     = 0;
 
-    // Precondition: theParams is sorted ascending (guaranteed by buildKnotAwareParams).
-    // For non-periodic curves, skip locateSpan when the parameter is still within
-    // the current span. This avoids BSplCLib::Hunt binary search for the common case.
-    // locateSpan is called only on span transitions, preserving exact semantics.
-    if (!theData.IsPeriodic && aPrevSpan >= 0 && aParam < aSpanEnd)
+    // Ordered and unordered batches may reuse the cache while the sample stays in its span.
+    if (!theData.IsPeriodic && aPrevSpan >= 0 && aParam >= aSpanStart && aParam < aSpanEnd)
     {
       aAdjParam = aParam;
       aSpan     = aPrevSpan;
@@ -379,8 +372,8 @@ NCollection_Array1<gp_Vec> GeomGridEval_BSplineCurve::EvaluateGridDN(
   const int aNbParams = theParams.Length();
   const int aLow      = theParams.Lower();
 
-  // Derivatives beyond degree are zero
-  if (theN > aData.Degree)
+  // Rational derivatives can be nonzero above the degree of the numerator.
+  if (theN > aData.Degree && aData.Weights == nullptr)
   {
     NCollection_Array1<gp_Vec> aResult(1, aNbParams);
     const gp_Vec               aZero(0.0, 0.0, 0.0);
@@ -409,8 +402,8 @@ NCollection_Array1<gp_Vec> GeomGridEval_BSplineCurve::EvaluateGridDN(
                  aData.IsPeriodic,
                  *aData.Poles,
                  aData.Weights,
-                 *aData.Knots,
-                 aData.Mults,
+                 *aData.FlatKnots,
+                 BSplCLib::NoMults(),
                  aDN);
     aResult.SetValue(i + 1, aDN);
   }
