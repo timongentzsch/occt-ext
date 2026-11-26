@@ -1266,7 +1266,8 @@ std::optional<TopoDS_Edge> throughPlaces(const Placed&                          
                                          const Place&                               last,
                                          const std::function<bool(double, Place&)>& solve,
                                          const TopoDS_Vertex&                       from,
-                                         const TopoDS_Vertex&                       to)
+                                         const TopoDS_Vertex&                       to,
+                                         double fitTolerance = tol::length)
 {
   const double tolerance = tol::length;
   for (int count = 16; count <= 1024; count *= 2)
@@ -1315,7 +1316,7 @@ std::optional<TopoDS_Edge> throughPlaces(const Placed&                          
       return {};
     // Between the places, against the exact meeting there.
     double error = 0;
-    for (int i = 0; i < count && error <= tolerance; ++i)
+    for (int i = 0; i < count && error <= fitTolerance; ++i)
     {
       Place        mid = places[i];
       const double t   = (i + 0.5) / count;
@@ -1330,7 +1331,7 @@ std::optional<TopoDS_Edge> throughPlaces(const Placed&                          
                         one.surface->Value(a.X(), a.Y()).Distance(mid.p),
                         two.surface->Value(b.X(), b.Y()).Distance(mid.p)});
     }
-    if (error > tolerance)
+    if (error > fitTolerance)
       continue;
     return edgeBetween(curve,
                        from,
@@ -1354,6 +1355,17 @@ std::optional<TopoDS_Edge> planeMeeting(const Sheet&         sheet,
                                         const gp_Pnt2d&      lastUV,
                                         const TopoDS_Vertex& first,
                                         const TopoDS_Vertex& last)
+{
+  return planeMeeting(sheet, face, firstUV, lastUV, first, last, tol::length);
+}
+
+std::optional<TopoDS_Edge> planeMeeting(const Sheet&         sheet,
+                                        const TopoDS_Face&   face,
+                                        const gp_Pnt2d&      firstUV,
+                                        const gp_Pnt2d&      lastUV,
+                                        const TopoDS_Vertex& first,
+                                        const TopoDS_Vertex& last,
+                                        double               fitTolerance)
 {
   const Placed one = placedSheet(sheet), two = placedFace(face);
   const auto   plane  = Handle(Geom_Plane)::DownCast(two.surface);
@@ -1456,7 +1468,8 @@ std::optional<TopoDS_Edge> planeMeeting(const Sheet&         sheet,
       next,
       [&](double t, Place& place) { return solve(f + (l - f) * t, longitudinal(place.a), place); },
       from,
-      to);
+      to,
+      fitTolerance);
     if (!part)
       return {};
     double     cf, cl;

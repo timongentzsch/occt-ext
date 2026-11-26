@@ -4,6 +4,7 @@
 // Blend: The faces that stop a blend at an end, and the notches between two blends.
 
 #include <BRepBlendExt_Attach.hxx>
+#include <BRepCheck_Wire.hxx>
 
 namespace BRepExt::blending::detail
 {
@@ -917,10 +918,28 @@ void Attach::stopCorner(int                  k,
   }
 }
 
+//! Whether the proposed section crosses a bridge that already bounds the stop face.
+static bool crossesStopBridge(const TopoDS_Edge&              section,
+                              const TopoDS_Face&              stop,
+                              const std::vector<TopoDS_Edge>& bridges)
+{
+  if (bridges.empty())
+    return false;
+  BRep_Builder builder;
+  TopoDS_Wire  wire;
+  builder.MakeWire(wire);
+  builder.Add(wire, section);
+  for (const auto& bridge : bridges)
+    builder.Add(wire, bridge);
+  TopoDS_Edge first, second;
+  return BRepCheck_Wire(wire).SelfIntersect(stop, first, second) == BRepCheck_SelfIntersectingWire
+         && (first.IsSame(section) || second.IsSame(section));
+}
+
 void Attach::stopSection(int k, int end, const TopoDS_Face& stop, const gp_Pnt2d& cornerOnStop)
 {
-  const Piece&         piece  = pieces[k];
-  const Rail&          rail   = piece.rail;
+  const Piece&         piece     = pieces[k];
+  const Rail&          rail      = piece.rail;
   const Sheet&         sheet  = piece.sheet;
   const auto [surface, location] = surfaceOf(stop);
   const auto     placed          = BRep_Tool::Surface(stop);
@@ -937,6 +956,7 @@ void Attach::stopSection(int k, int end, const TopoDS_Face& stop, const gp_Pnt2d
     iso = on.NbPoints() > 0 && on.LowerDistance() < tolerance;
   }
   TopoDS_Edge& edge = section[k][end];
+  auto& bridges = editOf(edits, stop).bridges;
   // A notch's side ends where the face beyond meets the section, short of the contact.
   double ends[2] = {sheet.across[0], sheet.across[1]};
   for (int side = 0; side < 2; ++side)
@@ -988,13 +1008,32 @@ void Attach::stopSection(int k, int end, const TopoDS_Face& stop, const gp_Pnt2d
                            contactEnd(k, 0, end).vertex,
                            contactEnd(k, 1, end).vertex,
                            rail.scale);
-    if (refines(!met))
-      met = planeMeeting(sheet,
-                         stop,
-                         cornerOnSheet,
-                         sheet.uv(sheet.rail(contactEnd(k, 1, end).parameter), sheet.across[1]),
-                         contactEnd(k, 0, end).vertex,
-                         contactEnd(k, 1, end).vertex);
+    // An approximated intersection can cross the retained trim again near a tangent end.
+    // Trace the sheet on the plane at its own knot spans when that would leave a loop.
+    if (refines(!met)
+        || (met && !Handle(Geom_Plane)::DownCast(placed).IsNull()
+            && crossesStopBridge(*met, stop, bridges)))
+    {
+      const auto&  first  = contactEnd(k, 0, end).vertex;
+      const auto&  last   = contactEnd(k, 1, end).vertex;
+      const auto   lastUV = sheet.uv(sheet.rail(contactEnd(k, 1, end).parameter), sheet.across[1]);
+      const double floor  = std::max({limit::marched,
+                                      tol::rounding(BRep_Tool::Pnt(first).XYZ().Modulus()),
+                                      tol::rounding(BRep_Tool::Pnt(last).XYZ().Modulus())});
+      for (double accuracy = tol::length;; accuracy = std::max(floor, accuracy * 0.1))
+      {
+        auto traced = planeMeeting(sheet, stop, cornerOnSheet, lastUV, first, last, accuracy);
+        if (!traced)
+          break;
+        if (!crossesStopBridge(*traced, stop, bridges))
+        {
+          met = std::move(traced);
+          break;
+        }
+        if (accuracy <= floor)
+          break;
+      }
+    }
     if (!met)
       fail(op,
            no_solution,
@@ -1002,7 +1041,7 @@ void Attach::stopSection(int k, int end, const TopoDS_Face& stop, const gp_Pnt2d
            {rail.edge});
     edge = *met;
   }
-  editOf(edits, stop).bridges.push_back(edge);
+  bridges.push_back(edge);
 }
 
 void Attach::stop(int k, int end, const TopoDS_Vertex& vertex)
