@@ -112,144 +112,58 @@ void Extrema_ExtSS::Perform(const Adaptor3d_Surface& S1,
   myPOnS1.Clear();
   myPOnS2.Clear();
   mySqDist.Clear();
-  int                 i;
-  GeomAbs_SurfaceType myS1type = S1.GetType();
-  const int           NbU = 20, NbV = 20;
-
-  switch (myS1type)
+  myIsPar = false;
+  if (S1.GetType() == GeomAbs_Plane && myStype == GeomAbs_Plane)
   {
-
-    case GeomAbs_Plane: {
-
-      switch (myStype)
-      {
-        case GeomAbs_Plane: {
-          myExtElSS.Perform(S1.Plane(), myS2->Plane());
-        }
-        break;
-        default: {
-          Extrema_GenExtSS Ext(S1, *myS2, NbU, NbV, mytolS1, mytolS2);
-          myDone = Ext.IsDone();
-          if (myDone)
-          {
-            int             NbExt = Ext.NbExt();
-            double          U1, V1, U2, V2;
-            Extrema_POnSurf PS1;
-            Extrema_POnSurf PS2;
-            for (i = 1; i <= NbExt; i++)
-            {
-              PS1 = Ext.PointOnS1(i);
-              PS2 = Ext.PointOnS2(i);
-              PS1.Parameter(U1, V1);
-              PS2.Parameter(U2, V2);
-              if (S1.IsUPeriodic())
-              {
-                U1 = ElCLib::InPeriod(U1, myuinf1, myuinf1 + S1.UPeriod());
-              }
-              if (S1.IsVPeriodic())
-              {
-                V1 = ElCLib::InPeriod(V1, myvinf1, myvinf1 + S1.VPeriod());
-              }
-              if (myS2->IsUPeriodic())
-              {
-                U2 = ElCLib::InPeriod(U2, myuinf2, myuinf2 + myS2->UPeriod());
-              }
-              if (myS2->IsVPeriodic())
-              {
-                V2 = ElCLib::InPeriod(V2, myvinf2, myvinf2 + myS2->VPeriod());
-              }
-
-              if ((myuinf1 - U1) <= mytolS1 && (U1 - myusup1) <= mytolS1
-                  && (myvinf1 - V1) <= mytolS1 && (V1 - myvsup1) <= mytolS1
-                  && (myuinf2 - U2) <= mytolS2 && (U2 - myusup2) <= mytolS2
-                  && (myvinf2 - V2) <= mytolS2 && (V2 - myvsup2) <= mytolS2)
-              {
-                mySqDist.Append(Ext.SquareDistance(i));
-                myPOnS1.Append(Extrema_POnSurf(U1, V1, PS1.Value()));
-                myPOnS2.Append(Extrema_POnSurf(U2, V2, PS2.Value()));
-              }
-            }
-          }
-          return;
-        }
-        break;
-      }
-      break;
-    }
-    default: {
-      Extrema_GenExtSS Ext(S1, *myS2, NbU, NbV, mytolS1, mytolS2);
-      myDone = Ext.IsDone();
-      if (myDone)
-      {
-        int             NbExt = Ext.NbExt();
-        double          U1, V1, U2, V2;
-        Extrema_POnSurf PS1;
-        Extrema_POnSurf PS2;
-        for (i = 1; i <= NbExt; i++)
-        {
-          PS1 = Ext.PointOnS1(i);
-          PS2 = Ext.PointOnS2(i);
-          PS1.Parameter(U1, V1);
-          PS2.Parameter(U2, V2);
-          if (S1.IsUPeriodic())
-          {
-            U1 = ElCLib::InPeriod(U1, myuinf1, myuinf1 + S1.UPeriod());
-          }
-          if (S1.IsVPeriodic())
-          {
-            V1 = ElCLib::InPeriod(V1, myvinf1, myvinf1 + S1.VPeriod());
-          }
-          if (myS2->IsUPeriodic())
-          {
-            U2 = ElCLib::InPeriod(U2, myuinf2, myuinf2 + myS2->UPeriod());
-          }
-          if (myS2->IsVPeriodic())
-          {
-            V2 = ElCLib::InPeriod(V2, myvinf2, myvinf2 + myS2->VPeriod());
-          }
-
-          if ((myuinf1 - U1) <= mytolS1 && (U1 - myusup1) <= mytolS1 && (myvinf1 - V1) <= mytolS1
-              && (V1 - myvsup1) <= mytolS1 && (myuinf2 - U2) <= mytolS2 && (U2 - myusup2) <= mytolS2
-              && (myvinf2 - V2) <= mytolS2 && (V2 - myvsup2) <= mytolS2)
-          {
-            mySqDist.Append(Ext.SquareDistance(i));
-            myPOnS1.Append(Extrema_POnSurf(U1, V1, PS1.Value()));
-            myPOnS2.Append(Extrema_POnSurf(U2, V2, PS2.Value()));
-          }
-        }
-      }
-      return;
-    }
-    break;
-  }
-
-  myDone = myExtElSS.IsDone();
-  if (myDone)
-  {
-    myIsPar = myExtElSS.IsParallel();
-    if (myIsPar)
+    myExtElSS.Perform(S1.Plane(), myS2->Plane());
+    myDone = myExtElSS.IsDone();
+    if (myDone && myExtElSS.IsParallel())
     {
+      myIsPar = true;
       mySqDist.Append(myExtElSS.SquareDistance(1));
     }
-    else
+    return;
+  }
+
+  const int NbU = 20, NbV = 20;
+  Extrema_GenExtSS Ext(S1, *myS2, NbU, NbV, mytolS1, mytolS2);
+  myDone = Ext.IsDone();
+  if (myDone)
+  {
+    const int       NbExt = Ext.NbExt();
+    double          U1, V1, U2, V2;
+    Extrema_POnSurf PS1;
+    Extrema_POnSurf PS2;
+    for (int i = 1; i <= NbExt; i++)
     {
-      int             NbExt = myExtElSS.NbExt();
-      double          U1, V1, U2, V2;
-      Extrema_POnSurf PS1;
-      Extrema_POnSurf PS2;
-      for (i = 1; i <= NbExt; i++)
+      PS1 = Ext.PointOnS1(i);
+      PS2 = Ext.PointOnS2(i);
+      PS1.Parameter(U1, V1);
+      PS2.Parameter(U2, V2);
+      if (S1.IsUPeriodic())
       {
-        myExtElSS.Points(i, PS1, PS2);
-        PS1.Parameter(U1, V1);
-        PS2.Parameter(U2, V2);
-        if ((myuinf1 - U1) <= mytolS1 && (U1 - myusup1) <= mytolS1 && (myvinf1 - V1) <= mytolS1
-            && (V1 - myvsup1) <= mytolS1 && (myuinf2 - U2) <= mytolS2 && (U2 - myusup2) <= mytolS2
-            && (myvinf2 - V2) <= mytolS2 && (V2 - myvsup2) <= mytolS2)
-        {
-          mySqDist.Append(myExtElSS.SquareDistance(i));
-          myPOnS1.Append(PS1);
-          myPOnS2.Append(PS2);
-        }
+        U1 = ElCLib::InPeriod(U1, myuinf1, myuinf1 + S1.UPeriod());
+      }
+      if (S1.IsVPeriodic())
+      {
+        V1 = ElCLib::InPeriod(V1, myvinf1, myvinf1 + S1.VPeriod());
+      }
+      if (myS2->IsUPeriodic())
+      {
+        U2 = ElCLib::InPeriod(U2, myuinf2, myuinf2 + myS2->UPeriod());
+      }
+      if (myS2->IsVPeriodic())
+      {
+        V2 = ElCLib::InPeriod(V2, myvinf2, myvinf2 + myS2->VPeriod());
+      }
+
+      if ((myuinf1 - U1) <= mytolS1 && (U1 - myusup1) <= mytolS1 && (myvinf1 - V1) <= mytolS1
+          && (V1 - myvsup1) <= mytolS1 && (myuinf2 - U2) <= mytolS2 && (U2 - myusup2) <= mytolS2
+          && (myvinf2 - V2) <= mytolS2 && (V2 - myvsup2) <= mytolS2)
+      {
+        mySqDist.Append(Ext.SquareDistance(i));
+        myPOnS1.Append(Extrema_POnSurf(U1, V1, PS1.Value()));
+        myPOnS2.Append(Extrema_POnSurf(U2, V2, PS2.Value()));
       }
     }
   }

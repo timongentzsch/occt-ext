@@ -15,6 +15,7 @@
 // commercial license or contractual agreement.
 
 #include <Adaptor3d_Surface.hxx>
+#include <BVH_Box.hxx>
 #include <Extrema_GenExtSS.hxx>
 #include <Extrema_POnSurf.hxx>
 #include <GeomGridEval_Surface.hxx>
@@ -25,6 +26,18 @@
 #include <Standard_OutOfRange.hxx>
 #include <StdFail_NotDone.hxx>
 #include <NCollection_Array1.hxx>
+
+//! Preserve the successive additions used to sample the surface and seed the solver.
+static NCollection_Array1<double> sampleParameters(int count, double first, double step)
+{
+  NCollection_Array1<double> parameters(1, count);
+  for (double& value : parameters)
+  {
+    value = first;
+    first += step;
+  }
+  return parameters;
+}
 
 //! This class represents distance objective function for surface / surface.
 class Extrema_FuncDistSS : public math_MultipleVarFunctionWithGradient
@@ -176,8 +189,6 @@ void Extrema_GenExtSS::Initialize(const Adaptor3d_Surface& S2,
                                   const double             Tol2)
 {
   myS2      = &S2;
-  mypoints1 = new NCollection_HArray2<gp_Pnt>(0, NbU + 1, 0, NbV + 1);
-  mypoints2 = new NCollection_HArray2<gp_Pnt>(0, NbU + 1, 0, NbV + 1);
   myusample = NbU;
   myvsample = NbV;
   myu2min   = U2min;
@@ -197,33 +208,9 @@ void Extrema_GenExtSS::Initialize(const Adaptor3d_Surface& S2,
   U0          = myu2min + U0 / 2.;
   V0          = myv2min + V0 / 2.;
 
-  // Build UV parameter arrays for batch evaluation
-  NCollection_Array1<double> aUParams(1, myusample);
-  NCollection_Array1<double> aVParams(1, myvsample);
-
-  double U = U0;
-  for (int NoU = 1; NoU <= myusample; NoU++, U += PasU)
-  {
-    aUParams.SetValue(NoU, U);
-  }
-  double V = V0;
-  for (int NoV = 1; NoV <= myvsample; NoV++, V += PasV)
-  {
-    aVParams.SetValue(NoV, V);
-  }
-
-  // Use batch grid evaluation for optimized surface point computation
-  GeomGridEval_Surface anEvaluator(*myS2);
-
-  const NCollection_Array2<gp_Pnt> aGrid = anEvaluator.EvaluateGrid(aUParams, aVParams);
-
-  for (int NoU = 1; NoU <= myusample; NoU++)
-  {
-    for (int NoV = 1; NoV <= myvsample; NoV++)
-    {
-      mypoints2->SetValue(NoU, NoV, aGrid.Value(NoU, NoV));
-    }
-  }
+  mypoints2 = new NCollection_HArray2<gp_Pnt>(
+    GeomGridEval_Surface(S2).EvaluateGrid(sampleParameters(myusample, U0, PasU),
+                                          sampleParameters(myvsample, V0, PasV)));
 }
 
 //=================================================================================================
@@ -253,10 +240,6 @@ void Extrema_GenExtSS::Perform(const Adaptor3d_Surface& S1,
   myv1sup = V1sup;
   mytol1  = Tol1;
 
-  double U1, V1, U2, V2;
-  int    NoU1, NoV1, NoU2, NoV2;
-  gp_Pnt P1, P2;
-
   // Parametrage de l echantillon sur S1
 
   double PasU1 = myu1sup - myu1min;
@@ -277,39 +260,9 @@ void Extrema_GenExtSS::Perform(const Adaptor3d_Surface& S1,
   U20          = myu2min + U20 / 2.;
   V20          = myv2min + V20 / 2.;
 
-  // Build UV parameter arrays for batch evaluation of S1
-  NCollection_Array1<double> aU1Params(1, myusample);
-  NCollection_Array1<double> aV1Params(1, myvsample);
-
-  U1 = U10;
-  for (NoU1 = 1; NoU1 <= myusample; NoU1++, U1 += PasU1)
-  {
-    aU1Params.SetValue(NoU1, U1);
-  }
-  V1 = V10;
-  for (NoV1 = 1; NoV1 <= myvsample; NoV1++, V1 += PasV1)
-  {
-    aV1Params.SetValue(NoV1, V1);
-  }
-
-  // Use batch grid evaluation for optimized surface point computation
-  GeomGridEval_Surface anEvaluator(S1);
-
-  const NCollection_Array2<gp_Pnt> aGrid = anEvaluator.EvaluateGrid(aU1Params, aV1Params);
-
-  for (NoU1 = 1; NoU1 <= myusample; NoU1++)
-  {
-    for (NoV1 = 1; NoV1 <= myvsample; NoV1++)
-    {
-      mypoints1->SetValue(NoU1, NoV1, aGrid.Value(NoU1, NoV1));
-    }
-  }
-
-  /*
-  b- Calcul des minima:
-     -----------------
-     b.a) Initialisations:
-  */
+  mypoints1 = new NCollection_HArray2<gp_Pnt>(
+    GeomGridEval_Surface(S1).EvaluateGrid(sampleParameters(myusample, U10, PasU1),
+                                          sampleParameters(myvsample, V10, PasV1)));
 
   math_Vector Tol(1, 4);
   Tol(1) = mytol1;
@@ -326,24 +279,37 @@ void Extrema_GenExtSS::Perform(const Adaptor3d_Surface& S1,
   UVsup(3) = myu2sup;
   UVsup(4) = myv2sup;
 
-  double distmin = RealLast(), distmax = 0.0, TheDist;
+  double distmin = RealLast(), distmax = 0.0;
 
   int    N1Umin = 0, N1Vmin = 0, N2Umin = 0, N2Vmin = 0;
-  gp_Pnt PP1min, PP2min;
   int    N1Umax = 0, N1Vmax = 0, N2Umax = 0, N2Vmax = 0;
-  gp_Pnt PP1max, PP2max;
 
-  for (NoU1 = 1, U1 = U10; NoU1 <= myusample; NoU1++, U1 += PasU1)
-  {
-    for (NoV1 = 1, V1 = V10; NoV1 <= myvsample; NoV1++, V1 += PasV1)
+  // Bound the samples of each isoparametric row. Visit the remaining pairs in their
+  // original order so equal extrema keep the same seed for the continuous solve.
+  NCollection_Array1<BVH_Box<double, 3>> rows(1, myusample);
+  for (int u = 1; u <= myusample; ++u)
+    for (int v = 1; v <= myvsample; ++v)
     {
-      P1 = mypoints1->Value(NoU1, NoV1);
-      for (NoU2 = 1, U2 = U20; NoU2 <= myusample; NoU2++, U2 += PasU2)
+      const auto& p = mypoints2->Value(u, v);
+      rows(u).Add(BVH_Vec3d(p.X(), p.Y(), p.Z()));
+    }
+
+  for (int NoU1 = 1; NoU1 <= myusample; ++NoU1)
+  {
+    for (int NoV1 = 1; NoV1 <= myvsample; ++NoV1)
+    {
+      const gp_Pnt& P1 = mypoints1->Value(NoU1, NoV1);
+      const BVH_Vec3d point(P1.X(), P1.Y(), P1.Z());
+      for (int NoU2 = 1; NoU2 <= myusample; ++NoU2)
       {
-        for (NoV2 = 1, V2 = V20; NoV2 <= myvsample; NoV2++, V2 += PasV2)
+        const auto d0 = point - rows(NoU2).CornerMin();
+        const auto d1 = rows(NoU2).CornerMax() - point;
+        const auto nearest = (-d0).cwiseMax(-d1).cwiseMax(BVH_Vec3d(0.0));
+        if (nearest.SquareModulus() >= distmin && d0.cwiseMax(d1).SquareModulus() <= distmax)
+          continue;
+        for (int NoV2 = 1; NoV2 <= myvsample; ++NoV2)
         {
-          P2      = mypoints2->Value(NoU2, NoV2);
-          TheDist = P1.SquareDistance(P2);
+          const double TheDist = P1.SquareDistance(mypoints2->Value(NoU2, NoV2));
           if (TheDist < distmin)
           {
             distmin = TheDist;
@@ -351,8 +317,6 @@ void Extrema_GenExtSS::Perform(const Adaptor3d_Surface& S1,
             N1Vmin  = NoV1;
             N2Umin  = NoU2;
             N2Vmin  = NoV2;
-            PP1min  = P1;
-            PP2min  = P2;
           }
           if (TheDist > distmax)
           {
@@ -361,8 +325,6 @@ void Extrema_GenExtSS::Perform(const Adaptor3d_Surface& S1,
             N1Vmax  = NoV1;
             N2Umax  = NoU2;
             N2Vmax  = NoV2;
-            PP1max  = P1;
-            PP2max  = P2;
           }
         }
       }
@@ -398,9 +360,6 @@ void Extrema_GenExtSS::Perform(const Adaptor3d_Surface& S1,
     math_FunctionSetRoot SR1(myF, Tol);
     SR1.Perform(myF, UV, UVinf, UVsup);
   }
-
-  // math_FunctionSetRoot SR1(myF, Tol);
-  // SR1.Perform(myF, UV, UVinf, UVsup);
 
   UV(1) = U10 + (N1Umax - 1) * PasU1;
   UV(2) = V10 + (N1Vmax - 1) * PasV1;
