@@ -1634,6 +1634,21 @@ Moreton and Séquin, *Functional optimization for fair surface design*, SIGGRAPH
 Dennis and Schnabel, *Numerical Methods for Unconstrained Optimization and Nonlinear Equations*,
 Prentice-Hall (1983).
 
+### Curvature-continuous corners between planar supports
+
+An extruded polynomial blend section cut by a plane is still a spline on the original basis.
+Its poles translate along the generators, and its Greville abscissae give the same parameters
+on the extrusion. Four such traces enclose a single tensor-sum surface when opposite traces
+translate. Comparing corresponding poles bounds their separation along the entire trace.
+
+For a regular corner with more than four sides, the projected generators divide the corner into
+parallelograms. Each boundary half must have the same Bernstein height profile in its local
+chart, with strictly increasing projected control abscissae. Tensor Hermite interpolation
+matches the section through second order along the outside and imposes reflection symmetry
+across each radial seam. The sectors share edges on both surfaces. The usual solid and curvature
+checks apply to the assembled result. The construction assumes equal section laws and radii,
+planar supports, and a coplanar ring of contact crossings.
+
 ### Planar boundary curves on exact sections
 
 For constant-radius sections on two regular surfaces, the equality of their offset

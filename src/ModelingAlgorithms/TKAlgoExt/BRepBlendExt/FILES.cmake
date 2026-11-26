@@ -4,6 +4,7 @@ set(OCCT_BRepBlendExt_FILES
   BRepBlendExt_Attach.cxx
   BRepBlendExt_Attach.hxx
   BRepBlendExt_AttachCorners.cxx
+  BRepBlendExt_CurvatureCorner.cxx
   BRepBlendExt_AttachFaces.cxx
   BRepBlendExt_AttachFolds.cxx
   BRepBlendExt_AttachMiters.cxx

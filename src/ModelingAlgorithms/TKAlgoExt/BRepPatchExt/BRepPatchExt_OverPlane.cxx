@@ -7,6 +7,7 @@
 
 #include <BRepPatchExt_Fill.hxx>
 #include <GeomAlgoExt_ModelTolerance.hxx>
+#include <GeomAlgoExt_TranslationSurface.hxx>
 
 #include <GeomAlgoExt_Cancel.hxx>
 #include <GeomAlgoExt_PatchRim.hxx>
@@ -154,17 +155,7 @@ std::optional<Built> sweptReference(const Asked&                          asked,
                                     const occ::handle<Geom_BSplineCurve>& cross,
                                     const gp_Pnt&                         a)
 {
-  NCollection_Array2<gp_Pnt> poles(1, rail->NbPoles(), 1, cross->NbPoles());
-  for (int i = 1; i <= rail->NbPoles(); ++i)
-    for (int j = 1; j <= cross->NbPoles(); ++j)
-      poles(i, j) = gp_Pnt(rail->Pole(i).XYZ() + cross->Pole(j).XYZ() - a.XYZ());
-  const occ::handle<Geom_BSplineSurface> surface = new Geom_BSplineSurface(poles,
-                                                                           rail->Knots(),
-                                                                           cross->Knots(),
-                                                                           rail->Multiplicities(),
-                                                                           cross->Multiplicities(),
-                                                                           rail->Degree(),
-                                                                           cross->Degree());
+  const auto surface = GeomAlgoExt::translationSurface(*rail, *cross, a);
   ShapeAnalysis_Surface                  project(surface);
   const auto                             layout = [&](const gp_Pnt& p) {
     return project.ValueOfUV(p, asked.limits.g0 * sectionProjection).XY();

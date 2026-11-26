@@ -18,6 +18,7 @@ Part of the [operations reference](../operations.md). Each entry gives the const
 - [Size](#size)
 - [Ordering, chart covariance and symmetric requests](#ordering-chart-covariance-and-symmetric-requests)
 - [Unproven](#unproven)
+- [Cyclic parabolic boundaries](#cyclic-parabolic-boundaries)
 - [Stock counterpart](#stock-counterpart)
 - [Source files](#source-files)
 
@@ -545,6 +546,17 @@ spikes pass more often). The flat G2 limit, the rules by which a ladder that has
 (`stillFalling`, `same`, `unruly`, which compare misses of unconverged nets and so depend on rounding and
 therefore on pose), the span and budget constants of the net, the `settled` share and the 0.17 slope limit are
 unproven.
+
+### Cyclic parabolic boundaries
+
+For a convex polygon inscribed in a circle, parabolic sides can share a quadratic height above
+their common footprint. The kernel checks the input polynomial along each side. When corner
+heights differ, Wachspress coordinates interpolate those heights linearly on each edge. A
+multiple of the product of the side lines adjusts the interior crown while fixing every side.
+The resulting polynomial or rational Bernstein surface goes through the ordinary trim and
+interior checks. Guided translating sections between free rails take their exact section
+surface when it meets the requested support and guide constraints.
+[Wachspress coordinates on convex polygons](https://doc.cgal.org/5.1.2/Barycentric_coordinates_2/index.html).
 
 ### Stock counterpart
 

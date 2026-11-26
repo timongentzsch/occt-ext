@@ -28,6 +28,7 @@ set(OCCT_GeomAlgoExt_FILES
   GeomAlgoExt_UniformKnots.hxx
   GeomAlgoExt_ModelTolerance.hxx
   GeomAlgoExt_Timing.hxx
+  GeomAlgoExt_TranslationSurface.hxx
 )
 
 # Native defaults must not resolve a WebAssembly host's imported hook symbols.

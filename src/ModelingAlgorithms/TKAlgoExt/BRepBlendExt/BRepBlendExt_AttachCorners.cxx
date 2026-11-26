@@ -309,6 +309,11 @@ void Attach::cornerPatch(size_t c)
       splitCorner(at, c);
       return;
     }
+    if (at.ends.size() > 3 && first.rail.law == Law::G2)
+    {
+      curvatureCorner(at, c);
+      return;
+    }
     if (at.ends.size() != 3)
       fail(op,
            unsupported_geometry,
@@ -1419,7 +1424,6 @@ void Attach::splitCornerFaces(const Corner&       at,
                               const gp_XYZ&       centrePoint)
 {
   constexpr int degree    = CentralSplit::degree;
-  const Piece&  first     = pieces[at.ends[0].first];
   const int     count     = cs.count;
   const gp_XYZ& V         = cs.V;
   const auto&   X         = cs.X;
@@ -1516,6 +1520,18 @@ void Attach::splitCornerFaces(const Corner&       at,
        OnSurface{segment2d(gp_Pnt2d(0, 1), gp_Pnt2d(1, 1)), Handle(Geom_Surface)(surface[i]), {}}},
       tolerance);
   }
+  finishCornerParts(at, c, X, surface, ends, inner, outwardAt);
+}
+
+void Attach::finishCornerParts(const Corner&                                        at,
+                               size_t                                               c,
+                               const std::vector<TopoDS_Vertex>&                    X,
+                               const std::vector<occ::handle<Geom_BSplineSurface>>& surface,
+                               const std::vector<std::array<TopoDS_Edge, 2>>&       ends,
+                               const std::vector<TopoDS_Edge>&                      inner,
+                               const std::vector<gp_Vec>&                           outwardAt)
+{
+  const int                count = static_cast<int>(at.ends.size());
   std::vector<TopoDS_Face> faces(count);
   for (int q = 0; q < count; ++q)
   {
@@ -1532,13 +1548,16 @@ void Attach::splitCornerFaces(const Corner&       at,
     builder.Add(faces[q], wire);
     // Facing out of the body, as the face it is tangent to at its crossing does: there its sides
     // leave along both blends' edges, in that face.
-    gp_Pnt at;
+    gp_Pnt point;
     gp_Vec du, dv;
-    surface[q]->D1(0, 0, at, du, dv);
+    surface[q]->D1(0, 0, point, du, dv);
     if (du.Crossed(dv).Dot(outwardAt[q]) < 0)
       faces[q].Reverse();
     if (faces[q].Orientation() != faces[0].Orientation())
-      fail(op, no_solution, "the faces of a corner's split do not face one way", {first.rail.edge});
+      fail(op,
+           no_solution,
+           "the faces of a corner's split do not face one way",
+           {pieces[at.ends.front().first].rail.edge});
   }
   // Each blend's end: its two halves from side 0's corner to side 1's.
   for (int i = 0; i < count; ++i)

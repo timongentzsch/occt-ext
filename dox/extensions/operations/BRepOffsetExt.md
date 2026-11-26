@@ -88,6 +88,19 @@ tangent neighbour that stays; a move of only some faces keeps the engine's route
 own parameters: a plane translated; a cylinder, cone, sphere or torus with the same axes and `(u, v)`, since
 `S(u, v) + d n(u, v)` is again such a surface in those parameters; otherwise `Geom_OffsetSurface`.
 
+#### Spline surfaces with a one-directional crease
+
+When a uniform whole-solid offset cannot be assembled, a spline with full-multiplicity
+interior knots in one direction can be cut into smooth spans. Each span is offset on its own
+and approximated within a share of the face tolerance. Knot insertion puts adjacent boundary
+curves on the same basis, so their control-point separation bounds the join along the seam.
+For a displacement of magnitude `d`, closing a chord of length `c` is allowed only when
+`c² ≤ 4 |d| (tolerance − 2 fitError)`. The reconstructed solid still passes the signed-distance,
+intersection and clearance checks against the original body. Where a vertex separates, two
+contacts and their connecting strip describe the changed topology.
+[OCCT surface approximation](https://occt3d.com/dev/doc/refman/html/class_geom_convert___approx_surface.html)
+and [B-spline knot insertion](https://occt3d.com/dev/doc/refman/html/class_geom___b_spline_surface.html).
+
 #### Tangent edges
 
 If two faces have the same normal n along an edge c and move by the same d, the point `c + d n` lies on both

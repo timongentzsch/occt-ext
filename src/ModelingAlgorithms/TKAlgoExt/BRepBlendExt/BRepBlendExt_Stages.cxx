@@ -809,19 +809,22 @@ void Blend::vertexBlend(const TopoDS_Vertex&                    vertex,
   // Rounds of one radius make the rolling ball's corner (below); conics of one shape, all convex
   // or all concave, one corner bounded by their ends in turn (Attach::splitCorner).
   const Rail& leadRail = pieces[meeting[0].first].rail;
-  bool        rounds = true, conics = true;
+  bool        rounds = true, conics = true, curvature = leadRail.law == Law::G2;
   for (const auto& [k, end] : meeting)
   {
     const Rail& rail = pieces[k].rail;
     rounds &= rail.law == Law::Conic && std::abs(rail.rho - 0.5) < limit::equal
               && std::abs(rail.s[0].distance - r) < limit::equal * scale
               && std::abs(rail.s[1].distance - r) < limit::equal * scale && rail.sigma == sigma;
+    curvature &= rail.law == Law::G2 && rail.sigma == sigma
+                 && std::abs(rail.rho - leadRail.rho) < limit::equal
+                 && std::abs(rail.s[0].distance - r) < limit::equal * scale
+                 && std::abs(rail.s[1].distance - r) < limit::equal * scale;
     conics &= rail.law == Law::Conic && std::abs(rail.rho - leadRail.rho) < limit::equal
               && rail.sigma == sigma;
   }
-  if (!rounds && !conics)
-    refuse("where more than three blended edges meet, only the corner of rounds of one "
-           "radius, all convex or all concave, is blended");
+  if (!rounds && !conics && !curvature)
+    refuse("a multi-sided corner requires compatible section laws and one convexity");
   // The faces round the vertex in turn: after[i] is the end of the blend between ring[i] and ring[i
   // + 1].
   const int                        count = int(meeting.size());

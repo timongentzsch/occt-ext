@@ -144,6 +144,14 @@ struct Attach
   std::pair<TopoDS_Vertex, double> contactsCross(const Corner& at, int i, int j);
   void                             splitCorner(const Corner& at, size_t c);
   //! The central split's construction (defined beside splitCorner).
+  void curvatureCorner(const Corner& at, size_t c);
+  void finishCornerParts(const Corner&                                        at,
+                         size_t                                               c,
+                         const std::vector<TopoDS_Vertex>&                    crossings,
+                         const std::vector<occ::handle<Geom_BSplineSurface>>& surfaces,
+                         const std::vector<std::array<TopoDS_Edge, 2>>&       ends,
+                         const std::vector<TopoDS_Edge>&                      inner,
+                         const std::vector<gp_Vec>&                           outwardAt);
   struct CentralSplit;
   //! Each blend's end at the corner as a homogeneous cubic on its sheet, from crossing to crossing.
   void splitCornerEnds(const Corner& at, CentralSplit& cs);
