@@ -1,5 +1,7 @@
 set(OCCT_BRepOffsetExt_FILES_LOCATION "${CMAKE_CURRENT_LIST_DIR}")
 set(OCCT_BRepOffsetExt_FILES
+  BRepOffsetExt_CreasedSurface.cxx
+  BRepOffsetExt_CreasedSurface.hxx
   BRepOffsetExt_Defeature.cxx
   BRepOffsetExt_Focal.cxx
   BRepOffsetExt_Focal.hxx

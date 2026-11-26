@@ -36,6 +36,7 @@
 // was extended to meet its neighbours lies beyond its old bounds.
 
 #include <BRepOffsetExt_Kept.hxx>
+#include <BRepOffsetExt_CreasedSurface.hxx>
 #include <BRepFill.hxx>
 #include <BRepTools_WireExplorer.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
@@ -1184,6 +1185,7 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape& body,
                                        double              tolerance,
                                        Lineage&            lineage,
                                        std::string&        why,
+                                       bool                joinCreases,
                                        bool                splitContacts,
                                        bool&               separatedContact)
 {
@@ -1191,6 +1193,7 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape& body,
   Handle(Plan) plan = new Plan;
   const double accuracy = 1e-3 * tolerance;
 
+  bool joined = false;
   // Faces.
   for (TopExp_Explorer all(body, TopAbs_FACE); all.More(); all.Next())
   {
@@ -1219,6 +1222,13 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape& body,
       {
         m.surface     = BRepOffset::Surface(basis, along, status, true);
         m.approximate = true;
+        if (joinCreases && status == BRepOffset_Good && !m.surface.IsNull())
+          if (const auto spline = offsetAcrossKnots(face, basis, along, tolerance))
+          {
+            m.surface = spline;
+            m.approximate = false;
+            joined = true;
+          }
       }
       if (status != BRepOffset_Good || m.surface.IsNull())
       {
@@ -1228,6 +1238,9 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape& body,
     }
     plan->faces.Bind(face, m);
   }
+
+  if (joinCreases && !joined)
+    return {};
 
   Adjacency facesOfEdge, edgesOfVertex, facesOfVertex;
   TopExp::MapShapesAndUniqueAncestors(body, TopAbs_EDGE, TopAbs_FACE, facesOfEdge);
@@ -2487,6 +2500,17 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape& body,
   return result;
 }
 
+TopoDS_Shape keptOffsetAcrossCreases(const TopoDS_Shape& body,
+                                     const FaceSet& moved,
+                                     double distance,
+                                     double tolerance,
+                                     Lineage& lineage)
+{
+  bool separated = false;
+  std::string why;
+  return offsetWithContacts(body, moved, distance, tolerance, lineage, why, true, true, separated);
+}
+
 TopoDS_Shape keptOffset(const TopoDS_Shape& body,
                         const FaceSet&      moved,
                         double              distance,
@@ -2495,7 +2519,7 @@ TopoDS_Shape keptOffset(const TopoDS_Shape& body,
                         std::string&        why)
 {
   bool separatedContact = false;
-  auto result = offsetWithContacts(body, moved, distance, tolerance, lineage, why, false,
+  auto result = offsetWithContacts(body, moved, distance, tolerance, lineage, why, false, false,
                                    separatedContact);
   if (!result.IsNull())
     return result;
@@ -2504,7 +2528,7 @@ TopoDS_Shape keptOffset(const TopoDS_Shape& body,
   Lineage recovered(lineage);
   try
   {
-    result = offsetWithContacts(body, moved, distance, tolerance, recovered, why, true, separatedContact);
+    result = offsetWithContacts(body, moved, distance, tolerance, recovered, why, false, true, separatedContact);
   }
   catch (const Standard_Failure&)
   {

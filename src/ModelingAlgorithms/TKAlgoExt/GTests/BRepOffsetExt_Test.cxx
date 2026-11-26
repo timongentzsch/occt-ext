@@ -5,6 +5,7 @@
 // of its input: a box, a cylinder, a box with a boss.
 
 #include "BRepExtTest_Support.hxx"
+#include <BRepOffsetExt_CreasedSurface.hxx>
 
 #include <BRepOffsetExt_Kept.hxx>
 #include <BRepOffset_MakeOffset.hxx>
@@ -1738,6 +1739,61 @@ TEST(BRepOffsetExt, ClosedIntersectionBoundariesRetainEdgeAndClosureVertexHistor
             }
           }
           EXPECT_EQ(claimed.Extent(), after.Extent());
+        }
+      }
+}
+
+TEST(BRepOffsetExt, OneSidedSplineOffsetsMeetTheTwoHalfPlanesAtTheRequestedDistance)
+{
+  // A projection onto a half-plane ends at the crease if its perpendicular
+  // foot lands outside that half-plane. This also checks both sides of the join.
+  for (double scale : {0.1, 1.0, 10.0})
+    for (double slope : {0.0, 0.001, 0.005, 0.3})
+      for (bool exchange : {false, true})
+      {
+        const double               tolerance = 1e-6 * scale;
+        NCollection_Array2<gp_Pnt> poles(1, 3, 1, 2);
+        for (int i = 1; i <= 3; ++i)
+          for (int j = 1; j <= 2; ++j)
+            poles(i, j) =
+              gp_Pnt((i - 2) * scale, (2 * j - 3) * scale, i == 3 ? slope * scale : 0.0);
+        NCollection_Array1<double> uk(1, 3), vk(1, 2);
+        NCollection_Array1<int>    um(1, 3), vm(1, 2);
+        uk(1) = vk(1) = -1.;
+        uk(2)         = 0.;
+        uk(3) = vk(2) = 1.;
+        um.Init(2);
+        um(2) = 1;
+        vm.Init(2);
+        const occ::handle<Geom_BSplineSurface> roof =
+          new Geom_BSplineSurface(poles, uk, vk, um, vm, 1, 1);
+        if (exchange)
+          roof->ExchangeUV();
+        const TopoDS_Face face = BRepBuilderAPI_MakeFace(roof, tolerance);
+        for (double distance : {-0.05 * scale, 0.05 * scale})
+        {
+          SCOPED_TRACE(::testing::Message()
+                       << scale << " " << slope << " " << distance << " " << exchange);
+          const auto skin = BRepExt::offsetAcrossKnots(face, roof, distance, tolerance);
+          if (slope == 0.3)
+          {
+            EXPECT_TRUE(skin.IsNull());
+            continue;
+          }
+          ASSERT_FALSE(skin.IsNull());
+          const double signedDistance = exchange ? -distance : distance;
+          for (double along : {-0.8, 0.0, 0.7})
+            for (int i = -20; i <= 20; ++i)
+            {
+              const double across = 0.045 * i;
+              const auto   p = exchange ? skin->Value(along, across) : skin->Value(across, along);
+              const double x = p.X(), z = p.Z(), seam = std::hypot(x, z);
+              const double left = x <= 0 ? std::abs(z) : seam;
+              const double right =
+                x + slope * z >= 0 ? std::abs(z - slope * x) / std::hypot(1., slope) : seam;
+              EXPECT_NEAR(std::min(left, right), std::abs(distance), tolerance);
+              EXPECT_GT((z - slope * std::max(0., x)) * signedDistance, 0.);
+            }
         }
       }
 }

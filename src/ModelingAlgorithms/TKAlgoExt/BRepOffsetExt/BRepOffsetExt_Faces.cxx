@@ -42,6 +42,7 @@
 #include <BRepToolsExt_Operations.hxx>
 
 #include <BRepAdaptor_Surface.hxx>
+#include <BRepBuilderAPI_Copy.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
 #include <Bnd_Box.hxx>
@@ -63,6 +64,8 @@
 #include <algorithm>
 #include <cmath>
 #include <optional>
+
+#include <utility>
 
 namespace BRepExt
 {
@@ -221,6 +224,41 @@ struct Moved
   Lineage      faces;
 };
 
+//! Split a crease into separate faces when one carrier cannot represent its offset.
+std::optional<Moved> offsetDividedFaces(const TopoDS_Shape& body,
+                                        const FaceSet&      selected,
+                                        double              distance,
+                                        double              tolerance)
+{
+  // Shape division may attach pcurves to the edges it reuses.
+  BRepBuilderAPI_Copy copy(body, false, false);
+  Lineage             lineage(body);
+  lineage.through(copy);
+  const auto divided = dividedAtC0(copy.Shape(), lineage);
+  if (divided.IsNull() || divided.IsSame(copy.Shape()))
+    return {};
+  FaceSet parts;
+  for (TopExp_Explorer face(divided, TopAbs_FACE); face.More(); face.Next())
+    parts.Add(face.Current());
+  if (parts.Extent() <= selected.Extent() || !BRepCheck_Analyzer(divided).IsValid())
+    return {};
+  Lineage     moved(divided);
+  std::string why;
+  const auto  shape = keptOffset(divided, parts, distance, tolerance, moved, why);
+  if (shape.IsNull())
+    return {};
+  lineage.then(moved);
+  // The split changes the domains of the source faces. Check the resulting skin
+  // against the original solid as well, including any newly generated contact strips.
+  std::vector<TopoDS_Shape> skin;
+  for (TopExp_Explorer face(shape, TopAbs_FACE); face.More(); face.Next())
+    skin.push_back(face.Current());
+  const double minimum = std::abs(distance) - clearanceSlack * tolerance;
+  if (!clearance(skin, body, {}, 0, minimum).satisfies(minimum))
+    return {};
+  return Moved{shape, std::move(lineage)};
+}
+
 //! `moved` of `body` along their normals by `distance`, by the first of the three ways that
 //! has a result. Fails, naming the faces, where none has.
 Moved moveFaces(const TopoDS_Shape&              body,
@@ -294,6 +332,29 @@ Moved moveFaces(const TopoDS_Shape&              body,
   const TopoDS_Shape swept = sweepFaces(body, moved, distance, tolerance, faces, refused, at);
   if (!swept.IsNull())
     return {swept, faces};
+  if (solid && every)
+  {
+    Lineage recovered(body);
+    try
+    {
+      const auto shape = keptOffsetAcrossCreases(body, set, distance, tolerance, recovered);
+      if (!shape.IsNull())
+        return {shape, std::move(recovered)};
+    }
+    catch (const Standard_Failure&)
+    {
+      checkCancelled(op);
+    }
+    try
+    {
+      if (auto divided = offsetDividedFaces(body, set, distance, tolerance))
+        return std::move(*divided);
+    }
+    catch (const Standard_Failure&)
+    {
+      checkCancelled(op);
+    }
+  }
   if (tangent)
     fail(op,
          refused.empty() ? no_solution : unsupported_geometry,
