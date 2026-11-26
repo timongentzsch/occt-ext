@@ -49,6 +49,71 @@ struct AddressHash
     return opencascade::hashBytes(a.data(), static_cast<int>(sizeof(int) * a.size()));
   }
 };
+
+int nextIndex(int index, int length)
+{
+  return index == length ? 1 : index + 1;
+}
+
+struct ZoneContact
+{
+  int  zone     = 0;
+  int  before   = 0; // Insert before this boundary point in the existing zone.
+  int  incoming = 0; // First matching point in the incoming zone.
+  bool edge     = false;
+  bool reverse  = false;
+};
+
+// Prefer a common edge to a lone point. The order of traversal selects the first
+// common edge, or the last common point when no edge is shared.
+ZoneContact contactWith(const NCollection_Sequence<Intf_TangentZone>& zones,
+                        const Intf_TangentZone&                       incoming)
+{
+  const int                                                  count = incoming.NumberOfPoints();
+  std::unordered_map<Address, std::vector<int>, AddressHash> occurrences;
+  // Fresh mesh cells have three or four corners. Only merged zones need an index.
+  if (count > 4 && !zones.IsEmpty())
+  {
+    occurrences.reserve(count);
+    for (int j = 1; j <= count; ++j)
+      occurrences[addressOf(incoming.GetPoint(j))].push_back(j);
+  }
+
+  ZoneContact contact;
+  for (int z = 1; z <= zones.Length(); ++z)
+  {
+    const auto& zone   = zones(z);
+    const int   length = zone.NumberOfPoints();
+    for (int i = 1; i <= length; ++i)
+    {
+      const auto& point = zone.GetPoint(i);
+      const auto  match = [&](int j) {
+        const auto& adjacent = incoming.GetPoint(nextIndex(j, count));
+        const int   previous = i == 1 ? length : i - 1;
+        const int   next     = nextIndex(i, length);
+        const bool  against  = zone.GetPoint(previous).IsEqual(adjacent);
+        const bool  along    = !against && zone.GetPoint(next).IsEqual(adjacent);
+        contact              = {z, along ? next : i, j, against || along, along};
+        return contact.edge;
+      };
+      if (occurrences.empty())
+      {
+        for (int j = 1; j <= count; ++j)
+          if (point.IsEqual(incoming.GetPoint(j)) && match(j))
+            return contact;
+      }
+      else
+      {
+        const auto found = occurrences.find(addressOf(point));
+        if (found != occurrences.end())
+          for (int j : found->second)
+            if (match(j))
+              return contact;
+      }
+    }
+  }
+  return contact;
+}
 } // namespace
 
 //=======================================================================
@@ -81,119 +146,39 @@ void Intf_Interference::SelfInterference(const bool Self)
 
 bool Intf_Interference::Insert(const Intf_TangentZone& LaZone)
 {
-  if (myTZones.Length() <= 0)
+  const Intf_TangentZone* incoming = &LaZone;
+  Intf_TangentZone        merged;
+  for (;;)
   {
-    return false;
-  }
-  int  lzin     = 0;                       // Index in the list of the zone of interest.
-  int  lunp     = 0;                       // Index of the 1st stop point in this zone.
-  int  lotp     = 0;                       // Index of the 2nd stop point in this zone.
-  int  lunl     = 0;                       // Index of the 1st point of the new zone.
-  int  lotl     = 0;                       // Index of the 2nd point of the new zone.
-  bool same     = false;                   // Search direction of the stop of the new zone.
-  bool Inserted = true;                    // Has the insertion succeeded ?
-  int  nplz     = LaZone.NumberOfPoints(); // in the new zone
-
-  // Most fresh zones are triangles. Merged zones can contain thousands of points.
-  // Retain their boundary order, including repeated addresses at a point contact.
-  std::unordered_map<Address, std::vector<int>, AddressHash> occurrences;
-  if (nplz > 4)
-  {
-    occurrences.reserve(nplz);
-    for (int j = 1; j <= nplz; ++j)
-      occurrences[addressOf(LaZone.GetPoint(j))].push_back(j);
-  }
-
-  for (int iz = 1; iz <= myTZones.Length() && lotp == 0; ++iz)
-  {
-    const Intf_TangentZone& zone = myTZones(iz);
-    const int               npcz = zone.NumberOfPoints();
-    for (int i = 1; i <= npcz && lotp == 0; ++i)
+    const ZoneContact contact = contactWith(myTZones, *incoming);
+    if (contact.zone == 0)
     {
-      const auto& point = zone.GetPoint(i);
-      const auto  match = [&](int j) {
-        lzin                 = iz;
-        lunp                 = i;
-        lunl                 = j;
-        const int   next     = j == nplz ? 1 : j + 1;
-        const auto& endpoint = LaZone.GetPoint(next);
-        const int   before   = i == 1 ? npcz : i - 1;
-        const int   after    = i == npcz ? 1 : i + 1;
-        if (zone.GetPoint(before).IsEqual(endpoint))
-        {
-          lunp = before;
-          lotp = i;
-          lotl = next;
-          same = false;
-        }
-        else if (zone.GetPoint(after).IsEqual(endpoint))
-        {
-          lotp = after;
-          lotl = next;
-          same = true;
-        }
-        return lotp != 0;
-      };
-      if (occurrences.empty())
-      {
-        for (int j = 1; j <= nplz; ++j)
-          if (point.IsEqual(LaZone.GetPoint(j)) && match(j))
-            break;
-      }
-      else
-      {
-        const auto found = occurrences.find(addressOf(point));
-        if (found != occurrences.end())
-          for (int j : found->second)
-            if (match(j))
-              break;
-      }
+      if (incoming == &LaZone)
+        return false;
+      myTZones.Append(std::move(merged));
+      return true;
     }
-  }
 
-  int Ilc;
-  if (lotp != 0)
-  {
-    for (Ilc = lotl + 1; (((Ilc - 1) % nplz) + 1) != lunl; Ilc++)
+    // At a shared edge, splice just the remaining arc. At a shared point, walk
+    // the entire incoming loop and return to the contact before resuming this one.
+    auto&     zone   = myTZones(contact.zone);
+    const int count  = incoming->NumberOfPoints();
+    const int extra  = contact.edge ? count - 2 : count + 1;
+    int       source = contact.incoming, before = contact.before;
+    if (contact.edge)
+      source = nextIndex(nextIndex(source, count), count);
+    for (int i = 0; i < extra; ++i)
     {
-      myTZones(lzin).InsertBefore(lotp, LaZone.GetPoint(((Ilc - 1) % nplz) + 1));
-      if (!same)
-      {
-        lotp++;
-      }
+      zone.InsertBefore(before, incoming->GetPoint(source));
+      source = nextIndex(source, count);
+      if (!contact.reverse)
+        ++before;
     }
+    // A union may touch further zones. Keep their sequence order as each is joined.
+    merged = std::move(zone);
+    myTZones.Remove(contact.zone);
+    incoming = &merged;
   }
-
-  else if (lunp > 0)
-  {
-    bool loop = false;
-    for (Ilc = lunl;; Ilc++)
-    {
-      myTZones(lzin).InsertBefore(lunp, LaZone.GetPoint((((Ilc - 1) % nplz) + 1)));
-      lunp++;
-      if (loop && (((Ilc - 1) % nplz) + 1) == lunl)
-      {
-        break;
-      }
-      loop = true;
-    }
-  }
-
-  else
-  {
-    Inserted = false;
-  }
-
-  if (Inserted)
-  {
-    Intf_TangentZone theNew = std::move(myTZones(lzin));
-    myTZones.Remove(lzin);
-    if (!Insert(theNew))
-    {
-      myTZones.Append(std::move(theNew));
-    }
-  }
-  return Inserted;
 }
 
 //=================================================================================================
