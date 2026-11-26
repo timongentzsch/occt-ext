@@ -692,13 +692,15 @@ Built PlaneFill::chooseFill()
     if (wished.measured.within)
       return wished;
   }
+  // A planar section between two open rails can describe the whole surface by
+  // translation. Prefer that construction when it meets every original constraint.
+  if (!asked.guides.empty())
+    if (const auto section = sectionFill())
+      return *section;
   const Built strict = ladderFit(false, direction == 0 ? static_cast<int>(std::size(ladder)) : 1);
   if (!strict.measured.within && order == 2 && graphSupports)
     if (const auto complete = completeHessian())
       return *complete;
-  if (!strict.measured.within && !asked.guides.empty())
-    if (const auto reference = sectionFill())
-      return *reference;
   if (order > 0)
     return tangentFill(strict);
   return looseOrStrict(strict);
@@ -1369,8 +1371,7 @@ std::optional<Built> PlaneFill::sectionFill() const
 {
   try
   {
-    if (const auto reference = sectionReference(asked, frame))
-      return *reference;
+    return sectionReference(asked, frame);
   }
   catch (const Failure& failure)
   {
