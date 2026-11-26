@@ -13,7 +13,7 @@ measured runs, reported as median, minimum and maximum. The method and the cavea
 | --- | --- |
 | `operation-benchmark.sh`, `operation-benchmark.cxx` | Whole operations of `TKAlgoExt` against stock OCCT and stock followed by the same validity check, on inputs with a closed-form answer. One row per operation, input and implementation. |
 | `operation-chart.py` | Draws the output of `operation-benchmark.sh` as the grouped bar chart `dox/extensions/operation-benchmark.svg` (SVG, no dependencies). |
-| `benchmark.sh`, `benchmark.cxx` | CPU time of stock operations that the corrections speed up or fix (properties, face classification, fillet, mesh) on the benchmark plate and sphere. Prints one JSON line per case. |
+| `benchmark.sh`, `benchmark.cxx` | Process CPU time for spline grid evaluation and projection, plate properties, face classification, fillets and meshing. The spline cases use a knot-refined parabolic surface with an analytic reference. Prints one JSON line per case. |
 | `compare.sh` | Builds a base and a candidate revision in two git worktrees and runs `benchmark.sh` on each, to measure a correction against the commit before it. |
 | `module-benchmark.sh` | Runs `FAMILY-benchmark.cxx` (family `spline-fit`, `patch-chart` or `fit-aux`) against this tree and against a stock build. |
 | `spline-fit-benchmark.sh`, `spline-fit-benchmark.cxx` | Constrained tensor-spline fit (`GeomAlgoExt_PatchFit`) against `GeomPlate`, on boundary nets of known surfaces. |

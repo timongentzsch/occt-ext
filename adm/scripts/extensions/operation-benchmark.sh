@@ -9,8 +9,7 @@
 set -euo pipefail
 build="${1:?usage: operation-benchmark.sh NATIVE_BUILD_DIRECTORY}"
 here="$(cd "$(dirname "$0")" && pwd)"
-mapfile -t libs < <(find "$build" -name 'libTK*.a' -print | sort)
-out="$(mktemp -d)/operation-benchmark"
-c++ -std=c++17 -O3 -I"$build/include/opencascade" "$here/operation-benchmark.cxx" \
-  -Wl,--start-group "${libs[@]}" -Wl,--end-group -pthread -ldl -o "$out"
-"$out"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+"$here/compile-benchmark.sh" "$build" "$here/operation-benchmark.cxx" "$work/operation-benchmark"
+"$work/operation-benchmark"

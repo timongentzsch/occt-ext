@@ -6,18 +6,5 @@
 # Both are native static Release builds with TKGeomAlgo; the stock one is of the base commit b8f597c6.
 set -euo pipefail
 
-candidate="$(cd "${1:?Usage: spline-fit-benchmark.sh FORK_BUILD STOCK_BASE_BUILD}" && pwd)"
-stock="$(cd "${2:?Supply a separate stock b8f597c6 Release build}" && pwd)"
 here="$(cd "$(dirname "$0")" && pwd)"
-
-for variant in candidate stock; do
-  build="${!variant}"
-  flags=()
-  [[ "$variant" != stock ]] || flags+=(-DOCCT_EXTENSION_STOCK_ONLY)
-  mapfile -t archives < <(find "$build" -name 'libTK*.a' -print | sort)
-  "${CXX:-c++}" -std=c++17 -O3 "${flags[@]}" -I"$build/include/opencascade" \
-    "$here/spline-fit-benchmark.cxx" \
-    -Wl,--start-group "${archives[@]}" -Wl,--end-group -pthread -ldl \
-    -o "$build/spline-fit-benchmark-$variant"
-  "$build/spline-fit-benchmark-$variant"
-done
+exec "$here/module-benchmark.sh" spline-fit "$@"

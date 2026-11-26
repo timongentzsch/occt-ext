@@ -13,7 +13,12 @@
 #include <BRep_Tool.hxx>
 #include <BRep_Builder.hxx>
 #include <ElSLib.hxx>
+#include <Geom_BezierSurface.hxx>
+#include <Geom_BSplineSurface.hxx>
 #include <Geom_Plane.hxx>
+#include <GeomConvert.hxx>
+#include <GeomGridEval_BSplineSurface.hxx>
+#include <ShapeAnalysis_Surface.hxx>
 #include <GProp_GProps.hxx>
 #include <Poly_Triangulation.hxx>
 #include <Precision.hxx>
@@ -44,8 +49,9 @@ void Measure(const char* theName,
     const std::clock_t aStart = std::clock();
     aResult                   = theOperation();
     const double aMs          = 1000.0 * (std::clock() - aStart) / CLOCKS_PER_SEC;
-    if (std::isfinite(theExpected) && std::abs(aResult - theExpected) > Precision::Confusion())
-      throw std::runtime_error("result violates analytic volume oracle");
+    if (!std::isfinite(aResult)
+        || (std::isfinite(theExpected) && std::abs(aResult - theExpected) > Precision::Confusion()))
+      throw std::runtime_error("result violates benchmark oracle");
     if (i != 0)
       aTimes.push_back(aMs); // one warmup, ten observations
   }
@@ -56,8 +62,64 @@ void Measure(const char* theName,
             << ",\"value\":" << aResult << "}\n";
 }
 
+// Knot insertion preserves S(u,v) = (u, v, 4u(1-u)). The dense representation
+// exercises span traversal and the first inverse on a newly opened face.
+static void MeasureSpline()
+{
+  NCollection_Array2<gp_Pnt> aPoles(1, 3, 1, 2);
+  for (int v = 1; v <= 2; ++v)
+  {
+    aPoles(1, v) = gp_Pnt(0, v - 1, 0);
+    aPoles(2, v) = gp_Pnt(0.5, v - 1, 2);
+    aPoles(3, v) = gp_Pnt(1, v - 1, 0);
+  }
+  const auto aSpline = GeomConvert::SurfaceToBSplineSurface(new Geom_BezierSurface(aPoles));
+  for (int i = 1; i < 64; ++i)
+    aSpline->InsertUKnot(i / 64.0, 1, 0.0);
+  for (int j = 1; j < 80; ++j)
+    aSpline->InsertVKnot(j / 80.0, 1, 0.0);
+
+  NCollection_Array1<double> aU(1, 257), aV(1, 193);
+  double                     aSum = 0;
+  for (int i = 1; i <= aU.Length(); ++i)
+  {
+    aU(i) = double(i - 1) / (aU.Length() - 1);
+    aSum += 4 * aU(i) * (1 - aU(i));
+  }
+  for (int j = 1; j <= aV.Length(); ++j)
+    aV(j) = double(j - 1) / (aV.Length() - 1);
+  const GeomGridEval_BSplineSurface anEvaluator(aSpline);
+  Measure(
+    "spline-grid-d0",
+    [&] {
+      const auto aGrid = anEvaluator.EvaluateGrid(aU, aV);
+      double     sum   = 0;
+      for (int i = 1; i <= aU.Length(); ++i)
+        for (int j = 1; j <= aV.Length(); ++j)
+          sum += aGrid(i, j).Z();
+      return sum;
+    },
+    aSum * aV.Length());
+
+  Measure(
+    "spline-first-inverse",
+    [&] {
+      double aMaxGap = 0;
+      for (const gp_Pnt2d uv : {gp_Pnt2d(0.17, 0.83), gp_Pnt2d(0.79, 0.04), gp_Pnt2d(0.63, 0.51)})
+      {
+        ShapeAnalysis_Surface aProjector(aSpline);
+        const gp_Pnt          aPoint(uv.X(), uv.Y(), 4 * uv.X() * (1 - uv.X()));
+        const auto            aFound = aProjector.ValueOfUV(aPoint, 1.e-9);
+        aMaxGap                      = std::max(aMaxGap, aFound.Distance(uv));
+      }
+      return aMaxGap;
+    },
+    0.0);
+}
+
 int main()
 {
+  MeasureSpline();
   TopoDS_Compound aTools;
   BRep_Builder    aBuilder;
   aBuilder.MakeCompound(aTools);

@@ -21,12 +21,11 @@ here="$(cd "$(dirname "$0")" && pwd)"
 
 for variant in candidate stock; do
   build="${!variant}"
-  flags=()
-  [[ "$variant" != stock ]] || flags+=(-DOCCT_EXTENSION_STOCK_ONLY)
-  mapfile -t archives < <(find "$build" -name 'libTK*.a' -print | sort)
-  "${CXX:-c++}" -std=c++17 -O3 "${flags[@]}" -I"$build/include/opencascade" \
-    "$here/$family-benchmark.cxx" \
-    -Wl,--start-group "${archives[@]}" -Wl,--end-group -pthread -ldl \
-    -o "$build/$family-benchmark-$variant"
-  "$build/$family-benchmark-$variant"
+  output="$build/$family-benchmark-$variant"
+  set --
+  if [[ "$variant" == stock ]]; then
+    set -- -DOCCT_EXTENSION_STOCK_ONLY
+  fi
+  "$here/compile-benchmark.sh" "$build" "$here/$family-benchmark.cxx" "$output" "$@"
+  "$output"
 done
