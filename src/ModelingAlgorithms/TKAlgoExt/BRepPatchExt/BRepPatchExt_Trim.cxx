@@ -514,21 +514,21 @@ struct TraceSpan
 
 //! Measure the spatial error of the trim in each knot span, independently of the gap
 //! between the input curve and the surface itself.
-double readBeside(const occ::handle<Geom2d_BSplineCurve>& flat,
-                  const occ::handle<Geom_BSplineSurface>& surface,
-                  const Side&                             side,
-                  const NCollection_Array1<double>&       sequence,
-                  double                                  first,
-                  double                                  last,
-                  const std::function<gp_XY(double)>&     parameterLayout,
-                  Rim&                                    rim,
-                  std::vector<TraceSpan>&                 spans)
+std::pair<double, double> readBeside(const occ::handle<Geom2d_BSplineCurve>& flat,
+                                     const occ::handle<Geom_BSplineSurface>& surface,
+                                     const Side&                             side,
+                                     const NCollection_Array1<double>&       sequence,
+                                     double                                  first,
+                                     double                                  last,
+                                     const std::function<gp_XY(double)>&     parameterLayout,
+                                     Rim&                                    rim,
+                                     std::vector<TraceSpan>&                 spans)
 {
   const int  degree = flat->Degree();
   const auto off    = [&](double t, const gp_Pnt2d& uv) {
     return surface->Value(uv.X(), uv.Y()).Distance(side.curve->Value(t));
   };
-  double beside = 0;
+  double beside = 0, projectedGap = 0;
   rim.deviation = std::max(off(first, flat->Value(first)), off(last, flat->Value(last)));
   for (int k = sequence.Lower() + degree; k < sequence.Upper() - degree; ++k)
   {
@@ -538,18 +538,22 @@ double readBeside(const occ::handle<Geom2d_BSplineCurve>& flat,
     double error = 0;
     for (int part = 1; part <= 31; ++part)
     {
-      const double   t  = from + (to - from) * part / 32;
-      const gp_Pnt2d uv = flat->Value(t);
-      const gp_XY    best =
-        nearest(surface, parameterLayout ? parameterLayout(t) : uv.XY(), side.meetAt(t));
-      error = std::max(error,
-                       surface->Value(uv.X(), uv.Y()).Distance(surface->Value(best.X(), best.Y())));
-      rim.deviation = std::max(rim.deviation, off(t, uv));
+      const double   t         = from + (to - from) * part / 32;
+      const gp_Pnt2d uv        = flat->Value(t);
+      const gp_Pnt   input     = side.curve->Value(t);
+      const gp_XY    best      = nearest(surface,
+                                         parameterLayout ? parameterLayout(t) : uv.XY(),
+                                         side.held.IsNull() ? input : side.meetAt(t));
+      const gp_Pnt   trim      = surface->Value(uv.X(), uv.Y());
+      const gp_Pnt   projected = surface->Value(best.X(), best.Y());
+      error                    = std::max(error, trim.Distance(projected));
+      projectedGap             = std::max(projectedGap, input.Distance(projected));
+      rim.deviation            = std::max(rim.deviation, input.Distance(trim));
     }
     spans.push_back({(from + to) / 2, error});
     beside = std::max(beside, error);
   }
-  return beside;
+  return {beside, projectedGap};
 }
 
 } // namespace
@@ -588,7 +592,7 @@ Rim preimage(const occ::handle<Geom_BSplineSurface>&    surface,
     }
     fitPlaces(flat, surface, sequence, at, wanted, tolerance);
     std::vector<TraceSpan> spans;
-    const double           beside =
+    const auto [beside, projectedGap] =
       readBeside(flat, surface, side, sequence, first, last, parameterLayout, rim, spans);
     const double budget = preimageShare * tolerance;
     if (beside <= budget)
@@ -598,7 +602,10 @@ Rim preimage(const occ::handle<Geom_BSplineSurface>&    surface,
     const int remaining = preimagePoles - count;
     if (localRefinement || beside > before / 2 || static_cast<int>(spans.size()) > remaining)
     {
-      if (rim.deviation <= tolerance || (localRefinement && beside >= before))
+      // A prescribed chart identifies the branch independently of this trim. Its
+      // projection must already reach the input before more trim knots can help.
+      if (!parameterLayout || rim.deviation <= tolerance || projectedGap > tolerance
+          || (localRefinement && beside >= before))
         break;
       localRefinement = true;
       spans.erase(std::remove_if(spans.begin(),
