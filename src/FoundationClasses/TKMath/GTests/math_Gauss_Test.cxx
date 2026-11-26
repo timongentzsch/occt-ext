@@ -12,7 +12,9 @@
 // commercial license or contractual agreement.
 
 #include <math_Gauss.hxx>
+#include <math_IntegerVector.hxx>
 #include <math_Matrix.hxx>
+#include <math_Recipes.hxx>
 #include <math_Vector.hxx>
 
 #include <gtest/gtest.h>
@@ -25,6 +27,30 @@
 
 namespace
 {
+
+TEST(MathGaussTest, ScaledPivotTieUsesLastRow)
+{
+  double             aData[3][3] = {{2., 1., 0.}, {4., -2., 1.}, {-6., 1., 3.}};
+  math_Matrix        aMatrix(aData, 1, 3, 1, 3);
+  math_IntegerVector aPivots(1, 3);
+  math_Vector        aRowScale(1, 3);
+  double             aSign = 0.;
+
+  ASSERT_EQ(LU_Decompose(aMatrix, aPivots, aSign, aRowScale), math_Status_OK);
+  EXPECT_EQ(aPivots(1), 3);
+  EXPECT_EQ(aPivots(2), 3);
+  EXPECT_EQ(aPivots(3), 3);
+  EXPECT_EQ(aSign, 1.);
+
+  math_Vector aRhs(1, 3);
+  aRhs(1) = 0.;
+  aRhs(2) = 8.5;
+  aRhs(3) = -6.5;
+  LU_Solve(aMatrix, aPivots, aRhs);
+  EXPECT_NEAR(aRhs(1), 1., 1.e-14);
+  EXPECT_NEAR(aRhs(2), -2., 1.e-14);
+  EXPECT_NEAR(aRhs(3), 0.5, 1.e-14);
+}
 
 TEST(MathGaussTest, WellConditionedMatrix)
 {

@@ -18,6 +18,7 @@
 #define No_Standard_DimensionError
 // #endif
 
+#include <algorithm>
 #include <cmath>
 
 #include <math_Recipes.hxx>
@@ -206,92 +207,73 @@ int LU_Decompose(math_Matrix&                 a,
                  double                       TINY,
                  const Message_ProgressRange& theProgress)
 {
-
-  int    i, imax = 0, j, k;
-  double big, dum, sum, temp;
-
-  int n = a.RowNumber();
-  d     = 1.0;
-
-  Message_ProgressScope aPS(theProgress, "math_Gauss LU_Decompose", n);
-
-  for (i = 1; i <= n; i++)
+  const int n = a.RowNumber();
+  d           = 1.;
+  Message_ProgressScope progress(theProgress, "math_Gauss LU_Decompose", n);
+  for (int row = 1; row <= n; ++row)
   {
-    big = 0.0;
-    for (j = 1; j <= n; j++)
+    double largest = 0.;
+    for (int col = 1; col <= n; ++col)
     {
-      if ((temp = fabs(a(i, j))) > big)
-      {
-        big = temp;
-      }
+      largest = std::max(largest, std::abs(a(row, col)));
     }
-    if (big <= TINY)
+    if (largest <= TINY)
     {
       return math_Status_SingularMatrix;
     }
-    vv(i) = 1.0 / big;
+    vv(row) = 1. / largest;
   }
-
-  for (j = 1; j <= n && aPS.More(); j++, aPS.Next())
+  for (int col = 1; col <= n; ++col, progress.Next())
   {
-    for (i = 1; i < j; i++)
+    if (!progress.More())
     {
-      sum = a(i, j);
-      for (k = 1; k < i; k++)
-      {
-        sum -= a(i, k) * a(k, j);
-      }
-      a(i, j) = sum;
+      return math_Status_UserAborted;
     }
-    big = 0.0;
-    for (i = j; i <= n; i++)
+    double largest = 0.;
+    int    pivot   = col;
+    for (int row = col; row <= n; ++row)
     {
-      sum = a(i, j);
-      for (k = 1; k < j; k++)
-      {
-        sum -= a(i, k) * a(k, j);
-      }
-      a(i, j) = sum;
-      // Note that comparison is made so as to have imax updated even if argument is NAN, Inf or
-      // IND, see #25559
-      if ((dum = vv(i) * fabs(sum)) < big)
+      const double candidate = vv(row) * std::abs(a(row, col));
+      // Pick the last row on a tie, including an unordered comparison (issue #25559).
+      if (candidate < largest)
       {
         continue;
       }
-      big  = dum;
-      imax = i;
+      largest = candidate;
+      pivot   = row;
     }
-    if (j != imax)
+    if (pivot != col)
     {
-      for (k = 1; k <= n; k++)
+      for (int k = 1; k <= n; ++k)
       {
-        dum        = a(imax, k);
-        a(imax, k) = a(j, k);
-        a(j, k)    = dum;
+        std::swap(a(pivot, k), a(col, k));
       }
-      d        = -d;
-      vv(imax) = vv(j);
+      d         = -d;
+      vv(pivot) = vv(col);
     }
-    indx(j) = imax;
-    if (fabs(a(j, j)) <= TINY)
+    indx(col) = pivot;
+    if (std::abs(a(col, col)) <= TINY)
     {
       return math_Status_SingularMatrix;
     }
-    if (j != n)
+    if (col == n)
     {
-      dum = 1.0 / (a(j, j));
-      for (i = j + 1; i <= n; i++)
+      continue;
+    }
+    const double  inverse = 1. / a(col, col);
+    const double* upper   = &a(col, col + 1);
+    for (int row = col + 1; row <= n; ++row)
+    {
+      a(row, col) *= inverse;
+      const double lower = a(row, col);
+      double*      tail  = &a(row, col + 1);
+      // Update consecutive entries in storage order, subtracting one pivot at a time.
+      for (int k = 0; k < n - col; ++k)
       {
-        a(i, j) *= dum;
+        tail[k] -= lower * upper[k];
       }
     }
   }
-
-  if (j <= n)
-  {
-    return math_Status_UserAborted;
-  }
-
   return math_Status_OK;
 }
 
