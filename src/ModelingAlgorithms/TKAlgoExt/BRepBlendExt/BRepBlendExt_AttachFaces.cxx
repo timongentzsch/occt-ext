@@ -481,8 +481,8 @@ void Attach::plainInterval(int k, int side, ContactInterval& interval,
       onSupport = aligned(exact, s0, onSupport->Value(s0), piece.rail.s[side].surface);
   }
   const double s0 = sheet.rail(interval.ends[0].parameter), s1 = pieces[last].sheet.rail((last == k ? interval.ends[1] : contactEnd(last, side, 1)).parameter);
-  if (piece.rail.parameterSupports
-      && !contactWithinFace(piece.rail.s[side].face, onSupport, s0, s1))
+  if (piece.rail.parameterSupports && !contactWithinFace(piece.rail.s[side].face, onSupport, s0, s1)
+      && !withinMiterExtension(piece.rail.s[side].face, onSupport, k, last, side, s0, s1))
     fail(op,
          unsupported_geometry,
          "a retained blend contact lies outside its finite support",

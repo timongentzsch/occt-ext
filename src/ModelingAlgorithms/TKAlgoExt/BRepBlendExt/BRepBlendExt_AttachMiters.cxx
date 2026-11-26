@@ -247,11 +247,76 @@ void Attach::miters()
       contactEnd(p[l], far[l], at[l]).parameter      = *r;
       cut(third, vertex, vx, crosses[w].second);
       editOf(edits, face).bridges.push_back(*along);
-      notches.push_back({p[w], *along, face});
+      Notch notch{p[w], *along, face};
+      if (loser.rail.sigma > 0 && BRepAdaptor_Surface(face).GetType() == GeomAbs_Plane)
+        notch.extension = MiterExtension{p[l],
+                                         far[l],
+                                         at[l],
+                                         third,
+                                         loser.sheet.rail(crosses[l].first),
+                                         crosses[w].second,
+                                         crosses[l].second};
+      notches.push_back(std::move(notch));
       section[k][ea] = section[j][eb] = middle;
       chain[p[w]][at[w]]              = own[w] == 0 ? std::vector<TopoDS_Edge>{middle, *along}
                                                     : std::vector<TopoDS_Edge>{*along, middle};
     }
+}
+
+// A concave miter can grow a planar face past its old edge. The losing contact
+// crosses that edge at E, the winning contact at X. The winning sheet cuts the
+// plane from X to R, where it meets the losing contact. These three finite
+// curve segments enclose the only new domain in which the contact may lie.
+bool Attach::withinMiterExtension(const TopoDS_Face&          face,
+                                  const Handle(Geom2d_Curve)& contact,
+                                  int                         firstPiece,
+                                  int                         lastPiece,
+                                  int                         side,
+                                  double                      from,
+                                  double                      to) const
+{
+  const auto surface  = BRep_Tool::Surface(face);
+  bool       extended = false;
+  for (const auto& notch : notches)
+  {
+    if (!notch.extension || !notch.face.IsSame(face))
+      continue;
+    const auto& m = *notch.extension;
+    if (m.side != side || m.piece != (m.end ? lastPiece : firstPiece))
+      continue;
+    const double cross = m.contactCrossing, end = m.end ? to : from;
+    if (cross <= std::min(from, to) || cross >= std::max(from, to))
+      continue;
+    double     first, last;
+    const auto bridge = BRep_Tool::CurveOnSurface(notch.edge, face, first, last);
+    if (bridge.IsNull() || !contactInRegion(face, contact, cross, end, TopAbs_OUT)
+        || !contactInRegion(face, bridge, first, last, TopAbs_OUT))
+      continue;
+    double     d0, d1;
+    const auto divider = BRep_Tool::CurveOnSurface(m.divider, face, d0, d1);
+    if (divider.IsNull() || std::min(m.winnerCrossing, m.loserCrossing) < d0
+        || std::max(m.winnerCrossing, m.loserCrossing) > d1)
+      continue;
+    BRepBuilderAPI_MakeWire wire;
+    const auto              add = [&](const Handle(Geom2d_Curve)& curve, double a, double b) {
+      BRepBuilderAPI_MakeEdge make(curve, surface, std::min(a, b), std::max(a, b));
+      if (!make.IsDone())
+        return false;
+      wire.Add(make.Edge());
+      return wire.IsDone();
+    };
+    if (!add(divider, m.winnerCrossing, m.loserCrossing) || !add(contact, cross, end)
+        || !add(bridge, first, last) || !wire.Wire().Closed())
+      continue;
+    BRepBuilderAPI_MakeFace cell(surface, wire.Wire(), true);
+    if (!cell.IsDone() || !BRepLib::BuildCurves3d(cell.Face())
+        || !BRepCheck_Analyzer(cell.Face()).IsValid()
+        || !contactWithinFace(cell.Face(), contact, cross, end))
+      continue;
+    (m.end ? to : from) = cross;
+    extended            = true;
+  }
+  return extended && contactWithinFace(face, contact, from, to);
 }
 
 //! Two mitred blends whose contacts, carried on past a re-entrant vertex, would run across each

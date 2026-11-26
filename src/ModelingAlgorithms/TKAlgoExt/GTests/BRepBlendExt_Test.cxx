@@ -2093,6 +2093,11 @@ TEST(BRepBlendExt, RetainedContactsRespectTrimmedDomains)
     EXPECT_FALSE(contactWithinFace(face.Face(), contact, .9 * scale, .1 * scale));
     EXPECT_TRUE(contactWithinFace(face.Face(), contact, .1 * scale, .2 * scale));
     EXPECT_TRUE(contactWithinFace(face.Face(), contact, .3 * scale, .9 * scale));
+    // An exterior bridge can run in the hole or past the outer rim. It must
+    // never cut through the face, even when both ends are in the exterior.
+    EXPECT_TRUE(contactInRegion(face.Face(), contact, .231 * scale, .239 * scale, TopAbs_OUT));
+    EXPECT_TRUE(contactInRegion(face.Face(), contact, 1.1 * scale, scale, TopAbs_OUT));
+    EXPECT_FALSE(contactInRegion(face.Face(), contact, -.1 * scale, 1.1 * scale, TopAbs_OUT));
     const Handle(Geom2d_Curve) onBoundary =
       new Geom2d_Line(gp_Pnt2d(0, .2 * scale), gp_Dir2d(1, 0));
     EXPECT_TRUE(contactWithinFace(face.Face(), onBoundary, .1 * scale, .9 * scale));

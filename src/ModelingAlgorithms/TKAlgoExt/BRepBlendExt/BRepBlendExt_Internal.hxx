@@ -1686,6 +1686,12 @@ Standard_EXPORT bool contactWithinFace(const TopoDS_Face& face,
                                       const Handle(Geom2d_Curve)& contact,
                                       double from,
                                       double to);
+//! Membership in the indicated side of a finite face, including its boundary tolerance.
+Standard_EXPORT bool contactInRegion(const TopoDS_Face&          face,
+                                     const Handle(Geom2d_Curve)& contact,
+                                     double                      from,
+                                     double                      to,
+                                     TopAbs_State                region);
 
 //! Where a contact meets an edge of its support carried on past its vertex `from`, for a stop
 //! face that the blend runs past (the stop face is extended to cap the blend). Only a

@@ -858,12 +858,30 @@ struct Attach
   //! An end made of several edges, from side 0's corner to side 1's (a notch's), else empty.
   std::vector<std::array<std::vector<TopoDS_Edge>, 2>> chain; // [piece][end]
 
+  //! The finite strip added to the losing support when two concave blends
+  //! cross their common separating edge at different places.
+  struct MiterExtension
+  {
+    int         piece, side, end;
+    TopoDS_Edge divider;
+    double      contactCrossing, winnerCrossing, loserCrossing;
+  };
+
+  bool withinMiterExtension(const TopoDS_Face&          face,
+                            const Handle(Geom2d_Curve)& contact,
+                            int                         firstPiece,
+                            int                         lastPiece,
+                            int                         side,
+                            double                      from,
+                            double                      to) const;
+
   //! Each notch's edge where a blend's end runs on the other blend's face.
   struct Notch
   {
     int         blend;
     TopoDS_Edge edge;
     TopoDS_Face face;
+    std::optional<MiterExtension> extension = {};
   };
 
   std::vector<Notch>        notches;

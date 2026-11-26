@@ -452,6 +452,15 @@ bool contactWithinFace(const TopoDS_Face&          face,
                        double                      from,
                        double                      to)
 {
+  return contactInRegion(face, contact, from, to, TopAbs_IN);
+}
+
+bool contactInRegion(const TopoDS_Face&          face,
+                     const Handle(Geom2d_Curve)& contact,
+                     double                      from,
+                     double                      to,
+                     TopAbs_State                region)
+{
   if (from > to)
     std::swap(from, to);
   const auto                     surface    = BRep_Tool::Surface(face);
@@ -472,10 +481,10 @@ bool contactWithinFace(const TopoDS_Face&          face,
   }
   const auto onFace = [&](double t) {
     const gp_Pnt2d uv = contact->Value(t);
-    // Membership is the union of the interior and the boundary's tolerance
+    // Membership is the union of the requested side and the boundary's tolerance
     // band. Measure that band in model units on the lifted trims; a global UV
     // speed estimate loses the tangential resolution near a surface pole.
-    if (inside.classify(uv) == TopAbs_IN)
+    if (inside.classify(uv) == region)
       return true;
     const gp_Pnt point = surface->Value(uv.X(), uv.Y());
     for (const auto& end : ends)
