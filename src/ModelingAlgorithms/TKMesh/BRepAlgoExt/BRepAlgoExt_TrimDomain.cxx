@@ -308,10 +308,11 @@ bool TrimDomain::boundaryIntersects(double a, double b, double c, double d) cons
 double TrimDomain::crossing(const Piece& run, double v) const
 {
   const bool  rising = run.y1 > run.y0;
-  const auto& piece =
-    *std::find_if(run.segments.begin(), run.segments.end() - 1, [&](const Segment& s) {
-      return rising ? v <= s.y1 : v >= s.y1;
-    });
+  const auto& piece  = *std::lower_bound(
+    run.segments.begin(),
+    run.segments.end() - 1,
+    v,
+    [rising](const Segment& s, double y) { return rising ? s.y1 < y : s.y1 > y; });
   double a = piece.t0, b = piece.t1,
          t           = a + (b - a) * std::clamp((v - piece.y0) / (piece.y1 - piece.y0), 0.0, 1.0);
   const double close = 1e-15 * (1 + std::abs(v0) + std::abs(v1));
@@ -333,6 +334,16 @@ double TrimDomain::crossing(const Piece& run, double v) const
     }
   }
   return p.X();
+}
+
+std::vector<TrimDomain::Band> TrimDomain::integrationBands(std::vector<double> surfaceKnots) const
+{
+  // A monotone pcurve can turn sharply or bound a narrow feature at an internal knot.
+  // A quadrature rule spanning that knot can miss the feature even when its error estimate is zero.
+  for (const auto& piece : pieces)
+    for (size_t i = 1; i < piece.segments.size(); ++i)
+      surfaceKnots.push_back(piece.segments[i].y0);
+  return bands(std::move(surfaceKnots));
 }
 
 std::vector<TrimDomain::Band> TrimDomain::bands(std::vector<double> breaks) const
@@ -454,7 +465,7 @@ TrimProperties trimmedProperties(const TopoDS_Face& input, const gp_Pnt* volumeO
       if (vk(i) > domain.v0 && vk(i) < domain.v1)
         vKnots.push_back(vk(i));
   }
-  const auto bands = domain.bands(vKnots);
+  const auto bands = domain.integrationBands(std::move(vKnots));
   if (bands.empty())
     fail("surfaceProperties", no_solution, "trim has no interior");
   auto density = [&](double u, double v) {

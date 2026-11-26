@@ -69,6 +69,8 @@ public:
   explicit TrimDomain(const TopoDS_Face&);
   bool              boundaryIntersects(double a, double b, double c, double d) const;
   std::vector<Band> bands(std::vector<double> breaks) const;
+  //! Split integration at polynomial span boundaries of the pcurves as well as the surface.
+  std::vector<Band> integrationBands(std::vector<double> surfaceKnots) const;
   void              spans(const Band&, double v, std::vector<std::pair<double, double>>& out) const;
   // Whether a point is inside, from the bands' crossings of its row.
   bool inside(const std::vector<Band>&, double u, double v) const;

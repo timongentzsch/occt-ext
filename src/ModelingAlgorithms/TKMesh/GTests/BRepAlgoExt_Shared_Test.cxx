@@ -7,6 +7,7 @@
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRep_Builder.hxx>
+#include <Geom_BSplineCurve.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Vertex.hxx>
@@ -14,6 +15,42 @@
 #include <gp_Pln.hxx>
 #include <gtest/gtest.h>
 #include <cmath>
+
+// A unit rectangle with a narrow triangular tab on a single monotone trim curve.
+// Its bounds and midpoint alone do not reveal the tab to a quadrature rule.
+TEST(BRepAlgoExtShared, IntegratesAcrossKnotsOfAMonotoneTrim)
+{
+  for (double position : {.35, .73})
+  {
+    const double halfWidth = .002, height = .5;
+    gp_Pnt       poles[]          = {{1, 0, 2},
+                                     {1, position - halfWidth, 2},
+                                     {1 + height, position, 2},
+                                     {1, position + halfWidth, 2},
+                                     {1, 1, 2}};
+    double       knots[]          = {0, position - halfWidth, position, position + halfWidth, 1};
+    int          multiplicities[] = {2, 1, 1, 1, 2};
+    const Handle(Geom_BSplineCurve) side =
+      new Geom_BSplineCurve(NCollection_Array1<gp_Pnt>(poles[0], 1, 5),
+                            NCollection_Array1<double>(knots[0], 1, 5),
+                            NCollection_Array1<int>(multiplicities[0], 1, 5),
+                            1);
+    const gp_Pnt            bottom(0, 0, 2), top(0, 1, 2);
+    BRepBuilderAPI_MakeWire wire;
+    wire.Add(BRepBuilderAPI_MakeEdge(bottom, poles[0]));
+    wire.Add(BRepBuilderAPI_MakeEdge(side));
+    wire.Add(BRepBuilderAPI_MakeEdge(poles[4], top));
+    wire.Add(BRepBuilderAPI_MakeEdge(top, bottom));
+    const auto   face = BRepBuilderAPI_MakeFace(gp_Pln(bottom, gp::DZ()), wire.Wire()).Face();
+    const gp_Pnt origin;
+    const auto   result = BRepExt::trimmedProperties(face, &origin);
+    const double tab = halfWidth * height, area = 1 + tab;
+    ASSERT_TRUE(result.converged);
+    EXPECT_NEAR(result.area, area, 1e-10);
+    EXPECT_NEAR(result.center.Y(), (.5 + tab * position) / area, 1e-10);
+    EXPECT_NEAR(result.volume, area * 2 / 3, 1e-10);
+  }
+}
 
 // Exact moments of a rectangle with an eccentric circular hole. The independent
 // signed subtraction catches ignoring inner wires, wrong winding and UV Jacobian.
