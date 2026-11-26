@@ -19,6 +19,38 @@
 #include <Intf_SectionPoint.hxx>
 #include <Intf_TangentZone.hxx>
 
+#include <Standard_HashUtils.hxx>
+#include <array>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+
+namespace
+{
+// Section points compare the addresses of their two mesh elements.
+using Address = std::array<int, 6>;
+
+Address addressOf(const Intf_SectionPoint& point)
+{
+  Address     addr;
+  Intf_PIType a, b;
+  double      parameter;
+  point.InfoFirst(a, addr[1], addr[2], parameter);
+  point.InfoSecond(b, addr[4], addr[5], parameter);
+  addr[0] = static_cast<int>(a);
+  addr[3] = static_cast<int>(b);
+  return addr;
+}
+
+struct AddressHash
+{
+  size_t operator()(const Address& a) const noexcept
+  {
+    return opencascade::hashBytes(a.data(), static_cast<int>(sizeof(int) * a.size()));
+  }
+};
+} // namespace
+
 //=======================================================================
 // function : Intf_Interference
 // purpose  : Initialize for a deferred interference.
@@ -60,70 +92,62 @@ bool Intf_Interference::Insert(const Intf_TangentZone& LaZone)
   int  lotl     = 0;                       // Index of the 2nd point of the new zone.
   bool same     = false;                   // Search direction of the stop of the new zone.
   bool Inserted = true;                    // Has the insertion succeeded ?
-  int  npcz     = -1;                      // Number of points in the current zone
   int  nplz     = LaZone.NumberOfPoints(); // in the new zone
 
-  // Loop on TangentZone :
-  for (int Iz = 1; Iz <= myTZones.Length(); Iz++)
+  // Most fresh zones are triangles. Merged zones can contain thousands of points.
+  // Retain their boundary order, including repeated addresses at a point contact.
+  std::unordered_map<Address, std::vector<int>, AddressHash> occurrences;
+  if (nplz > 4)
   {
+    occurrences.reserve(nplz);
+    for (int j = 1; j <= nplz; ++j)
+      occurrences[addressOf(LaZone.GetPoint(j))].push_back(j);
+  }
 
-    // Loop on edges of the TangentZone :
-    npcz = myTZones(Iz).NumberOfPoints();
-    int Ipz0, Ipz1, Ipz2;
-    for (Ipz1 = 1; Ipz1 <= npcz; Ipz1++)
+  for (int iz = 1; iz <= myTZones.Length() && lotp == 0; ++iz)
+  {
+    const Intf_TangentZone& zone = myTZones(iz);
+    const int               npcz = zone.NumberOfPoints();
+    for (int i = 1; i <= npcz && lotp == 0; ++i)
     {
-      Ipz0 = Ipz1 - 1;
-      if (Ipz0 <= 0)
-      {
-        Ipz0 = npcz;
-      }
-      Ipz2 = (Ipz1 % npcz) + 1;
-
-      // Loop on edges of the new TangentZone and search of the
-      // corresponding point or edge:
-      int Ilz1, Ilz2;
-      for (Ilz1 = 1; Ilz1 <= nplz; Ilz1++)
-      {
-        Ilz2 = (Ilz1 % nplz) + 1;
-
-        if ((myTZones(Iz).GetPoint(Ipz1)).IsEqual(LaZone.GetPoint(Ilz1)))
+      const auto& point = zone.GetPoint(i);
+      const auto  match = [&](int j) {
+        lzin                 = iz;
+        lunp                 = i;
+        lunl                 = j;
+        const int   next     = j == nplz ? 1 : j + 1;
+        const auto& endpoint = LaZone.GetPoint(next);
+        const int   before   = i == 1 ? npcz : i - 1;
+        const int   after    = i == npcz ? 1 : i + 1;
+        if (zone.GetPoint(before).IsEqual(endpoint))
         {
-          if ((myTZones(Iz).GetPoint(Ipz0)).IsEqual(LaZone.GetPoint(Ilz2)))
-          {
-            lzin = Iz;
-            lunp = Ipz0;
-            lotp = Ipz1;
-            lunl = Ilz1;
-            lotl = Ilz2;
-            same = false;
-            break;
-          }
-          else if ((myTZones(Iz).GetPoint(Ipz2)).IsEqual(LaZone.GetPoint(Ilz2)))
-          {
-            lzin = Iz;
-            lunp = Ipz1;
-            lotp = Ipz2;
-            lunl = Ilz1;
-            lotl = Ilz2;
-            same = true;
-            break;
-          }
-          else
-          {
-            lzin = Iz;
-            lunp = Ipz1;
-            lunl = Ilz1;
-          }
+          lunp = before;
+          lotp = i;
+          lotl = next;
+          same = false;
         }
-      }
-      if (lotp != 0)
+        else if (zone.GetPoint(after).IsEqual(endpoint))
+        {
+          lotp = after;
+          lotl = next;
+          same = true;
+        }
+        return lotp != 0;
+      };
+      if (occurrences.empty())
       {
-        break;
+        for (int j = 1; j <= nplz; ++j)
+          if (point.IsEqual(LaZone.GetPoint(j)) && match(j))
+            break;
       }
-    }
-    if (lotp != 0)
-    {
-      break;
+      else
+      {
+        const auto found = occurrences.find(addressOf(point));
+        if (found != occurrences.end())
+          for (int j : found->second)
+            if (match(j))
+              break;
+      }
     }
   }
 
@@ -162,11 +186,11 @@ bool Intf_Interference::Insert(const Intf_TangentZone& LaZone)
 
   if (Inserted)
   {
-    Intf_TangentZone theNew = myTZones(lzin);
+    Intf_TangentZone theNew = std::move(myTZones(lzin));
     myTZones.Remove(lzin);
     if (!Insert(theNew))
     {
-      myTZones.Append(theNew);
+      myTZones.Append(std::move(theNew));
     }
   }
   return Inserted;
