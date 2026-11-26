@@ -25,6 +25,7 @@
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
+#include <BRepPrimAPI_MakePrism.hxx>
 #include <BRepPrimAPI_MakeSphere.hxx>
 #include <BRep_Tool.hxx>
 #include <Poly_Triangulation.hxx>
@@ -62,6 +63,76 @@ TopoDS_Face onlyFace(const TopoDS_Shape& shape)
 }
 
 } // namespace
+
+TEST(BRepPatchExt, OppositeSplineBreaksPreserveTheCompactBasisAndTangentPlanes)
+{
+  // Two quadratic pieces meet tangentially at a different parameter on each side.
+  // Elevating the degree forces the same reduction used for imported high-degree curves.
+  for (double separation : {0.0001, 0.001, 0.003})
+  {
+    std::vector<uint32_t> edges(4), supports(4);
+    for (int side = 0; side < 2; ++side)
+    {
+      const double y = 4 * side, at = 0.38 + side * separation;
+      const double arch = 4 + 0.3 * side, slope = 20 * (1 - at) * (1 - at);
+      const auto   point = [&](double u) {
+        const double h = std::max(0.0, u - at);
+        return gp_Pnt(10 * u, y, arch * u * (1 - u) + 20 * h * h - slope * u);
+      };
+      const auto tangent = [&](double u) {
+        return gp_Vec(10, 0, arch * (1 - 2 * u) + 40 * std::max(0.0, u - at) - slope);
+      };
+      const gp_Pnt                   poles[] = {point(0),
+                                                point(0).Translated(tangent(0) * (at / 2)),
+                                                point(at),
+                                                point(at).Translated(tangent(at) * ((1 - at) / 2)),
+                                                point(1)};
+      const double                   knots[] = {0, at, 1};
+      const int                      mults[] = {3, 2, 3};
+      occ::handle<Geom_BSplineCurve> curve =
+        new Geom_BSplineCurve(NCollection_Array1<gp_Pnt>(poles[0], 1, 5),
+                              NCollection_Array1<double>(knots[0], 1, 3),
+                              NCollection_Array1<int>(mults[0], 1, 3),
+                              2);
+      ASSERT_TRUE(curve->RemoveKnot(2, 1, 1e-10));
+      curve->IncreaseDegree(9);
+      const TopoDS_Edge     edge = BRepBuilderAPI_MakeEdge(curve).Edge();
+      BRepPrimAPI_MakePrism strip(edge, gp_Vec(0, side ? 1 : -1, 0));
+      edges[2 * side]    = BRepExt::store(session(), strip.FirstShape());
+      supports[2 * side] = BRepExt::store(session(), strip.Shape());
+    }
+    edges[1] =
+      BRepExt::store(session(), BRepBuilderAPI_MakeEdge(gp_Pnt(10, 0, 0), gp_Pnt(10, 4, 0)).Edge());
+    edges[3] =
+      BRepExt::store(session(), BRepBuilderAPI_MakeEdge(gp_Pnt(0, 4, 0), gp_Pnt(0, 0, 0)).Edge());
+    for (const auto flow : {BRepExt::PatchFlow::Natural, BRepExt::PatchFlow::Next})
+    {
+      BRepExt::PatchControls controls;
+      controls.quad   = BRepExt::PatchQuad::On;
+      controls.flow   = flow;
+      const auto fill = BRepExt::patch(session(),
+                                       edges,
+                                       supports,
+                                       {1, 0, 1, 0},
+                                       {},
+                                       {},
+                                       0.005,
+                                       0.1,
+                                       0.05,
+                                       BRepExt::PatchMethod::Auto,
+                                       -1,
+                                       controls);
+      const auto face = onlyFace(BRepExt::get(session(), fill.evolution.resultId));
+      EXPECT_TRUE(BRepCheck_Analyzer(face).IsValid());
+      EXPECT_LE(fill.values[3] * fill.values[4], 56);
+      for (int side : {0, 2})
+      {
+        EXPECT_LE(fill.values[5 + 4 * side], 0.005);
+        EXPECT_LE(fill.values[6 + 4 * side], 0.1);
+      }
+    }
+  }
+}
 
 // The face inside a circle is the disc, of area pi r^2, whether Patch takes its shortcut for planar
 // boundaries (method 0) or is made to build a surface (method 1): a fitted surface that bulges

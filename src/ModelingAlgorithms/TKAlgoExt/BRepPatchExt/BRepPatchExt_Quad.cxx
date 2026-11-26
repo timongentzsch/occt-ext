@@ -11,15 +11,18 @@
 #include <GeomAlgoExt_PatchRim.hxx>
 #include <GeomAlgoExt_Phase.hxx>
 
+#include <AdvApprox_ApproxAFunction.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BSplCLib.hxx>
 #include <Bnd_Box.hxx>
 #include <GeomAPI_ProjectPointOnCurve.hxx>
+#include <GeomAdaptor_Curve.hxx>
 #include <GeomConvert.hxx>
 #include <GeomConvert_ApproxCurve.hxx>
 #include <GeomConvert_BSplineCurveToBezierCurve.hxx>
 #include <GeomConvert_CompCurveToBSplineCurve.hxx>
+#include <GeomLib_MakeCurvefromApprox.hxx>
 #include <Geom_BezierCurve.hxx>
 #include <Geom_Line.hxx>
 #include <Geom_TrimmedCurve.hxx>
@@ -482,6 +485,70 @@ bool QuadFill::joinSides()
   return true;
 }
 
+//! Reduce both sides on the same knots. Two independent approximations of similar sides can
+//! put distinct breaks almost at the same parameter, leaving tiny spans in the Coons net.
+struct OppositeSides final : AdvApprox_EvaluatorFunction
+{
+  GeomAdaptor_Curve sides[2];
+
+  OppositeSides(const occ::handle<Geom_BSplineCurve>& a, const occ::handle<Geom_BSplineCurve>& b)
+      : sides{GeomAdaptor_Curve(a), GeomAdaptor_Curve(b)}
+  {
+  }
+
+  void Evaluate(int* dimension, double span[2], double* u, int* order, double* out, int* error)
+    override
+  {
+    *error = (*dimension != 6 || *order < 0 || *order > 2);
+    if (*error)
+      return;
+    for (auto& side : sides)
+    {
+      if (span[0] != side.FirstParameter() || span[1] != side.LastParameter())
+        side.Load(side.Curve(), span[0], span[1]);
+      const gp_XYZ value = *order == 0 ? side.Value(*u).XYZ() : side.DN(*u, *order).XYZ();
+      value.Coord(out[0], out[1], out[2]);
+      out += 3;
+    }
+  }
+
+  void compact(occ::handle<Geom_BSplineCurve>& a,
+               occ::handle<Geom_BSplineCurve>& b,
+               int                             leastDegree,
+               double                          tolerance)
+  {
+    const occ::handle<NCollection_HArray1<double>> limits = new NCollection_HArray1<double>(1, 2);
+    limits->Init(tolerance);
+    AdvApprox_ApproxAFunction fit(0,
+                                  0,
+                                  2,
+                                  {},
+                                  {},
+                                  limits,
+                                  a->FirstParameter(),
+                                  a->LastParameter(),
+                                  GeomAbs_C2,
+                                  5,
+                                  plainSegments,
+                                  *this);
+    if (!fit.IsDone() || !fit.HasResult() || !(fit.MaxError(3, 1) <= tolerance)
+        || !(fit.MaxError(3, 2) <= tolerance))
+      return;
+    // A few distinct breaks can already represent both curves more economically.
+    const int increase = std::max(0, leastDegree - fit.Degree());
+    if (fit.NbPoles() + increase * (fit.NbKnots() - 1) >= a->NbPoles())
+      return;
+    GeomLib_MakeCurvefromApprox curves(fit);
+    a = curves.Curve(1);
+    b = curves.Curve(2);
+    if (increase)
+    {
+      a->IncreaseDegree(leastDegree);
+      b->IncreaseDegree(leastDegree);
+    }
+  }
+};
+
 bool QuadFill::matchSides()
 {
   for (int i = 0; i < 2; ++i)
@@ -490,15 +557,19 @@ bool QuadFill::matchSides()
     // Asked for a quad, a side above the net's highest degree, or one with more poles at the
     // net's degree than a fitted net may have, is brought down to it as an arc is, within the
     // same share of the tolerance and over the same parameters.
-    const int least = !fitting ? 1 : order < 2 ? 3 : 5;
+    const int  least          = !fitting ? 1 : order < 2 ? 3 : 5;
+    const auto needsReduction = [&](const occ::handle<Geom_BSplineCurve>& curve) {
+      const int increase = std::max(0, least - curve->Degree());
+      return asked.controls.quad == PatchQuad::On
+             && (curve->Degree() > 5
+                 || (fitting
+                     && curve->NbPoles() + increase * (curve->NbKnots() - 1) > mostFittedPoles));
+    };
+    std::optional<OppositeSides> pair;
+    if (needsReduction(a) && needsReduction(b))
+      pair.emplace(a, b);
     for (auto* curve : {&a, &b})
-      if (asked.controls.quad == PatchQuad::On
-          && ((*curve)->Degree() > 5
-              || (fitting
-                  && (*curve)->NbPoles()
-                         + (std::max(least, (*curve)->Degree()) - (*curve)->Degree())
-                             * ((*curve)->NbKnots() - 1)
-                       > mostFittedPoles)))
+      if (needsReduction(*curve))
       {
         GeomConvert_ApproxCurve lower(*curve,
                                       asked.limits.g0 * plainShare,
@@ -519,6 +590,8 @@ bool QuadFill::matchSides()
     b->InsertKnots(a->Knots(), a->Multiplicities(), same, false);
     if (a->NbPoles() != b->NbPoles())
       return false;
+    if (pair)
+      pair->compact(a, b, least, asked.limits.g0 * plainShare);
   }
   return true;
 }
