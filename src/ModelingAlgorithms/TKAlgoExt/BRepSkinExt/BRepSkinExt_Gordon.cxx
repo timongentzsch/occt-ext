@@ -38,6 +38,8 @@
 #include <GeomConvert.hxx>
 #include <GeomConvert_CompCurveToBSplineCurve.hxx>
 #include <GeomFill_Gordon.hxx>
+#include <BRepSkinExt_RingSections.hxx>
+#include <Standard_ConstructionError.hxx>
 #include <Geom_BSplineCurve.hxx>
 #include <Geom_BSplineSurface.hxx>
 #include <Geom_TrimmedCurve.hxx>
@@ -1668,6 +1670,73 @@ bool withoutUnlikeWeights(std::vector<Handle(Geom_BSplineCurve)>& curves, bool p
   return true;
 }
 
+const char* const skinOp = "skin";
+
+//! What the skin is sewn and capped to: BRepOffsetAPI_ThruSections' default.
+constexpr double skinResolution = 1e-6;
+
+TopoDS_Edge soleEdge(const TopoDS_Wire& wire)
+{
+  TopExp_Explorer it(wire, TopAbs_EDGE);
+  if (!it.More())
+    return {};
+  const auto edge = TopoDS::Edge(it.Current());
+  it.Next();
+  return !it.More() && BRep_Tool::IsClosed(edge) && !BRep_Tool::Degenerated(edge) ? edge
+                                                                                  : TopoDS_Edge();
+}
+
+gp_XYZ ringCentre(const TopoDS_Wire& wire)
+{
+  Bnd_Box box;
+  BRepBndLib::AddOptimal(wire, box, false, false);
+  double x0, y0, z0, x1, y1, z1;
+  box.Get(x0, y0, z0, x1, y1, z1);
+  return gp_XYZ((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+}
+
+//! A translation and uniform positive scaling preserve the exact pole correspondence.
+bool scaledProfile(const Handle(Geom_BSplineCurve)& a, const Handle(Geom_BSplineCurve)& b)
+{
+  if (!runAlike(a, b))
+    return false;
+  const gp_XYZ origin = a->Pole(1).XYZ(), target = b->Pole(1).XYZ();
+  int          farthest = 1;
+  for (int i = 2; i <= a->NbPoles(); ++i)
+    if (a->Pole(i).SquareDistance(a->Pole(1)) > a->Pole(farthest).SquareDistance(a->Pole(1)))
+      farthest = i;
+  const double radius = a->Pole(farthest).Distance(a->Pole(1));
+  if (radius <= Precision::Confusion())
+    return false;
+  const double scale = b->Pole(farthest).Distance(b->Pole(1)) / radius;
+  const double limit = std::min(Precision::Confusion(), tolerance::parameterMerge * scale * radius);
+  for (int i = 1; i <= a->NbPoles(); ++i)
+    if (gp_Pnt(target + (a->Pole(i).XYZ() - origin) * scale).Distance(b->Pole(i)) > limit)
+      return false;
+  return scale > 0;
+}
+
+std::optional<RingSections> matchedRings(const std::vector<TopoDS_Wire>& wires)
+{
+  std::vector<Handle(Geom_BSplineCurve)> profiles;
+  for (const auto& wire : wires)
+  {
+    const auto edge = soleEdge(wire);
+    if (edge.IsNull())
+      return {};
+    profiles.push_back(curveOf(edge, Precision::Confusion()));
+  }
+  if (std::none_of(profiles.begin(), profiles.end(), [](const auto& c) { return c->IsRational(); })
+      || std::all_of(profiles.begin() + 1, profiles.end(), [&](const auto& c) {
+           return scaledProfile(profiles.front(), c);
+         }))
+    return {};
+  std::vector<gp_XYZ> centres;
+  for (const auto& wire : wires)
+    centres.push_back(ringCentre(wire));
+  return matchRingSections(profiles, centres, skinResolution);
+}
+
 //! Closed rings of one edge each, made fit to be joined point to point. Their seams go in one line,
 //! as a convention of this code: the first keeps its seam, each next has its seam at its point
 //! nearest to the seam before, carried over by the difference of the centres of the two rings'
@@ -1680,25 +1749,10 @@ bool withoutUnlikeWeights(std::vector<Handle(Geom_BSplineCurve)>& curves, bool p
 //! skinning, which matches their vertices.
 std::vector<TopoDS_Wire> ringsInLine(std::vector<TopoDS_Wire> wires)
 {
-  const auto soleEdge = [](const TopoDS_Wire& wire) {
-    TopoDS_Edge edge;
-    int         count = 0;
-    for (TopExp_Explorer it(wire, TopAbs_EDGE); it.More(); it.Next(), ++count)
-      edge = TopoDS::Edge(it.Current());
-    return count == 1 && BRep_Tool::IsClosed(edge) && !BRep_Tool::Degenerated(edge) ? edge
-                                                                                    : TopoDS_Edge();
-  };
-  if (wires.size() < 2 || std::any_of(wires.begin(), wires.end(), [&](const auto& w) {
+  if (wires.size() < 2 || std::any_of(wires.begin(), wires.end(), [](const auto& w) {
         return soleEdge(w).IsNull();
       }))
     return wires;
-  const auto centre = [](const TopoDS_Wire& wire) {
-    Bnd_Box box;
-    BRepBndLib::AddOptimal(wire, box, false, false);
-    double x0, y0, z0, x1, y1, z1;
-    box.Get(x0, y0, z0, x1, y1, z1);
-    return gp_XYZ((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
-  };
   const auto startOf = [](const TopoDS_Wire& wire) {
     return curveOf(wire, Precision::Confusion())->StartPoint();
   };
@@ -1706,11 +1760,11 @@ std::vector<TopoDS_Wire> ringsInLine(std::vector<TopoDS_Wire> wires)
   const bool   loops = wires.size() > 2 && wires.front().IsSame(wires.back());
   const size_t rings = wires.size() - (loops ? 1 : 0);
   gp_Pnt       seam  = startOf(wires[0]);
-  gp_XYZ       from  = centre(wires[0]);
+  gp_XYZ       from  = ringCentre(wires[0]);
   for (size_t i = 1; i < rings; ++i)
   {
     const TopoDS_Edge           edge = soleEdge(wires[i]);
-    const gp_XYZ                to   = centre(wires[i]);
+    const gp_XYZ                to   = ringCentre(wires[i]);
     const gp_Pnt                target(seam.XYZ() - from + to);
     double                      first, last;
     const Handle(Geom_Curve)    curve = BRep_Tool::Curve(edge, first, last);
@@ -1758,10 +1812,6 @@ std::vector<TopoDS_Wire> ringsInLine(std::vector<TopoDS_Wire> wires)
 
 namespace
 {
-const char* const skinOp = "skin";
-
-//! What the skin is sewn and capped to: BRepOffsetAPI_ThruSections' default.
-constexpr double skinResolution = 1e-6;
 
 using SectionCurves = std::vector<std::vector<Handle(Geom_BSplineCurve)>>;
 
@@ -1872,8 +1922,7 @@ void sectionFaces(const SectionCurves&             curves,
                   const gp_Pnt*                    start,
                   const gp_Pnt*                    end,
                   bool                             loops,
-                  BRepBuilderAPI_Sewing&           sewing,
-                  std::vector<TopoDS_Face>&        faces)
+                  BRepBuilderAPI_Sewing&           sewing)
 {
   for (const auto& edge : curves)
   {
@@ -1910,7 +1959,6 @@ void sectionFaces(const SectionCurves&             curves,
     BRepBuilderAPI_MakeFace     face(surface, Precision::Confusion());
     if (!face.IsDone())
       fail(skinOp, no_solution, "the surface through the sections could not be made a face");
-    faces.push_back(face.Face());
     sewing.Add(face.Face());
   }
 }
@@ -1979,41 +2027,65 @@ TopoDS_Shape closedSkin(BRepBuilderAPI_Sewing& sewing, bool solid)
   return body;
 }
 
-//! A smooth skin through sections: a tensor product whose every line
-//! across the sections is the natural C2 cubic through them, with knots at chord-length places. The
-//! law is measured (its poles fit it to four decimals over 2 to 5 rings), not a
-//! theorem of the skin's; the natural spline has its own variational theorem. Sections are matched
-//! by OpenCascade's compatible wires, a face to each edge; rational sections that do not run alike
-//! are made again by length. A section may be a point, which is a row of equal poles. A skin that
-//! comes back to its first section closes its line across: `Closed` (periodic form). How far apart
-//! two sections are is empirical: for sections of several edges the mean of the distance at the
-//! edges' middles (fits squares to 4e-4 of a share), for one edge the mean over it at 64 even
-//! shares, an estimate of an integral, not tuned. How the points of rational sections of unlike
-//! size or shape are paired is a choice of this code, not derived. Null where a section with
-//! weights that differ has a corner along an edge: not made again by length, those stay with
-//! OpenCascade's skinning.
+//! Interpolate every column of poles by a natural cubic, sew the faces, and close solid ends.
+TopoDS_Shape assembleSkin(const SectionCurves&       curves,
+                          const std::vector<double>& places,
+                          const gp_Pnt*              start,
+                          const gp_Pnt*              end,
+                          bool                       loops,
+                          bool                       solid)
+{
+  const GeomAlgoExt::CubicThrough across(places,
+                                         loops ? GeomAlgoExt::CubicThrough::Ends::Closed
+                                               : GeomAlgoExt::CubicThrough::Ends::Free);
+  BRepBuilderAPI_Sewing           sewing(skinResolution);
+  sectionFaces(curves, across, start, end, loops, sewing);
+  if (solid && !loops)
+    addCaps(curves, curves.front().size(), start, end, sewing);
+  const TopoDS_Shape shape = closedSkin(sewing, solid);
+  if (!solid && !BRepCheck_Analyzer(shape).IsValid())
+    fail(skinOp, no_solution, "the skin is invalid");
+  return shape;
+}
+
 TopoDS_Shape skin(const std::vector<TopoDS_Wire>& given,
                   const gp_Pnt*                   start,
                   const gp_Pnt*                   end,
                   bool                            solid)
 {
+  if (!start && !end && given.size() >= 3 && !given.front().IsSame(given.back()))
+  {
+    // A polynomial fit can be accurate on each ring and still fail to make a valid shell.
+    // In that case let the compatible-wire construction use the original sections.
+    try
+    {
+      if (auto matched = matchedRings(given))
+      {
+        SectionCurves curves;
+        curves.push_back(std::move(matched->profiles));
+        return assembleSkin(curves, matched->places, nullptr, nullptr, false, solid);
+      }
+    }
+    catch (const Failure& failed)
+    {
+      if (failed.reason != no_solution)
+        throw;
+    }
+    catch (const Standard_ConstructionError&)
+    {
+    }
+  }
   SectionCurves curves;
   bool          loops = false;
   size_t        rings = 0;
-  if (!matchedCurves(given, curves, loops, rings))
+  if (!matchedCurves(ringsInLine(given), curves, loops, rings))
     return {};
-  const std::vector<double>       places = sectionPlaces(curves, rings, start, end, loops);
-  const GeomAlgoExt::CubicThrough across(places,
-                                         loops ? GeomAlgoExt::CubicThrough::Ends::Closed
-                                               : GeomAlgoExt::CubicThrough::Ends::Free);
-  // A face to each edge.
-  BRepBuilderAPI_Sewing    sewing(skinResolution);
-  std::vector<TopoDS_Face> faces;
-  sectionFaces(curves, across, start, end, loops, sewing, faces);
-  const bool capped = solid && !loops;
-  if (capped)
-    addCaps(curves, rings, start, end, sewing);
-  return closedSkin(sewing, solid);
+  return assembleSkin(curves,
+                      sectionPlaces(curves, rings, start, end, loops),
+                      start,
+                      end,
+                      loops,
+                      solid);
 }
 
 } // namespace
@@ -2037,13 +2109,9 @@ EvolutionData skinThrough(OcctKernel&                  kernel,
     if (endVertex)
       end = BRep_Tool::Pnt(TopoDS::Vertex(get(kernel, endVertex)));
     const TopoDS_Shape skinned =
-      skin(ringsInLine(wires), startVertex ? &start : nullptr, endVertex ? &end : nullptr, solid);
+      skin(wires, startVertex ? &start : nullptr, endVertex ? &end : nullptr, solid);
     if (!skinned.IsNull())
-    {
-      if (!BRepCheck_Analyzer(skinned).IsValid())
-        fail("skin", no_solution, "the skin is invalid");
       return stored(kernel, skinned);
-    }
   }
   BRepOffsetAPI_ThruSections maker(solid, ruled);
   if (startVertex != 0)

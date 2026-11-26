@@ -21,6 +21,9 @@
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <GC_MakeArcOfCircle.hxx>
 #include <GeomAPI_Interpolate.hxx>
+#include <GeomAPI_ProjectPointOnCurve.hxx>
+#include <GeomConvert.hxx>
+#include <Geom_Ellipse.hxx>
 #include <NCollection_HArray1.hxx>
 #include <Geom_Circle.hxx>
 #include <Geom_TrimmedCurve.hxx>
@@ -37,6 +40,7 @@
 #include <gp_Trsf.hxx>
 
 #include <gtest/gtest.h>
+#include <array>
 
 using namespace BRepExtTest;
 
@@ -85,6 +89,73 @@ TEST(BRepSkinExt, RuledSkinThroughCoaxialCirclesIsAStackOfFrusta)
   EXPECT_TRUE(BRepExt::invalidity(made).empty());
   const double expected = frustum(z[1] - z[0], r[0], r[1]) + frustum(z[2] - z[1], r[1], r[2]);
   EXPECT_NEAR(volume(made), expected, 1e-6 * expected);
+}
+
+TEST(BRepSkinExt, RotatingEllipsesFollowThreeProjectedLandmarksAndBoundAValidSolid)
+{
+  for (const double scale : {0.1, 1.0, 30.0})
+  {
+    SCOPED_TRACE(scale);
+    std::vector<Handle(Geom_Ellipse)> ellipses;
+    std::vector<uint32_t>             sections;
+    std::array<gp_Pnt, 3>             marks;
+    for (int i = 0; i < 4; ++i)
+    {
+      const gp_Pnt centre(0.4 * i * scale, -0.2 * i * scale, 7 * i * scale);
+      const gp_Ax2 axes(centre, gp::DZ(), gp_Dir(std::cos(0.6 * i), std::sin(0.6 * i), 0));
+      auto&        ellipse =
+        ellipses.emplace_back(new Geom_Ellipse(axes, (5 + 0.3 * i) * scale, 2 * scale));
+      const auto  spline = GeomConvert::CurveToBSplineCurve(ellipse);
+      TopoDS_Wire wire   = BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(spline).Edge()).Wire();
+      if (i == 1)
+        wire.Reverse();
+      sections.push_back(BRepExt::store(session(), wire));
+      if (i == 0)
+        for (int k = 0; k < 3; ++k)
+          marks[k] = spline->Value(spline->FirstParameter()
+                                   + (spline->LastParameter() - spline->FirstParameter()) * k / 3);
+    }
+    const auto  built = BRepExt::skinThrough(session(), sections, 0, 0, true, false);
+    const auto& body  = BRepExt::get(session(), built.resultId);
+    ASSERT_TRUE(BRepExt::invalidity(body).empty());
+    ASSERT_GT(volume(body), 0.);
+    Handle(Geom_BSplineSurface) side;
+    for (TopExp_Explorer it(body, TopAbs_FACE); it.More(); it.Next())
+      if (auto s =
+            occ::down_cast<Geom_BSplineSurface>(BRep_Tool::Surface(TopoDS::Face(it.Current()))))
+        side = s;
+    ASSERT_FALSE(side.IsNull());
+    ASSERT_EQ(side->NbVKnots(), 4);
+    const auto            first = side->VIso(side->VKnot(1));
+    std::array<double, 3> u{0, 0, 0};
+    for (int k = 1; k < 3; ++k)
+    {
+      const GeomAPI_ProjectPointOnCurve foot(marks[k], first);
+      ASSERT_GT(foot.NbPoints(), 0);
+      u[k] = foot.LowerDistanceParameter();
+    }
+    for (int i = 0; i < 4; ++i)
+    {
+      const double v = side->VKnot(i + 1);
+      for (int k = 0; k < 3; ++k)
+      {
+        if (i)
+        {
+          const gp_Vec transport(ellipses[i - 1]->Location(), ellipses[i]->Location());
+          const GeomAPI_ProjectPointOnCurve foot(marks[k].Translated(transport), ellipses[i]);
+          ASSERT_GT(foot.NbPoints(), 0);
+          marks[k] = foot.NearestPoint();
+        }
+        EXPECT_LT(side->Value(u[k], v).Distance(marks[k]), 1e-6);
+      }
+      for (int k = 0; k < 64; ++k)
+      {
+        const GeomAPI_ProjectPointOnCurve foot(side->Value(double(k) / 64, v), ellipses[i]);
+        ASSERT_GT(foot.NbPoints(), 0);
+        EXPECT_LT(foot.LowerDistance(), 1e-6);
+      }
+    }
+  }
 }
 
 // Through two sections a smooth skin has nothing to bend about and is the ruled one.
