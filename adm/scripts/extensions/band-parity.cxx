@@ -55,4 +55,5 @@ int main()
           record(v);
       }
   std::printf("%016llx\n", static_cast<unsigned long long>(digest));
+  return digest == 0x27232afcfea55306ull ? 0 : 1;
 }

@@ -66,3 +66,9 @@ jobs:
         run: |
           gtest="$(find build/native -name OpenCascadeGTest -type f)"
           "$gtest" --gtest_filter="$GTEST_FILTER"
+
+      - name: Check banded solver parity
+        run: |
+          c++ -std=c++17 -O3 -ffp-contract=off -Ibuild/native/include/opencascade \
+            adm/scripts/extensions/band-parity.cxx -o build/native/band-parity
+          build/native/band-parity
