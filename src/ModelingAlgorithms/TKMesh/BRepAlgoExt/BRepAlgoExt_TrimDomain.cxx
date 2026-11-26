@@ -468,40 +468,64 @@ TrimProperties trimmedProperties(const TopoDS_Face& input, const gp_Pnt* volumeO
   const auto bands = domain.integrationBands(std::move(vKnots));
   if (bands.empty())
     fail("surfaceProperties", no_solution, "trim has no interior");
-  auto density = [&](double u, double v) {
+  auto density = [&](const Adaptor3d_Surface& evaluator, double u, double v) {
     gp_Pnt p;
     gp_Vec du, dv;
-    surface.D1(u, v, p, du, dv);
+    evaluator.D1(u, v, p, du, dv);
     const auto   normal = du.Crossed(dv);
     const double j      = normal.Magnitude();
     const auto   r      = p.XYZ() - origin;
     const double volume = volumeOrigin ? gp_Vec(*volumeOrigin, p).Dot(normal) / 3 : 0;
     return Moments{j, j * r.X(), j * r.Y(), j * r.Z(), volume};
   };
+  // Each B-spline adaptor caches one knot cell. Consecutive rows revisit the same
+  // U spans within a V span, so keep their evaluators until this face is measured.
+  std::vector<Handle(Adaptor3d_Surface)> evaluators;
+  if (surface.GetType() == GeomAbs_BSplineSurface && !uKnots.empty())
+    evaluators.resize(uKnots.size() + 1);
+
+  struct Interval
+  {
+    double first, last;
+    size_t span;
+  };
+
   bool                                   coarse = true;
   double                                 inner  = 0;
   std::vector<std::pair<double, double>> spans;
-  std::vector<double>                    cuts;
+  std::vector<Interval>                  intervals;
   auto                                   row = [&](const TrimDomain::Band& band, double v) {
     domain.spans(band, v, spans);
-    cuts.clear();
+    intervals.clear();
     for (const auto& [a, b] : spans)
     {
-      cuts.push_back(a);
-      for (double k : uKnots)
-        if (k > a && k < b)
-          cuts.push_back(k);
-      cuts.push_back(b);
-      cuts.push_back(NAN);
+      double first = a;
+      auto   knot  = std::upper_bound(uKnots.begin(), uKnots.end(), a);
+      for (; knot != uKnots.end() && *knot < b; ++knot)
+      {
+        intervals.push_back({first, *knot, size_t(knot - uKnots.begin())});
+        first = *knot;
+      }
+      intervals.push_back({first, b, size_t(knot - uKnots.begin())});
     }
-    const double share = inner / std::max<size_t>(1, cuts.size());
+    // Share the row budget across its intervals and both trim crossings of each span.
+    const double share = inner / std::max<size_t>(1, intervals.size() + 2 * spans.size());
     Moments      sum{};
-    auto         f = [&](double u) { return density(u, v); };
-    for (size_t i = 1; i < cuts.size(); ++i)
-      if (!std::isnan(cuts[i - 1]) && !std::isnan(cuts[i]))
-        addTo(sum,
-              coarse ? quad.rule(f, cuts[i - 1], cuts[i]).first
-                                                       : quad.integrate(f, cuts[i - 1], cuts[i], share));
+    for (const auto& interval : intervals)
+    {
+      const Adaptor3d_Surface* evaluator = &surface;
+      if (!evaluators.empty())
+      {
+        auto& cached = evaluators[interval.span];
+        if (cached.IsNull())
+          cached = surface.ShallowCopy();
+        evaluator = cached.get();
+      }
+      auto f = [&](double u) { return density(*evaluator, u, v); };
+      addTo(sum,
+            coarse ? quad.rule(f, interval.first, interval.last).first
+                   : quad.integrate(f, interval.first, interval.last, share));
+    }
     return sum;
   };
   // v = lo + width sin^2 t: at a band's end a crossing moves as the square root of v, which

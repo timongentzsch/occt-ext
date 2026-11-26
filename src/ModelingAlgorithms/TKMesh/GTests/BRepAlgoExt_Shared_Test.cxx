@@ -8,6 +8,7 @@
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRep_Builder.hxx>
 #include <Geom_BSplineCurve.hxx>
+#include <Geom_BSplineSurface.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Vertex.hxx>
@@ -50,6 +51,46 @@ TEST(BRepAlgoExtShared, IntegratesAcrossKnotsOfAMonotoneTrim)
     EXPECT_NEAR(result.center.Y(), (.5 + tab * position) / area, 1e-10);
     EXPECT_NEAR(result.volume, area * 2 / 3, 1e-10);
   }
+}
+
+TEST(BRepAlgoExtShared, MeasuresTrimmedSplineCellsWithDifferentSlopes)
+{
+  // Each knot cell is a plane. Its area and first moment follow from its
+  // slope and midpoint, independently of spline evaluation or quadrature.
+  const double               uHeight[] = {0, 0, 2}, vHeight[] = {0, 1, -2};
+  NCollection_Array2<gp_Pnt> poles(1, 3, 1, 3);
+  for (int u = 0; u < 3; ++u)
+    for (int v = 0; v < 3; ++v)
+      poles(u + 1, v + 1) = gp_Pnt(u, v, 3 + uHeight[u] + vHeight[v]);
+  double                            values[] = {0, 1, 2};
+  int                               mults[]  = {2, 1, 2};
+  const NCollection_Array1<double>  knots(values[0], 1, 3);
+  const NCollection_Array1<int>     multiplicities(mults[0], 1, 3);
+  const Handle(Geom_BSplineSurface) surface =
+    new Geom_BSplineSurface(poles, knots, knots, multiplicities, multiplicities, 1, 1);
+  const double uCuts[] = {.25, 1, 1.75}, vCuts[] = {.5, 1, 1.75};
+  const auto   face =
+    BRepBuilderAPI_MakeFace(surface, uCuts[0], uCuts[2], vCuts[0], vCuts[2], 1e-7).Face();
+  double area = 0, volume = 0;
+  gp_XYZ moment;
+  for (int u = 0; u < 2; ++u)
+    for (int v = 0; v < 2; ++v)
+    {
+      const double x = (uCuts[u] + uCuts[u + 1]) / 2, y = (vCuts[v] + vCuts[v + 1]) / 2;
+      const double dx = uHeight[u + 1] - uHeight[u], dy = vHeight[v + 1] - vHeight[v];
+      const double z         = 3 + uHeight[u] + vHeight[v] + dx * (x - u) + dy * (y - v);
+      const double footprint = (uCuts[u + 1] - uCuts[u]) * (vCuts[v + 1] - vCuts[v]);
+      const double weight    = footprint * std::hypot(1., dx, dy);
+      area += weight;
+      volume += footprint * (z - x * dx - y * dy) / 3;
+      moment += gp_XYZ(x, y, z) * weight;
+    }
+  const gp_Pnt origin;
+  const auto   result = BRepExt::trimmedProperties(face, &origin);
+  ASSERT_TRUE(result.converged);
+  EXPECT_NEAR(result.area, area, 1e-11);
+  EXPECT_NEAR(result.center.Distance(gp_Pnt(moment / area)), 0, 1e-11);
+  EXPECT_NEAR(result.volume, volume, 1e-11);
 }
 
 // Exact moments of a rectangle with an eccentric circular hole. The independent
