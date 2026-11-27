@@ -163,9 +163,8 @@ Stats measure(const std::function<bool()>& work)
     }
     catch (const Standard_Failure& e)
     {
-      ok = false;
-      s.refusal =
-        std::string(typeid(e).name()) + ": " + (e.GetMessageString() ? e.GetMessageString() : "");
+      ok        = false;
+      s.refusal = std::string(typeid(e).name()) + ": " + e.what();
     }
     catch (const std::exception& e)
     {
