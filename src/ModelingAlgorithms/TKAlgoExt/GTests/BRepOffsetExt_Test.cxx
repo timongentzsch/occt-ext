@@ -215,6 +215,67 @@ TEST(BRepOffsetExt, HollowOfACylinderLeavesTheClosedFormWall)
   EXPECT_NEAR(volume(made), expected, 1e-6 * expected);
 }
 
+TEST(BRepOffsetExt, OpenShellRetainsTheSolidAtFirstWallContact)
+{
+  for (double scale : {0.25, 1.0, 100.0})
+  {
+    const TopoDS_Shape box = BRepPrimAPI_MakeBox(10 * scale, 8 * scale, 6 * scale).Shape();
+    const auto top = facesWhere(box, [=](const double* b) { return near(b[2], 6 * scale); });
+    ASSERT_EQ(top.size(), 1u);
+    const auto make = [&](double wall) {
+      return BRepExt::shell(session(), keep(box), keep(top), wall * scale, 1e-6 * scale,
+                            BRepExt::OffsetJoin::Arc, {}, BRepExt::failureHashBound, false);
+    };
+    const auto contact = BRepExt::get(session(), make(4).resultId);
+    EXPECT_TRUE(contact.IsSame(box));
+    EXPECT_EQ(faceCount(contact), 6);
+    const auto thinner = BRepExt::get(session(), make(3.99).resultId);
+    EXPECT_TRUE(BRepExt::invalidity(thinner).empty());
+    EXPECT_NEAR(volume(thinner) / (scale * scale * scale), 480 - 2.02 * 0.02 * 2.01, 1e-7);
+    // At 5 the walls in X meet, but those in Y have already crossed.
+    EXPECT_THROW(make(5), BRepExt::Failure);
+    // Opening one of the Y faces leaves a 2 x 4 x 2 cavity at the same thickness.
+    auto adjacent = facesWhere(box, [](const double* b) { return near(b[4], 0); });
+    ASSERT_EQ(adjacent.size(), 1u);
+    adjacent.push_back(top.front());
+    const auto through = BRepExt::shell(session(), keep(box), keep(adjacent), 4 * scale,
+                                        1e-6 * scale, BRepExt::OffsetJoin::Intersection,
+                                        {}, BRepExt::failureHashBound, false);
+    EXPECT_NEAR(volume(BRepExt::get(session(), through.resultId)) / (scale * scale * scale),
+                464.0, 1e-7);
+  }
+}
+
+TEST(BRepOffsetExt, OpposingCapsMeetOnlyWhileTheRemainingSupportsIntersect)
+{
+  gp_Trsf pose;
+  pose.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(2, -1, 3)), 0.73);
+  pose.SetTranslationPart(gp_Vec(2e5, -1e5, 3e5));
+  const TopLoc_Location placement(pose);
+  for (double leg : {30.0, 3.0})
+  {
+    BRepBuilderAPI_MakePolygon wire;
+    wire.Add(gp_Pnt(0, 0, 0));
+    wire.Add(gp_Pnt(40, 0, 0));
+    wire.Add(gp_Pnt(0, leg, 0));
+    wire.Close();
+    const TopoDS_Shape prism =
+      BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(wire.Wire()).Face(), gp_Vec(0, 0, 8)).Shape();
+    const auto side = facesWhere(prism, [](const double* b) { return near(b[4], 0); });
+    ASSERT_EQ(side.size(), 1u);
+    const TopoDS_Shape placed = prism.Moved(placement);
+    const auto make = [&] {
+      return BRepExt::shell(session(), keep(placed), {keep(side.front().Moved(placement))},
+                            4, 1e-6, BRepExt::OffsetJoin::Intersection, {},
+                            BRepExt::failureHashBound, false);
+    };
+    if (leg == 30)
+      EXPECT_TRUE(BRepExt::get(session(), make().resultId).IsSame(placed));
+    else
+      EXPECT_THROW(make(), BRepExt::Failure);
+  }
+}
+
 // Every face of a solid moved out by d: with round joins the result is the parallel body, whose
 // volume is Steiner's polynomial abc + 2d(ab + bc + ca) + pi d^2 (a + b + c) + 4/3 pi d^3; with
 // sharp joins the box simply grows to (a + 2d)(b + 2d)(c + 2d); moved in by d it shrinks to (a -

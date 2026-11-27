@@ -14,6 +14,11 @@
 namespace BRepExt
 {
 
+//! An opposed pair of planar supports meets at the requested inward wall and the
+//! remaining supports still intersect there. Opening planes stay in place.
+bool planarWallContact(const TopoDS_Shape& solid, const std::vector<TopoDS_Shape>& openings,
+                       double thickness);
+
 //! `solid` without the faces that an offset by `distance` shrinks to nothing, their neighbours
 //! extended over them; `solid` itself when there are none. `faces` is carried through. Fails,
 //! naming the faces, where one is too tight in part only or cannot be removed.

@@ -39,6 +39,14 @@ tangential or closes in the direction of the offset. An interval that opens requ
 connecting face. The recovered solid carries the original face history and passes the same
 trimmed-face clearance check.
 
+An inward shell with selected openings can exhaust the cavity exactly. On a convex
+polyhedron with one face per supporting plane, each retained face bounds the cavity at
+its requested inset. Each opening bounds it at its original plane. When two opposite
+planes meet exactly and their common plane still contains a point satisfying all the
+other bounds, the cavity has zero volume. Hollow then returns the original solid with
+its faces intact. This test uses the requested thickness directly so a small positive
+gap still goes through the ordinary shell construction.
+
 ### Construction lineage
 
 `Lineage` carries same-dimensional descendants of faces, edges and vertices through builder

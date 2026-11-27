@@ -176,11 +176,14 @@ EvolutionData shell(OcctKernel&                  kernel,
          "the wall is no larger than the clearance allowance; increase the wall thickness or lower "
          "the offset tolerance");
   FaceHistory history(op, hashes, bound);
+  const auto  picked = subShapes(kernel, op, given, ids, TopAbs_FACE);
+  if (!local && thickness > 0 && !picked.empty() && planarWallContact(given, picked, thickness))
+    return history.finish(store(kernel, given));
   // Divided along any C0 surface's knots first (dividedAtC0); the faces to open go with it.
   Lineage                   divided(given);
   const TopoDS_Shape        source = dividedAtC0(given, divided);
   std::vector<TopoDS_Shape> removed;
-  for (const TopoDS_Shape& face : subShapes(kernel, op, given, ids, TopAbs_FACE))
+  for (const TopoDS_Shape& face : picked)
     for (const TopoDS_Shape& part : divided.of(face))
       removed.push_back(part);
 

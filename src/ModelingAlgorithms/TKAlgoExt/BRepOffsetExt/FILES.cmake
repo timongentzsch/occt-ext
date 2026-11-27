@@ -23,4 +23,5 @@ set(OCCT_BRepOffsetExt_FILES
   BRepOffsetExt_Trim.cxx
   BRepOffsetExt_Trim.hxx
   BRepOffsetExt_TopologyCleanup.cxx
+  BRepOffsetExt_WallContact.cxx
 )
