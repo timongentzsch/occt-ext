@@ -32,9 +32,8 @@ EvolutionData hollow(OcctKernel&             kernel,
   }
   FaceHistory        history(op, inputFaceHashes, hashUpperBound);
   Lineage            walls(shape);
-  const TopoDS_Shape work = withoutVanishing(op, dividedAtC0(shape, walls), -thickness, walls);
   const TopoDS_Shape inset =
-    offsetBody(work, -thickness, tolerance, OffsetJoin::Intersection, {}, 0.0, walls);
+    uniformOffset(op, shape, -thickness, tolerance, OffsetJoin::Intersection, walls);
   if (inset.IsNull())
     fail(op,
          no_solution,

@@ -11,6 +11,7 @@
 // part of a face only cannot be removed like that and is refused, naming the face.
 
 #include <GeomAlgoExt_Cancel.hxx>
+#include <BRepOffsetExt_Kept.hxx>
 #include <BRepOffsetExt_Solid.hxx>
 #include <BRepToolsExt_Operations.hxx>
 
@@ -206,19 +207,21 @@ TopoDS_Shape withoutVanishing(const char*         op,
   return without;
 }
 
-TopoDS_Shape offsetBody(const TopoDS_Shape&              work,
-                        double                           distance,
-                        double                           tolerance,
-                        OffsetJoin                       join,
-                        const std::vector<TopoDS_Shape>& pushed,
-                        double                           pushedBy,
-                        Lineage&                         faces)
+namespace
+{
+TopoDS_Shape buildOffset(BRepOffset_MakeOffset&           maker,
+                         const TopoDS_Shape&              work,
+                         double                           distance,
+                         double                           tolerance,
+                         OffsetJoin                       join,
+                         const std::vector<TopoDS_Shape>& pushed,
+                         double                           pushedBy,
+                         Lineage&                         faces)
 {
   // Faces with their own offset meet neighbouring faces by intersection.
   const auto joinType = pushed.empty() ? static_cast<GeomAbs_JoinType>(join) : GeomAbs_Intersection;
   try
   {
-    BRepOffset_MakeOffset maker;
     maker.Initialize(work, distance, tolerance, BRepOffset_Skin, false, false, joinType);
     for (const auto& face : pushed)
       maker.SetOffsetOnFace(TopoDS::Face(face), pushedBy);
@@ -262,6 +265,74 @@ TopoDS_Shape offsetBody(const TopoDS_Shape&              work,
   }
 }
 
+bool joinsClose(const TopoDS_Shape& split, const BRepOffset_Analyse& analysis, double distance)
+{
+  if (!analysis.IsDone())
+    return false;
+  const auto closing = distance < 0 ? ChFiDS_Convex : ChFiDS_Concave;
+  for (TopExp_Explorer edges(split, TopAbs_EDGE); edges.More(); edges.Next())
+  {
+    const auto& intervals = analysis.Type(TopoDS::Edge(edges.Current()));
+    if (intervals.IsEmpty())
+      return false;
+    for (const auto& interval : intervals)
+      if (interval.Type() != closing && interval.Type() != ChFiDS_Tangential)
+        return false;
+  }
+  return true;
+}
+} // namespace
+
+TopoDS_Shape offsetBody(const TopoDS_Shape&              work,
+                        double                           distance,
+                        double                           tolerance,
+                        OffsetJoin                       join,
+                        const std::vector<TopoDS_Shape>& pushed,
+                        double                           pushedBy,
+                        Lineage&                         faces)
+{
+  BRepOffset_MakeOffset maker;
+  return buildOffset(maker, work, distance, tolerance, join, pushed, pushedBy, faces);
+}
+
+TopoDS_Shape uniformOffset(const char*         op,
+                           const TopoDS_Shape& source,
+                           double              distance,
+                           double              tolerance,
+                           OffsetJoin          join,
+                           Lineage&            faces)
+{
+  const auto            split = dividedAtC0(source, faces);
+  const auto            work  = withoutVanishing(op, split, distance, faces);
+  BRepOffset_MakeOffset maker;
+  auto result = buildOffset(maker, work, distance, tolerance, join, {}, 0.0, faces);
+  if (!result.IsNull() || split.IsSame(source) || !work.IsSame(split))
+    return result;
+  // A parametric split can introduce a seam that the offset cannot reconnect.
+  // The original supports can meet by intersection when no arc join needs a round face.
+  try
+  {
+    if (join != OffsetJoin::Intersection
+        && (join != OffsetJoin::Arc || !joinsClose(split, maker.GetAnalyse(), distance)))
+      return {};
+    FaceSet all;
+    for (TopExp_Explorer it(source, TopAbs_FACE); it.More(); it.Next())
+      all.Add(it.Current());
+    Lineage     kept(source);
+    std::string why;
+    result = keptOffset(source, all, distance, tolerance, kept, why);
+    checkCancelled(op);
+    if (!result.IsNull())
+      faces = std::move(kept);
+    return result;
+  }
+  catch (const Standard_Failure&)
+  {
+    checkCancelled(op);
+    return {};
+  }
+}
+
 EvolutionData offsetSolid(OcctKernel&             kernel,
                           uint32_t                shapeId,
                           double                  distance,
@@ -281,12 +352,8 @@ EvolutionData offsetSolid(OcctKernel&             kernel,
   FaceHistory  history(op, hashes, bound);
   Lineage      faces(solid);
   TopoDS_Shape result = closedRingOffset(solid, distance, faces);
-  TopoDS_Shape work   = solid;
   if (result.IsNull())
-  {
-    work   = withoutVanishing(op, dividedAtC0(solid, faces), distance, faces);
-    result = offsetBody(work, distance, tolerance, join, {}, 0.0, faces);
-  }
+    result = uniformOffset(op, solid, distance, tolerance, join, faces);
   if (result.IsNull())
     fail(op,
          no_solution,
@@ -296,12 +363,13 @@ EvolutionData offsetSolid(OcctKernel&             kernel,
   std::vector<TopoDS_Shape> skin;
   for (TopExp_Explorer all(result, TopAbs_FACE); all.More(); all.Next())
     skin.push_back(all.Current()); // Arc joins need not descend from an input face.
-  const auto nearest = clearance(skin, solid, {}, 0, std::abs(distance)-clearanceSlack*tolerance);
+  const double required = std::abs(distance) - clearanceSlack * tolerance;
+  const auto   nearest  = clearance(skin, solid, {}, 0, required);
   if (!nearest.resolved || nearest.covered != nearest.expected || !std::isfinite(nearest.minimum))
     fail(op,
          no_solution,
          "the minimum clearance of the reconstructed offset could not be measured");
-  if (!nearest.satisfies(std::abs(distance) - clearanceSlack * tolerance))
+  if (!nearest.satisfies(required))
     fail(op,
          no_solution,
          "the offset comes nearer to the body than the distance; its reconstructed faces or joins "

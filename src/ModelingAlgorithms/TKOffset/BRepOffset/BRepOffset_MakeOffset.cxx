@@ -1190,6 +1190,13 @@ void BRepOffset_MakeOffset::MakeThickSolid(const Message_ProgressRange& theRange
 
 //=================================================================================================
 
+const BRepOffset_Analyse& BRepOffset_MakeOffset::GetAnalyse() const
+{
+  return myAnalyse;
+}
+
+//=================================================================================================
+
 bool BRepOffset_MakeOffset::IsDone() const
 {
   return myDone;

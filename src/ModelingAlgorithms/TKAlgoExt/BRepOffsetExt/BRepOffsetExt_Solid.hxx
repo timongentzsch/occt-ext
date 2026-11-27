@@ -33,4 +33,12 @@ Standard_EXPORT TopoDS_Shape offsetBody(const TopoDS_Shape&              work,
                                         double                           pushedBy,
                                         Lineage&                         faces);
 
+//! Uniform offset with face removal and C0 division. Tracks the original solid's faces.
+TopoDS_Shape uniformOffset(const char*         op,
+                           const TopoDS_Shape& source,
+                           double              distance,
+                           double              tolerance,
+                           OffsetJoin          join,
+                           Lineage&            faces);
+
 } // namespace BRepExt

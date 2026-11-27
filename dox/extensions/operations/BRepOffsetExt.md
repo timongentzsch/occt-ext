@@ -32,6 +32,13 @@ Push-pull follows [ZouFeng19]: the solid swept by the moved faces is built and j
 Boolean, which resolves whatever the move does to the rest. Thicken divides a C0 sheet's supports without changing
 their geometry before offsetting.
 
+If a uniform solid offset fails after C0 division and every source face survives, Solid Offset
+and Hollow can rebuild the offset on the original supports using the face-offset solver.
+For an arc join this is possible only when every edge interval in the builder's analysis is
+tangential or closes in the direction of the offset. An interval that opens requires a round
+connecting face. The recovered solid carries the original face history and passes the same
+trimmed-face clearance check.
+
 ### Construction lineage
 
 `Lineage` carries same-dimensional descendants of faces, edges and vertices through builder
