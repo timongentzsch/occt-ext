@@ -56,7 +56,7 @@ struct Band
     return data.data() + (rowOffsets.empty() ? static_cast<size_t>(r + 1) * half : rowOffsets[r]);
   }
 
-  //! Pack the nonzero profile of a completed factor for repeated triangular solves.
+  //! Pack the assembled skyline. Cholesky factorization and triangular solves stay inside it.
   //! Keep the fixed stride used to solve three independent coordinate blocks together.
   void compactFactor()
   {
@@ -199,31 +199,46 @@ struct Band
         const double        sum = subtract(x[i], ri + first[i], x.data() + first[i], i - first[i]);
         x[i]                    = sum / ri[i];
       }
-    for (int i = size - 1; i >= 0; --i)
+    // Back substitution updates the same part of x for several consecutive pivots.
+    // Solve their diagonal block first, then load and store each shared entry just once.
+    // Each entry still receives its subtractions in descending pivot order.
+    constexpr int block = 8;
+    int           end   = size;
+    for (; half >= block && end >= block; end -= block)
     {
-      x[i] /= row(i)[i];
-      const double* const ri = row(i);
-      int                 k  = first[i];
-      // Each entry takes the same steps as alone, two at a time: nothing is summed here.
+      const int begin = end - block;
+      const int common =
+        std::min(begin, *std::max_element(first.begin() + begin, first.begin() + end));
+      const double* rows[block];
+      v128_t        weights[block];
+      for (int r = 0; r < block; ++r)
       {
-        const v128_t here = wasm_f64x2_splat(x[i]);
-        const auto   move = [&](int at) {
-          wasm_v128_store(x.data() + at,
-                          wasm_f64x2_sub(wasm_v128_load(x.data() + at),
-                                         wasm_f64x2_mul(wasm_v128_load(ri + at), here)));
-        };
-        for (; k + 3 < i; k += 4)
-        {
-          move(k);
-          move(k + 2);
-        }
-        if (k + 1 < i)
-        {
-          move(k);
-          k += 2;
-        }
+        const int i = end - 1 - r;
+        rows[r]     = row(i);
+        x[i] /= rows[r][i];
+        weights[r] = wasm_f64x2_splat(x[i]);
+        for (int k = std::max(begin, first[i]); k < i; ++k)
+          x[k] -= rows[r][k] * x[i];
+        for (int k = first[i]; k < common; ++k)
+          x[k] -= rows[r][k] * x[i];
       }
-      for (; k < i; ++k)
+      int k = common;
+      for (; k + 1 < begin; k += 2)
+      {
+        v128_t value = wasm_v128_load(x.data() + k);
+        for (int r = 0; r < block; ++r)
+          value = wasm_f64x2_sub(value, wasm_f64x2_mul(wasm_v128_load(rows[r] + k), weights[r]));
+        wasm_v128_store(x.data() + k, value);
+      }
+      if (k < begin)
+        for (int r = 0; r < block; ++r)
+          x[k] -= rows[r][k] * x[end - 1 - r];
+    }
+    for (int i = end - 1; i >= 0; --i)
+    {
+      const double* const ri = row(i);
+      x[i] /= ri[i];
+      for (int k = first[i]; k < i; ++k)
         x[k] -= ri[k] * x[i];
     }
   }

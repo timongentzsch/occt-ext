@@ -10,6 +10,7 @@
 #include <GeomAlgoExt_Failure.hxx>
 #include <Precision.hxx>
 #include <cmath>
+#include <iterator>
 
 // A wrong basis offset or derivative row fails this closed-form Bernstein oracle.
 TEST(GeomAlgoExtSplineFit, CubicBasisJets)
@@ -58,6 +59,46 @@ TEST(GeomAlgoExtSplineFit, BandedCholeskyResidual)
       for (int i = 0; i < n; ++i)
         EXPECT_NEAR(x[i], expected[i], Precision::PConfusion());
     }
+}
+
+// Adjacent rows can start on either side of a pivot block, including at the diagonal.
+TEST(GeomAlgoExtSplineFit, RaggedSkylinePreservesFactorAndSolution)
+{
+  constexpr int n        = 35;
+  const int     widths[] = {0, 1, 13, 10, 12, 15, 14, 11, 9, 15, 12, 8, 13, 10, 14, 11};
+  for (bool paired : {false, true})
+  {
+    GeomAlgoExt::Band   full(n, 15, paired);
+    std::vector<double> expected(n), rhs(n);
+    for (int i = 0; i < n; ++i)
+      expected[i] = std::sin(i + 0.25);
+    for (int i = 0; i < n; ++i)
+    {
+      full.add(i, i, 8.);
+      rhs[i] += 8 * expected[i];
+      for (int j = std::max(0, i - widths[i % std::size(widths)]); j < i; ++j)
+      {
+        const double value = 1. / (1 + i - j);
+        full.add(i, j, value);
+        rhs[i] += value * expected[j];
+        rhs[j] += value * expected[i];
+      }
+    }
+    auto packed = full;
+    packed.compactFactor();
+    ASSERT_TRUE(full.factor());
+    ASSERT_TRUE(packed.factor());
+    auto packedRhs = rhs;
+    full.solve(rhs);
+    packed.solve(packedRhs);
+    for (int i = 0; i < n; ++i)
+    {
+      for (int j = full.first[i]; j <= i; ++j)
+        EXPECT_EQ(packed.row(i)[j], full.row(i)[j]);
+      EXPECT_EQ(packedRhs[i], rhs[i]);
+      EXPECT_NEAR(rhs[i], expected[i], 1e-13);
+    }
+  }
 }
 
 // A cubic tensor polynomial is uniquely determined by its 4x4 values.

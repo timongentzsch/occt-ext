@@ -166,21 +166,15 @@ public:
         separate(separable(conditions, dim)),
         reused(again && again->matrix && again->separate == separate
                && again->matrix->size == size),
-        matrix(size, bandHalf(), !jumps.empty()),
-        constant(size, 0)
+        matrix(reused ? *again->matrix : Band(size, bandHalf(), !jumps.empty())),
+        constant(reused ? again->constant : std::vector<double>(size, 0))
   {
     matrix.threeBlocks = separate;
   }
 
-  //! The Gauss sites and the bases there, and the given poles in the unknowns.
-  void prepareEnergy();
-
-  //! The energies over every span; fitted again from the same poles, the energies as they were.
+  //! Assemble the base energy once for fits that share their initial poles and constraints on
+  //! freedom.
   void assembleEnergy();
-
-  //! The energy copied to the other coordinates, the fixed poles held, and the energies kept for
-  //! a fit again.
-  void completeEnergy();
 
   //! Each free pole pulled toward `polePrior` by `poleInfluence`, relative to the mean diagonal.
   void addPrior(const std::vector<gp_XYZ>* polePrior, double poleInfluence);
@@ -219,6 +213,12 @@ private:
 
   //! What a vector counts for in unknown `c` of a pole, and a pole as it was given in it.
   double part(const gp_XYZ& vector, int c) const;
+
+  //! The Gauss sites, bases and initial pole coordinates for integration.
+  void prepareEnergy();
+
+  //! Copy coordinate blocks, hold fixed poles, and save the base energy for later fits.
+  void completeEnergy();
 
   //! The energy over one cell into the matrix, by its local poles; with what the given net
   //! bends taken to the other side.
@@ -312,11 +312,8 @@ double NetFit::part(const gp_XYZ& vector, int c) const
 
 void NetFit::prepareEnergy()
 {
-  if (!reused)
-  {
-    gaussSites(net.knotsU, pu, us);
-    gaussSites(net.knotsV, pv, vs);
-  }
+  gaussSites(net.knotsU, pu, us);
+  gaussSites(net.knotsV, pv, vs);
   for (const auto& [u, weight] : us)
     bus.push_back(splineBasis(op, net.knotsU, pu, u));
   for (const auto& [v, weight] : vs)
@@ -387,6 +384,9 @@ void NetFit::accumulate(double scale)
 
 void NetFit::assembleEnergy()
 {
+  if (reused)
+    return;
+  prepareEnergy();
   const bool derivativeConstraints =
     std::any_of(conditions.begin(), conditions.end(), [](const FitCondition& condition) {
       for (int t = 0; t < condition.count; ++t)
@@ -397,16 +397,11 @@ void NetFit::assembleEnergy()
   // Free-curve fits can be ill-conditioned enough that quadrature summation order
   // changes the refinement decisions. Preserve their arithmetic; derivative-held
   // quads use the separable integration already used by corner-jump fits.
-  // Fitted again from the same poles with other conditions: the energies as they were.
-  if (reused)
-  {
-    matrix   = *again->matrix;
-    constant = again->constant;
-  }
-  else if (jumps.empty() && (!derivativeConstraints || density))
+  if (jumps.empty() && (!derivativeConstraints || density))
     uniformEnergy();
   else
     tensorEnergy();
+  completeEnergy();
 }
 
 void NetFit::uniformEnergy()
@@ -453,15 +448,24 @@ void NetFit::tensorEnergy()
       {
         const auto &u = gramU[gu / qu], &v = gramV[gv / qv];
         for (int i = 0; i < local; ++i)
-          for (int k = 0; k <= i; ++k)
+        {
+          const int iu = i / qv, iv = i % qv;
+          for (int ku = 0; ku <= iu; ++ku)
           {
-            double sum = 0;
+            double*   row   = element.data() + static_cast<size_t>(i) * local + ku * qv;
+            const int count = ku < iu ? qv : iv + 1;
             for (const auto& term : parts)
-              sum += term.times * (term.du + term.dv == 2 ? energy.bending : energy.variation)
-                     * u[(term.du * qu + i / qv) * qu + k / qv]
-                     * v[(term.dv * qv + i % qv) * qv + k % qv];
-            element[static_cast<size_t>(i) * local + k] = densities[0] * sum;
+            {
+              const double  weight = term.du + term.dv == 2 ? energy.bending : energy.variation;
+              const double  alongU = term.times * weight * u[(term.du * qu + iu) * qu + ku];
+              const double* alongV = v.data() + (term.dv * qv + iv) * qv;
+              for (int kv = 0; kv < count; ++kv)
+                row[kv] += alongU * alongV[kv];
+            }
+            for (int kv = 0; kv < count; ++kv)
+              row[kv] *= densities[0];
           }
+        }
       }
       else
       {
@@ -489,7 +493,7 @@ void NetFit::completeEnergy()
 {
   // Energy is scalar in every spatial coordinate, even when later conditions mix
   // them. Copy the completed sum, retaining its order and the original skyline.
-  if (dim == 3 && !reused)
+  if (dim == 3)
   {
     for (int p = 0; p < nu * nv; ++p)
     {
@@ -506,14 +510,14 @@ void NetFit::completeEnergy()
       }
     }
   }
-  for (int p = 0; !reused && p < nu * nv; ++p)
+  for (int p = 0; p < nu * nv; ++p)
     if (fixed[p])
       for (int c = 0; c < dim; ++c)
       {
         matrix.add(unknown(p, c), unknown(p, c), 1);
         constant[unknown(p, c)] = 0;
       }
-  if (again && !reused)
+  if (again)
   {
     again->matrix   = matrix;
     again->constant = constant;
@@ -648,18 +652,8 @@ void NetFit::addJumps()
         for (int k = 0; k < dim && !fixed[p]; ++k)
           if (const double coefficient = part(axis, k) * weight * scale; coefficient != 0)
           {
-            // One unknown once: along one direction the three coordinates share it.
-            const int  index = unknown(p, k);
-            const auto found = std::find(row.index.begin(), row.index.end(), index);
-            if (found == row.index.end())
-            {
-              row.index.push_back(index);
-              row.coefficient.push_back(coefficient);
-            }
-            else
-            {
-              row.coefficient[found - row.index.begin()] += coefficient;
-            }
+            row.index.push_back(unknown(p, k));
+            row.coefficient.push_back(coefficient);
           }
       }
       for (size_t a = 0; a < row.index.size(); ++a)
@@ -681,7 +675,7 @@ void NetFit::scaleUnknowns()
   for (int i = 0; i < size; ++i)
   {
     double* const ri = matrix.row(i);
-    for (int k = std::max(0, i - matrix.half); k <= i; ++k)
+    for (int k = matrix.first[i]; k <= i; ++k)
       ri[k] *= unit[i] * unit[k];
     constant[i] *= unit[i];
   }
@@ -694,6 +688,7 @@ void NetFit::scaleUnknowns()
 void NetFit::factor()
 {
   PatchPhase phase("factorization");
+  matrix.compactFactor();
   const Band assembled = matrix;
   double     hold      = 0;
   while (!matrix.factor())
@@ -708,7 +703,6 @@ void NetFit::factor()
     for (int i = 0; i < size; ++i)
       matrix.row(i)[i] += hold;
   }
-  matrix.compactFactor();
 }
 
 std::vector<double> NetFit::poles(const std::vector<double>& shift, bool homogeneous)
@@ -869,10 +863,8 @@ std::vector<int> fitNet(const char*                                  op,
   if (leastSquares && !along)
     fail(op, no_solution, "the initial fair fit requires a height-graph direction");
   NetFit fit(op, net, fixed, conditions, energy, density, along, jumps, again);
-  fit.prepareEnergy();
   PatchPhase assembly("assembly");
   fit.assembleEnergy();
-  fit.completeEnergy();
   fit.addPrior(polePrior, poleInfluence);
   fit.addConditions();
   fit.addJumps();

@@ -77,6 +77,9 @@ The coefficients 1, 2, 1 and 1, 3, 3, 1 count ordered mixed derivatives, so they
 basis gives a positive semidefinite quadratic p^T H p + 2 g^T p + c. Weighted constraint rows add A^T W A;
 eliminating fixed poles adds their exact contribution to the right-hand side. Cholesky solves the resulting
 symmetric positive definite system, and multipliers correct row residuals using products with A M^-1 A^T.
+For fits with jump penalties, the solver packs each row from its first active column through the diagonal
+before factorization. Back substitution shares each right-hand-side load across adjacent rows while
+preserving the order of their updates.
 Stopped iterations are returned as they stand; convergence, consistency and global optimality are not promised.
 The semidefinite claim assumes non-negative energy coefficients, row weights and density, finite regular knot
 spans and consistent constraint dimensions; solvability requires positive definiteness after fixed-pole

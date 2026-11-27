@@ -414,6 +414,12 @@ loop's size of each other, read from twice as many places as the finer net has s
 the nearest place of the other surface; the coarser of the two that meets the limits is kept, and where the
 ladder or the allowed nets end first, the finest that meets them.
 
+For a tangent height fit with knot-jump penalties and only equality targets, the finer net can confirm the
+first accepted net with fewer multiplier iterations. The comparison fit scales its equality rows by 32. Their
+quadratic penalty vanishes at exact feasibility, so the constrained bending objective is the same. The
+comparison must pass the trim, continuity and interior checks and agree with the coarser net on the same
+sampling grid. If any check fails, the ordinary ladder resumes from the original poles and handles all further refinement.
+
 This is a Cauchy test: where the nets converge at least twice as fast as the ladder refines (ratio `rho <=
 1/2`), the kept net is within `d / (1 - rho) <= 2 d` of their limit, d the distance between the two. A share of
 the size makes the stop the same at every size and pose.

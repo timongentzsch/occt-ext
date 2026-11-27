@@ -453,15 +453,25 @@ private:
   //! inside is of one bend across the line.
   std::vector<FitJump> jumpsOf(const SplineNet& net) const;
 
-  //! The surface fitted on `net`, or the net as it is where it is seeded already.
-  occ::handle<Geom_BSplineSurface> fitted(SplineNet&                  net,
-                                          bool                        seeded,
-                                          const std::vector<Target>&  targets,
-                                          const std::vector<char>&    fixed,
-                                          const std::vector<FitJump>& jumps,
-                                          const gp_XYZ&               up,
-                                          bool                        spatial,
-                                          bool                        heightGraph) const;
+  struct Rung
+  {
+    Built                            built;
+    occ::handle<Geom_BSplineSurface> surface;
+    double                           change, left;
+    bool                             moved;
+  };
+
+  //! Fit and correct one independent net, then measure its trim, interior and change from the
+  //! previous net.
+  Rung fitRung(SplineNet&                  net,
+               const std::vector<Target>&  targets,
+               const std::vector<FitJump>& jumps,
+               int                         spansU,
+               int                         spansV,
+               bool                        seeded,
+               bool                        spatial,
+               bool                        heightGraph,
+               std::vector<char>&          forced) const;
 
   //! The surface moved onto its curves by the least movement of its poles; returns what the
   //! correction leaves where it had no room to make the net finer.
@@ -724,12 +734,10 @@ Built PlaneFill::ladderFit(bool wish, int nets)
     const int    spansU = spansAlong(spans, width), spansV = spansAlong(spans, depth);
     SplineNet    net = layNet(spans, spansU, spansV);
     const int    nu = net.countU(), nv = net.countV();
-    const gp_XYZ up = frame.z.XYZ();
     const bool   seeded =
       order == 0 && (reach.g0 > asked.limits.g0 || !asked.guides.empty() || !asked.points.empty())
       && polynomialHeight(asked, frame, net, reach.g0 > asked.limits.g0);
     const std::vector<Target>  targets = targetsOf(net, spans, wish, rungs.forced);
-    const std::vector<char>    fixed(net.poles.size(), 0);
     const std::vector<FitJump> jumps = jumpsOf(net);
     // Fair inside the loop. Outside it the surface is only kept from running wild: counted
     // in full there, it would be held to the loop from both sides, like a plate clamped
@@ -746,47 +754,50 @@ Built PlaneFill::ladderFit(bool wish, int nets)
     if (!rungs.previous.IsNull() && spatial != rungs.previousSpatial && rungs.best
         && rungs.best->measured.within)
       break;
-    occ::handle<Geom_BSplineSurface> surface =
-      fitted(net, seeded, targets, fixed, jumps, up, spatial, heightGraph);
-    // The fit leaves of a curve what its net cannot follow fairly; the surface is then
-    // moved onto the curves by the least movement of its poles, with knots added where
-    // it takes them.
-    // Not where the fit has left the tangent planes or the bends outside their limits: a
-    // finer net is then tried in any case.
-    // A boundary-only height graph is fitted by its weighted fair objective and corrected onto
-    // the original rim: multiplier corrections amplify nearly dependent conditions.
-    // Supported surfaces keep their original tangent/bend fit and correction gate.
-    const bool moved =
-      (fairRim || order > 0 || reach.g0 > asked.limits.g0)
-      && measureAll(surface,
-                    {asked.sides,
-                     asked.guides,
-                     asked.points,
-                     {HUGE_VAL, asked.limits.g1, asked.limits.g2},
-                     asked.size,
-                     asked.flatness,
-                     asked.controls},
-                    [&](const Side&, double, const gp_Pnt& point) {
-                      return std::optional<Place>(Place{frame.project(point), false});
-                    })
-           .within;
-    // What the correction leaves at its own places where it had no room to make the net
-    // finer, the net being as fine as it may make it already.
-    double left = 0;
-    if (moved)
-      left = correctOnto(net, surface, spansU, spansV, up, rungs.forced);
-    Built        built     = trimmedFill(surface, frame);
-    const double change    = rungs.previous.IsNull() || spatial != rungs.previousSpatial
-                               ? HUGE_VAL
-                               : apart(rungs.previous,
-                                    surface,
-                                    // Twice to a span of the finer net each way: the
-                                    // difference of the two is a spline of its spans.
-                                    2 * spansU,
-                                    2 * spansV,
-                                    low,
-                                    high,
-                                    within);
+    const auto evaluate =
+      [&](SplineNet& initial, const std::vector<Target>& conditions, std::vector<char>& forced) {
+        return fitRung(initial,
+                       conditions,
+                       jumps,
+                       spansU,
+                       spansV,
+                       seeded,
+                       spatial,
+                       heightGraph,
+                       forced);
+      };
+    if (rungs.meeting.size() == 1 && rungs.previousWithin && !spatial && order == 1
+        && !jumps.empty() && std::none_of(targets.begin(), targets.end(), [](const Target& target) {
+             return target.soft || target.wish;
+           }))
+    {
+      // Uniformly rescaling equality rows leaves the exactly constrained fair surface invariant.
+      // A stronger quadratic penalty brings the finer net closer to feasibility before the
+      // multiplier iterations. Use it only to confirm a surface that already meets every limit.
+      // Soft targets would change the objective. If the first accepted net needs further
+      // refinement, use the ordinary ladder for this and every subsequent comparison.
+      auto weighted = targets;
+      for (Target& target : weighted)
+        target.share *= 1024; // Scale the row by 32 without rounding its significand.
+      auto trial  = net;
+      auto forced = rungs.forced;
+      try
+      {
+        const Rung finer = evaluate(trial, weighted, forced);
+        if (finer.built.measured.within && finer.change <= settled * asked.size)
+          return *rungs.best;
+      }
+      catch (const Failure& failure)
+      {
+        if (failure.reason != no_solution && failure.reason != unsupported_geometry)
+          throw;
+      }
+      catch (const Standard_Failure&)
+      {
+        // Let the ordinary construction handle an OCCT failure on the comparison net.
+      }
+    }
+    const auto [built, surface, change, left, moved] = evaluate(net, targets, rungs.forced);
     const bool   wasWithin = rungs.previousWithin;
     rungs.previous         = surface;
     rungs.previousWithin   = built.measured.within;
@@ -1034,20 +1045,22 @@ std::vector<FitJump> PlaneFill::jumpsOf(const SplineNet& net) const
   return jumps;
 }
 
-occ::handle<Geom_BSplineSurface> PlaneFill::fitted(SplineNet&                  net,
-                                                   bool                        seeded,
-                                                   const std::vector<Target>&  targets,
-                                                   const std::vector<char>&    fixed,
-                                                   const std::vector<FitJump>& jumps,
-                                                   const gp_XYZ&               up,
-                                                   bool                        spatial,
-                                                   bool                        heightGraph) const
+PlaneFill::Rung PlaneFill::fitRung(SplineNet&                  net,
+                                   const std::vector<Target>&  targets,
+                                   const std::vector<FitJump>& jumps,
+                                   int                         spansU,
+                                   int                         spansV,
+                                   bool                        seeded,
+                                   bool                        spatial,
+                                   bool                        heightGraph,
+                                   std::vector<char>&          forced) const
 {
+  const gp_XYZ                     up = frame.z.XYZ();
   occ::handle<Geom_BSplineSurface> surface =
     seeded ? surfaceOf(net)
            : fit(
                net,
-               fixed,
+               std::vector<char>(net.poles.size(), 0),
                targets,
                asked.size,
                reach,
@@ -1061,7 +1074,46 @@ occ::handle<Geom_BSplineSurface> PlaneFill::fitted(SplineNet&                  n
                asked.flatness,
                fairRim,
                heightGraph ? graphMode : GraphFit::none);
-  return surface;
+  // The fit leaves of a curve what its net cannot follow fairly; the surface is then
+  // moved onto the curves by the least movement of its poles, with knots added where
+  // it takes them.
+  // Not where the fit has left the tangent planes or the bends outside their limits: a
+  // finer net is then tried in any case.
+  // A boundary-only height graph is fitted by its weighted fair objective and corrected onto
+  // the original rim: multiplier corrections amplify nearly dependent conditions.
+  // Supported surfaces keep their original tangent/bend fit and correction gate.
+  const bool moved =
+    (fairRim || order > 0 || reach.g0 > asked.limits.g0)
+    && measureAll(surface,
+                  {asked.sides,
+                   asked.guides,
+                   asked.points,
+                   {HUGE_VAL, asked.limits.g1, asked.limits.g2},
+                   asked.size,
+                   asked.flatness,
+                   asked.controls},
+                  [&](const Side&, double, const gp_Pnt& point) {
+                    return std::optional<Place>(Place{frame.project(point), false});
+                  })
+         .within;
+  // What the correction leaves at its own places where it had no room to make the net
+  // finer, the net being as fine as it may make it already.
+  double left = 0;
+  if (moved)
+    left = correctOnto(net, surface, spansU, spansV, up, forced);
+  Built        built  = trimmedFill(surface, frame);
+  const double change = rungs.previous.IsNull() || spatial != rungs.previousSpatial
+                          ? HUGE_VAL
+                          : apart(rungs.previous,
+                                  surface,
+                                  // Twice to a span of the finer net each way: the
+                                  // difference of the two is a spline of its spans.
+                                  2 * spansU,
+                                  2 * spansV,
+                                  low,
+                                  high,
+                                  within);
+  return {std::move(built), surface, change, left, moved};
 }
 
 double PlaneFill::correctOnto(SplineNet&                        net,
