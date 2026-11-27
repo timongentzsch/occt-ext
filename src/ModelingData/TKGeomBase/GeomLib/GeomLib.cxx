@@ -71,6 +71,7 @@
 #include <Geom_RectangularTrimmedSurface.hxx>
 #include <Geom_Surface.hxx>
 #include <Geom_TrimmedCurve.hxx>
+#include <GeomAdaptor.hxx>
 #include <GeomAdaptor_Surface.hxx>
 #include <GeomConvert.hxx>
 #include <GeomConvert_ApproxSurface.hxx>
@@ -974,12 +975,8 @@ void GeomLib::SameRange(const double                     Tolerance,
 class GeomLib_CurveOnSurfaceEvaluator : public AdvApprox_EvaluatorFunction
 {
 public:
-  GeomLib_CurveOnSurfaceEvaluator(Adaptor3d_CurveOnSurface& theCurveOnSurface,
-                                  double                    theFirst,
-                                  double                    theLast)
-      : CurveOnSurface(theCurveOnSurface),
-        FirstParam(theFirst),
-        LastParam(theLast)
+  explicit GeomLib_CurveOnSurfaceEvaluator(Adaptor3d_CurveOnSurface& theCurveOnSurface)
+      : CurveOnSurface(theCurveOnSurface)
   {
   }
 
@@ -992,8 +989,8 @@ public:
 
 private:
   Adaptor3d_CurveOnSurface& CurveOnSurface;
-  double                    FirstParam;
-  double                    LastParam;
+  double                    FirstParam = 0.0;
+  double                    LastParam  = 0.0;
 
   occ::handle<Adaptor3d_Curve> TrimCurve;
 };
@@ -1008,7 +1005,7 @@ void GeomLib_CurveOnSurfaceEvaluator::Evaluate(int*, /*Dimension*/
   gp_Pnt Point;
 
   // Handle left / right positioning
-  if ((DebutFin[0] != FirstParam) || (DebutFin[1] != LastParam))
+  if (TrimCurve.IsNull() || DebutFin[0] != FirstParam || DebutFin[1] != LastParam)
   {
     TrimCurve  = CurveOnSurface.Trim(DebutFin[0], DebutFin[1], Precision::PConfusion());
     FirstParam = DebutFin[0];
@@ -1063,6 +1060,8 @@ void GeomLib::BuildCurve3d(const double              Tolerance,
 
   MaxDeviation     = 0.0e0;
   AverageDeviation = 0.0e0;
+  const bool isUnbounded =
+    Precision::IsInfinite(FirstParameter) || Precision::IsInfinite(LastParameter);
   occ::handle<GeomAdaptor_Surface> geom_adaptor_surface_ptr(
     occ::down_cast<GeomAdaptor_Surface>(Curve.GetSurface()));
   occ::handle<Geom2dAdaptor_Curve> geom_adaptor_curve_ptr(
@@ -1100,6 +1099,18 @@ void GeomLib::BuildCurve3d(const double              Tolerance,
     double aParam;
     if (isIsoLine(TrimmedC2D, isU, aParam, isForward))
     {
+      if (isUnbounded)
+      {
+        NewCurvePtr.Nullify();
+        // An angular tolerance cannot bound the drift of a nearly axial line
+        // over an infinite interval. Keep only an exact elementary isoline.
+        if (TrimmedC2D->GetType() == GeomAbs_Line
+            && (isU ? TrimmedC2D->Line().Direction().X() : TrimmedC2D->Line().Direction().Y())
+                 == 0.0
+            && (Curve.GetType() == GeomAbs_Line || Curve.GetType() == GeomAbs_Circle))
+          NewCurvePtr = GeomAdaptor::MakeCurve(Curve);
+        return;
+      }
       NewCurvePtr = buildC3dOnIsoLine(TrimmedC2D,
                                       geom_adaptor_surface_ptr,
                                       FirstParameter,
@@ -1115,9 +1126,14 @@ void GeomLib::BuildCurve3d(const double              Tolerance,
     }
   }
 
-  //
-  // Entree
-  //
+  // Exact plane and isoparametric curves above may be unbounded. A spline
+  // approximation needs a finite parameter interval with positive length.
+  if (isUnbounded || !(FirstParameter < LastParameter))
+  {
+    NewCurvePtr.Nullify();
+    return;
+  }
+
   occ::handle<NCollection_HArray1<double>> Tolerance1DPtr, Tolerance2DPtr;
   occ::handle<NCollection_HArray1<double>> Tolerance3DPtr = new NCollection_HArray1<double>(1, 1);
   Tolerance3DPtr->SetValue(1, Tolerance);
@@ -1131,9 +1147,7 @@ void GeomLib::BuildCurve3d(const double              Tolerance,
   NCollection_Array1<double> Param_de_decoupeC3(1, NbIntervalC3 + 1);
   Curve.Intervals(Param_de_decoupeC3, GeomAbs_C3);
 
-  // Note extension of the parametric range
-  // To force Trim on first evaluator call
-  GeomLib_CurveOnSurfaceEvaluator ev(Curve, FirstParameter - 1., LastParameter + 1.);
+  GeomLib_CurveOnSurfaceEvaluator ev(Curve);
 
   // Approximation with preferential cutting
   AdvApprox_PrefAndRec      Preferentiel(Param_de_decoupeC2, Param_de_decoupeC3);
