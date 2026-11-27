@@ -20,7 +20,8 @@ namespace BRepExt
 namespace
 {
 using namespace GeomAlgoExt::interval;
-using Vec = std::array<Range, 3>;
+using Vec  = std::array<Range, 3>;
+using Pole = std::array<Range, 4>;
 
 Range scaled(Range a, double b)
 {
@@ -98,9 +99,9 @@ std::vector<Range> basis(const std::vector<double>& knots, int degree, int span,
 
 struct Net
 {
-  int                               p, q, nu, nv;
-  std::vector<double>               u, v;
-  std::vector<std::array<Range, 4>> poles;
+  int                 p, q, nu, nv;
+  std::vector<double> u, v;
+  std::vector<Pole>   poles;
 };
 
 bool readNet(Handle(Geom_Surface) surface, const gp_Trsf& location, Net& net)
@@ -146,7 +147,7 @@ bool readNet(Handle(Geom_Surface) surface, const gp_Trsf& location, Net& net)
       const double w    = spline.IsNull() ? bezier->Weight(iu, jv) : spline->Weight(iu, jv);
       if (!(w > 0) || !std::isfinite(w))
         return false;
-      std::array<Range, 4> h;
+      Pole h;
       for (int k = 0; k < 3; ++k)
       {
         Range coordinate = point(0);
@@ -200,7 +201,7 @@ Net derivative(const Net& source, bool alongU)
     {
       const int   index = alongU ? i : j;
       const Range width = subtract(point(knots[index + degree + 1]), point(knots[index + 1]));
-      std::array<Range, 4> pole;
+      Pole        pole;
       for (int k = 0; k < 4; ++k)
         pole[k] =
           knots[index + degree + 1] > knots[index + 1]
@@ -217,10 +218,33 @@ Net derivative(const Net& source, bool alongU)
   return out;
 }
 
+// A knot span's basis is nonnegative and sums to one. A weighted sum and its
+// control hull independently enclose each coordinate, in either parameter.
+template <typename PoleAt>
+Pole encloseSpan(const std::vector<Range>& weights, int first, int last, PoleAt poleAt)
+{
+  Pole sum{}, hull;
+  for (int i = first; i <= last; ++i)
+  {
+    const Pole pole = poleAt(i);
+    if (i == first)
+      hull = pole;
+    for (int k = 0; k < 4; ++k)
+    {
+      sum[k]       = add(sum[k], multiply(weights[i], pole[k]));
+      hull[k].low  = std::min(hull[k].low, pole[k].low);
+      hull[k].high = std::max(hull[k].high, pole[k].high);
+    }
+  }
+  for (int k = 0; k < 4; ++k)
+    sum[k] = intersect(sum[k], hull[k]);
+  return sum;
+}
+
 FocalSweep enclose(const std::array<Net, 6>& jets, const Cell& cell, double distance)
 {
-  std::array<std::array<Range, 4>, 6> h;
-  const auto&                         anchorPole =
+  std::array<Pole, 6> h;
+  const auto&         anchorPole =
     jets[0].poles[(cell.uspan - jets[0].p) * jets[0].nv + cell.vspan - jets[0].q];
   std::array<double, 3> anchor;
   for (int k = 0; k < 3; ++k)
@@ -233,28 +257,14 @@ FocalSweep enclose(const std::array<Net, 6>& jets, const Cell& cell, double dist
     const int  vspan = cell.vspan - (jets[0].q - net.q);
     const auto u     = basis(net.u, net.p, uspan, {cell.u0, cell.u1});
     const auto v     = basis(net.v, net.q, vspan, {cell.v0, cell.v1});
-    h[d].fill(point(0));
-    std::array<Range, 4> hull;
-    for (auto& r : hull)
-      r = {1e300, -1e300};
-    for (int i = std::max(0, uspan - net.p); i <= uspan && i < net.nu; ++i)
-      for (int j = std::max(0, vspan - net.q); j <= vspan && j < net.nv; ++j)
-      {
-        const Range b = multiply(u[i], v[j]);
-        for (int k = 0; k < 4; ++k)
-        {
-          const auto& sourcePole = net.poles[i * net.nv + j];
-          const Range pole =
-            k == 3 ? sourcePole[k] : subtract(sourcePole[k], scaled(sourcePole[3], anchor[k]));
-          h[d][k]      = add(h[d][k], multiply(b, pole));
-          hull[k].low  = std::min(hull[k].low, pole.low);
-          hull[k].high = std::max(hull[k].high, pole.high);
-        }
-      }
-    // On this span the basis is nonnegative and sums to one. The hull and the
-    // interval evaluation are independent enclosures; their intersection is tighter.
-    for (int k = 0; k < 4; ++k)
-      h[d][k] = intersect(h[d][k], hull[k]);
+    h[d]             = encloseSpan(u, uspan - net.p, uspan, [&](int i) {
+      return encloseSpan(v, vspan - net.q, vspan, [&](int j) {
+        Pole pole = net.poles[i * net.nv + j];
+        for (int k = 0; k < 3; ++k)
+          pole[k] = subtract(pole[k], scaled(pole[3], anchor[k]));
+        return pole;
+      });
+    });
   }
   if (!valid(h[0][3]) || h[0][3].low <= 0)
     return FocalSweep::Unknown;
@@ -305,20 +315,22 @@ FocalSweep focalSweep(const TopoDS_Face& face, double distance)
 {
   if (!std::isfinite(distance))
     return FocalSweep::Unknown;
-  Net                         net;
+  std::array<Net, 6>          jets;
+  Net&                        net = jets[0];
   TopLoc_Location             location;
   const Handle(Geom_Surface)& surface = BRep_Tool::Surface(face, location);
   // Transform relative poles with interval arithmetic: Surface(face) would first
   // round the transformed poles in an ordinary floating-point copy.
   if (!readNet(surface, location.Transformation(), net))
     return FocalSweep::Unknown;
-  std::array<Net, 6> jets;
-  jets[0] = net;
   jets[1] = derivative(net, true);
   jets[2] = derivative(net, false);
-  jets[3] = derivative(jets[1], true);
-  jets[4] = derivative(jets[1], false);
-  jets[5] = derivative(jets[2], false);
+  if (distance != 0)
+  {
+    jets[3] = derivative(jets[1], true);
+    jets[4] = derivative(jets[1], false);
+    jets[5] = derivative(jets[2], false);
+  }
   if (face.Orientation() == TopAbs_REVERSED)
     distance = -distance;
   double u0, u1, v0, v1;
@@ -353,15 +365,18 @@ FocalSweep focalSweep(const TopoDS_Face& face, double distance)
     if (result == FocalSweep::Regular)
       continue;
     const double um = c.u0 + (c.u1 - c.u0) / 2, vm = c.v0 + (c.v1 - c.v0) / 2;
-    if (result == FocalSweep::Crosses && inside.Perform(gp_Pnt2d(um, vm)) == TopAbs_IN)
-      return FocalSweep::Crosses;
-    // Also examine a point interval: a strict witness need not wait until the whole cell crosses.
-    Cell pointCell = c;
-    pointCell.u0 = pointCell.u1 = um;
-    pointCell.v0 = pointCell.v1 = vm;
-    if (inside.Perform(gp_Pnt2d(um, vm)) == TopAbs_IN
-        && enclose(jets, pointCell, distance) == FocalSweep::Crosses)
-      return FocalSweep::Crosses;
+    // At zero distance only the whole-cell regularity proof can settle this cell.
+    // At a nonzero offset the midpoint can already prove a fold inside the trim.
+    if (distance != 0 && inside.Perform(gp_Pnt2d(um, vm)) == TopAbs_IN)
+    {
+      if (result == FocalSweep::Crosses)
+        return FocalSweep::Crosses;
+      Cell pointCell = c;
+      pointCell.u0 = pointCell.u1 = um;
+      pointCell.v0 = pointCell.v1 = vm;
+      if (enclose(jets, pointCell, distance) == FocalSweep::Crosses)
+        return FocalSweep::Crosses;
+    }
     if (c.depth >= 24 || !(um > c.u0 && um < c.u1 && vm > c.v0 && vm < c.v1))
     {
       unknown = true;

@@ -557,6 +557,27 @@ TEST(BRepOffsetExt, DefeatureOfTwoBossesAtOnceLeavesTheBoxAndOneAtATimeLeavesThe
   }
 }
 
+TEST(BRepOffsetExt, ZeroOffsetRegularityIncludesTheCornerOfTheSpan)
+{
+  // S(u,v) = (u, v*(u+v+lift), 0) has normal (0, 0, u+2*v+lift).
+  // Its midpoint is regular in both cases. At zero lift the corner is singular.
+  for (const double lift : {0.0, 0.25})
+  {
+    NCollection_Array2<gp_Pnt> poles(1, 2, 1, 3);
+    for (int i = 1; i <= 2; ++i)
+    {
+      const double u = i - 1;
+      poles(i, 1)    = gp_Pnt(u, 0, 0);
+      poles(i, 2)    = gp_Pnt(u, (u + lift) / 2, 0);
+      poles(i, 3)    = gp_Pnt(u, u + 1 + lift, 0);
+    }
+    Handle(Geom_BezierSurface) surface = new Geom_BezierSurface(poles);
+    const auto                 face    = BRepBuilderAPI_MakeFace(surface, 1e-7).Face();
+    EXPECT_EQ(BRepExt::focalSweep(face, 0),
+              lift == 0 ? BRepExt::FocalSweep::Unknown : BRepExt::FocalSweep::Regular);
+  }
+}
+
 // Quadratic graphs have principal curvatures 2a/s and 2b/s at their centre. Convex,
 // saddle and cylindrical graphs, positive rational weights, sizes, poses and orientations
 // exercise the signed normal sweep, independently of the solid builder's validity test.
