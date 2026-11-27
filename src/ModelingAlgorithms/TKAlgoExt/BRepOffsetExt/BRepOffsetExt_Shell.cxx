@@ -112,16 +112,19 @@ std::optional<EvolutionData> quickShell(OcctKernel&                      kernel,
   }
 }
 
-bool tangentToANeighbour(const TopoDS_Shape& body, const TopoDS_Shape& face)
+bool hasTangentOpening(const TopoDS_Shape& body, const std::vector<TopoDS_Shape>& openings)
 {
+  if (openings.empty())
+    return false;
   NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>
     facesOf;
   TopExp::MapShapesAndAncestors(body, TopAbs_EDGE, TopAbs_FACE, facesOf);
-  for (TopExp_Explorer edges(face, TopAbs_EDGE); edges.More(); edges.Next())
-    for (const TopoDS_Shape& other : facesOf.FindFromKey(edges.Current()))
-      if (!other.IsSame(face)
-          && tangentAlong(TopoDS::Edge(edges.Current()), TopoDS::Face(face), TopoDS::Face(other)))
-        return true;
+  for (const auto& face : openings)
+    for (TopExp_Explorer edges(face, TopAbs_EDGE); edges.More(); edges.Next())
+      for (const auto& other : facesOf.FindFromKey(edges.Current()))
+        if (!other.IsSame(face)
+            && tangentAlong(TopoDS::Edge(edges.Current()), TopoDS::Face(face), TopoDS::Face(other)))
+          return true;
   return false;
 }
 
@@ -227,11 +230,9 @@ EvolutionData shell(OcctKernel&                  kernel,
   const bool         nothingVanishes = work.IsSame(closed);
   // It cannot open a face that is tangent to its neighbours (it hands back the input), so it
   // is not asked to.
-  const bool openingTangent =
-    std::any_of(removed.begin(), removed.end(), [&](const TopoDS_Shape& face) {
-      return tangentToANeighbour(source, face);
-    });
-  if (nothingVanishes && !local && !openingTangent)
+  const bool originalWork  = nothingVanishes && !local;
+  const bool sourceTangent = originalWork && hasTangentOpening(source, removed);
+  if (originalWork && !sourceTangent)
     if (auto quick =
           quickShell(kernel, source, removed, thickness, tolerance, join, divided, history))
       return *quick;
@@ -244,15 +245,14 @@ EvolutionData shell(OcctKernel&                  kernel,
 
   // The faces to open, as the working copy has them.
   std::vector<TopoDS_Shape> openings;
-  bool                      tangent = false;
   for (const TopoDS_Shape& face : removed)
   {
     const auto& now = inner.of(face);
     if (now.size() != 1)
       fail(op, unsupported_geometry, "a face to open is itself gone at this wall", {face});
     openings.push_back(now[0]);
-    tangent = tangent || tangentToANeighbour(work, now[0]);
   }
+  const bool   tangent   = originalWork ? sourceTangent : hasTangentOpening(work, openings);
   const double overshoot = std::max(openingOvershoot * thickness, 1e3 * tolerance);
 
   TopoDS_Shape tool;
@@ -264,7 +264,7 @@ EvolutionData shell(OcctKernel&                  kernel,
     if (tool.IsNull())
       fail(op,
            no_solution,
-           "the body has no inside left at this wall, or its inside crosses itself");
+           "the inward offset could not form one valid solid at the requested wall thickness");
     for (size_t i = 0; i < removed.size(); i++)
     {
       const auto& images = walls.of(removed[i]);
@@ -345,12 +345,28 @@ EvolutionData shell(OcctKernel&                  kernel,
   // Opening descendants form the rim, not an inward offset wall. They intentionally
   // meet the retained source skin at zero distance. Keep them in the public history,
   // but measure the inward descendants of every retained source face.
-  const auto measured=clearance(walls.all(removed), closed, openedInClosed, thickness,
-                                thickness-clearanceSlack*tolerance);
-  if (!measured.satisfies(thickness-clearanceSlack*tolerance))
-    fail(op, no_solution, "the wall clearance is unresolved or below the requested thickness"
-         "; minimum="+std::to_string(measured.minimum)+"; covered="+std::to_string(measured.covered)
-         +"/"+std::to_string(measured.expected)+"; "+measured.issue);
+  const double allowance = clearanceSlack * tolerance;
+  const double required  = thickness - allowance;
+  auto         wallFaces = walls.all(removed);
+  // Check joins whose edge tolerance exceeds the wall allowance first. A
+  // violation is sufficient to refuse the shell, wherever it occurs.
+  if (!openedInClosed.empty())
+    std::stable_partition(wallFaces.begin(),
+                          wallFaces.end(),
+                          [allowance](const TopoDS_Shape& face) {
+                            return BRep_Tool::MaxTolerance(face, TopAbs_EDGE) > allowance;
+                          });
+  const auto measured = clearance(wallFaces, closed, openedInClosed, thickness, required);
+  if (measured.minimum < required)
+    fail(op,
+         no_solution,
+         "measured wall clearance " + std::to_string(measured.minimum) + " is below the required "
+           + std::to_string(required));
+  if (!measured.satisfies(required))
+    fail(op,
+         no_solution,
+         "could not measure clearance over the entire wall"
+           + (measured.issue.empty() ? std::string() : " (" + measured.issue + ")"));
   // Compose through the initial division: public history is keyed by the caller's faces.
   Lineage originalOuter = divided, originalWalls = divided;
   originalOuter.then(outer);

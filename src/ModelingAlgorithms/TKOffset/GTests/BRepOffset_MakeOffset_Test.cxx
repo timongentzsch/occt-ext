@@ -16,12 +16,16 @@
 #include <BRepOffsetAPI_MakeThickSolid.hxx>
 #include <BRepOffsetAPI_ThruSections.hxx>
 #include <BRepOffset_MakeOffset.hxx>
+#include <BRepOffset_Offset.hxx>
 #include <BRepOffset_Error.hxx>
+#include <BRepAdaptor_Curve.hxx>
+#include <BRepAdaptor_Surface.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
+#include <BRepPrimAPI_MakeCone.hxx>
 #include <BRepPrimAPI_MakeSphere.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
@@ -39,7 +43,54 @@
 #include <TopoDS_Shape.hxx>
 #include <TopoDS_Wire.hxx>
 #include <TopExp_Explorer.hxx>
+#include <TopExp.hxx>
 #include <NCollection_List.hxx>
+
+TEST(BRepOffset_MakeOffsetTest, ConicalPoleEdgesKeepTheirRangeAndLocation)
+{
+  gp_Trsf placement;
+  placement.SetTranslation(gp_Vec(19, -7, 11));
+  for (const bool apexFirst : {false, true})
+  {
+    for (const double angle : {M_PI, 2 * M_PI})
+    {
+      const auto cone = BRepPrimAPI_MakeCone(apexFirst ? 0 : 3, apexFirst ? 3 : 0, 5, angle)
+                          .Face()
+                          .Moved(TopLoc_Location(placement));
+      for (const double distance : {-0.3, 0.3})
+      {
+        SCOPED_TRACE(::testing::Message() << apexFirst << ", " << angle << ", " << distance);
+        const TopoDS_Face face =
+          BRepOffset_Offset(TopoDS::Face(cone), distance, false, GeomAbs_Intersection).Face();
+        const gp_Pnt apex  = BRepAdaptor_Surface(face).Cone().Apex();
+        int          sides = 0, seams = 0, poles = 0;
+        for (TopExp_Explorer it(face, TopAbs_EDGE); it.More(); it.Next())
+        {
+          const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
+          if (BRep_Tool::Degenerated(edge))
+          {
+            ++poles;
+            EXPECT_LT(BRep_Tool::Pnt(TopExp::FirstVertex(edge)).Distance(apex), 1.e-7);
+            continue;
+          }
+          BRepAdaptor_Curve curve(edge);
+          if (curve.GetType() != GeomAbs_Line)
+            continue;
+          ++sides;
+          seams += BRep_Tool::IsClosed(edge, face);
+          const gp_Pnt start = BRep_Tool::Pnt(TopExp::FirstVertex(edge));
+          const gp_Pnt end   = BRep_Tool::Pnt(TopExp::LastVertex(edge));
+          EXPECT_NEAR(curve.LastParameter() - curve.FirstParameter(), start.Distance(end), 1.e-7);
+          EXPECT_LT(curve.Value(curve.FirstParameter()).Distance(start), 1.e-7);
+          EXPECT_LT(curve.Value(curve.LastParameter()).Distance(end), 1.e-7);
+        }
+        EXPECT_EQ(poles, 1);
+        EXPECT_EQ(sides, 2);
+        EXPECT_EQ(seams, angle == M_PI ? 0 : 2);
+      }
+    }
+  }
+}
 
 //=================================================================================================
 // Helper function to create a circular wire

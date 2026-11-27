@@ -74,6 +74,7 @@ struct Clearance
 
 //! Whole trimmed-face distances. Near openings, subdivide the trimmed domain
 //! until each region is measured clear or proved inside the opening exclusion.
+//! A measured violation outside that exclusion can end the check early.
 //! A work limit leaves coverage unresolved; it never counts as a measurement.
 Standard_EXPORT Clearance clearance(const std::vector<TopoDS_Shape>& faces,
                                     const TopoDS_Shape&              body,

@@ -32,7 +32,7 @@ EvolutionData hollow(OcctKernel&             kernel,
   }
   FaceHistory        history(op, inputFaceHashes, hashUpperBound);
   Lineage            walls(shape);
-  const TopoDS_Shape work = withoutVanishing(op, shape, -thickness, walls);
+  const TopoDS_Shape work = withoutVanishing(op, dividedAtC0(shape, walls), -thickness, walls);
   const TopoDS_Shape inset =
     offsetBody(work, -thickness, tolerance, OffsetJoin::Intersection, {}, 0.0, walls);
   if (inset.IsNull())
@@ -65,7 +65,8 @@ EvolutionData hollow(OcctKernel&             kernel,
   walls.through(cut);
   walls.within(cut.Shape());
   // Whole trimmed-face clearance, independently of offset lineage construction.
-  if (!clearance(walls.all(), shape, {}, 0, thickness-clearanceSlack*tolerance).satisfies(thickness - clearanceSlack * tolerance))
+  const double required = thickness - clearanceSlack * tolerance;
+  if (!clearance(walls.all(), shape, {}, 0, required).satisfies(required))
     fail(op, no_solution, "the wall comes out thinner than asked; the inside meets itself");
   walls.generated(history);
   return history.finish(store(kernel, cut.Shape()));

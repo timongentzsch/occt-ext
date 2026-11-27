@@ -24,14 +24,17 @@
 #include <Geom_TrimmedCurve.hxx>
 #include <gp_Torus.hxx>
 #include <BRepCheck_Analyzer.hxx>
-#include <BRepOffsetAPI_MakeOffsetShape.hxx>
 #include <BRepOffset_MakeOffset.hxx>
 #include <BRep_Tool.hxx>
+#include <GeomLib_IsPlanarSurface.hxx>
 #include <Geom_Surface.hxx>
 #include <ShapeBuild_ReShape.hxx>
 #include <ShapeUpgrade_ShapeDivideContinuity.hxx>
+#include <ShapeUpgrade_UnifySameDomain.hxx>
+#include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
+#include <TopoDS_Iterator.hxx>
 
 #include <cmath>
 
@@ -94,6 +97,47 @@ TopoDS_Shape closedRingOffset(const TopoDS_Shape& body, double distance, Lineage
   faces.set(source, images);
   return result;
 }
+
+TopoDS_Shape mergePlanarDivisions(const TopoDS_Shape&              body,
+                                  const TopoDS_Shape&              split,
+                                  const Handle(BRepTools_History)& history,
+                                  Lineage&                         faces)
+{
+  // A spline knot can split a geometrically planar face. Its two offset
+  // planes coincide and have no unique intersection. Remove only seams
+  // introduced inside that source face, preserving selectable boundaries.
+  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> planarSeams;
+  for (TopExp_Explorer it(body, TopAbs_FACE); it.More(); it.Next())
+  {
+    const auto& parts = history->Modified(it.Current());
+    if (parts.Size() < 2
+        || !GeomLib_IsPlanarSurface(BRep_Tool::Surface(TopoDS::Face(it.Current())),
+                                    Precision::Intersection())
+              .IsPlanar())
+      continue;
+    NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> seen;
+    for (const auto& part : parts)
+    {
+      NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> edges;
+      TopExp::MapShapes(part, TopAbs_EDGE, edges);
+      for (const auto& edge : edges)
+        if (!seen.Add(edge))
+          planarSeams.Add(edge);
+    }
+  }
+  if (planarSeams.IsEmpty())
+    return split;
+  ShapeUpgrade_UnifySameDomain merge(split, false, true, false);
+  for (TopExp_Explorer it(split, TopAbs_EDGE); it.More(); it.Next())
+    if (!planarSeams.Contains(it.Current()))
+      merge.KeepShape(it.Current());
+  merge.Build();
+  if (merge.Shape().IsNull() || !BRepCheck_Analyzer(merge.Shape()).IsValid())
+    return split;
+  faces.throughHistory(merge.History());
+  faces.within(merge.Shape());
+  return merge.Shape();
+}
 } // namespace
 
 TopoDS_Shape dividedAtC0(const TopoDS_Shape& body, Lineage& faces)
@@ -109,8 +153,19 @@ TopoDS_Shape dividedAtC0(const TopoDS_Shape& body, Lineage& faces)
   divide.SetPCurveCriterion(GeomAbs_C0);
   if (!divide.Perform())
     return body;
-  faces.throughHistory(divide.GetContext()->History());
-  return divide.Result();
+  const auto history = divide.GetContext()->History();
+  faces.throughHistory(history);
+  const TopoDS_Shape split = divide.Result();
+
+  try
+  {
+    return mergePlanarDivisions(body, split, history, faces);
+  }
+  catch (const Standard_Failure&)
+  {
+    checkCancelled("offset");
+    return split;
+  }
 }
 
 TopoDS_Shape withoutVanishing(const char*         op,
@@ -159,64 +214,52 @@ TopoDS_Shape offsetBody(const TopoDS_Shape&              work,
                         double                           pushedBy,
                         Lineage&                         faces)
 {
-  TopoDS_Shape result;
+  // Faces with their own offset meet neighbouring faces by intersection.
+  const auto joinType = pushed.empty() ? static_cast<GeomAbs_JoinType>(join) : GeomAbs_Intersection;
   try
   {
+    BRepOffset_MakeOffset maker;
+    maker.Initialize(work, distance, tolerance, BRepOffset_Skin, false, false, joinType);
+    for (const auto& face : pushed)
+      maker.SetOffsetOnFace(TopoDS::Face(face), pushedBy);
+    maker.MakeOffsetShape(progress(true)->Start());
+    checkCancelled("offset");
+    if (!maker.IsDone())
+      return {};
+
+    TopoDS_Shape result = maker.Shape();
+    // The builder can leave a small solid beside unclosed faces. Preserve the
+    // entire offset when unwrapping a compound.
+    while (!result.IsNull()
+           && (result.ShapeType() == TopAbs_COMPOUND || result.ShapeType() == TopAbs_COMPSOLID)
+           && result.NbChildren() == 1)
+      result = TopoDS_Iterator(result).Value();
+    if (result.IsNull() || result.ShapeType() != TopAbs_SOLID
+        || !BRepCheck_Analyzer(result).IsValid())
+      return {};
+    const double after = estimatedVolume(result);
+    if (!std::isfinite(after) || after <= 0.0)
+      return {};
     if (pushed.empty())
     {
-      BRepOffsetAPI_MakeOffsetShape maker;
-      // A drag or Esc can stop it in there: some bodies keep it a long time.
-      maker.PerformByJoin(work,
-                          distance,
-                          tolerance,
-                          BRepOffset_Skin,
-                          false,
-                          false,
-                          static_cast<GeomAbs_JoinType>(join),
-                          false,
-                          progress(true)->Start());
-      checkCancelled("offset");
-      if (!maker.IsDone())
+      const double before = estimatedVolume(work);
+      if (!std::isfinite(before) || (after - before) * distance <= 0.0)
         return {};
-      result = maker.Shape();
-      faces.images(maker);
     }
-    else
-    {
-      BRepOffset_MakeOffset maker;
-      // Faces with an offset of their own need joins by intersection.
-      maker
-        .Initialize(work, distance, tolerance, BRepOffset_Skin, false, false, GeomAbs_Intersection);
-      for (const TopoDS_Shape& face : pushed)
-        maker.SetOffsetOnFace(TopoDS::Face(face), pushedBy);
-      maker.MakeOffsetShape(progress(true)->Start());
-      checkCancelled("offset");
-      if (!maker.IsDone())
-        return {};
-      result = maker.Shape();
-      faces.images(maker);
-    }
+    if (intersectsItself(result))
+      return {};
+    faces.images(maker);
+    faces.within(result);
+    return result;
   }
   catch (const Standard_Failure& error)
   {
     checkCancelled("offset");
     const char* detail = error.what();
-    // Only the new bounded normal retry is a named refusal. Other native errors
-    // retain the null result: Hollow uses it to try its existing alternative.
     if (detail && std::string(detail).find("offset normal retry") != std::string::npos)
       fail("offset", no_solution, std::string("offset construction refused: ") + detail);
     return {};
   }
-  result = singleSolid(result);
-  if (result.IsNull() || !BRepCheck_Analyzer(result).IsValid())
-    return {};
-  // An offset past the middle of the body comes back inside out, or crossing itself.
-  const double before = estimatedVolume(work), after = estimatedVolume(result);
-  if (!(after > 0.0) || (pushed.empty() && (after - before) * distance <= 0.0)
-      || intersectsItself(result))
-    return {};
-  faces.within(result);
-  return result;
 }
 
 EvolutionData offsetSolid(OcctKernel&             kernel,

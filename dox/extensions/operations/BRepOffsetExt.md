@@ -361,6 +361,12 @@ nominal size and replacing the support would change the input surface and is not
 
 ### Clearance coverage and rims
 
+An open shell can be refused as soon as a trimmed region lies wholly outside the
+opening allowance and its measured clearance plus both trim approximation errors falls
+below the required wall. The distance between the region and opening bounding boxes
+supplies the separation test. A measurement whose error interval spans the threshold
+continues through subdivision. A successful shell requires coverage of every retained wall.
+
 Clearance carries separate coverage and resolution states. Empty input, failed extrema, or exclusion of every
 region cannot become successful infinite clearance. Distances are measured between whole trimmed regions and the
 original skin, boundaries included; an interior lattice alone gives no lower bound. Near openings a region is

@@ -43,6 +43,8 @@ namespace BRepExt
 namespace
 {
 
+constexpr double trimTolerance = 0.1 * Precision::Confusion();
+
 //! The (u, v) inside `face` on a grid of `perSide` squared, cell centres; along lines across it
 //! where the grid misses it (a ring, a slot).
 std::vector<gp_Pnt2d> parametersInside(const TopoDS_Face& face, int perSide)
@@ -103,7 +105,7 @@ TopoDS_Shape surfaceTrims(const TopoDS_Shape& input)
       };
       move(a, first);
       move(b, last);
-      if (const auto image = isoTrimImage(support, on, first, last, 0.1 * Precision::Confusion()))
+      if (const auto image = isoTrimImage(support, on, first, last, trimTolerance))
       {
         builder.UpdateEdge(edge, image->curve, Precision::Confusion());
         builder.SameRange(edge, false);
@@ -116,7 +118,7 @@ TopoDS_Shape surfaceTrims(const TopoDS_Shape& input)
       Adaptor3d_CurveOnSurface          trim(curve2d, surface);
       Handle(Geom_Curve)                curve3d;
       double                            maximum = 0, average = 0;
-      GeomLib::BuildCurve3d(0.1 * Precision::Confusion(),
+      GeomLib::BuildCurve3d(trimTolerance,
                             trim,
                             first,
                             last,
@@ -126,7 +128,7 @@ TopoDS_Shape surfaceTrims(const TopoDS_Shape& input)
                             GeomAbs_C1,
                             14,
                             1000);
-      if (curve3d.IsNull() || !std::isfinite(maximum) || maximum > 0.1 * Precision::Confusion())
+      if (curve3d.IsNull() || !std::isfinite(maximum) || maximum > trimTolerance)
         throw Standard_ConstructionError("surface trim approximation unresolved");
       builder.UpdateEdge(edge, curve3d, Precision::Confusion());
     }
@@ -278,10 +280,13 @@ Clearance clearance(const std::vector<TopoDS_Shape>& faces,
     result.issue    = "empty skin or request";
     return result;
   }
+  Bnd_Box openingBounds;
   try
   {
     skin     = TopoDS::Compound(surfaceTrims(skin));
     openings = TopoDS::Compound(surfaceTrims(openings));
+    if (!opened.empty())
+      BRepBndLib::Add(openings, openingBounds, false);
   }
   catch (const Standard_Failure& error)
   {
@@ -372,12 +377,17 @@ Clearance clearance(const std::vector<TopoDS_Shape>& faces,
         catch (const Standard_Failure&)
         {
         }
+        if (distance && !std::isfinite(*distance))
+          distance.reset();
+        // Each of the two trim curves can differ from its image by trimTolerance.
         if (distance)
-          *distance = std::max(0.0, *distance - 0.2 * Precision::Confusion());
-        if (distance && std::isfinite(*distance) && (opened.empty() || *distance >= required))
         {
-          result.minimum = std::min(result.minimum, *distance);
-          continue;
+          const double lower = std::max(0.0, *distance - 2 * trimTolerance);
+          if (opened.empty() || lower >= required)
+          {
+            result.minimum = std::min(result.minimum, lower);
+            continue;
+          }
         }
         // Distance to a closed set is 1-Lipschitz. A box containing the entire
         // trimmed region bounds its distance above by d(center, openings)+radius.
@@ -390,6 +400,17 @@ Clearance clearance(const std::vector<TopoDS_Shape>& faces,
           result.issue    = "unbounded region";
           return result;
         }
+        // A box distance is a lower bound for the distance between the trims.
+        // Outside every opening allowance, a measured short wall is conclusive.
+        if (distance && *distance + 2 * trimTolerance < required && !openingBounds.IsVoid()
+            && box.Distance(openingBounds) > wall + Precision::Confusion())
+        {
+          result.minimum = std::min(result.minimum, *distance);
+          if (cell.depth == 0)
+            ++result.covered;
+          result.issue = "measured below the requested wall away from the opening";
+          return result;
+        }
         double x0, y0, z0, x1, y1, z1;
         box.Get(x0, y0, z0, x1, y1, z1);
         const gp_Pnt center((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
@@ -397,7 +418,7 @@ Clearance clearance(const std::vector<TopoDS_Shape>& faces,
                                              std::numeric_limits<double>::infinity());
         // A point distance supplies a conservative lower bound even when the
         // whole-region extremum solver cannot handle this trimmed support.
-        if (!distance || !std::isfinite(*distance))
+        if (!distance)
         {
           stage               = "skin point distance";
           const auto atCenter = toSkin.from(center);

@@ -855,6 +855,37 @@ TEST(BRepOffsetExt, ClearanceIncludesTheTrimmedBoundaryBetweenSampleSites)
   EXPECT_FALSE(measured.satisfies(1));
 }
 
+TEST(BRepOffsetExt, ThinWallAwayFromTheOpeningHasAMeasuredClearance)
+{
+  const auto body = BRepPrimAPI_MakeBox(20, 20, 10).Shape();
+  const auto base = facesWhere(body, [](const double* bounds) { return bounds[5] < 1.e-5; });
+  ASSERT_EQ(base.size(), 1u);
+  const auto wall =
+    BRepBuilderAPI_MakeFace(gp_Pln(gp_Pnt(0, 0, 9.6), gp::DZ()), 8, 12, 8, 12).Face();
+  const auto clearance = BRepExt::clearance({wall}, body, {base.front()}, 0.5, 0.4999);
+  EXPECT_TRUE(clearance.resolved);
+  EXPECT_EQ(clearance.covered, 1u);
+  EXPECT_NEAR(clearance.minimum, 0.4, Precision::Confusion());
+  EXPECT_FALSE(clearance.satisfies(0.4999));
+}
+
+TEST(BRepOffsetExt, TrimApproximationAloneDoesNotEstablishAThinWall)
+{
+  const auto body = BRepPrimAPI_MakeBox(20, 20, 10).Shape();
+  const auto base = facesWhere(body, [](const double* bounds) { return bounds[5] < 1.e-5; });
+  ASSERT_EQ(base.size(), 1u);
+  BRepBuilderAPI_MakePolygon boundary;
+  for (const gp_Pnt point :
+       {gp_Pnt(8, 8, 9.6), gp_Pnt(12, 8, 9.5), gp_Pnt(12, 12, 9.4), gp_Pnt(8, 12, 9.5)})
+    boundary.Add(point);
+  boundary.Close();
+  const auto wall = BRepBuilderAPI_MakeFace(boundary.Wire()).Face();
+  // The closest corner is exactly 0.4 from the top. The fit allowance
+  // straddles the threshold and cannot by itself establish a shortfall.
+  const auto measured = BRepExt::clearance({wall}, body, {base.front()}, 0.5, 0.4);
+  EXPECT_FALSE(measured.resolved && measured.minimum < 0.4);
+}
+
 TEST(BRepOffsetExt, SweptFaceUsesSlantedNeighbourSupports)
 {
   for (const double scale : {0.1, 1.0, 10.0})

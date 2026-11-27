@@ -881,20 +881,17 @@ void BRepOffset_Offset::Init(
       const TopoDS_Edge& E = TopoDS::Edge(expe.Current());
       TopoDS_Vertex      V1, V2;
       TopExp::Vertices(E, V1, V2);
-      gp_Pnt2d                  P2d1, P2d2;
-      gp_Pnt                    P1, P2;
-      double                    vstart, vend;
       double                    f, l;
       occ::handle<Geom2d_Curve> C2d = BRep_Tool::CurveOnSurface(E, CurFace, f, l);
       TopoDS_Edge               OE;
-      if (MapSS.IsBound(E) && !VonDegen.Contains(V1) && !VonDegen.Contains(V2))
+      const bool                firstAtPole = VonDegen.Contains(V1);
+      const bool                lastAtPole  = VonDegen.Contains(V2);
+      if (MapSS.IsBound(E) && !firstAtPole && !lastAtPole)
       { // c`est un edge de couture
         OE                                    = TopoDS::Edge(MapSS(E));
         TopoDS_Shape              aLocalShape = E.Reversed();
         occ::handle<Geom2d_Curve> C2d_1 =
           BRep_Tool::CurveOnSurface(TopoDS::Edge(aLocalShape), CurFace, f, l);
-        //	occ::handle<Geom2d_Curve> C2d_1 =
-        //	  BRep_Tool::CurveOnSurface(TopoDS::Edge(E.Reversed()),CurFace,f,l);
         if (E.Orientation() == TopAbs_FORWARD)
         {
           UpdateEdge(OE, C2d, C2d_1, myFace, BRep_Tool::Tolerance(E));
@@ -907,53 +904,24 @@ void BRepOffset_Offset::Init(
       }
       else
       {
-        TopoDS_Shape aLocalShape = E.Oriented(TopAbs_FORWARD);
-        TopoDS_Edge  Eforward    = TopoDS::Edge(aLocalShape);
-        P2d1                     = C2d->Value(BRep_Tool::Parameter(V1, Eforward, CurFace));
-        P2d2                     = C2d->Value(BRep_Tool::Parameter(V2, Eforward, CurFace));
-        if (VonDegen.Contains(V1))
+        const TopoDS_Edge forward     = TopoDS::Edge(E.Oriented(TopAbs_FORWARD));
+        const double      firstParam  = BRep_Tool::Parameter(V1, forward, CurFace);
+        const double      lastParam   = BRep_Tool::Parameter(V2, forward, CurFace);
+        gp_Pnt2d          P2d1        = C2d->Value(firstParam);
+        gp_Pnt2d          P2d2        = C2d->Value(lastParam);
+        const auto        offsetPoint = [&](gp_Pnt2d& uv, bool atPole) {
+          if (!atPole)
+            return TheSurf->Value(uv.X(), uv.Y());
+          const bool atMin = std::abs(uv.Y() - vf1) <= Precision::Confusion();
+          uv.SetY(atMin ? v1 : v2);
+          return atMin ? MinApex : MaxApex;
+        };
+        gp_Pnt P1 = offsetPoint(P2d1, firstAtPole);
+        gp_Pnt P2 = offsetPoint(P2d2, lastAtPole);
+        if (!L.IsIdentity() && !IsTransformed)
         {
-          if (std::abs(P2d1.Y() - vf1) <= Precision::Confusion())
-          {
-            P1     = MinApex;
-            vstart = v1;
-          }
-          else
-          {
-            P1     = MaxApex;
-            vstart = v2;
-          }
-        }
-        else
-        {
-          TheSurf->D0(P2d1.X(), P2d1.Y(), P1);
-          if (!L.IsIdentity() && !IsTransformed)
-          {
-            P1.Transform(L.Transformation());
-          }
-          vstart = P2d1.Y();
-        }
-        if (VonDegen.Contains(V2))
-        {
-          if (std::abs(P2d2.Y() - vf1) <= Precision::Confusion())
-          {
-            P2   = MinApex;
-            vend = v1;
-          }
-          else
-          {
-            P2   = MaxApex;
-            vend = v2;
-          }
-        }
-        else
-        {
-          TheSurf->D0(P2d2.X(), P2d2.Y(), P2);
-          if (!L.IsIdentity() && !IsTransformed)
-          {
-            P2.Transform(L.Transformation());
-          }
-          vend = P2d2.Y();
+          P1.Transform(L.Transformation());
+          P2.Transform(L.Transformation());
         }
         // E a-t-il ume image dans la Map des Created ?
         if (Created.IsBound(E))
@@ -993,36 +961,24 @@ void BRepOffset_Offset::Init(
           if (BRep_Tool::Degenerated(E))
           {
             myBuilder.Degenerated(OE, true);
-            /*
-    #ifdef OCCT_DEBUG
-            gp_Pnt        P1,P2;
-            gp_Pnt2d      P2d;
-            P2d = C2d->Value(f); TheSurf->D0(P2d.X(),P2d.Y(),P1);
-            P2d = C2d->Value(l); TheSurf->D0(P2d.X(),P2d.Y(),P2);
-            double Tol = BRep_Tool::Tolerance(V1);
-            if (!P1.IsEqual(P2,Tol)) {
-              std::cout <<"BRepOffset_Offset : E degenerated -> OE not degenerated"<<std::endl;
-            }
-    #endif
-                */
           }
         }
-        if (VonDegen.Contains(V1) || VonDegen.Contains(V2))
+        if (firstAtPole || lastAtPole)
         {
-          if (VonDegen.Contains(V1))
-          {
-            P2d1.SetY(vstart);
-          }
-          if (VonDegen.Contains(V2))
-          {
-            P2d2.SetY(vend);
-          }
           C2d = new Geom2d_Line(P2d1, gp_Vec2d(P2d1, P2d2));
-          f   = 0.;
-          l   = P2d1.Distance(P2d2);
-          if (MapSS.IsBound(E)) // seam edge
+          const double length = P2d1.Distance(P2d2);
+          if (BRep_Tool::IsClosed(E, CurFace))
           {
-            occ::handle<Geom2d_Curve> C2d_1 = BRep_Tool::CurveOnSurface(OE, myFace, f, l);
+            TopoDS_Shape              aLocalShapeReversedE = E.Reversed();
+            occ::handle<Geom2d_Curve> C2d_1 =
+              BRep_Tool::CurveOnSurface(TopoDS::Edge(aLocalShapeReversedE), CurFace, f, l);
+            gp_Pnt2d otherFirst = C2d_1->Value(firstParam);
+            gp_Pnt2d otherLast  = C2d_1->Value(lastParam);
+            if (firstAtPole)
+              otherFirst.SetY(P2d1.Y());
+            if (lastAtPole)
+              otherLast.SetY(P2d2.Y());
+            C2d_1 = new Geom2d_Line(otherFirst, gp_Vec2d(otherFirst, otherLast));
             if (E.Orientation() == TopAbs_FORWARD)
             {
               UpdateEdge(OE, C2d, C2d_1, myFace, BRep_Tool::Tolerance(E));
@@ -1036,50 +992,24 @@ void BRepOffset_Offset::Init(
           {
             UpdateEdge(OE, C2d, myFace, BRep_Tool::Tolerance(E));
           }
-          // myBuilder.Range(OE,f,l);
-          myBuilder.Range(OE, myFace, f, l);
-          if (!BRep_Tool::Degenerated(E) && TheSurf->IsUClosed())
-          {
-            TopoDS_Shape              aLocalShapeReversedE = E.Reversed();
-            occ::handle<Geom2d_Curve> C2d_1 =
-              BRep_Tool::CurveOnSurface(TopoDS::Edge(aLocalShapeReversedE), CurFace, f, l);
-            P2d1 = C2d_1->Value(BRep_Tool::Parameter(V1, E, CurFace));
-            P2d2 = C2d_1->Value(BRep_Tool::Parameter(V2, E, CurFace));
-            if (VonDegen.Contains(V1))
-            {
-              P2d1.SetY(vstart);
-            }
-            if (VonDegen.Contains(V2))
-            {
-              P2d2.SetY(vend);
-            }
-            C2d_1 = new Geom2d_Line(P2d1, gp_Vec2d(P2d1, P2d2));
-            if (E.Orientation() == TopAbs_FORWARD)
-            {
-              UpdateEdge(OE, C2d, C2d_1, myFace, BRep_Tool::Tolerance(E));
-            }
-            else
-            {
-              UpdateEdge(OE, C2d_1, C2d, myFace, BRep_Tool::Tolerance(E));
-            }
-          }
-          /*
-          if (!BRep_Tool::Degenerated(E))
-            {
-          occ::handle<Geom_Line> theLine = new Geom_Line( P1, gp_Vec(P1, P2) );
-          myBuilder.UpdateEdge( OE, theLine, BRep_Tool::Tolerance(E) );
-            }
-          */
+          f = 0.0;
+          l = length;
+          myBuilder.Range(OE, f, l);
         }
         else
         {
           UpdateEdge(OE, C2d, myFace, BRep_Tool::Tolerance(E));
           myBuilder.Range(OE, f, l);
-          // ComputeCurve3d(OE,C2d,TheSurf,L,BRep_Tool::Tolerance(E));
         }
         if (!BRep_Tool::Degenerated(OE))
         {
           ComputeCurve3d(OE, C2d, TheSurf, L, BRep_Tool::Tolerance(E));
+          // The analytic iso is untrimmed. The pcurves rebuilt at a pole are
+          // parameterized from zero to the length of the new UV segment.
+          if (firstAtPole || lastAtPole)
+          {
+            myBuilder.Range(OE, f, l);
+          }
         }
         MapSS.Bind(E, OE);
       }
