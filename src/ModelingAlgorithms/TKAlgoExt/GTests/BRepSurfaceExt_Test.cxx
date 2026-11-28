@@ -37,6 +37,8 @@
 #include <gp_Circ.hxx>
 #include <BRepSurfaceExt_Polyspline.hxx>
 #include <BRepBuilderAPI_Sewing.hxx>
+#include <BRepSurfaceExt_DeformUvn.hxx>
+#include <gp_Cylinder.hxx>
 #include <gtest/gtest.h>
 #include <algorithm>
 
@@ -1102,4 +1104,76 @@ TEST(BRepSurfaceExt, SharedSplineChartsProveACreaseAndRejectOverlappingFaces)
         EXPECT_EQ(proven, !overlap)
           << "overlap=" << overlap << " swap=" << swap << " weighted=" << weighted;
       }
+}
+
+TEST(BRepSurfaceExt, PoleNormalsAndConstrainedMovesUseTheNonuniformSplineBasis)
+{
+  const auto pair = collinearPair(1., false, 3, false);
+  const auto id   = BRepExt::store(session(), pair.moving);
+  const auto data = BRepExt::surfacePoles(session(), id);
+  ASSERT_EQ(data.size(), 2u + 7u * 4 * 5);
+  EXPECT_EQ(data[0], 4);
+  EXPECT_EQ(data[1], 5);
+  const double sites[] = {0., .37 / 3, 1.37 / 3, 2.37 / 3, 1.};
+  for (int i = 0; i < 4; ++i)
+    for (int j = 0; j < 5; ++j)
+    {
+      const size_t k = 2 + 4 * 4 * 5 + 3 * (5 * i + j);
+      const gp_Vec reported(data[k], data[k + 1], data[k + 2]);
+      EXPECT_LT((reported - normalAt(pair.moving, i / 3., sites[j])).Magnitude(), 1e-12);
+    }
+
+  const auto edited = BRepExt::moveSurfacePoles(session(),
+                                                id,
+                                                {0, 2, 2, 2},
+                                                {0, 0, 1, 0, 0, .75},
+                                                {BRepExt::store(session(), pair.movingEdge)},
+                                                {BRepExt::store(session(), pair.referenceEdge)},
+                                                {BRepExt::store(session(), pair.reference)},
+                                                {0},
+                                                1e-6);
+  const auto before = occ::down_cast<Geom_BSplineSurface>(BRep_Tool::Surface(pair.moving));
+  const auto after  = occ::down_cast<Geom_BSplineSurface>(
+    BRep_Tool::Surface(TopoDS::Face(BRepExt::get(session(), edited.resultId))));
+  ASSERT_FALSE(after.IsNull());
+  for (int i = 1; i <= 4; ++i)
+    for (int j = 1; j <= 5; ++j)
+    {
+      const double dz = i == 3 && j == 3 ? .75 : 0.;
+      EXPECT_LT(after->Pole(i, j).Distance(before->Pole(i, j).Translated(gp_Vec(0, 0, dz))), 1e-9);
+    }
+}
+
+TEST(BRepSurfaceExt, DeformCarriesARectangleOntoAnOpenCylinderChart)
+{
+  constexpr double radius = 11., start = .2, angle = 2.45, tolerance = 2e-5;
+  const auto       face = planeFace(gp_Pnt(), gp::DZ(), gp::DX(), -2., 5., 1., 9.);
+  const auto       id   = BRepExt::store(session(), face);
+  const auto       target =
+    BRepBuilderAPI_MakeFace(gp_Cylinder(gp_Ax3(gp::XOY()), radius), start, start + angle, -3., 4.)
+      .Face();
+  const auto result = BRepExt::deformBody(session(),
+                                          id,
+                                          id,
+                                          BRepExt::store(session(), target),
+                                          {1, 1, 1},
+                                          {0, 0, 0},
+                                          false,
+                                          false,
+                                          false,
+                                          false,
+                                          tolerance,
+                                          {},
+                                          BRepExt::failureHashBound);
+  ASSERT_GT(result.spans, 0);
+  const auto output = TopoDS::Face(BRepExt::get(session(), result.evolution.resultId));
+  const auto fitted = BRep_Tool::Surface(output);
+  for (int i = 0; i < 37; ++i)
+    for (double v : {0., .27, .83, 1.})
+    {
+      const double u = (i + .43) / 37, a = start + angle * u;
+      EXPECT_LT(fitted->Value(u, v).Distance(
+                  gp_Pnt(radius * std::cos(a), radius * std::sin(a), -3. + 7 * v)),
+                tolerance);
+    }
 }

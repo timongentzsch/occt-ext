@@ -3,6 +3,7 @@
 
 #include <BRepToolsExt_Checks.hxx>
 #include <GeomAlgoExt_UniformKnots.hxx>
+#include <BSplCLib.hxx>
 #include <BRepSurfaceExt_Tools.hxx>
 #include <BRep_Tool.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
@@ -15,14 +16,6 @@ namespace BRepExt
 {
 namespace
 {
-double greville(const std::vector<double>& k, int p, int i)
-{
-  double sum = 0;
-  for (int j = 1; j <= p; ++j)
-    sum += k[i + j];
-  return sum / p;
-}
-
 //! How near the refit keeps to the Coons seed inside, a length, where the boundary leaves it
 //! free. Chosen.
 constexpr double seedWithin = 1e-5;
@@ -260,12 +253,14 @@ EvolutionData squareSurface(OcctKernel&                  k,
   SplineNet  net{pu, pv, GeomAlgoExt::uniformKnots(pu, su), GeomAlgoExt::uniformKnots(pv, sv), {}};
   double     a, b, c, d;
   original->Bounds(a, b, c, d);
-  for (int i = 0; i < net.countU(); ++i)
-    for (int j = 0; j < net.countV(); ++j)
-      net.poles.push_back(original
-                            ->Value(a + (b - a) * greville(net.knotsU, pu, i),
-                                    c + (d - c) * greville(net.knotsV, pv, j))
-                            .XYZ());
+  NCollection_Array1<double> us(1, net.countU()), vs(1, net.countV());
+  const NCollection_Array1<double> ku(net.knotsU.front(), 1, int(net.knotsU.size()));
+  const NCollection_Array1<double> kv(net.knotsV.front(), 1, int(net.knotsV.size()));
+  BSplCLib::BuildSchoenbergPoints(pu, ku, us);
+  BSplCLib::BuildSchoenbergPoints(pv, kv, vs);
+  for (double u : us)
+    for (double v : vs)
+      net.poles.push_back(original->Value(a + (b - a) * u, c + (d - c) * v).XYZ());
   auto                                     surface = surfaceOf(net);
   const std::vector<surfacing::Constraint> targets =
     sideTargets(k, op, edges, supports, orders, original);

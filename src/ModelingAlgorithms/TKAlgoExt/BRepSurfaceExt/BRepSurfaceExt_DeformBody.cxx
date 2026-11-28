@@ -100,34 +100,25 @@ struct Edge
   int                     first, last;
 };
 
-std::vector<double> sites(const std::vector<double>& knots)
+NCollection_Array1<double> sites(const NCollection_Array1<double>& flat)
 {
-  std::vector<double> out(knots.size() - degree - 1);
-  for (size_t i = 0; i < out.size(); ++i)
-  {
-    for (int k = 1; k <= degree; ++k)
-      out[i] += knots[i + k] / degree;
-  }
-  out.front() = 0;
-  out.back()  = 1;
-  return out;
+  NCollection_Array1<double> parameters(1, flat.Length() - degree - 1);
+  BSplCLib::BuildSchoenbergPoints(degree, flat, parameters);
+  return parameters;
 }
 
 occ::handle<Geom_BSplineCurve> edgeFit(const Edge& edge, const DeformUVN& map, int spans)
 {
-  auto                       flat = GeomAlgoExt::uniformKnots(degree, spans), at = sites(flat);
-  int                        n = int(at.size());
-  NCollection_Array1<double> knots(1, spans + 1), sequence(1, int(flat.size())), parameters(1, n);
-  NCollection_Array1<int>    mults(1, spans + 1), contacts(1, n);
-  NCollection_Array1<gp_Pnt> poles(1, n);
-  for (size_t i = 0; i < flat.size(); ++i)
-    sequence(int(i) + 1) = flat[i];
-  for (int i = 0; i < n; ++i)
-  {
-    parameters(i + 1) = at[i];
-    contacts(i + 1)   = 0;
-    poles(i + 1)      = map.point(edge.source->Value(edge.a + at[i] * (edge.b - edge.a)));
-  }
+  const auto                       flat = GeomAlgoExt::uniformKnots(degree, spans);
+  const NCollection_Array1<double> sequence(flat.front(), 1, int(flat.size()));
+  const auto                       parameters = sites(sequence);
+  const int                        n = parameters.Length();
+  NCollection_Array1<double>       knots(1, spans + 1);
+  NCollection_Array1<int>          mults(1, spans + 1), contacts(1, n);
+  NCollection_Array1<gp_Pnt>       poles(1, n);
+  contacts.Init(0);
+  for (int i = 1; i <= n; ++i)
+    poles(i) = map.point(edge.source->Value(edge.a + parameters(i) * (edge.b - edge.a)));
   int singular = 0;
   BSplCLib::Interpolate(degree, sequence, parameters, contacts, poles, singular);
   if (singular)
@@ -154,15 +145,16 @@ occ::handle<Geom_BSplineSurface> faceFit(const Face&                            
   SplineNet net;
   net.degreeU = net.degreeV = degree;
   net.knotsU = net.knotsV = GeomAlgoExt::uniformKnots(degree, spans);
-  auto      at            = sites(net.knotsU);
-  const int n             = int(at.size());
+  const NCollection_Array1<double> flat(net.knotsU.front(), 1, int(net.knotsU.size()));
+  const auto at = sites(flat);
+  const int  n  = at.Length();
   net.poles.resize(n * n);
   std::vector<char> fixed(n * n, false);
   // Seed interior poles in world coordinates. They are then fitted to mapped evaluations,
   // never accepted merely because the original control points were warped.
   for (int i = 0; i < n; ++i)
     for (int j = 0; j < n; ++j)
-      net.poles[i * n + j] = map.point(face.point(at[i], at[j])).XYZ();
+      net.poles[i * n + j] = map.point(face.point(at(i + 1), at(j + 1))).XYZ();
   for (const auto& side : face.sides)
   {
     auto       curve = curves[side.edge - 1];
@@ -179,13 +171,13 @@ occ::handle<Geom_BSplineSurface> faceFit(const Face&                            
   for (int i = 1; i < n - 1; ++i)
     for (int j = 1; j < n - 1; ++j)
     {
-      auto p = map.point(face.point(at[i], at[j]));
+      const auto& p = net.poles[i * n + j];
       for (int axis = 1; axis <= 3; ++axis)
       {
         gp_XYZ direction(0, 0, 0);
         direction.SetCoord(axis, 1);
         conditions.push_back(
-          {at[i], at[j], {{0, 0, direction}}, 1, p.Coord(axis), 1, false, tolerance * 0.001});
+          {at(i + 1), at(j + 1), {{0, 0, direction}}, 1, p.Coord(axis), 1, false, tolerance * 0.001});
       }
     }
   fitNet(op, net, fixed, conditions, {0, 0}, {});

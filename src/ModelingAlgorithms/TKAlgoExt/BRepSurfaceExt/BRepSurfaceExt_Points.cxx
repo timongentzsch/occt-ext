@@ -6,7 +6,7 @@
 #include <BSplCLib.hxx>
 #include <algorithm>
 #include <cmath>
-#include <math_Matrix.hxx>
+#include <numeric>
 
 namespace BRepExt
 {
@@ -22,24 +22,16 @@ std::vector<double> surfacePoles(OcctKernel& k, uint32_t id)
       auto p = surface->Pole(i, j);
       out.insert(out.end(), {p.X(), p.Y(), p.Z(), surface->Weight(i, j)});
     }
-  const auto net      = surfacing::netOf(surface);
-  auto       greville = [](const std::vector<double>& knots, int index, int degree) {
-    double sum = 0;
-    for (int j = 1; j <= degree; ++j)
-      sum += knots[index + j];
-    return sum / degree;
-  };
-  // The surface normal belongs to the pole's Greville parameters, not its hull triangle.
-  for (int i = 0; i < surface->NbUPoles(); ++i)
-    for (int j = 0; j < surface->NbVPoles(); ++j)
+  // The pole normal belongs to its Greville site on the surface.
+  NCollection_Array1<double> us(1, surface->NbUPoles()), vs(1, surface->NbVPoles());
+  BSplCLib::BuildSchoenbergPoints(surface->UDegree(), surface->UKnotSequence(), us);
+  BSplCLib::BuildSchoenbergPoints(surface->VDegree(), surface->VKnotSequence(), vs);
+  for (double u : us)
+    for (double v : vs)
     {
       gp_Pnt p;
       gp_Vec du, dv;
-      surface->D1(greville(net.knotsU, i, net.degreeU),
-                  greville(net.knotsV, j, net.degreeV),
-                  p,
-                  du,
-                  dv);
+      surface->D1(u, v, p, du, dv);
       auto normal = du.Crossed(dv);
       if (normal.SquareMagnitude() > 1e-24)
         normal.Normalize();
@@ -54,10 +46,7 @@ namespace
 {
 double dot(const std::vector<double>& a, const std::vector<double>& b)
 {
-  double sum = 0;
-  for (size_t i = 0; i < a.size(); ++i)
-    sum += a[i] * b[i];
-  return sum;
+  return std::inner_product(a.begin(), a.end(), b.begin(), 0.0);
 }
 
 // Orthogonal projection onto the affine constraint space. The orthonormal rows span its
@@ -82,21 +71,17 @@ void project(const char*                      op,
     given.insert(given.end(), {p.X(), p.Y(), p.Z()});
   for (const auto& condition : conditions)
   {
-    math_Matrix                bu(1, 3, 1, net.degreeU + 1, 0.0), bv(1, 3, 1, net.degreeV + 1, 0.0);
-    int                        iu, iv;
-    NCollection_Array1<double> ku(net.knotsU.front(), 1, net.knotsU.size()),
-      kv(net.knotsV.front(), 1, net.knotsV.size());
-    BSplCLib::EvalBsplineBasis(std::min(2, net.degreeU), net.degreeU + 1, ku, condition.u, iu, bu);
-    BSplCLib::EvalBsplineBasis(std::min(2, net.degreeV), net.degreeV + 1, kv, condition.v, iv, bv);
+    const auto bu = splineBasis(op, net.knotsU, net.degreeU, condition.u);
+    const auto bv = splineBasis(op, net.knotsV, net.degreeV, condition.v);
     std::vector<double> row(count, 0);
     for (int i = 0; i <= net.degreeU; ++i)
       for (int j = 0; j <= net.degreeV; ++j)
       {
         auto direction = gp_XYZ(0, 0, 0);
         for (int t = 0; t < condition.count; ++t)
-          direction += condition.terms[t].direction * bu(condition.terms[t].du + 1, i + 1)
-                       * bv(condition.terms[t].dv + 1, j + 1);
-        const int pole = (iu - 1 + i) * net.countV() + iv - 1 + j;
+          direction += condition.terms[t].direction * bu.value[condition.terms[t].du][i]
+                       * bv.value[condition.terms[t].dv][j];
+        const int pole = (bu.first + i) * net.countV() + bv.first + j;
         for (int c = 0; c < 3; ++c)
           row[3 * pole + c] = direction.Coord(c + 1);
       }
