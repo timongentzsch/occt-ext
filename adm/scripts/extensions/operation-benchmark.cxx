@@ -26,6 +26,7 @@
 
 #include <BRepToolsExt_Checks.hxx>
 #include <BRepToolsExt_Operations.hxx>
+#include <BRepAlgoExt_Properties.hxx>
 #include <BRepBlendExt_Request.hxx>
 #include <BRepBndLib.hxx>
 #include <Bnd_Box.hxx>
@@ -44,7 +45,10 @@
 #include <Geom_Circle.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
+#include <BRepPrimAPI_MakeCone.hxx>
 #include <BRepPrimAPI_MakeSphere.hxx>
+#include <BRepPrimAPI_MakeTorus.hxx>
+#include <BRepAlgoAPI_Common.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAdaptor_Curve.hxx>
@@ -956,16 +960,50 @@ double steiner(double r)
          + 4. / 3 * M_PI * r * r * r;
 }
 
+// Time the native volume query alone. Keep shape construction and the independent
+// closed-form oracle outside the measured interval. The box is the planar control.
+void volumeBenchmarks()
+{
+  const auto run = [&](const char* name, const TopoDS_Shape& shape, double expected) {
+    if (std::string(name).find(inputFilter) == std::string::npos)
+      return;
+    double     value = 0;
+    const auto stats = measure([&] {
+      bool converged = true;
+      value          = BRepExt::measure(shape, false, &converged);
+      return converged && std::abs(value - expected) <= 1e-8 * expected;
+    });
+    char       quality[100];
+    std::snprintf(quality, sizeof quality, "V %.12g, error %.3g", value, value - expected);
+    row("volume", name, "extension", stats, quality);
+  };
+  const double r = 7., h = 13., angle = 2.3, distance = 6.4;
+  const gp_Ax2 axes(gp_Pnt(17, -3, 9), gp_Dir(2, -1, 4));
+  run("box", BRepPrimAPI_MakeBox(5, 4, h), 20 * h);
+  run("cylinder sector", BRepPrimAPI_MakeCylinder(axes, r, h, angle), angle * r * r * h / 2);
+  run("cone sector", BRepPrimAPI_MakeCone(axes, r, 0, h, angle), angle * r * r * h / 6);
+  run("torus sector", BRepPrimAPI_MakeTorus(axes, h, r, angle), angle * h * M_PI * r * r);
+  const auto ball = BRepPrimAPI_MakeSphere(axes, r).Shape();
+  run("sphere", ball, 4 * M_PI * r * r * r / 3);
+  const auto other =
+    BRepPrimAPI_MakeSphere(axes.Location().Translated(gp_Vec(distance, 0, 0)), r).Shape();
+  run("spherical lens",
+      BRepAlgoAPI_Common(ball, other),
+      M_PI * (4 * r + distance) * std::pow(2 * r - distance, 2) / 12);
+}
+
 } // namespace
 
 int main(int argc, char** argv)
 {
   // With an argument, only that group is run (for debugging one group: fillet, patch, rounds,
-  // junction, hollow, offset or skin).
+  // junction, hollow, offset, skin or volume).
   const std::string only = argc > 1 ? argv[1] : "";
   inputFilter            = argc > 2 ? argv[2] : "";
   const auto want        = [&](const char* group) { return only.empty() || only == group; };
   std::printf("operation | input | who | ok/runs | CPU median [min, max] ms | quality\n");
+  if (want("volume"))
+    volumeBenchmarks();
   if (want("fillet"))
     for (double r : {0.2, 0.5})
       fillet(r);

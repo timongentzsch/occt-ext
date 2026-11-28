@@ -173,12 +173,28 @@ public:
       const auto normal = du.Crossed(dv);
       return volume ? gp_Vec(origin, p).Dot(normal) / 3 : normal.Magnitude();
     };
+    // At fixed V on a surface of revolution, area density is constant in U. The
+    // signed flux about any origin is A + B cos(U) + C sin(U): the position and
+    // normal rotate together, and only the displacement of the origin adds a
+    // first harmonic. Two symmetric nodes integrate all three terms exactly.
+    const auto type = surface.GetType();
+    const bool rotational =
+      (type >= GeomAbs_Cylinder && type <= GeomAbs_Torus) || type == GeomAbs_SurfaceOfRevolution;
+    const auto angularIntegral = [&](double a, double b, double v) {
+      const double half = (b - a) / 2, mid = a + half;
+      if (half == 0.)
+        return 0.;
+      if (!volume)
+        return (b - a) * density(mid, v);
+      const double offset = std::acos(std::clamp(std::sin(half) / half, -1., 1.));
+      return half * (density(mid - offset, v) + density(mid + offset, v));
+    };
     std::vector<double> breaks{u0};
     for (int i = 1; i <= count + 1; ++i)
       if (knots(i) > u0 && knots(i) < u1)
         breaks.push_back(knots(i));
     breaks.push_back(u1);
-    const bool rectangle = GeomAlgoExt::parameterRectangle(face);
+    const bool rectangle = GeomAlgoExt::parameterRectangle(face, u0, u1, v0, v1);
     const bool planeArea = !volume && surface.GetType() == GeomAbs_Plane;
     if (rectangle && planeArea)
       return (u1 - u0) * (v1 - v0);
@@ -200,25 +216,23 @@ public:
       for (size_t i = 1; i < breaks.size(); ++i)
         for (size_t j = 1; j < vb.size(); ++j)
         {
+          const auto integrateU = [&](double v, double tol) {
+            if (rotational)
+              return angularIntegral(breaks[i - 1], breaks[i], v);
+            auto inner = [&](double u) { return density(u, v); };
+            return integrate(inner, breaks[i - 1], breaks[i], tol);
+          };
           if (extrusion)
           {
             // The integral over U, the same at every V, times the height.
             const double height = vb[j] - vb[j - 1], v = (vb[j - 1] + vb[j]) / 2;
-            auto         inner = [&](double u) { return density(u, v); };
             total +=
               height
-              * integrate(inner,
-                          breaks[i - 1],
-                          breaks[i],
-                          tolerance / (10 * breaks.size() * vb.size() * std::max(1.0, height)));
+              * integrateU(v, tolerance / (10 * breaks.size() * vb.size() * std::max(1.0, height)));
             continue;
           }
           auto outer = [&](double v) {
-            auto inner = [&](double u) { return density(u, v); };
-            return integrate(inner,
-                             breaks[i - 1],
-                             breaks[i],
-                             tolerance / (100 * breaks.size() * vb.size()));
+            return integrateU(v, tolerance / (100 * breaks.size() * vb.size()));
           };
           total += integrate(outer, vb[j - 1], vb[j], tolerance / (10 * breaks.size() * vb.size()));
         }
@@ -237,7 +251,7 @@ public:
                              && v1 - v0 > 1e-14;
     std::vector<double> prefix(breaks.size(), 0);
     std::vector<double> other(breaks.size(), 0);
-    if (extrusion || ruledVolume)
+    if ((extrusion && !rotational) || ruledVolume)
     {
       auto f = [&](double u) { return density(u, ruledVolume ? v0 : (v0 + v1) / 2); };
       auto g = [&](double u) { return density(u, v1); };
@@ -268,6 +282,8 @@ public:
           auto         inner = [&](double u) { return density(u, uv.Y()); };
           double       sum = 0, left = u0;
           const double right = std::clamp(uv.X(), u0, u1);
+          if (rotational)
+            return angularIntegral(u0, right, uv.Y()) * derivative.Y();
           const double tol   = tolerance / (100 * std::max(1.0, v1 - v0) * (count + 1));
           if (extrusion || ruledVolume)
           {

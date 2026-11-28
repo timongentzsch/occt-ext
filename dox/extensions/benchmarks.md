@@ -102,6 +102,24 @@ much as the grid that is accepted. Reusing the points of the coarser grid would 
 the result, so it was not done without comparing the results bit for bit; sewing
 could be replaced by building the faces on shared edges. Neither is done.
 
+## Native volume queries
+
+`adm/scripts/extensions/operation-benchmark.sh build/native volume` times
+`BRepExt::measure` on prebuilt shapes. Each result must converge and agree with a
+closed-form volume to a relative tolerance of 1e-8. The table gives median process CPU
+milliseconds on one Intel Core i7-8700 logical CPU, GCC 16.2.1, Release, TBB off. Six
+pairs of processes alternated execution order. Each process discarded one warm-up
+and measured ten calls per shape. The comparison uses the same driver for the two builds.
+
+| Shape | Before angular integration (e346c8d2ae) | Exact angular integration |
+| --- | ---: | ---: |
+| Box | 0.137 | 0.133 |
+| Cylinder sector | 0.211 | 0.208 |
+| Cone sector | 0.218 | 0.193 |
+| Torus sector | 0.362 | 0.181 |
+| Sphere | 0.155 | 0.129 |
+| Intersection of two spheres | 1.824 | 0.715 |
+
 ## Corrections: aggregate fixtures
 
 Use Linux, CMake, Ninja, a C++17 compiler and static Release libraries.

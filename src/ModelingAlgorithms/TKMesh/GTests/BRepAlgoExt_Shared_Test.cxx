@@ -172,7 +172,49 @@ TEST(BRepAlgoExtShared, SphereRectangleArea)
 #include <Geom_BezierCurve.hxx>
 #include <Geom2d_BezierCurve.hxx>
 #include <Geom2d_Line.hxx>
+#include <Geom_CylindricalSurface.hxx>
 #include <Geom_SurfaceOfLinearExtrusion.hxx>
+
+namespace
+{
+TopoDS_Edge trimSegment(const Handle(Geom_Surface)& surface, const gp_Pnt2d& a, const gp_Pnt2d& b)
+{
+  return BRepBuilderAPI_MakeEdge(new Geom2d_Line(a, gp_Dir2d(gp_Vec2d(a, b))),
+                                 surface,
+                                 0,
+                                 a.Distance(b))
+    .Edge();
+}
+} // namespace
+
+// On a cylindrical wall with a helical trim, the height at angle u is h*u/angle.
+// Integrate r*(r + x*cos(u) + y*sin(u))/3 against that height for the signed flux.
+TEST(BRepAlgoExtShared, HelicalCylinderTrimFluxAboutAnOffAxisOrigin)
+{
+  const gp_Ax3               axes(gp_Pnt(7, -4, 11), gp_Dir(1, -2, 3));
+  const double               r = 3.7, h = 8., x = 1.5, y = -2.25;
+  const Handle(Geom_Surface) surface = new Geom_CylindricalSurface(axes, r);
+  const gp_Pnt               origin =
+    axes.Location().Translated(-x * gp_Vec(axes.XDirection()) - y * gp_Vec(axes.YDirection()));
+  for (double angle : {.18, 2.3, 5.85})
+  {
+    const gp_Pnt2d a(0, 0), b(angle, 0), c(angle, h);
+    const auto     wire = BRepBuilderAPI_MakeWire(trimSegment(surface, a, b),
+                                                  trimSegment(surface, b, c),
+                                                  trimSegment(surface, c, a))
+                            .Wire();
+    const auto     face = BRepBuilderAPI_MakeFace(surface, wire, true).Face();
+    const double   sine = std::sin(angle), cosine = std::cos(angle);
+    const double   expected =
+      r * h / 3 * (r * angle / 2 + x * (sine + (cosine - 1) / angle) + y * (sine / angle - cosine));
+    bool converged = true;
+    EXPECT_NEAR(BRepExt::faceMeasure(face, false, origin, &converged), expected, 1e-10);
+    EXPECT_TRUE(converged);
+    EXPECT_NEAR(BRepExt::faceMeasure(TopoDS::Face(face.Reversed()), false, origin, nullptr),
+                -expected,
+                1e-10);
+  }
+}
 
 // C=(u,u^2,1), D=(0,0,1) gives flux u^2/3. The curved upper
 // trim v=1+u^2 gives integral (1/3+1/5)/3=8/45. Shortening that
@@ -188,23 +230,16 @@ TEST(BRepAlgoExtShared, PolynomialExtrusionFluxWithCurvedTrim)
     poles(3) = gp_Pnt(1, 1, 1);
     const Handle(Geom_SurfaceOfLinearExtrusion) surface =
       new Geom_SurfaceOfLinearExtrusion(new Geom_BezierCurve(poles), gp::DZ());
-    auto line = [&](const gp_Pnt2d& a, const gp_Pnt2d& b) {
-      return BRepBuilderAPI_MakeEdge(new Geom2d_Line(a, gp_Dir2d(gp_Vec2d(a, b))),
-                                     surface,
-                                     0,
-                                     a.Distance(b))
-        .Edge();
-    };
     NCollection_Array1<gp_Pnt2d> top(1, 3);
     top(1)            = gp_Pnt2d(1, 2);
     top(2)            = gp_Pnt2d(.5, 1);
     top(3)            = gp_Pnt2d(0, 1);
     const auto curved = BRepBuilderAPI_MakeEdge(new Geom2d_BezierCurve(top), surface, 0, 1).Edge();
     BRepBuilderAPI_MakeWire wire;
-    wire.Add(line(gp_Pnt2d(0, 0), gp_Pnt2d(1, 0)));
-    wire.Add(line(gp_Pnt2d(1, 0), gp_Pnt2d(1, 2)));
+    wire.Add(trimSegment(surface, gp_Pnt2d(0, 0), gp_Pnt2d(1, 0)));
+    wire.Add(trimSegment(surface, gp_Pnt2d(1, 0), gp_Pnt2d(1, 2)));
     wire.Add(curved);
-    wire.Add(line(gp_Pnt2d(0, 1), gp_Pnt2d(0, 0)));
+    wire.Add(trimSegment(surface, gp_Pnt2d(0, 1), gp_Pnt2d(0, 0)));
     const auto face = BRepBuilderAPI_MakeFace(surface, wire.Wire(), true).Face();
     if (gap)
       BRep_Builder().Range(curved, face, 8.6e-10, 1);
