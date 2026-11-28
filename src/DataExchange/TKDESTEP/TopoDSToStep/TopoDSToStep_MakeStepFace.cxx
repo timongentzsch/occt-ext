@@ -41,6 +41,8 @@
 #include <Geom_Surface.hxx>
 #include <Geom_SurfaceOfRevolution.hxx>
 #include <Geom_ToroidalSurface.hxx>
+#include <Geom_TrimmedCurve.hxx>
+#include <GeomConvert.hxx>
 #include <GeomToStep_MakeCurve.hxx>
 #include <GeomToStep_MakeSurface.hxx>
 #include <Precision.hxx>
@@ -48,10 +50,12 @@
 #include <ShapeAlgo_AlgoContainer.hxx>
 #include <StdFail_NotDone.hxx>
 #include <StepData_StepModel.hxx>
+#include <StepGeom_BoundedCurve.hxx>
 #include <StepGeom_GeometricRepresentationContextAndParametricRepresentationContext.hxx>
 #include <StepGeom_Pcurve.hxx>
 #include <StepGeom_SeamCurve.hxx>
 #include <StepGeom_SurfaceCurve.hxx>
+#include <StepGeom_SurfaceOfRevolution.hxx>
 #include <StepGeom_ToroidalSurface.hxx>
 #include <Geom_OffsetSurface.hxx>
 #include <StepRepr_DefinitionalRepresentation.hxx>
@@ -63,6 +67,7 @@
 #include <StepShape_FaceBound.hxx>
 #include <StepShape_Loop.hxx>
 #include <StepShape_TopologicalRepresentationItem.hxx>
+#include <StepShape_VertexLoop.hxx>
 #include <TCollection_HAsciiString.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
@@ -325,6 +330,28 @@ void TopoDSToStep_MakeStepFace::Init(const TopoDS_Face&                         
       }
 
       mySeq.Append(FaceBound);
+    }
+
+    // A sole vertex loop denotes the entire STEP surface (ISO 10303-42).
+    // Bound the generator itself when the seam's meridian would otherwise be lost.
+    if (mySeq.Length() == 1 && Loop->IsKind(STANDARD_TYPE(StepShape_VertexLoop)))
+    {
+      const auto aRevolution     = occ::down_cast<Geom_SurfaceOfRevolution>(Su);
+      const auto aStepRevolution = occ::down_cast<StepGeom_SurfaceOfRevolution>(Spms);
+      if (!aRevolution.IsNull() && !aStepRevolution.IsNull())
+      {
+        double aU1, aU2, aV1, aV2;
+        ShapeAlgo::AlgoContainer()->GetFaceUVBounds(aFace, aU1, aU2, aV1, aV2);
+        const occ::handle<Geom_Curve>& aBasis = aRevolution->BasisCurve();
+        if (!aStepRevolution->SweptCurve()->IsKind(STANDARD_TYPE(StepGeom_BoundedCurve))
+            || std::abs(aBasis->FirstParameter() - aV1) > Precision::PConfusion()
+            || std::abs(aBasis->LastParameter() - aV2) > Precision::PConfusion())
+        {
+          const auto aMeridian =
+            GeomConvert::CurveToBSplineCurve(new Geom_TrimmedCurve(aBasis, aV1, aV2));
+          aStepRevolution->SetSweptCurve(GeomToStep_MakeCurve(aMeridian, theLocalFactors).Value());
+        }
+      }
     }
 
     // ----------------------------------------
