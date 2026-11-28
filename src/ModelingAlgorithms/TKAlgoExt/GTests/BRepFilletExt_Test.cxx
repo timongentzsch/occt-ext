@@ -55,6 +55,39 @@ TopoDS_Edge uprightAtFarCorner(const TopoDS_Shape& box, double a, double b)
 
 } // namespace
 
+TEST(BRepFilletExt, RoundedBoxHasTwelveStripsAndEightThreeWayCorners)
+{
+  const auto box = BRepPrimAPI_MakeBox(14, 11, 9).Shape();
+  BRepFilletAPI_MakeFillet round(box);
+  for (const auto& edge : edgesWhere(box, [](const double*) { return true; }))
+    round.Add(1.5, edge);
+  round.Build();
+  ASSERT_TRUE(round.IsDone());
+  for (bool spline : {false, true})
+  {
+    SCOPED_TRACE(spline);
+    const auto body = spline ? BRepBuilderAPI_NurbsConvert(round.Shape()).Shape() : round.Shape();
+    const auto rows = BRepExt::blendTopology(session(), BRepExt::store(session(), body), 1e-6);
+    int strips = 0, corners = 0;
+    for (size_t i = 0; i < rows.size();)
+    {
+      ASSERT_GE(rows.size() - i, 3u);
+      const bool corner = rows[i + 1] == 2;
+      EXPECT_EQ(rows[i + 1], corner ? 2 : 1);
+      const size_t neighbours = corner ? 3 : 2;
+      ASSERT_EQ(rows[i + 2], neighbours);
+      ASSERT_GE(rows.size() - i - 3, neighbours);
+      i += 3 + neighbours;
+      if (corner)
+        ++corners;
+      else
+        ++strips;
+    }
+    EXPECT_EQ(strips, 12);
+    EXPECT_EQ(corners, 8);
+  }
+}
+
 TEST(BRepFilletExt, FaceBevelSharesEndSectionsAroundTheCap)
 {
   const double radius = 4, width = 7, length = 9, height = 6, d = .75;

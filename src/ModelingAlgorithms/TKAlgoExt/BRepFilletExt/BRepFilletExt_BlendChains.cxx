@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <set>
 
 namespace BRepExt
 {
@@ -103,13 +104,13 @@ Contact contact(const TopoDS_Edge& edge,
                 double             tolerance)
 {
   BRepAdaptor_Curve curve(edge);
+  const BoundaryJet left("blendTopology", edge, a), right("blendTopology", edge, b);
   bool              g2 = true;
   for (int i = 0; i < 9; ++i)
   {
     const double t =
       curve.FirstParameter() + (curve.LastParameter() - curve.FirstParameter()) * (i + .5) / 9;
-    const auto one   = surfaceJet("blendTopology", edge, a, t),
-               other = surfaceJet("blendTopology", edge, b, t);
+    const auto one = left.at(t), other = right.at(t);
     if (one.p.Distance(other.p) > std::max(tolerance, BRep_Tool::Tolerance(edge)) * 5
         || one.n.Dot(other.n) < std::cos(M_PI / 360))
       return {false, false};
@@ -226,12 +227,10 @@ std::vector<double> blendTopology(OcctKernel& kernel, uint32_t id, double tolera
   // A corner patch has three or more strip contacts, rather than two spring edges.
   for (auto& entry : info)
   {
-    std::vector<int> neighbours;
+    std::set<int> neighbours;
     for (const auto& side : entry.sides)
       if (side.tangent && info[side.neighbour - 1].kind)
-        neighbours.push_back(side.neighbour);
-    std::sort(neighbours.begin(), neighbours.end());
-    neighbours.erase(std::unique(neighbours.begin(), neighbours.end()), neighbours.end());
+        neighbours.insert(side.neighbour);
     if (neighbours.size() >= 3)
     {
       entry.kind = 2;
@@ -244,19 +243,16 @@ std::vector<double> blendTopology(OcctKernel& kernel, uint32_t id, double tolera
     const auto& entry = info[i];
     if (!entry.kind)
       continue;
-    std::vector<int> cross;
+    std::set<int> cross;
     for (size_t j = 0; j < entry.sides.size(); ++j)
     {
       const auto& side = entry.sides[j];
       if (std::find(entry.springs.begin(), entry.springs.end(), int(j)) == entry.springs.end()
           && info[side.neighbour - 1].kind)
-        cross.push_back(side.neighbour - 1);
+        cross.insert(side.neighbour - 1);
     }
-    std::sort(cross.begin(), cross.end());
-    cross.erase(std::unique(cross.begin(), cross.end()), cross.end());
     out.insert(out.end(), {double(i), double(entry.kind), double(cross.size())});
-    for (int next : cross)
-      out.push_back(next);
+    out.insert(out.end(), cross.begin(), cross.end());
   }
   return out;
 }

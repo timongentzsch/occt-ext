@@ -37,23 +37,17 @@ bool sameSupport(const TopoDS_Face& a, const TopoDS_Face& b, double tolerance)
   for (double f : {.2, .5, .8})
     for (double g : {.2, .5, .8})
     {
-      const auto p = surface.Value(
-        surface.FirstUParameter() + f * (surface.LastUParameter() - surface.FirstUParameter()),
-        surface.FirstVParameter() + g * (surface.LastVParameter() - surface.FirstVParameter()));
-      GeomAPI_ProjectPointOnSurf projection(p, other);
+      const double u = surface.FirstUParameter() + f * (surface.LastUParameter() - surface.FirstUParameter());
+      const double v = surface.FirstVParameter() + g * (surface.LastVParameter() - surface.FirstVParameter());
+      GeomAPI_ProjectPointOnSurf projection(surface.Value(u, v), other);
       if (!projection.NbPoints() || projection.LowerDistance() > tolerance)
         return false;
-      double u, v;
-      projection.LowerDistanceParameters(u, v);
+      double otherU, otherV;
+      projection.LowerDistanceParameters(otherU, otherV);
       gp_Pnt at;
       gp_Vec a0, a1, b0, b1;
-      surface.D1(
-        surface.FirstUParameter() + f * (surface.LastUParameter() - surface.FirstUParameter()),
-        surface.FirstVParameter() + g * (surface.LastVParameter() - surface.FirstVParameter()),
-        at,
-        a0,
-        a1);
-      other->D1(u, v, at, b0, b1);
+      surface.D1(u, v, at, a0, a1);
+      other->D1(otherU, otherV, at, b0, b1);
       auto na = a0.Crossed(a1), nb = b0.Crossed(b1);
       if (na.Magnitude() < BRepExt::tolerance::length || nb.Magnitude() < BRepExt::tolerance::length
           || std::abs(na.Normalized().Dot(nb.Normalized())) < 1 - BRepExt::tolerance::angle)
@@ -77,32 +71,29 @@ RoundFace recognizeRound(const TopoDS_Shape& shape, const TopoDS_Face& face, dou
     b.torus = s.Torus();
   else
     b.cylinder = s.Cylinder();
-  Adjacency adjacency;
-  TopExp::MapShapesAndAncestors(shape, TopAbs_EDGE, TopAbs_FACE, adjacency);
-  ShapeSet neighbours;
+  Adjacency adjacent, sharedEdges;
+  TopExp::MapShapesAndUniqueAncestors(shape, TopAbs_EDGE, TopAbs_FACE, adjacent);
   for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next())
-    for (const auto& other : adjacency.FindFromKey(e.Current()))
+    for (const auto& other : adjacent.FindFromKey(e.Current()))
       if (!other.IsSame(face))
-        neighbours.Add(other);
-  for (const auto& neighbour : neighbours)
+        sharedEdges.TryEmplaced(other).Append(e.Current());
+  for (const auto& [neighbour, edges] : sharedEdges.Items())
   {
     bool tangent = false, bad = false;
-    for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next())
+    for (const auto& shared : edges)
     {
-      bool shared = false;
-      for (TopExp_Explorer other(neighbour, TopAbs_EDGE); other.More(); other.Next())
-        shared |= e.Current().IsSame(other.Current());
-      if (!shared || BRep_Tool::Degenerated(TopoDS::Edge(e.Current())))
+      const auto edge = TopoDS::Edge(shared);
+      if (BRep_Tool::Degenerated(edge))
         continue;
-      const auto        edge = TopoDS::Edge(e.Current());
       BRepAdaptor_Curve curve(edge);
-      bool              smooth = true;
+      const BoundaryJet ours("filletDimension", edge, face),
+                        theirs("filletDimension", edge, TopoDS::Face(neighbour));
+      bool smooth = true;
       for (int i = 0; i < 17; ++i)
       {
         const double t =
           curve.FirstParameter() + (curve.LastParameter() - curve.FirstParameter()) * (i + .5) / 17;
-        const auto a = surfaceJet("filletDimension", edge, face, t);
-        const auto c = surfaceJet("filletDimension", edge, TopoDS::Face(neighbour), t);
+        const auto a = ours.at(t), c = theirs.at(t);
         smooth &= a.p.Distance(c.p) <= tolerance && a.n.Dot(c.n) > 1 - BRepExt::tolerance::angle;
       }
       tangent |= smooth;
