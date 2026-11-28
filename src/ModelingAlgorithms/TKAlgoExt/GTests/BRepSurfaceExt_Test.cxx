@@ -35,6 +35,7 @@
 #include <BRepPrimAPI_MakeSphere.hxx>
 
 #include <gp_Circ.hxx>
+#include <BRepSurfaceExt_Polyspline.hxx>
 #include <gtest/gtest.h>
 #include <algorithm>
 
@@ -865,4 +866,106 @@ TEST(BRepSurfaceExt, ChamferBridgeFollowsSeparatedCircularArcs)
                                                      radius * std::sin(u * angle), height * v)),
                 tolerance);
   }
+}
+
+TEST(BRepSurfaceExt, RegularQuadPatchesFollowRotatedCageCoordinates)
+{
+  const auto point = [](double u, double v) {
+    return gp_Pnt(2 * u - 3, 3 * v + 1, .2 * u * v - .4 * u + .1 * v);
+  };
+  std::vector<double> xyz;
+  std::vector<int>    quads;
+  for (int u = 0; u <= 3; ++u)
+    for (int v = 0; v <= 2; ++v)
+    {
+      const auto p = point(u, v);
+      xyz.insert(xyz.end(), {p.X(), p.Y(), p.Z()});
+    }
+  for (int u = 0; u < 3; ++u)
+    for (int v = 0; v < 2; ++v)
+    {
+      const int first  = 3 * u + v;
+      int       face[] = {first, first + 3, first + 4, first + 1};
+      std::rotate(face, face + (u + 2 * v) % 4, face + 4);
+      quads.insert(quads.end(), face, face + 4);
+    }
+  for (bool merge : {false, true})
+  {
+    const auto result =
+      BRepExt::polySpline(session(), xyz, quads, 1e-6, 2, merge, false, true, false, 0);
+    ASSERT_TRUE(result.regular);
+    ASSERT_EQ(result.patches, merge ? 1 : 6);
+    const auto& body  = BRepExt::get(session(), result.resultId);
+    int         index = 0;
+    for (TopExp_Explorer it(body, TopAbs_FACE); it.More(); it.Next(), ++index)
+    {
+      const auto surface = BRep_Tool::Surface(TopoDS::Face(it.Current()));
+      const int  f       = result.provenance.at(index);
+      if (merge)
+        ASSERT_EQ(f, -1);
+      else
+      {
+        ASSERT_GE(f, 0);
+        ASSERT_LT(f, 6);
+      }
+      for (double s : {0., .23, .78, 1.})
+        for (double t : {0., .31, .64, 1.})
+        {
+          double u = 3 * s, v = 2 * t;
+          if (!merge)
+          {
+            const int a = quads[4 * f], b = quads[4 * f + 1], d = quads[4 * f + 3];
+            u = a / 3 + s * (b / 3 - a / 3) + t * (d / 3 - a / 3);
+            v = a % 3 + s * (b % 3 - a % 3) + t * (d % 3 - a % 3);
+          }
+          EXPECT_LT(surface->Value(s, t).Distance(point(u, v)), 1e-9);
+        }
+    }
+    EXPECT_EQ(index, result.patches);
+  }
+}
+
+TEST(BRepSurfaceExt, FittedRingPatchesKeepTheirSubdivisionBoundaryCorners)
+{
+  constexpr int       n = 7;
+  std::vector<gp_Pnt> points;
+  std::vector<double> xyz;
+  std::vector<int>    quads;
+  for (double radius : {3., 8.})
+    for (int i = 0; i < n; ++i)
+    {
+      const double a = 2 * M_PI * i / n;
+      points.emplace_back(radius * std::cos(a), .75 * radius * std::sin(a), 0);
+      xyz.insert(xyz.end(), {points.back().X(), points.back().Y(), points.back().Z()});
+    }
+  for (int i = 0; i < n; ++i)
+  {
+    int face[] = {i, n + i, n + (i + 1) % n, (i + 1) % n};
+    std::rotate(face, face + i % 4, face + 4);
+    quads.insert(quads.end(), face, face + 4);
+  }
+  const auto result =
+    BRepExt::polySpline(session(), xyz, quads, .01, 0, false, false, false, false, 0);
+  ASSERT_FALSE(result.regular);
+  ASSERT_EQ(result.patches, n);
+  ASSERT_EQ(result.seams, n);
+  int index = 0;
+  for (TopExp_Explorer it(BRepExt::get(session(), result.resultId), TopAbs_FACE); it.More();
+       it.Next(), ++index)
+  {
+    const auto surface = BRep_Tool::Surface(TopoDS::Face(it.Current()));
+    const int  f       = result.provenance.at(index);
+    ASSERT_GE(f, 0);
+    ASSERT_LT(f, n);
+    for (int corner = 0; corner < 4; ++corner)
+    {
+      const int  id = quads[4 * f + corner], ring = id / n * n;
+      const auto expected = (4 * points[id].XYZ() + points[ring + (id + n - 1) % n].XYZ()
+                             + points[ring + (id + 1) % n].XYZ())
+                            / 6;
+      const auto actual   = surface->Value(corner == 1 || corner == 2, corner >= 2);
+      EXPECT_LT(actual.Distance(gp_Pnt(expected)), 1e-8);
+    }
+  }
+  EXPECT_EQ(index, n);
 }

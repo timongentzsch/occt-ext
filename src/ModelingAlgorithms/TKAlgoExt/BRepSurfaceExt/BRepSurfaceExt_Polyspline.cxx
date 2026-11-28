@@ -5,7 +5,6 @@
 #include <BRepToolsExt_Checks.hxx>
 #include <GeomAlgoExt_PatchFit.hxx>
 #include <GeomAlgoExt_ModelTolerance.hxx>
-#include <BRepAlgoExt_Tolerance.hxx>
 
 #include <BRepAlgoAPI_Check.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
@@ -15,7 +14,6 @@
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepGProp.hxx>
 #include <BRepLib.hxx>
-#include <BRep_Tool.hxx>
 #include <GProp_GProps.hxx>
 #include <Geom_BSplineSurface.hxx>
 #include <NCollection_Array1.hxx>
@@ -65,7 +63,6 @@ struct Edge
 struct Topology
 {
   std::vector<Edge>               e;
-  std::map<Key, int>              ids;
   std::vector<std::vector<int>>   faces, edges, boundary;
   std::vector<std::array<int, 4>> sides;
 
@@ -74,6 +71,7 @@ struct Topology
         edges(m.p.size()),
         boundary(m.p.size())
   {
+    std::map<Key, int> ids;
     for (size_t f = 0; f < m.q.size(); ++f)
     {
       std::array<int, 4> sidesOf{};
@@ -296,6 +294,11 @@ struct Grid
 {
   int              nu = 0, nv = 0;
   std::vector<int> vertex, face;
+
+  int firstCorner(const Quad& q, int u, int v) const
+  {
+    return int(std::find(q.begin(), q.end(), vertex[u * (nv + 1) + v]) - q.begin());
+  }
 };
 
 Grid regularGrid(const Mesh& m, const Topology& t)
@@ -401,17 +404,35 @@ gp_XYZ gridPole(const Mesh& m, const Grid& g, int u, int v)
   return m.p[g.vertex[u * (g.nv + 1) + v]];
 }
 
+// Turn grid coordinates into the local coordinates of a cyclically rotated quad.
+// Its four oriented sides are the same rotations of the bottom edge (t, 0).
+template <typename T>
+std::pair<T, T> rotateUV(int corner, T u, T v, T last)
+{
+  switch (corner)
+  {
+    case 0:
+      return {u, v};
+    case 1:
+      return {last - v, u};
+    case 2:
+      return {last - u, last - v};
+    default:
+      return {v, last - u};
+  }
+}
+
 std::vector<SplineNet> exactGrid(const Mesh& m, const Grid& g)
 {
   const double           b[4][4] = {{1. / 6, 4. / 6, 1. / 6, 0},
                                     {0, 4. / 6, 2. / 6, 0},
                                     {0, 2. / 6, 4. / 6, 0},
                                     {0, 1. / 6, 4. / 6, 1. / 6}};
-  std::vector<SplineNet> out(m.q.size());
+  std::vector<SplineNet> out(m.q.size(), bezierNet());
   for (int u = 0; u < g.nu; ++u)
     for (int v = 0; v < g.nv; ++v)
     {
-      auto n = bezierNet();
+      const int f = g.face[u * g.nv + v], corner = g.firstCorner(m.q[f], u, v);
       for (int i = 0; i < 4; ++i)
         for (int j = 0; j < 4; ++j)
         {
@@ -419,41 +440,9 @@ std::vector<SplineNet> exactGrid(const Mesh& m, const Grid& g)
           for (int k = 0; k < 4; ++k)
             for (int l = 0; l < 4; ++l)
               p += gridPole(m, g, u + k - 1, v + l - 1) * (b[i][k] * b[j][l]);
-          n.poles[i * 4 + j] = p;
+          const auto [x, y] = rotateUV(corner, i, j, 3);
+          out[f].poles[x * 4 + y] = p;
         }
-      // Developed UV may be rotated from this face's input UV.
-      int         f      = g.face[u * g.nv + v];
-      const auto& q      = m.q[f];
-      const int   ids[4] = {g.vertex[u * (g.nv + 1) + v],
-                            g.vertex[(u + 1) * (g.nv + 1) + v],
-                            g.vertex[(u + 1) * (g.nv + 1) + v + 1],
-                            g.vertex[u * (g.nv + 1) + v + 1]};
-      int         r      = 0;
-      while (q[0] != ids[r])
-        ++r;
-      auto rotated = n;
-      for (int i = 0; i < 4; ++i)
-        for (int j = 0; j < 4; ++j)
-        {
-          int x = i, y = j;
-          if (r == 1)
-          {
-            x = 3 - j;
-            y = i;
-          }
-          if (r == 2)
-          {
-            x = 3 - i;
-            y = 3 - j;
-          }
-          if (r == 3)
-          {
-            x = j;
-            y = 3 - i;
-          }
-          rotated.poles[i * 4 + j] = n.poles[x * 4 + y];
-        }
-      out[f] = rotated;
     }
   return out;
 }
@@ -472,21 +461,7 @@ std::vector<SplineNet> fitted(const Mesh&                             m,
     while (t.sides[f][side] != static_cast<int>(e))
       ++side;
     auto along = [&](int k) {
-      int u = 0, v = 0;
-      if (side == 0)
-        u = k;
-      if (side == 1)
-      {
-        u = 4;
-        v = k;
-      }
-      if (side == 2)
-      {
-        u = 4 - k;
-        v = 4;
-      }
-      if (side == 3)
-        v = 4 - k;
+      const auto [u, v] = rotateUV(side, k, 0, 4);
       return samples[f][u * 5 + v];
     };
     Curve c;
@@ -506,8 +481,6 @@ std::vector<SplineNet> fitted(const Mesh&                             m,
     double determinant = aa * aa - ab * ab;
     c[1]               = (a * aa - b * ab) / determinant;
     c[2]               = (b * aa - a * ab) / determinant;
-    if (m.q[f][side] != edge.a)
-      std::reverse(c.begin(), c.end());
     curves[e] = c;
   }
   std::vector<SplineNet> out;
@@ -522,21 +495,7 @@ std::vector<SplineNet> fitted(const Mesh&                             m,
         std::reverse(c.begin(), c.end());
       for (int k = 0; k < 4; ++k)
       {
-        int u = 0, v = 0;
-        if (side == 0)
-          u = k;
-        if (side == 1)
-        {
-          u = 3;
-          v = k;
-        }
-        if (side == 2)
-        {
-          u = 3 - k;
-          v = 3;
-        }
-        if (side == 3)
-          v = 3 - k;
+        const auto [u, v] = rotateUV(side, k, 0, 3);
         n.poles[u * 4 + v] = c[k];
         fixed[u * 4 + v]   = true;
       }
@@ -581,17 +540,6 @@ gp_XYZ normal(const occ::handle<Geom_BSplineSurface>& s, double u, double v, dou
   return n / length;
 }
 
-std::pair<double, double> edgeUV(int side, double t)
-{
-  if (side == 0)
-    return {t, 0};
-  if (side == 1)
-    return {1, t};
-  if (side == 2)
-    return {1 - t, 1};
-  return {0, 1 - t};
-}
-
 occ::handle<Geom_BSplineSurface> mergeGrid(const std::vector<SplineNet>& nets,
                                            const Mesh&                   m,
                                            const Grid&                   g)
@@ -603,31 +551,11 @@ occ::handle<Geom_BSplineSurface> mergeGrid(const std::vector<SplineNet>& nets,
   for (int u = 0; u < g.nu; ++u)
     for (int v = 0; v < g.nv; ++v)
     {
-      int         f     = g.face[u * g.nv + v];
-      const auto& q     = m.q[f];
-      int         first = g.vertex[u * (g.nv + 1) + v];
-      int         r     = 0;
-      while (q[r] != first)
-        ++r;
+      const int f = g.face[u * g.nv + v], corner = g.firstCorner(m.q[f], u, v);
       for (int i = 0; i < 4; ++i)
         for (int j = 0; j < 4; ++j)
         {
-          int x = i, y = j;
-          if (r == 1)
-          {
-            x = 3 - j;
-            y = i;
-          }
-          if (r == 2)
-          {
-            x = 3 - i;
-            y = 3 - j;
-          }
-          if (r == 3)
-          {
-            x = j;
-            y = 3 - i;
-          }
+          const auto [x, y] = rotateUV(corner, i, j, 3);
           p.SetValue(3 * u + i + 1, 3 * v + j + 1, gp_Pnt(nets[f].poles[x * 4 + y]));
         }
     }
@@ -843,7 +771,7 @@ void measureSeams(const Topology&                                      topology,
     for (int k = 0; k <= 32; ++k)
     {
       double t  = k / 32.;
-      auto   uv = edgeUV(sa, t), xy = edgeUV(sb, 1 - t);
+      auto   uv = rotateUV(sa, t, 0., 1.), xy = rotateUV(sb, 1 - t, 0., 1.);
       auto p = surfaces[a]->Value(uv.first, uv.second), q = surfaces[b]->Value(xy.first, xy.second);
       report.gap = std::max(report.gap, p.Distance(q));
       if (k > 0 && k < 32)
@@ -875,37 +803,17 @@ TopoDS_Face mergedFace(const std::vector<SplineNet>&                        nets
   auto s = mergeGrid(nets, cage, grid);
   for (int u = 0; u < grid.nu; ++u)
     for (int v = 0; v < grid.nv; ++v)
+    {
+      const int f = grid.face[u * grid.nv + v], corner = grid.firstCorner(cage.q[f], u, v);
       for (int i = 0; i <= 8; ++i)
         for (int j = 0; j <= 8; ++j)
         {
-          auto p = s->Value((u + i / 8.) / grid.nu, (v + j / 8.) / grid.nv);
-          // Compare the merged representation against the exact pre-merge
-          // patches.
-          int f = grid.face[u * grid.nv + v];
-          int r = 0;
-          while (cage.q[f][r] != grid.vertex[u * (grid.nv + 1) + v])
-            ++r;
-          double x = i / 8., y = j / 8.;
-          if (r == 1)
-          {
-            double old = x;
-            x          = 1 - y;
-            y          = old;
-          }
-          if (r == 2)
-          {
-            x = 1 - x;
-            y = 1 - y;
-          }
-          if (r == 3)
-          {
-            double old = x;
-            x          = y;
-            y          = 1 - old;
-          }
+          const auto p = s->Value((u + i / 8.) / grid.nu, (v + j / 8.) / grid.nv);
+          const auto [x, y] = rotateUV(corner, i / 8., j / 8., 1.);
           if (p.Distance(surfaces[f]->Value(x, y)) > 1e-8)
             fail(op, no_solution, "merged patch representation changed the limit surface");
         }
+    }
   BRepBuilderAPI_MakeFace make(s, BRepExt::tolerance::length);
   if (!make.IsDone())
     fail(op, no_solution, "merged face construction failed");
@@ -923,7 +831,7 @@ std::vector<TopoDS_Face> patchFaces(const std::vector<SplineNet>&               
                                     PolySplineResult&                                    report)
 {
   std::vector<TopoDS_Face> faces;
-  if (merge && report.regular)
+  if (merge)
   {
     faces.push_back(mergedFace(nets, cage, grid, surfaces));
     report.provenance.push_back(-1);
@@ -1066,7 +974,6 @@ PolySplineResult polySpline(OcctKernel&                kernel,
   std::vector<occ::handle<Geom_BSplineSurface>> surfaces;
   for (const auto& net : nets)
     surfaces.push_back(surfaceOf(net));
-  report.minJacobian = std::numeric_limits<double>::infinity();
   sampleLimit(surfaces, oracle, tolerance, report);
   measureSeams(topology, surfaces, tolerance, requireG1, angularTolerance, report);
   BRepBuilderAPI_Sewing          sew(BRepExt::tolerance::length);
