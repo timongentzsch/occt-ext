@@ -636,7 +636,6 @@ FaceData faceData(const TopoDS_Face& face)
     BRepTools::UVBounds(face, f.u0, f.u1, f.v0, f.v1);
     BRepAdaptor_Surface surface(face);
     const auto          type = surface.GetType();
-    // The face's own surface, its location applied.
     auto own = BRep_Tool::Surface(face);
     while (own->IsKind(STANDARD_TYPE(Geom_RectangularTrimmedSurface)))
       own = Handle(Geom_RectangularTrimmedSurface)::DownCast(own)->BasisSurface();
@@ -644,7 +643,6 @@ FaceData faceData(const TopoDS_Face& face)
     const auto bezier = Handle(Geom_BezierSurface)::DownCast(own);
     if (type == GeomAbs_Plane)
     {
-      // The face lies in its plane's rectangle of its parameter bounds.
       f.kind  = FaceData::Plane;
       f.plane = surface.Plane();
       for (double u : {f.u0, f.u1})
@@ -992,7 +990,6 @@ bool proveChart(Chart& chart, double gap, double finest, double nearGlue, double
   std::vector<double> over;
   for (int round = 0;; ++round)
   {
-    // The rows and columns of every block that does not hold, each to halve the way it asks.
     std::vector<char> rows(chart.rows, 0), columns(chart.columns, 0);
     bool              again = false;
     double            worst = 0;
@@ -1204,7 +1201,6 @@ bool besideClear(const FaceData& a, const FaceData& b, const TopoDS_Edge& edge, 
   chart.cells   = std::move(left.cells);
   chart.cells.insert(chart.cells.end(), right.cells.begin(), right.cells.end());
   const double gap = gapOf(a, b);
-  // Only blocks across the glue line and pairs of the two faces: each face's own are its own.
   return proveChart(chart, gap, finestOf(a, b, gap), NEAR_EDGE * gap, edgeTube(edge), work);
 }
 
@@ -1226,7 +1222,6 @@ bool sharedSides(const FaceData& f, const ShapeSet& shared, unsigned& sides)
     if (found != 1)
       return false;
   }
-  // Every shared vertex on a shared edge.
   for (int k = 1; k <= shared.Extent(); ++k)
   {
     if (shared(k).ShapeType() != TopAbs_VERTEX)
@@ -1664,7 +1659,6 @@ std::vector<double> faceSeparationAudit(OcctKernel& kernel, uint32_t id)
     crossing += across;
     aborted += failed;
   }
-  // The verdict with the pre-pass (what the operations ask) and without it.
   return {double(count.provenPairs.size()),
           double(crossing),
           double(aborted),

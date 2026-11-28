@@ -141,8 +141,7 @@ EvolutionData bridgeSurface(OcctKernel& k,
     vm.Init(degree + 1);
     occ::handle<Geom_BSplineSurface> surface =
       new Geom_BSplineSurface(poles, u->Knots(), vk, u->Multiplicities(), vm, u->Degree(), degree);
-    // Between all interpolation sites, test the exact Hermite control curves. This checks
-    // the full surface through the convex hull property, not only its boundary positions.
+    // The convex hull property bounds the whole transverse section by the largest control-curve gap.
     double gap = 0;
     for (int i = 0; i < 4 * (samples - 1); ++i)
     {

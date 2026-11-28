@@ -42,9 +42,7 @@ EvolutionData surfaceThroughGrid(OcctKernel&                kernel,
         fail(op, invalid_input, "grid coordinates must be finite");
       points.SetValue(r + 1, c + 1, gp_Pnt(coordinates[i], coordinates[i + 1], coordinates[i + 2]));
     }
-  // Uniform interpolation exposes the exact parameter of each grid point.
-  // Checking values is linear in the grid size and does not build a global
-  // Extrema per point.
+  // Uniform interpolation gives the parameter of every input point for a direct residual check.
   GeomAPI_PointsToBSplineSurface fit;
   fit.Interpolate(points, Approx_IsoParametric);
   if (!fit.IsDone())

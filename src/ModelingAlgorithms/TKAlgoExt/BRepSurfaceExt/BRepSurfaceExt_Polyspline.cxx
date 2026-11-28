@@ -255,8 +255,7 @@ std::vector<gp_XYZ> limitVertices(const Mesh& m)
   return p;
 }
 
-// The dyadic UV lattice of each parent face; child orientation above makes it
-// unambiguous.
+// The child ordering preserves parent UV coordinates on the dyadic lattice.
 std::vector<std::vector<gp_XYZ>> lattices(const Mesh& input, int levels)
 {
   Mesh m = input;
@@ -517,9 +516,7 @@ std::vector<SplineNet> fitted(const Mesh&                             m,
           c.soft     = true;
           conditions.push_back(c);
         }
-    // The single shared fitter solves only the four free interior poles. Every
-    // boundary coefficient is fixed to the common edge curve, so independent
-    // fits cannot crack.
+    // Lock the common boundary coefficients so independently fitted interiors cannot crack.
     fitNet(op, n, fixed, conditions, {0, 0}, {});
     out.push_back(n);
   }
@@ -544,8 +541,7 @@ occ::handle<Geom_BSplineSurface> mergeGrid(const std::vector<SplineNet>& nets,
                                            const Mesh&                   m,
                                            const Grid&                   g)
 {
-  // Assemble exactly matching Bezier coefficients, then remove only the regular
-  // knots.
+  // Remove only regular knots to preserve the joined Bezier patches.
   int                        nu = 3 * g.nu + 1, nv = 3 * g.nv + 1;
   NCollection_Array2<gp_Pnt> p(1, nu, 1, nv);
   for (int u = 0; u < g.nu; ++u)
@@ -585,8 +581,6 @@ occ::handle<Geom_BSplineSurface> mergeGrid(const std::vector<SplineNet>& nets,
   return s;
 }
 
-//! The cage of the vertices `xyz` and the faces `quads`; fails on coordinates out of bounds and
-//! quads naming an absent vertex.
 Mesh cageOf(const std::vector<double>& xyz, const std::vector<int>& quads)
 {
   Mesh cage;
@@ -651,7 +645,6 @@ std::set<int> extraordinaryVertices(Mesh& cage, const Topology& original)
   return extraordinary;
 }
 
-//! The cage is one connected component.
 void checkConnected(const Mesh& cage, const Topology& original)
 {
   std::set<int>   visited;
@@ -722,9 +715,7 @@ void sampleLimit(const std::vector<occ::handle<Geom_BSplineSurface>>& surfaces,
         double gap       = (p - oracle[f][i * 9 + j]).Modulus();
         report.deviation = std::max(report.deviation, gap);
         ++report.samples;
-        // The extraordinary corner is parametrically singular; test open
-        // interior and seams away from endpoints. Its normal is not invented
-        // from shaded triangles.
+        // Extraordinary corners are parametrically singular. Check normals in the open interior.
         if (i > 0 && i < 8 && j > 0 && j < 8)
         {
           double jac;
@@ -749,7 +740,6 @@ void sampleLimit(const std::vector<occ::handle<Geom_BSplineSurface>>& surfaces,
   }
 }
 
-//! The gaps and normal angles across the seams between patches.
 void measureSeams(const Topology&                                      topology,
                   const std::vector<occ::handle<Geom_BSplineSurface>>& surfaces,
                   double                                               tolerance,
@@ -794,7 +784,6 @@ void measureSeams(const Topology&                                      topology,
   }
 }
 
-//! The regular grid's patches merged into one multispan face, checked against them.
 TopoDS_Face mergedFace(const std::vector<SplineNet>&                        nets,
                        const Mesh&                                          cage,
                        const Grid&                                          grid,
@@ -820,8 +809,6 @@ TopoDS_Face mergedFace(const std::vector<SplineNet>&                        nets
   return make.Face();
 }
 
-//! The faces of the result: one merged face, or a face per patch, with the cage face each
-//! comes from.
 std::vector<TopoDS_Face> patchFaces(const std::vector<SplineNet>&                        nets,
                                     const Mesh&                                          cage,
                                     const Grid&                                          grid,
@@ -835,8 +822,7 @@ std::vector<TopoDS_Face> patchFaces(const std::vector<SplineNet>&               
   {
     faces.push_back(mergedFace(nets, cage, grid, surfaces));
     report.provenance.push_back(-1);
-    // A merged multispan face has no B-rep joins. The pre-merge regular
-    // joins were checked above; do not report them as output seams.
+    // The merged face has no B-rep seams.
     report.seams       = 0;
     report.gap         = 0;
     report.normalAngle = 0;
@@ -855,7 +841,6 @@ std::vector<TopoDS_Face> patchFaces(const std::vector<SplineNet>&               
   return faces;
 }
 
-//! The faces sewn, and a closed cage's shell made a solid of positive volume; checked valid.
 TopoDS_Shape sewnBody(BRepBuilderAPI_Sewing&          sew,
                       const std::vector<TopoDS_Face>& faces,
                       const Topology&                 original,
@@ -896,7 +881,6 @@ TopoDS_Shape sewnBody(BRepBuilderAPI_Sewing&          sew,
   return result;
 }
 
-//! The cage face of every face of the result, through the sewing.
 void traceProvenance(const TopoDS_Shape&             result,
                      const BRepBuilderAPI_Sewing&    sew,
                      const std::vector<TopoDS_Face>& faces,

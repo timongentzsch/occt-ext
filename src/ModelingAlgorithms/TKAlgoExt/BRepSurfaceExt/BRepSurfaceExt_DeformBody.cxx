@@ -150,8 +150,7 @@ occ::handle<Geom_BSplineSurface> faceFit(const Face&                            
   const int  n  = at.Length();
   net.poles.resize(n * n);
   std::vector<char> fixed(n * n, false);
-  // Seed interior poles in world coordinates. They are then fitted to mapped evaluations,
-  // never accepted merely because the original control points were warped.
+  // The fit targets mapped surface evaluations and holds the shared edge poles fixed.
   for (int i = 0; i < n; ++i)
     for (int j = 0; j < n; ++j)
       net.poles[i * n + j] = map.point(face.point(at(i + 1), at(j + 1))).XYZ();
@@ -203,8 +202,7 @@ void dimensions(const DeformUVN& map, const std::vector<Face>& faces, gp_Pnt& lo
 
 double checkMap(const DeformUVN& map, const gp_Pnt& low, const gp_Pnt& high)
 {
-  // Numerical map Jacobian on an enclosing reference-frame grid. This is a bounded
-  // operational check, not a certified global injectivity/error proof.
+  // This grid checks the Jacobian at sampled points in the enclosing reference frame.
   const double step    = std::max(1e-6, low.Distance(high) * 1e-5);
   double       minimum = std::numeric_limits<double>::max();
   const double sign    = map.orientation() > 0 ? 1 : -1;
@@ -257,8 +255,6 @@ occ::handle<Geom2d_BSplineCurve> pcurve(const Side& side)
   return new Geom2d_BSplineCurve(poles, knots, mults, 1);
 }
 
-//! The body's edges, each with its curve, its range and its vertices' indices; fails on what V1
-//! does not move.
 std::vector<Edge> movingEdges(const ShapeSet& edgeMap, const ShapeSet& vertexMap)
 {
   std::vector<Edge> edges;
@@ -280,8 +276,7 @@ std::vector<Edge> movingEdges(const ShapeSet& edgeMap, const ShapeSet& vertexMap
   return edges;
 }
 
-//! The body's faces, each a whole rectangle of a plane or a B-spline whose sides have affine
-//! parameter correspondence with their edges; fails on what V1 does not move.
+//! The four pcurves must be affine in their shared edge parameters.
 std::vector<Face> movingFaces(const ShapeSet&          faceMap,
                               const ShapeSet&          edgeMap,
                               const std::vector<Edge>& edges,
@@ -385,7 +380,6 @@ void checkCuboid(const DeformUVN&         map,
   }
 }
 
-//! How far the affine result's faces, p-curves and edges are from the map of the input's.
 void affineResiduals(const BRepBuilderAPI_GTransform& maker,
                      const DeformUVN&                 map,
                      const std::vector<Face>&         faces,
@@ -439,8 +433,7 @@ void affineResiduals(const BRepBuilderAPI_GTransform& maker,
   }
 }
 
-//! Exact affine case. The standard modifier preserves the shared topology graph;
-//! no sampled approximation of surface control points is necessary here.
+//! The standard affine modifier preserves shared topology exactly.
 DeformResult affineDeform(OcctKernel&              kernel,
                           const TopoDS_Shape&      input,
                           const DeformUVN&         map,
@@ -489,8 +482,6 @@ DeformResult affineDeform(OcctKernel&              kernel,
   return result;
 }
 
-//! Curves and surfaces fitted to the map of the edges and faces, on nets of twice the spans until
-//! they meet the tolerance and the tangent limit; fails when the spans allowed end first.
 void fitSplines(const DeformUVN&                               map,
                 const std::vector<Edge>&                       edges,
                 const std::vector<Face>&                       faces,
@@ -510,7 +501,7 @@ void fitSplines(const DeformUVN&                               map,
       curves.push_back(edgeFit(edge, map, spans));
     for (const auto& face : faces)
       surfaces.push_back(faceFit(face, map, curves, spans, tolerance));
-    // Offset sample lattice, different from fit sites. Bound resources and fail promptly.
+    // Offset samples keep the acceptance check independent of the fit sites.
     const int samples = std::max(32, spans * 8);
     for (size_t e = 0; e < edges.size(); ++e)
       for (int i = 0; i <= samples; ++i)
@@ -577,8 +568,7 @@ void fitSplines(const DeformUVN&                               map,
   }
 }
 
-//! The graph is reconstructed directly: each input edge and vertex has exactly one
-//! successor. No sewing, projection onto ambiguous branches, or tolerance inflation.
+//! Each source vertex and edge has one successor shared by its incident faces.
 DeformResult rebuilt(OcctKernel&                                          kernel,
                      const TopoDS_Shape&                                  input,
                      const DeformUVN&                                     map,

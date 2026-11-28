@@ -65,9 +65,7 @@ EvolutionData untrimFace(OcctKernel& kernel, uint32_t faceId, bool keepEdges, do
   surface->Bounds(u0, u1, v0, v1);
   double a, b, c, d;
   BRepTools::UVBounds(face, a, b, c, d);
-  // Infinite analytic supports have no recoverable original extent. Keep their
-  // finite trimmed UV envelope; finite NURBS recover their entire support
-  // domain.
+  // Only the trim envelope supplies finite bounds for an infinite support.
   if (Precision::IsInfinite(u0) || Precision::IsInfinite(u1))
   {
     u0 = a;

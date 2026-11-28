@@ -24,7 +24,6 @@ constexpr double seedWithin = 1e-5;
 //! scaled by the flatness asked: as in Patch (bendingWeight). Chosen.
 constexpr double energyWeight = 1e-11;
 
-//! The spatial curve of the boundary edge `id`, trimmed to the edge.
 occ::handle<Geom_Curve> curveOf(OcctKernel& k, const char* op, uint32_t id)
 {
   if (get(k, id).ShapeType() != TopAbs_EDGE)
@@ -91,8 +90,7 @@ void closeQuad(OcctKernel&            k,
   }
   else if (edges.size() == 3)
   {
-    // Three touching sides in a chain. The missing fourth side is straight;
-    // a closed triangle has no fourth corner and is refused rather than collapsed.
+    // A closed triangle has no fourth corner for a regular four-sided patch.
     std::vector<gp_Pnt> ends;
     for (auto id : edges)
     {
@@ -118,8 +116,6 @@ void closeQuad(OcctKernel&            k,
   }
 }
 
-//! Each original boundary matched to its side of the Coons surface `original`, irrespective of
-//! input order, with the order asked of it.
 std::vector<surfacing::Constraint> sideTargets(OcctKernel&                             k,
                                                const char*                             op,
                                                const std::vector<uint32_t>&            edges,
@@ -168,8 +164,7 @@ std::vector<surfacing::Constraint> sideTargets(OcctKernel&                      
   return targets;
 }
 
-//! Refit the Coons seed as well as its rim. Boundary jets alone leave the interior
-//! underdetermined; these soft wishes retain its shape while the hard jets win.
+//! Boundary jets leave the interior underdetermined. Interior samples retain the Coons shape.
 std::vector<FitCondition> seedConditionsOf(const occ::handle<Geom_BSplineSurface>& original)
 {
   double a, b, c, d;

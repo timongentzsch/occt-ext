@@ -222,7 +222,6 @@ bool analyticWorth(const TopoDS_Shape& shape)
   NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>
     owners;
   TopExp::MapShapesAndAncestors(shape, TopAbs_EDGE, TopAbs_FACE, owners);
-  // An edge between a plane and a surface of revolution about an axis normal to it.
   for (int e = 1; e <= owners.Extent(); ++e)
   {
     std::optional<gp_Dir>            normal;

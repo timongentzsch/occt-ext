@@ -81,19 +81,15 @@ EvolutionData result(OcctKernel& k, const TopoDS_Shape& shape)
 
 namespace
 {
-//! The face's support interpolated over the face's UV box, as a B-spline on [0,1]x[0,1], and
-//! checked against the support on an independent grid. `seams` lets a closed face through: its
-//! two seam rows are interpolated from the same points, so the fit closes as the support does.
+//! The fit uses a unit UV box. On a closed face its two seam rows sample the same points.
 struct Fit
 {
   Handle(Geom_BSplineSurface) surface;
   double                      a, b, c, d;
 };
 
-//! The basis of `degree` along U (`alongU`) or V of the face's parameters from `low` to `high`
-//! as an empty B-spline curve on [0, 1]: `spans` spans, with the source's breakpoints and their
-//! continuity kept where the span count can contain them. Raising a cubic to degree five requires
-//! repeated knots at its C2 joins; uniform simple knots cannot represent that surface.
+//! Keep source breakpoints when the span budget allows. Degree elevation needs repeated
+//! knots to retain the source continuity at each break.
 Handle(Geom_BSplineCurve) basisCurve(const BRepAdaptor_Surface& source,
                                      double                     low,
                                      double                     high,
@@ -212,8 +208,7 @@ Fit fitSupport(const char*        op,
                                                                v->Multiplicities(),
                                                                uDegree,
                                                                vDegree);
-  // Independent sites between the interpolation sites. This is a sampled
-  // geometric tolerance check, not a certified bound for arbitrary surfaces.
+  // An independent grid checks sampled geometric error.
   const int checks = std::max(64, spans * 8);
   for (int i = 0; i <= checks; ++i)
     for (int j = 0; j <= checks; ++j)
@@ -243,8 +238,8 @@ EvolutionData rebuildFace(OcctKernel& k,
   const auto&  fitted = fit.surface;
   const double a = fit.a, b = fit.b, c = fit.c, d = fit.d;
   BRepAdaptor_Surface source(face);
-  // Transfer the original trim domain, including inner wires, by its exact
-  // affine UV map. Reprojecting 3D edges would change the requested boundary.
+  // Loft a61be1bd3d normalized the source UV box. Mapping the trim spline's poles and keeping its
+  // weights reproduces each loop exactly in the new UV coordinates.
   BRep_Builder builder;
   TopoDS_Face  rebuilt;
   builder.MakeFace(rebuilt, fitted, BRepExt::tolerance::length);
@@ -261,8 +256,7 @@ EvolutionData rebuildFace(OcctKernel& k,
       const auto pc = BRep_Tool::CurveOnSurface(edge, forward, first, last);
       if (pc.IsNull())
         fail("rebuildFace", no_solution, "trim edge has no parameter curve");
-      // Check world-space boundary sites separately from the support grid:
-      // a narrow trim can lie entirely between its independent grid sites.
+      // A narrow trim can lie between all the support grid's sites.
       for (int i = 0; i <= 128; ++i)
       {
         const auto uv = pc->Value(first + (last - first) * i / 128);
@@ -278,9 +272,7 @@ EvolutionData rebuildFace(OcctKernel& k,
         const auto p = curve->Pole(i);
         curve->SetPole(i, gp_Pnt2d((p.X() - a) / (b - a), (p.Y() - c) / (d - c)));
       }
-      // Preserve the source's vertex sharing, especially a closed trim's
-      // single vertex. Its two p-curve ends may differ within the input's
-      // existing tolerance; guessing connectivity from proximity loses it.
+      // Reuse shared vertices because the two pcurve ends of a closed edge can differ within tolerance.
       TopoDS_Vertex v0, v1;
       TopExp::Vertices(TopoDS::Edge(edge.Oriented(TopAbs_FORWARD)), v0, v1);
       auto vertex = [&](const TopoDS_Vertex& original, double t) {
@@ -349,9 +341,7 @@ EvolutionData rebuildBodyFace(OcctKernel&             k,
   const auto          output = copy.Shape();
   auto                face   = TopoDS::Face(copy.ModifiedShape(original));
   const auto          fit    = fitSupport(op, face, uDegree, vDegree, spans, tolerance, true);
-  // The fit is laid on the face's own UV box, so every trim keeps its p-curve, seams included,
-  // and the edges stay shared with the neighbours: only their tolerance grows by the fit's
-  // distance from them.
+  // The original UV domain keeps both seam pcurves and the shared edges of neighbouring faces.
   auto domain = [](const NCollection_Array1<double>& knots, double low, double high) {
     NCollection_Array1<double> out(knots.Lower(), knots.Upper());
     for (int i = knots.Lower(); i <= knots.Upper(); ++i)
@@ -410,7 +400,6 @@ EvolutionData rebuildBodyFace(OcctKernel&             k,
                          face,
                          BRep_Tool::Tolerance(curve.edge));
     builder.Range(curve.edge, face, curve.first, curve.last);
-    // How far the edge is now from the rebuilt support, along its whole length.
     BRepAdaptor_Curve onSpace(curve.edge), onFace(curve.edge, face);
     double            gap = 0;
     for (int i = 0; i <= 128; ++i)

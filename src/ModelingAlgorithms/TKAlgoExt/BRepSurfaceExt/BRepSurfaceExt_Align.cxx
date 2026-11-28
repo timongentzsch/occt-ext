@@ -54,8 +54,7 @@ EvolutionData alignSurface(OcctKernel& k,
          unsupported_geometry,
          "Align can raise degree exactly; lower it with Rebuild Surface first");
   surface->IncreaseDegree(pu ? pu : surface->UDegree(), pv ? pv : surface->VDegree());
-  // Knot insertion is exact. Split the widest current interval until the requested
-  // span count is reached; never silently discard existing breakpoints.
+  // Splitting the widest span preserves every existing breakpoint.
   const auto refine = [&](bool u, int spans) {
     const auto count = [&] { return (u ? surface->NbUKnots() : surface->NbVKnots()) - 1; };
     if (spans && spans < count())
@@ -95,7 +94,6 @@ EvolutionData alignSurface(OcctKernel& k,
       fixed[i * nv + j] = from >= rows;
     }
   auto target = surfacing::constraint(op, face, own.edge, ref, order);
-  // Only this stretch of the reference, its shares counted from the start of the moving edge.
   const double whole     = target.reference.last - target.reference.first;
   target.reference.last  = target.reference.first + whole * partialEnd;
   target.reference.first = target.reference.first + whole * partialStart;
@@ -103,8 +101,7 @@ EvolutionData alignSurface(OcctKernel& k,
   target.skewStart       = skewed ? std::tan(skewStart) : 0;
   target.skewEnd         = skewed ? std::tan(skewEnd) : 0;
   const std::vector<surfacing::Constraint> targets{target};
-  // Exact degree/knot refinement should not turn an already matched surface into a
-  // different one merely to reduce the fitting energy.
+  // Keep an already matched support exact when the requested refinement permits it.
   try
   {
     const auto unchanged = surfacing::makeFace(op, surface, tolerance, face.Orientation());
@@ -141,8 +138,7 @@ EvolutionData alignSurface(OcctKernel& k,
 
 namespace
 {
-//! One edge of a spline face, as what the Collinear solver needs of it: which side, and the poles
-//! of the boundary row and the next one after they are brought to a common basis.
+//! Boundary and adjacent pole rows in a common spline basis.
 struct SeamSide
 {
   occ::handle<Geom_BSplineSurface> surface;
@@ -226,8 +222,6 @@ struct SeamSide
   }
 };
 
-//! Each pole of the row next to the boundary put on the line through the boundary pole and the
-//! reference's next pole, leaned by the skew; with `symmetric` the reference's row as well.
 void alignRows(const char* op,
                SeamSide&   moving,
                SeamSide&   fixed,
@@ -251,15 +245,12 @@ void alignRows(const char* op,
     const gp_Vec fromFixed(f1, f0);
     const gp_Vec fromMoving(m0, m1);
     gp_Vec       way = symmetric ? fromFixed.Normalized() + fromMoving.Normalized() : fromFixed;
-    // In the symmetric case |a+b| = 2 cos(theta/2) for unit directions.
-    // This conditioning bound must therefore be dimensionless. Physical row
-    // degeneracy has already been tested separately above.
+    // For unit row directions, |a+b| = 2 cos(theta/2), so the fold bound is dimensionless.
     if (symmetric && way.Magnitude() <= 1e-9)
       fail(op, no_solution, "the two surfaces fold back on each other along the edge");
     way.Normalize();
     const gp_Pnt seam   = symmetric ? gp_Pnt((m0.XYZ() + f0.XYZ()) / 2) : f0;
     const double length = matchRatio ? ratio * fixedLength : movingLength;
-    // The lean: along the boundary, towards the other end when positive.
     const double f    = (i - 1.0) / std::max(count - 1, 1);
     const double lean = leanStart * (1 - f) - leanEnd * f;
     gp_Vec running(moving.pole(1, std::max(1, i - 1)), moving.pole(1, std::min(count, i + 1)));
@@ -270,10 +261,7 @@ void alignRows(const char* op,
       running -= way * running.Dot(way);
       leaning = (way + running.Normalized() * lean).Normalized();
     }
-    // A rational boundary is determined by its weights as well as its poles.
-    // Copy both reference weight rows: the boundary denominators then agree,
-    // and a common pole-distance ratio makes the cross derivatives proportional
-    // even when the weights vary along the seam. Deeper rows keep their weights.
+    // Copy both weight rows so the moving and reference denominators agree at the seam.
     if (rational)
     {
       moving.setWeight(1, i, fixed.weight(1, partner(i)));
@@ -291,15 +279,8 @@ void alignRows(const char* op,
 
 } // namespace
 
-// The Collinear solver of Edge Align: along the edge shared with a reference, each pole of the row
-// next to the boundary is put on the line through the boundary pole and the reference's next pole,
-// so the hulls of the two surfaces make one grid. Asymmetric, only the moving surface changes:
-// its boundary on the reference's and its next row in line with the reference's. Symmetric, both
-// change: the boundary halfway, and each row's lines along their shared mean direction. Each next
-// pole keeps its distance from the boundary, or with `matchRatio` all have the one ratio to the
-// reference's, which makes the join exactly tangent. A skew leans the lines along the
-// boundary, as in the exact solve. What it gives is one face, or with `symmetric` a compound of
-// the moving face and the reference.
+// Loft fb1137a80b reconstructed the collinear pole layout from the public Edge Align manual
+// and its illustrations, using the common direction of the adjacent control rows.
 EvolutionData alignCollinear(OcctKernel& k,
                              uint32_t    faceId,
                              uint32_t    edgeId,
@@ -352,11 +333,10 @@ EvolutionData alignCollinear(OcctKernel& k,
     const double along  = last ? b : a;
     return s.alongV() ? s.surface->Value(across, along) : s.surface->Value(along, across);
   };
-  // Whether the reference runs the other way along the edge.
   const gp_Pnt a0 = endPoint(moving, false), a1 = endPoint(moving, true),
                b0 = endPoint(fixed, false), b1 = endPoint(fixed, true);
   const bool opposed = a0.Distance(b1) + a1.Distance(b0) < a0.Distance(b0) + a1.Distance(b1);
-  // A part of the reference is the whole of a copy: the moving row is laid on it.
+  // Segment a copy so a partial interval becomes the moving row's full reference.
   if (partial)
   {
     const auto [a, b] = fixed.range();
@@ -369,7 +349,6 @@ EvolutionData alignCollinear(OcctKernel& k,
     else
       fixed.surface->Segment(a + from * (b - a), a + to * (b - a), v0, v1);
   }
-  // One degree and one set of knots along the edge, by exact refinement of both.
   const int degree = std::max(moving.degree(), fixed.degree());
   moving.raise(degree);
   fixed.raise(degree);
@@ -388,10 +367,8 @@ EvolutionData alignCollinear(OcctKernel& k,
   const auto partner  = [&](int i) { return opposed ? count + 1 - i : i; };
   const bool rational = moving.surface->IsURational() || moving.surface->IsVRational()
                         || fixed.surface->IsURational() || fixed.surface->IsVRational();
-  // Euclidean constant row ratios imply proportional rational derivatives only
-  // if the reference's adjacent weight row is proportional to its boundary row.
-  // Otherwise the quotient derivative contains an additional, non-tangential
-  // term. Keep that unsupported case explicit rather than claim a tangent join.
+  // Fork 5819f3ffef derives the zero-skew rational rule from the quotient derivative.
+  // Proportional weight rows cancel its extra term, so a constant pole ratio gives tangency.
   if (matchRatio && rational)
   {
     const double weightRatio = fixed.weight(2, 1) / fixed.weight(1, 1);

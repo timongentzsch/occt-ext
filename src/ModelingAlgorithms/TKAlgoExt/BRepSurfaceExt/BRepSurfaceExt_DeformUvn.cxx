@@ -77,6 +77,8 @@ gp_Pnt DeformUVN::world(const gp_Pnt& p) const
                                      + gp_Vec(plane.Axis().Direction()) * (p.Z() * up));
 }
 
+// Loft 5ca83f9440 derived these coordinates independently by projecting onto the reference
+// axes, dividing by the trim extents and carrying signed height along the target normal.
 gp_XY DeformUVN::uv(const gp_Pnt& p) const
 {
   auto   r = local(p);
@@ -111,8 +113,7 @@ gp_Pnt DeformUVN::point(const gp_Pnt& p) const
 
 void DeformUVN::checkChart(double umin, double umax, double vmin, double vmax) const
 {
-  // Periodic support surfaces are allowed only inside one explicit, open chart. Whole
-  // cylinders and any crossing of the selected chart's cut require splitting/repicking.
+  // A periodic target needs a single open chart so the map stays on one side of its seam.
   if (surface->IsUPeriodic()
       && (u1 - u0 >= surface->UPeriod() - 1e-9 || umin < u0 - 1e-9 || umax > u1 + 1e-9))
     fail(op,
@@ -137,8 +138,7 @@ bool followsLine(const BRepAdaptor_CompCurve& curve, const gp_Lin& line, double 
   return true;
 }
 
-//! The strip through the pairs of points `placed` gives at `n` + 1 even shares: across, the
-//! line between the two; along, the cubic through each side's points.
+//! Cubic interpolation along the strip and linear interpolation across it.
 template <class Placed>
 Handle(Geom_BSplineSurface) stripThrough(const Placed& placed, int n)
 {
@@ -169,11 +169,7 @@ Handle(Geom_BSplineSurface) stripThrough(const Placed& placed, int n)
 
 } // namespace
 
-// The faces that carry a deformation from one curve to another, for curves taken as the
-// reference and the target: a flat strip along a
-// straight reference, wide enough for what moves, and the same strip laid along the target by
-// arc length, straight across from it in the target's plane. Deform then runs as between faces, so
-// shares of the reference go to shares of the target and distances off it stay.
+// Equal arc-length shares correspond along the two strips. Their widths preserve lateral distance.
 EvolutionData deformSupports(OcctKernel& kernel,
                              uint32_t    referenceId,
                              uint32_t    targetId,
@@ -203,8 +199,6 @@ EvolutionData deformSupports(OcctKernel& kernel,
   const gp_Dir running(gp_Vec(start, end));
   if (!followsLine(reference, gp_Lin(start, running), tolerance))
     fail(op, unsupported_geometry, "the reference curve has to be straight");
-  // The plane: what moves lies in it with the reference. Its side of the reference is the positive
-  // one.
   Bnd_Box box;
   BRepBndLib::Add(get(kernel, movingId), box);
   if (box.IsVoid())
@@ -214,8 +208,8 @@ EvolutionData deformSupports(OcctKernel& kernel,
   const gp_Pnt middle((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
   gp_Vec       beside(start, middle);
   beside -= gp_Vec(running) * beside.Dot(gp_Vec(running));
-  // The reference's plane: the plane of what moves, where it is flat and holds the reference's
-  // direction; otherwise the target's, or else the one through the middle of what moves.
+  // Prefer the moving plane when it contains the reference direction. A planar target or
+  // the moving body's centre can fix the remaining rotation about a straight reference.
   BRepLib_FindSurface targetPlane(targetWire, tolerance, true);
   const auto square = [&](const gp_Vec& n) { return n - gp_Vec(running) * n.Dot(gp_Vec(running)); };
   gp_Vec     normal;
@@ -234,11 +228,9 @@ EvolutionData deformSupports(OcctKernel& kernel,
   if (normal.Magnitude() <= tolerance)
     fail(op, invalid_input, "the reference and what moves do not fix a plane");
   normal.Normalize();
-  // What moves lies on the positive side of the reference.
   if (gp_Vec(running).Crossed(beside).Dot(normal) < 0)
     normal.Reverse();
   const gp_Vec across = normal.Crossed(gp_Vec(running));
-  // How far from the reference it reaches, across, and past which ends it may not go.
   double reach = 0;
   for (const double x : {x0, x1})
     for (const double y : {y0, y1})
@@ -248,8 +240,7 @@ EvolutionData deformSupports(OcctKernel& kernel,
   gp_Ax3            frame(start, gp_Dir(normal), running);
   const TopoDS_Face flat =
     BRepBuilderAPI_MakeFace(gp_Pln(frame), 0, referenceLength, -reach, reach).Face();
-  // The target's plane, and from it the way across at each place. A straight target lies in the
-  // reference's plane turned about it, or takes the normal as it stands.
+  // A straight target may leave its plane undetermined, so it inherits the reference normal.
   const gp_Pnt targetStart = target.Value(target.FirstParameter());
   const gp_Vec targetChord(targetStart, target.Value(target.LastParameter()));
   gp_Vec       targetNormal = normal;
