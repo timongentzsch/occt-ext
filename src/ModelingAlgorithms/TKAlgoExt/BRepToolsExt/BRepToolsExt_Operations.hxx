@@ -523,6 +523,32 @@ Standard_EXPORT EvolutionData offsetFaces(OcctKernel&                  kernel,
                                           int                          bound,
                                           FaceGrow                     grow = FaceGrow::None);
 
+//! Settings of an extrusion: lengths in model units, the angle in radians.
+struct ExtrudeControls
+{
+  double secondDistance = 0.; //!< where the solid begins, signed along the direction
+  double draftAngle     = 0.; //!< positive narrows the section along the profile's outer normal
+  double wallThickness  = 0.; //!< other than zero: a band at the boundary, outside where positive
+};
+
+//! Solids of the planar faces `profiles` between the signed distances `controls.secondDistance`
+//! and `distance` from each profile along `direction`: one solid, or a compound in the given
+//! order. Drafted walls keep the outline in the plane through `neutralPoint` parallel to the
+//! profile, by default the profile's own; the direction is then square to the profile.
+Standard_EXPORT EvolutionData extrudeProfiles(OcctKernel&                  kernel,
+                                              const std::vector<uint32_t>& profiles,
+                                              Vec3                         direction,
+                                              double                       distance,
+                                              const ExtrudeControls&       controls     = {},
+                                              const Vec3*                  neutralPoint = nullptr);
+
+//! `extrudeProfiles` with each profile along its own outer normal.
+Standard_EXPORT EvolutionData extrudeAlongNormals(OcctKernel&                  kernel,
+                                                  const std::vector<uint32_t>& profiles,
+                                                  double                       distance,
+                                                  const ExtrudeControls&       controls = {},
+                                                  const Vec3* neutralPoint              = nullptr);
+
 //! Taper `faces` by `angle` (radians) about their intersection with the
 //! neutral plane
 //! (`planeOrigin`, `planeNormal`). Material is removed on the `pullDirection`

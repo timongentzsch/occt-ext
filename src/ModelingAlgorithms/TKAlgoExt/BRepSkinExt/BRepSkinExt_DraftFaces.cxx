@@ -4,6 +4,7 @@
 #include <GeomAlgoExt_ModelTolerance.hxx>
 #include <BRepToolsExt_GeomUtil.hxx>
 
+#include <BRepSkinExt_DraftFaces.hxx>
 #include <BRepSkinExt_DraftIsocline.hxx>
 #include <BRepToolsExt_History.hxx>
 #include <BRepOffsetExt_Solid.hxx>
@@ -94,14 +95,13 @@ void splitWalls(const TopoDS_Shape&              shape,
 
 //! The walls drafted by the isocline surface, and the faces OpenCascade takes drafted beside
 //! them.
-EvolutionData draftCurvedWalls(OcctKernel&                      kernel,
-                               const TopoDS_Shape&              shape,
-                               const std::vector<TopoDS_Shape>& walls,
-                               const std::vector<TopoDS_Shape>& taken,
-                               double                           angle,
-                               const gp_Dir&                    pull,
-                               const gp_Pln&                    neutral,
-                               FaceHistory&                     history)
+TopoDS_Shape draftCurvedWalls(const TopoDS_Shape&              shape,
+                              const std::vector<TopoDS_Shape>& walls,
+                              const std::vector<TopoDS_Shape>& taken,
+                              double                           angle,
+                              const gp_Dir&                    pull,
+                              const gp_Pln&                    neutral,
+                              FaceHistory&                     history)
 {
   const TopoDS_Shape solid = singleSolid(shape);
   if (solid.IsNull())
@@ -137,21 +137,20 @@ EvolutionData draftCurvedWalls(OcctKernel&                      kernel,
     lineage.within(result);
   }
   lineage.modified(history);
-  return history.finish(store(kernel, result));
+  return result;
 }
 
 //! OCCT can fail to propagate a planar wall's draft through tangent round
 //! walls. The ruled isocline construction can draft the complete tangent chain;
 //! fails with why `face` (`which`) could not be drafted otherwise.
-EvolutionData tangentChainDraft(OcctKernel&                      kernel,
-                                const TopoDS_Shape&              shape,
-                                const std::vector<TopoDS_Shape>& faces,
-                                const TopoDS_Face&               face,
-                                const std::string&               which,
-                                double                           angle,
-                                const gp_Dir&                    pull,
-                                const gp_Pln&                    neutral,
-                                FaceHistory&                     history)
+TopoDS_Shape tangentChainDraft(const TopoDS_Shape&              shape,
+                               const std::vector<TopoDS_Shape>& faces,
+                               const TopoDS_Face&               face,
+                               const std::string&               which,
+                               double                           angle,
+                               const gp_Dir&                    pull,
+                               const gp_Pln&                    neutral,
+                               FaceHistory&                     history)
 {
   NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>
     adjacent;
@@ -204,7 +203,7 @@ EvolutionData tangentChainDraft(OcctKernel&                      kernel,
     const TopoDS_Shape result =
       draftWalls(solid, chain, angle, pull, neutral, draftTolerance, lineage);
     lineage.modified(history);
-    return history.finish(store(kernel, result));
+    return result;
   }
   const bool parallel = BRepAdaptor_Surface(face).GetType() == GeomAbs_Plane
                         && std::abs(BRepAdaptor_Surface(face).Plane().Axis().Direction().Dot(
@@ -224,13 +223,12 @@ EvolutionData tangentChainDraft(OcctKernel&                      kernel,
 //! Recut an expanding, complete cylindrical cavity by its exact conical support.
 //! Boundaries must be perpendicular planar caps; shrinking holes and oblique
 //! pull directions need a different reconstruction and never enter this path.
-std::optional<EvolutionData> conicalRecut(OcctKernel&         kernel,
-                                          const TopoDS_Shape& shape,
-                                          const TopoDS_Face&  wall,
-                                          double              angle,
-                                          const gp_Dir&       pull,
-                                          const gp_Pln&       neutral,
-                                          FaceHistory&        history)
+std::optional<TopoDS_Shape> conicalRecut(const TopoDS_Shape& shape,
+                                         const TopoDS_Face&  wall,
+                                         double              angle,
+                                         const gp_Dir&       pull,
+                                         const gp_Pln&       neutral,
+                                         FaceHistory&        history)
 {
   BRepAdaptor_Surface s(wall);
   if (s.GetType() == GeomAbs_Cylinder && wall.Orientation() == TopAbs_REVERSED
@@ -283,7 +281,7 @@ std::optional<EvolutionData> conicalRecut(OcctKernel&         kernel,
         }
         if (!successors.IsEmpty())
           history.modified(wall, successors);
-        return history.finish(store(kernel, cut.Shape()));
+        return cut.Shape();
       }
     }
   }
@@ -318,11 +316,22 @@ EvolutionData draftFaces(OcctKernel&                  kernel,
   FaceHistory history(op, inputFaceHashes, hashUpperBound);
 
   const std::vector<TopoDS_Shape> faces = subShapes(kernel, op, shape, faceIds, TopAbs_FACE);
+  const auto result = draftShapeFaces(shape, faces, angle, pull, neutral, history);
+  return history.finish(store(kernel, result));
+}
+
+TopoDS_Shape draftShapeFaces(const TopoDS_Shape&              shape,
+                             const std::vector<TopoDS_Shape>& faces,
+                             double                           angle,
+                             const gp_Dir&                    pull,
+                             const gp_Pln&                    neutral,
+                             FaceHistory&                     history)
+{
   // Stock draft can silently skip faces other than planes, cylinders and cones.
   std::vector<TopoDS_Shape> walls, taken;
   splitWalls(shape, faces, walls, taken);
   if (!walls.empty())
-    return draftCurvedWalls(kernel, shape, walls, taken, angle, pull, neutral, history);
+    return draftCurvedWalls(shape, walls, taken, angle, pull, neutral, history);
   BRepOffsetAPI_DraftAngle maker(shape);
   for (size_t i = 0; i < faces.size(); i++)
   {
@@ -331,7 +340,7 @@ EvolutionData draftFaces(OcctKernel&                  kernel,
       "face " + std::to_string(i + 1) + " of " + std::to_string(faces.size());
     maker.Add(face, pull, angle, neutral);
     if (!maker.AddDone())
-      return tangentChainDraft(kernel, shape, faces, face, which, angle, pull, neutral, history);
+      return tangentChainDraft(shape, faces, face, which, angle, pull, neutral, history);
   }
   maker.Build();
   // Draft_Modification can report success when a taper runs out of its neighbours.
@@ -339,7 +348,7 @@ EvolutionData draftFaces(OcctKernel&                  kernel,
   {
     if (faces.size() == 1)
       if (const auto recut =
-            conicalRecut(kernel, shape, TopoDS::Face(faces.front()), angle, pull, neutral, history))
+            conicalRecut(shape, TopoDS::Face(faces.front()), angle, pull, neutral, history))
         return *recut;
     if (!maker.IsDone())
       fail(op, no_solution, "the drafted faces could not be re-intersected with their neighbours");
@@ -357,7 +366,7 @@ EvolutionData draftFaces(OcctKernel&                  kernel,
       successors.Append(successor);
     history.modified(face, successors);
   }
-  return history.finish(store(kernel, maker.Shape()));
+  return maker.Shape();
 }
 
 } // namespace BRepExt

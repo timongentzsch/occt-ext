@@ -3,8 +3,10 @@ set(OCCT_BRepSkinExt_FILES
   BRepSkinExt_DraftExtrude.cxx
   BRepSkinExt_DraftExtrude.hxx
   BRepSkinExt_DraftFaces.cxx
+  BRepSkinExt_DraftFaces.hxx
   BRepSkinExt_DraftIsocline.cxx
   BRepSkinExt_DraftIsocline.hxx
+  BRepSkinExt_Extrude.cxx
   BRepSkinExt_Gordon.cxx
   BRepSkinExt_Guides.cxx
   BRepSkinExt_Pipe.cxx
