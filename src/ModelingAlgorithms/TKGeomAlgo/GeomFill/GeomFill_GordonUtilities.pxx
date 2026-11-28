@@ -233,40 +233,19 @@ void appendContact(const occ::handle<Geom_BSplineCurve>& theProfile,
     parameterResolution(theGuide->FirstParameter(), theGuide->LastParameter());
   for (size_t aContactIdx = 0; aContactIdx < theContacts.Candidates.Size(); ++aContactIdx)
   {
-    const Contact& aContact = theContacts.Candidates.Value(aContactIdx);
+    Contact& aContact = theContacts.Candidates.ChangeValue(aContactIdx);
     if (std::abs(aContact.ProfileParam - theProfileParam) <= aProfileTol
         && std::abs(aContact.GuideParam - theGuideParam) <= aGuideTol)
     {
+      if (aGap < aContact.Gap)
+      {
+        aContact = {true, theProfileParam, theGuideParam, aGap};
+      }
       return;
     }
   }
 
   theContacts.Candidates.Append({true, theProfileParam, theGuideParam, aGap});
-}
-
-//! Converts two close extrema points to an exact curve-parameter contact.
-void appendExtremaContact(const occ::handle<Geom_BSplineCurve>& theProfile,
-                          const occ::handle<Geom_BSplineCurve>& theGuide,
-                          const gp_Pnt&                         theProfilePoint,
-                          const gp_Pnt&                         theGuidePoint,
-                          const double                          theTolerance,
-                          ContactSet&                           theContacts)
-{
-  if (theProfilePoint.Distance(theGuidePoint) > theTolerance)
-  {
-    return;
-  }
-
-  gp_Pnt aSharedPoint;
-  aSharedPoint.ChangeCoord() = (theProfilePoint.XYZ() + theGuidePoint.XYZ()) * 0.5;
-
-  double aProfileParam = 0.0;
-  double aGuideParam   = 0.0;
-  if (GeomLib_Tool::Parameter(theProfile, aSharedPoint, theTolerance, aProfileParam)
-      && GeomLib_Tool::Parameter(theGuide, aSharedPoint, theTolerance, aGuideParam))
-  {
-    appendContact(theProfile, theGuide, aProfileParam, aGuideParam, theTolerance, theContacts);
-  }
 }
 
 //! Adds endpoint contacts; these are important for opening closed seams.
@@ -281,6 +260,10 @@ void appendBoundaryContacts(const occ::handle<Geom_BSplineCurve>& theProfile,
   const GeomAdaptor_Curve aGuideAdaptor(theGuide);
   for (const double aProfileParam : aProfileBounds)
   {
+    for (const double aGuideBound : aGuideBounds)
+    {
+      appendContact(theProfile, theGuide, aProfileParam, aGuideBound, theTolerance, theContacts);
+    }
     double aGuideParam = 0.0;
     if (GeomLib_Tool::Parameter(theGuide,
                                 aProfileAdaptor.EvalD0(aProfileParam),
@@ -301,6 +284,18 @@ void appendBoundaryContacts(const occ::handle<Geom_BSplineCurve>& theProfile,
       appendContact(theProfile, theGuide, aProfileParam, aGuideParam, theTolerance, theContacts);
     }
   }
+}
+
+//! Converts a geometric fraction along a two-pole segment to its spline parameter.
+double segmentParameter(const occ::handle<Geom_BSplineCurve>& theCurve, double theFraction)
+{
+  if (theCurve->IsRational())
+  {
+    const double aWeighted = theFraction * theCurve->Weight(1);
+    theFraction = aWeighted / (aWeighted + (1.0 - theFraction) * theCurve->Weight(2));
+  }
+  return theCurve->FirstParameter()
+         + theFraction * (theCurve->LastParameter() - theCurve->FirstParameter());
 }
 
 bool appendLinearSegmentContact(const occ::handle<Geom_BSplineCurve>& theProfile,
@@ -367,8 +362,8 @@ bool appendLinearSegmentContact(const occ::handle<Geom_BSplineCurve>& theProfile
 
   appendContact(theProfile,
                 theGuide,
-                aProfileFirst + aS * (aProfileLast - aProfileFirst),
-                aGuideFirst + aT * (aGuideLast - aGuideFirst),
+                segmentParameter(theProfile, aS),
+                segmentParameter(theGuide, aT),
                 theTolerance,
                 theContacts);
   return true;
@@ -386,19 +381,16 @@ ContactSet collectContacts(const occ::handle<Geom_BSplineCurve>& theProfile,
   }
 
   GeomAPI_ExtremaCurveCurve anExtrema(theProfile, theGuide);
+  double aProfileParam = 0.0, aGuideParam = 0.0;
   for (int anExtIdx = 1; anExtIdx <= anExtrema.NbExtrema(); ++anExtIdx)
   {
-    gp_Pnt aProfilePoint;
-    gp_Pnt aGuidePoint;
-    anExtrema.Points(anExtIdx, aProfilePoint, aGuidePoint);
-    appendExtremaContact(theProfile, theGuide, aProfilePoint, aGuidePoint, theTolerance, aContacts);
+    anExtrema.Parameters(anExtIdx, aProfileParam, aGuideParam);
+    appendContact(theProfile, theGuide, aProfileParam, aGuideParam, theTolerance, aContacts);
   }
 
-  gp_Pnt aProfilePoint;
-  gp_Pnt aGuidePoint;
-  if (anExtrema.TotalNearestPoints(aProfilePoint, aGuidePoint))
+  if (anExtrema.TotalLowerDistanceParameters(aProfileParam, aGuideParam))
   {
-    appendExtremaContact(theProfile, theGuide, aProfilePoint, aGuidePoint, theTolerance, aContacts);
+    appendContact(theProfile, theGuide, aProfileParam, aGuideParam, theTolerance, aContacts);
   }
 
   appendBoundaryContacts(theProfile, theGuide, theTolerance, aContacts);

@@ -18,6 +18,7 @@
 #include <Geom_TrimmedCurve.hxx>
 #include <GeomAPI_Interpolate.hxx>
 #include <GeomAPI_ProjectPointOnCurve.hxx>
+#include <GeomAPI_ProjectPointOnSurf.hxx>
 #include <GeomFill_Gordon.hxx>
 #include <GeomFill_NetworkSurface.hxx>
 #include <NCollection_Array1.hxx>
@@ -2241,6 +2242,25 @@ TEST(GeomFill_Gordon, ApproximationModeUsesExactRationalReparametrizationWhenPos
   EXPECT_FALSE(aGordon.Report().IsApproximate);
   EXPECT_NEAR(aGordon.Report().MaxReparametrizationDeviation, 0.0, 1.0e-12);
   EXPECT_FALSE(aGordon.Surface().IsNull());
+}
+
+TEST(GeomFill_Gordon, InteriorCrossingsOfRationalLineSegmentsUseTheirCurveParameters)
+{
+  const double                                xs[] = {0., .38, 1.}, ys[] = {0., .71, 1.};
+  NCollection_Array1<occ::handle<Geom_Curve>> aProfiles(1, 3), aGuides(1, 3);
+  for (int i = 0; i < 3; ++i)
+  {
+    aProfiles(i + 1) = makeRationalLineBSpline(gp_Pnt(0, ys[i], 0), gp_Pnt(1, ys[i], 0), 1);
+    aGuides(i + 1)   = makeRationalLineBSpline(gp_Pnt(xs[i], 0, 0), gp_Pnt(xs[i], 1, 0), 1);
+  }
+  GeomFill_Gordon aGordon;
+  aGordon.Init(aProfiles, aGuides, Precision::Confusion());
+  aGordon.Perform();
+  ASSERT_TRUE(aGordon.IsDone()) << static_cast<int>(aGordon.Status());
+  EXPECT_LE(aGordon.Report().MaxContactGap, 1.e-12);
+  GeomAPI_ProjectPointOnSurf aProjection(gp_Pnt(xs[1], ys[1], 0), aGordon.Surface());
+  ASSERT_GT(aProjection.NbPoints(), 0);
+  EXPECT_LE(aProjection.LowerDistance(), Precision::Confusion());
 }
 
 TEST(GeomFill_Gordon, ExactRationalReparametrizationRepeatPerformKeepsReportStable)
