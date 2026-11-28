@@ -355,7 +355,9 @@ TEST(BRepOffsetExt, ConicalCavityEndsAtTheAxisWhenTheNarrowOpeningIsUnreachable)
         TopExp::MapShapes(made, TopAbs_SHELL, shells);
         EXPECT_EQ(shells.Extent(), !openBase && r > 0 ? 2 : 1);
         if (r == 0)
+        {
           EXPECT_TRUE(made.IsSame(frustum.Shape()));
+        }
       }
   }
 }
