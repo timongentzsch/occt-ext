@@ -11,6 +11,7 @@
 #include <ElSLib.hxx>
 #include <gp_Pln.hxx>
 
+#include <algorithm>
 #include <limits>
 
 namespace
@@ -38,6 +39,30 @@ double distanceTo(const gp_Pnt& point, const TopoDS_Shape& shape)
   const BRepExtrema_DistShapeShape distance(BRepBuilderAPI_MakeVertex(point).Vertex(), shape);
   EXPECT_TRUE(distance.IsDone());
   return distance.Value();
+}
+
+TEST(BRepPatchExt, ConstrainedRightTrianglePicksMatchTheArchivedExports)
+{
+  // The four corners that constrained-curves-performance.obj and -smoothness.obj share, in
+  // millimetres as written (to 1e-5 mm), and the area the inventory records for both.
+  const gp_Pnt corners[] = {{6.13998, -9.30011, 0.},
+                            {20.06934, -0.01387, 0.},
+                            {0.01387, 30.06934, 0.},
+                            {-13.91549, 20.78310, 0.}};
+  for (const auto mode : {performance, smoothness})
+  {
+    const auto& face = get(
+      session(),
+      constrainedSurface(session(), {{0., 0., 0.}, {20., 0., 0.}, {0., 30., 0.}}, 0.01, 5., mode)
+        .resultId);
+    EXPECT_NEAR(area(face), 605.27977, 1.e-3); // the OBJ rounds its vertices
+    const auto vertices = subShapesWhere(face, TopAbs_VERTEX, [](const double*) { return true; });
+    ASSERT_EQ(vertices.size(), 4u);
+    for (const gp_Pnt& corner : corners)
+      EXPECT_TRUE(std::any_of(vertices.begin(), vertices.end(), [&](const TopoDS_Shape& vertex) {
+        return BRep_Tool::Pnt(TopoDS::Vertex(vertex)).Distance(corner) < 2.e-5;
+      }));
+  }
 }
 
 TEST(BRepPatchExt, ConstrainedPlanarPicksBoundTheTiltedDiameterFrame)
