@@ -33,6 +33,7 @@
 #include <BRepToolsExt_Operations.hxx>
 #include <GeomAlgoExt_Failure.hxx>
 
+#include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <Geom_BSplineSurface.hxx>
 #include <Geom2d_Curve.hxx>
@@ -309,6 +310,89 @@ TEST(BRepOffsetExt, OpenConeRetainsNormalWallThicknessUpToTheNewApex)
       EXPECT_TRUE(BRepCheck_Analyzer(made).IsValid());
       EXPECT_NEAR(volume(made), expectedV, 1e-7 * expectedV);
       EXPECT_NEAR(area(made), expectedA, 1e-7 * expectedA);
+    }
+  }
+}
+
+TEST(BRepOffsetExt, ConicalCavityEndsAtTheAxisWhenTheNarrowOpeningIsUnreachable)
+{
+  const gp_Ax2 frame(gp_Pnt(39, -26, 13), gp_Dir(-3, 2, 1));
+  const double wide = 8, narrow = 1.5;
+  for (const double height : {6.0, 11.0})
+  {
+    BRepPrimAPI_MakeCone frustum(frame, wide, narrow, height);
+    const auto           body = keep(frustum.Shape()), base = keep(frustum.Cone().BottomFace());
+    const auto           top   = keep(frustum.Cone().TopFace());
+    const double         slope = (wide - narrow) / height;
+    const double outerV = M_PI * height * (wide * wide + wide * narrow + narrow * narrow) / 3;
+    const double outerA =
+      M_PI * (wide * wide + narrow * narrow + (wide + narrow) * std::hypot(height, wide - narrow));
+    for (const bool openBase : {false, true})
+      for (const double wall : {1.8, 4.0, 10.0})
+      {
+        std::vector<uint32_t> openings{top};
+        if (openBase)
+          openings.push_back(base);
+        const auto          result = BRepExt::shell(session(),
+                                                    body,
+                                                    openings,
+                                                    wall,
+                                                    1e-7,
+                                                    BRepExt::OffsetJoin::Intersection,
+                                                    {},
+                                                    BRepExt::failureHashBound,
+                                                    false);
+        const TopoDS_Shape& made   = BRepExt::get(session(), result.resultId);
+        const double        start  = openBase ? 0 : wall;
+        const double        r = std::max(0.0, wide - slope * start - wall * std::hypot(1.0, slope));
+        const double        h = r / slope;
+        const double        cavityV    = M_PI * r * r * h / 3;
+        const double        areaChange = M_PI * r * (std::hypot(r, h) + (openBase ? -r : r));
+        EXPECT_TRUE(BRepCheck_Analyzer(made).IsValid());
+        EXPECT_NEAR(volume(made), outerV - cavityV, outerV * 1e-7);
+        EXPECT_NEAR(area(made), outerA + areaChange, outerA * 1e-7);
+        BRepExt::ShapeSet shells;
+        TopExp::MapShapes(made, TopAbs_SHELL, shells);
+        EXPECT_EQ(shells.Extent(), !openBase && r > 0 ? 2 : 1);
+        if (r == 0)
+          EXPECT_TRUE(made.IsSame(frustum.Shape()));
+      }
+  }
+}
+
+TEST(BRepOffsetExt, ThickenNamesTheOriginalCylinderRimsAtAndBeyondTheAxis)
+{
+  BRepPrimAPI_MakeCylinder cylinder(gp_Ax2(gp_Pnt(17, -9, 5), gp_Dir(3, 1, -2)), 4, 9);
+  const TopoDS_Face        side = cylinder.Cylinder().LateralFace();
+  BRepExt::ShapeSet        rims;
+  for (TopExp_Explorer edges(side, TopAbs_EDGE); edges.More(); edges.Next())
+    if (BRepAdaptor_Curve(TopoDS::Edge(edges.Current())).GetType() == GeomAbs_Circle)
+      rims.Add(edges.Current());
+  ASSERT_EQ(rims.Extent(), 2);
+  for (const bool reversed : {false, true})
+  {
+    const auto sheet = keep(reversed ? side.Reversed() : side);
+    for (const double distance : {4.0, 5.0})
+    {
+      try
+      {
+        BRepExt::thicken(session(),
+                         sheet,
+                         reversed ? distance : -distance,
+                         1e-7,
+                         {},
+                         BRepExt::failureHashBound);
+        FAIL() << "expected the circular rims to collapse";
+      }
+      catch (const BRepExt::Failure& failure)
+      {
+        EXPECT_EQ(failure.kind, BRepExt::FailureKind::Curvature);
+        EXPECT_EQ(failure.reason, BRepExt::no_solution);
+        ASSERT_EQ(failure.shapes.size(), 2u);
+        EXPECT_FALSE(failure.shapes[0].IsSame(failure.shapes[1]));
+        for (const auto& rim : failure.shapes)
+          EXPECT_TRUE(rims.Contains(rim));
+      }
     }
   }
 }

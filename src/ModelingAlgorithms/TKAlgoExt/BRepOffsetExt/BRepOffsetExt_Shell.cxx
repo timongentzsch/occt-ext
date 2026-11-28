@@ -80,7 +80,8 @@ std::optional<EvolutionData> quickShell(OcctKernel&                      kernel,
                                progress(true)->Start());
     checkCancelled(op);
     const TopoDS_Shape made = maker.IsDone() ? singleSolid(maker.Shape()) : TopoDS_Shape();
-    if (made.IsNull() || !BRepCheck_Analyzer(made).IsValid())
+    if (made.IsNull() || TopExp_Explorer(maker.Shape(), TopAbs_FACE, TopAbs_SOLID).More()
+        || !BRepCheck_Analyzer(made).IsValid())
       return {};
     // A wall below what the offset resolves comes back as the input.
     const double before = estimatedVolume(source), after = estimatedVolume(made);
@@ -92,7 +93,10 @@ std::optional<EvolutionData> quickShell(OcctKernel&                      kernel,
     Lineage walls(source);
     walls.images(maker);
     walls.within(made);
-    if (!clearance(walls.all(removed), source, removed, std::abs(thickness),
+    if (!clearance(walls.all(removed),
+                   source,
+                   removed,
+                   std::abs(thickness),
                    std::abs(thickness) - clearanceSlack * tolerance)
            .satisfies(std::abs(thickness) - clearanceSlack * tolerance))
       return {};
@@ -188,19 +192,68 @@ EvolutionData shell(OcctKernel&                  kernel,
     for (const TopoDS_Shape& part : divided.of(face))
       removed.push_back(part);
 
-  // A trimmed wall can be regular even when the untrimmed normal offset folds
-  // beyond its new boundary, as at a cone's receding apex. Check the completed
-  // shell's topology and wall clearance before classifying untrimmed faces.
-  const bool sourceTangent = !local && hasTangentOpening(source, removed);
-  if (!local && !sourceTangent)
-    if (auto quick =
-          quickShell(kernel, source, removed, thickness, tolerance, join, divided, history))
-      return *quick;
-
   Lineage inner(source);
   // With Local, the body whose inside is hollowed: the source without the faces left alone.
   TopoDS_Shape              closed = source;
   std::vector<TopoDS_Shape> alone, openedInClosed = removed;
+  const auto finish = [&](const TopoDS_Shape& tool, Lineage& walls, const TopoDS_Shape& sealed) {
+    Untouched<BRepAlgoAPI_Cut> cut(source, tool);
+    const TopoDS_Shape         result =
+      cut.IsDone() && !cut.HasErrors() ? singleSolid(cut.Shape()) : TopoDS_Shape();
+    if (result.IsNull() || !BRepCheck_Analyzer(result).IsValid())
+      fail(op, no_solution, "the inside could not be subtracted, or the wall falls apart", removed);
+    Lineage outer(source);
+    outer.through(cut);
+    outer.within(result);
+    walls.through(cut);
+    walls.within(result);
+    // An unchanged opening is allowed only where the inner cone closes before it.
+    for (const TopoDS_Shape& face : removed)
+      if (!face.IsSame(sealed) && outer.of(face).size() == 1 && outer.of(face)[0].IsSame(face))
+        fail(op, no_solution, "the inside does not reach a face that is to be opened", {face});
+    // Apart from the kernel's own word: the wall is nowhere thinner than asked. With Local, the
+    // wall is that of the faces round the openings: what lies behind the faces left alone is
+    // the body's own, which may come nearer or meet the inside.
+    // Opening descendants form the rim, not an inward offset wall. They intentionally
+    // meet the retained source skin at zero distance. Keep them in the public history,
+    // but measure the inward descendants of every retained source face.
+    const double allowance = clearanceSlack * tolerance;
+    const double required  = thickness - allowance;
+    auto         wallFaces = walls.all(removed);
+    // Check joins whose edge tolerance exceeds the wall allowance first. A
+    // violation is sufficient to refuse the shell, wherever it occurs.
+    if (!openedInClosed.empty())
+      std::stable_partition(wallFaces.begin(),
+                            wallFaces.end(),
+                            [allowance](const TopoDS_Shape& face) {
+                              return BRep_Tool::MaxTolerance(face, TopAbs_EDGE) > allowance;
+                            });
+    const auto measured = clearance(wallFaces, closed, openedInClosed, thickness, required);
+    if (measured.minimum < required)
+      fail(op,
+           no_solution,
+           "measured wall clearance " + std::to_string(measured.minimum) + " is below the required "
+             + std::to_string(required));
+    if (!measured.satisfies(required))
+      fail(op,
+           no_solution,
+           "could not measure clearance over the entire wall"
+             + (measured.issue.empty() ? std::string() : " (" + measured.issue + ")"));
+    // Compose through the initial division: public history is keyed by the caller's faces.
+    Lineage originalOuter = divided, originalWalls = divided;
+    originalOuter.then(outer);
+    originalWalls.then(walls);
+    originalOuter.modified(history);
+    originalWalls.generated(history);
+    return history.finish(store(kernel, result));
+  };
+
+  if (!local && thickness > 0)
+  {
+    if (const auto cavity = clippedConeCavity(source, removed, thickness, inner))
+      return cavity->tool.IsNull() ? history.finish(store(kernel, given))
+                                   : finish(cavity->tool, inner, cavity->sealedOpening);
+  }
   if (local)
   {
     if (removed.empty())
@@ -242,6 +295,11 @@ EvolutionData shell(OcctKernel&                  kernel,
   const TopoDS_Shape work            = withoutVanishing(op, closed, -thickness, inner);
   const bool         nothingVanishes = work.IsSame(closed);
   const bool         originalWork    = nothingVanishes && !local;
+  const bool         sourceTangent   = originalWork && hasTangentOpening(source, removed);
+  if (originalWork && !sourceTangent)
+    if (auto quick =
+          quickShell(kernel, source, removed, thickness, tolerance, join, divided, history))
+      return *quick;
   if (thickness < 0)
     fail(op,
          no_solution,
@@ -331,55 +389,7 @@ EvolutionData shell(OcctKernel&                  kernel,
       wholeInside();
   }
 
-  Untouched<BRepAlgoAPI_Cut> cut(source, tool);
-  const TopoDS_Shape         result =
-    cut.IsDone() && !cut.HasErrors() ? singleSolid(cut.Shape()) : TopoDS_Shape();
-  if (result.IsNull() || !BRepCheck_Analyzer(result).IsValid())
-    fail(op, no_solution, "the inside could not be subtracted, or the wall falls apart", removed);
-  Lineage outer(source);
-  outer.through(cut);
-  outer.within(result);
-  walls.through(cut);
-  walls.within(result);
-  // An opening that the inside did not reach leaves its face whole.
-  for (const TopoDS_Shape& face : removed)
-    if (outer.of(face).size() == 1 && outer.of(face)[0].IsSame(face))
-      fail(op, no_solution, "the inside does not reach a face that is to be opened", {face});
-  // Apart from the kernel's own word: the wall is nowhere thinner than asked. With Local, the
-  // wall is that of the faces round the openings: what lies behind the faces left alone is
-  // the body's own, which may come nearer or meet the inside.
-  // Opening descendants form the rim, not an inward offset wall. They intentionally
-  // meet the retained source skin at zero distance. Keep them in the public history,
-  // but measure the inward descendants of every retained source face.
-  const double allowance = clearanceSlack * tolerance;
-  const double required  = thickness - allowance;
-  auto         wallFaces = walls.all(removed);
-  // Check joins whose edge tolerance exceeds the wall allowance first. A
-  // violation is sufficient to refuse the shell, wherever it occurs.
-  if (!openedInClosed.empty())
-    std::stable_partition(wallFaces.begin(),
-                          wallFaces.end(),
-                          [allowance](const TopoDS_Shape& face) {
-                            return BRep_Tool::MaxTolerance(face, TopAbs_EDGE) > allowance;
-                          });
-  const auto measured = clearance(wallFaces, closed, openedInClosed, thickness, required);
-  if (measured.minimum < required)
-    fail(op,
-         no_solution,
-         "measured wall clearance " + std::to_string(measured.minimum) + " is below the required "
-           + std::to_string(required));
-  if (!measured.satisfies(required))
-    fail(op,
-         no_solution,
-         "could not measure clearance over the entire wall"
-           + (measured.issue.empty() ? std::string() : " (" + measured.issue + ")"));
-  // Compose through the initial division: public history is keyed by the caller's faces.
-  Lineage originalOuter = divided, originalWalls = divided;
-  originalOuter.then(outer);
-  originalWalls.then(walls);
-  originalOuter.modified(history);
-  originalWalls.generated(history);
-  return history.finish(store(kernel, result));
+  return finish(tool, walls, {});
 }
 
 } // namespace BRepExt

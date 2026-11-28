@@ -24,16 +24,24 @@ Part of the [operations reference](../operations.md). Each entry gives the const
 
 ### Offsets and shells
 
-For an opening without a tangent continuation, the shell operation checks the completed
-OCCT result for one valid solid, material change and clearance over the inner walls.
-Trimming can remove a fold of the untrimmed parallel surface. A cone opened at its base
-has this property when its inward wall ends at a new apex. The native regression measures
-the volume and surface area of six such shells in an oblique frame.
+For a complete cone or frustum with axial disk ends, the inside of an inward wall ends at
+the new apex when the parallel side closes before the opening. In a meridian measured from
+the wider disk, the outer radius is `R − k z`. A plane section of the unit normal gives
+the inner radius `R − k z − t √(1 + k²)` at wall thickness `t`. A retained disk moves
+inward by `t`. An opening plane stays in place. The cavity ends where the inner radius
+reaches zero. A narrow opening beyond that point keeps its outer disk intact. When the
+wide end also lies beyond the new apex, the original solid fills the entire wall.
+The construction uses the Boolean cut, face history and minimum-clearance check shared
+with other shells. Native tests cover open cones, sealed frusta, two selected ends
+and an empty cavity across different slopes and placements.
 
 Sheet thickening accepts an arc join or an intersection join through `thickenWithJoin`.
 The original `thicken` entry point keeps the arc join. Both operate on the connected
 sheet. On a 10 mm open cube a 1 mm outward wall occupies 564.926248 mm³ with arcs and
 584 mm³ with intersecting walls. The inward wall occupies 424 mm³ for either choice.
+Before publishing a sheet result, the operation checks validity and that every face
+belongs to a solid. If a cylindrical sheet reaches its axis, its original circular rims
+identify the failure. Both checks run directly on the input and result topology.
 
 A solid offset first classifies the faces the distance would shrink to nothing, removes them from a working copy by
 extending their neighbours (`BRepAlgoAPI_Defeaturing`) and offsets that copy; a face too tightly bent in part is

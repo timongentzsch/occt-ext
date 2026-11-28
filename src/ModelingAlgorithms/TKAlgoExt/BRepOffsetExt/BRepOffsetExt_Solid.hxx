@@ -11,13 +11,30 @@
 #include <BRepOffsetExt_Parts.hxx>
 #include <BRepToolsExt_Operations.hxx>
 
+#include <optional>
+
 namespace BRepExt
 {
 
 //! An opposed pair of planar supports meets at the requested inward wall and the
 //! remaining supports still intersect there. Opening planes stay in place.
-bool planarWallContact(const TopoDS_Shape& solid, const std::vector<TopoDS_Shape>& openings,
-                       double thickness);
+bool planarWallContact(const TopoDS_Shape&              solid,
+                       const std::vector<TopoDS_Shape>& openings,
+                       double                           thickness);
+
+struct ConeCavity
+{
+  TopoDS_Shape tool;
+  TopoDS_Face  sealedOpening;
+};
+
+//! Inward cavity of a complete cone or frustum when its side closes on the axis before
+//! an axial opening. A null tool denotes an empty interior. Tracks its trimmed walls and
+//! identifies the narrow cap that the cavity provably cannot reach.
+std::optional<ConeCavity> clippedConeCavity(const TopoDS_Shape&              solid,
+                                            const std::vector<TopoDS_Shape>& openings,
+                                            double                           wall,
+                                            Lineage&                         walls);
 
 //! `solid` without the faces that an offset by `distance` shrinks to nothing, their neighbours
 //! extended over them; `solid` itself when there are none. `faces` is carried through. Fails,

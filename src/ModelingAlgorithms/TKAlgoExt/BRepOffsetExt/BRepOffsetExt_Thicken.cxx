@@ -8,13 +8,65 @@
 #include <BRepOffsetExt_Focal.hxx>
 #include <TopoDS.hxx>
 #include <GeomAlgoExt_Cancel.hxx>
+#include <BRepAdaptor_Curve.hxx>
+#include <BRepAdaptor_Surface.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
+#include <BRepCheck_Analyzer.hxx>
+#include <TopExp.hxx>
 #include <BRepOffset_MakeOffset.hxx>
 #include <BRepOffsetAPI_MakeThickSolid.hxx>
 #include <cmath>
 
 namespace BRepExt
 {
+namespace
+{
+// The cylinder's oriented normal changes its radius by exactly the signed wall.
+// Beyond the axis OCCT can return a valid but inverted skin. Name the original rims.
+void checkCylinderSweep(const TopoDS_Face& face, double thickness)
+{
+  const BRepAdaptor_Surface surface(face, false);
+  if (surface.GetType() != GeomAbs_Cylinder)
+    return;
+  const gp_Cylinder cylinder = surface.Cylinder();
+  const bool        outward  = cylinder.Direct() != (face.Orientation() == TopAbs_REVERSED);
+  if (cylinder.Radius() + (outward ? thickness : -thickness) > 0)
+    return;
+  ShapeSet edges;
+  TopExp::MapShapes(face, TopAbs_EDGE, edges);
+  std::vector<TopoDS_Shape> rims;
+  for (const auto& edge : edges)
+    if (BRepAdaptor_Curve(TopoDS::Edge(edge)).GetType() == GeomAbs_Circle)
+      rims.push_back(edge);
+  if (rims.empty())
+    rims.push_back(face);
+  fail("thicken",
+       no_solution,
+       "the thickness reaches the cylinder's axis: its circular boundaries collapse",
+       rims,
+       FailureKind::Curvature);
+}
+
+// Each face of a returned sheet offset must belong to a solid. A compound may
+// contain several solids and can also repeat a face already owned by one.
+bool solidWall(const TopoDS_Shape& shape)
+{
+  if (!TopExp_Explorer(shape, TopAbs_SOLID).More())
+    return false;
+  TopExp_Explorer loose(shape, TopAbs_FACE, TopAbs_SOLID);
+  if (loose.More())
+  {
+    ShapeSet owned;
+    for (TopExp_Explorer solids(shape, TopAbs_SOLID); solids.More(); solids.Next())
+      TopExp::MapShapes(solids.Current(), TopAbs_FACE, owned);
+    for (; loose.More(); loose.Next())
+      if (!owned.Contains(loose.Current()))
+        return false;
+  }
+  return BRepCheck_Analyzer(shape).IsValid();
+}
+} // namespace
+
 EvolutionData thicken(OcctKernel&             kernel,
                       uint32_t                id,
                       double                  thickness,
@@ -40,14 +92,20 @@ EvolutionData thickenWithJoin(OcctKernel&             kernel,
   if (join != OffsetJoin::Arc && join != OffsetJoin::Intersection)
     fail(op, invalid_input, "sheet thickening requires an arc or intersection join");
   const auto joinType = static_cast<GeomAbs_JoinType>(join);
-  if (given.ShapeType() == TopAbs_FACE || given.ShapeType() == TopAbs_SHELL)
+  const bool sheet    = !TopExp_Explorer(given, TopAbs_SOLID).More();
+  if (sheet)
     for (TopExp_Explorer faces(given, TopAbs_FACE); faces.More(); faces.Next())
-      if (focalSweep(TopoDS::Face(faces.Current()), thickness) == FocalSweep::Crosses)
+    {
+      const TopoDS_Face face = TopoDS::Face(faces.Current());
+      checkCylinderSweep(face, thickness);
+      if ((given.ShapeType() == TopAbs_FACE || given.ShapeType() == TopAbs_SHELL)
+          && focalSweep(face, thickness) == FocalSweep::Crosses)
         fail(op,
              no_solution,
              "the thickness passes a principal radius of curvature: the normal sweep folds",
-             {faces.Current()},
+             {face},
              FailureKind::Curvature);
+    }
   FaceHistory         history(op, hashes, bound);
   BRepBuilderAPI_Copy copy(given, true, false);
   Lineage             divided(given);
@@ -61,6 +119,8 @@ EvolutionData thickenWithJoin(OcctKernel&             kernel,
     checkCancelled(op);
     if (!maker.IsDone() || maker.Shape().IsNull())
       fail(op, no_solution, "the divided sheet could not be thickened");
+    if (!solidWall(maker.Shape()))
+      return thickenFailure(kernel, id, thickness);
     Lineage changed(work), walls(work);
     changed.through(maker);
     walls.images(maker);
@@ -88,6 +148,8 @@ EvolutionData thickenWithJoin(OcctKernel&             kernel,
   checkCancelled(op);
   if (!maker.IsDone() || maker.Shape().IsNull())
     fail(op, no_solution, "the body could not be thickened");
+  if (sheet && !solidWall(maker.Shape()))
+    return thickenFailure(kernel, id, thickness);
   Lineage changed(work);
   changed.throughBoth(maker);
   changed.within(maker.Shape());

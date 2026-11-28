@@ -1,5 +1,6 @@
 set(OCCT_BRepOffsetExt_FILES_LOCATION "${CMAKE_CURRENT_LIST_DIR}")
 set(OCCT_BRepOffsetExt_FILES
+  BRepOffsetExt_ConicalCavity.cxx
   BRepOffsetExt_CreasedSurface.cxx
   BRepOffsetExt_CreasedSurface.hxx
   BRepOffsetExt_Defeature.cxx
