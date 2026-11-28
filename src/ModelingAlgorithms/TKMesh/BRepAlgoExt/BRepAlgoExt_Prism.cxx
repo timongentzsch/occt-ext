@@ -63,7 +63,8 @@ bool blendConsumesPrismCap(const TopoDS_Shape&              shape,
     {
       BRepAdaptor_Surface wall(TopoDS::Face(it.Current()));
       if (wall.GetType() == GeomAbs_Plane
-          && std::abs(normal.Dot(wall.Plane().Axis().Direction())) > 1 - BRepExt::tolerance::fineAngle)
+          && std::abs(normal.Dot(wall.Plane().Axis().Direction()))
+               > 1 - BRepExt::tolerance::fineAngle)
         ++caps;
       else if (!isPrismWall(wall, normal, BRepExt::tolerance::fineAngle))
         prism = false;

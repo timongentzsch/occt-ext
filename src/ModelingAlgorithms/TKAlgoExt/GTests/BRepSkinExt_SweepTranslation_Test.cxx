@@ -126,14 +126,14 @@ TEST(BRepSkinExt, TranslationExtendsASkewExtrusionWithACurvedProfileInBothDirect
 {
   // x = 4u, y = 6u(1-u) encloses area 4 with the x axis.
   NCollection_Array1<gp_Pnt> poles(1, 3);
-  poles(1) = gp_Pnt(0, 0, 0);
-  poles(2) = gp_Pnt(2, 3, 0);
-  poles(3) = gp_Pnt(4, 0, 0);
-  const auto arch = BRepBuilderAPI_MakeEdge(new Geom_BezierCurve(poles)).Edge();
-  const auto base = BRepBuilderAPI_MakeEdge(poles(3), poles(1)).Edge();
-  const auto cap  = BRepBuilderAPI_MakeFace(BRepBuilderAPI_MakeWire(arch, base).Wire()).Face();
+  poles(1)          = gp_Pnt(0, 0, 0);
+  poles(2)          = gp_Pnt(2, 3, 0);
+  poles(3)          = gp_Pnt(4, 0, 0);
+  const auto   arch = BRepBuilderAPI_MakeEdge(new Geom_BezierCurve(poles)).Edge();
+  const auto   base = BRepBuilderAPI_MakeEdge(poles(3), poles(1)).Edge();
+  const auto   cap  = BRepBuilderAPI_MakeFace(BRepBuilderAPI_MakeWire(arch, base).Wire()).Face();
   const gp_Vec direction(1., -.7, 3.);
-  const auto body = TopoDS::Solid(BRepPrimAPI_MakePrism(cap, direction).Shape());
+  const auto   body = TopoDS::Solid(BRepPrimAPI_MakePrism(cap, direction).Shape());
   for (double travel : {-.6, 1.25})
   {
     const auto swept = BRepExt::sweepTranslation(body, direction * travel);
@@ -154,11 +154,11 @@ TEST(BRepSkinExt, AxialTranslationPreservesThroughHolesAndTheDepthOfBlindPockets
   const auto   stock = BRepPrimAPI_MakeCylinder(outer, height).Solid();
   for (double depth : {3., height})
   {
-    const gp_Ax2 bore(gp_Pnt(0, 0, height - depth), gp_Dir(0, 0, 1));
+    const gp_Ax2    bore(gp_Pnt(0, 0, height - depth), gp_Dir(0, 0, 1));
     BRepAlgoAPI_Cut cut(stock, BRepPrimAPI_MakeCylinder(bore, hole, depth + 1.).Solid());
-    const auto body = TopoDS::Solid(BRepExt::singleSolid(cut.Shape()));
-    const auto made = BRepExt::sweepTranslation(body, gp_Vec(0, 0, travel));
-    const double holeLength = depth == height ? height + travel : depth;
+    const auto      body       = TopoDS::Solid(BRepExt::singleSolid(cut.Shape()));
+    const auto      made       = BRepExt::sweepTranslation(body, gp_Vec(0, 0, travel));
+    const double    holeLength = depth == height ? height + travel : depth;
     EXPECT_TRUE(BRepCheck_Analyzer(made).IsValid());
     EXPECT_NEAR(volume(made),
                 M_PI * (outer * outer * (height + travel) - hole * hole * holeLength),

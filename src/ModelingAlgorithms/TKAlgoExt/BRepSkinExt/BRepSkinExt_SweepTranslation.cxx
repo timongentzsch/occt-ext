@@ -59,9 +59,8 @@ TopoDS_Solid extendPrism(const TopoDS_Solid& solid, const gp_Dir& motion, double
       continue;
     if (surface.GetType() != GeomAbs_Plane)
       return {};
-    auto& cap = orientedPlaneNormal(surface.Plane(), face.Orientation()).Dot(motion) > 0.
-                  ? front
-                  : back;
+    auto& cap =
+      orientedPlaneNormal(surface.Plane(), face.Orientation()).Dot(motion) > 0. ? front : back;
     if (!cap.IsNull())
       return {};
     cap = face;
@@ -71,10 +70,10 @@ TopoDS_Solid extendPrism(const TopoDS_Solid& solid, const gp_Dir& motion, double
   const auto normal = BRepAdaptor_Surface(front).Plane().Axis().Direction();
   if (!normal.IsParallel(BRepAdaptor_Surface(back).Plane().Axis().Direction(), alignment))
     return {};
-  const double incidence = normal.Dot(motion);
+  const double          incidence = normal.Dot(motion);
   const TopExp_Explorer start(back, TopAbs_VERTEX), end(front, TopAbs_VERTEX);
-  if (std::abs(incidence) <= std::sqrt(std::numeric_limits<double>::epsilon())
-      || !start.More() || !end.More())
+  if (std::abs(incidence) <= std::sqrt(std::numeric_limits<double>::epsilon()) || !start.More()
+      || !end.More())
     return {};
   const gp_Vec across(BRep_Tool::Pnt(TopoDS::Vertex(start.Current())),
                       BRep_Tool::Pnt(TopoDS::Vertex(end.Current())));
@@ -199,7 +198,9 @@ TopoDS_Shape forwardPart(const TopoDS_Face& face, const gp_Dir& motion)
     case GeomAbs_SurfaceOfExtrusion:
       if (isPrismWall(surface, motion, Precision::Angular()))
         return {};
-      fail(operation, unsupported_geometry, "The extrusion has an oblique translational silhouette");
+      fail(operation,
+           unsupported_geometry,
+           "The extrusion has an oblique translational silhouette");
     case GeomAbs_BezierSurface:
     case GeomAbs_BSplineSurface: {
       gp_Dir     outward;

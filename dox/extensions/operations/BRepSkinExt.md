@@ -49,10 +49,10 @@ part of each trimmed face. B-spline and Bézier carriers can also supply a plana
 their entire control net lies in its tangent plane to roundoff. For a transverse ring torus,
 the sign of the normal flux factors into two cosines. The resulting forward patches have
 exact circular boundaries at constant surface parameters. For axial motion the torus
-equator divides it into two parts. Inner wires and reversed
-boundary orientations participate in the same construction. Other carriers and oblique
-toroidal motion report an unsupported geometry error. The zero vector
-returns the original solid. Positive travel must exceed OCCT's prism construction tolerance.
+equator divides it into two parts. A wall extruded parallel to the motion contributes no
+forward area. The construction respects inner wires and reversed boundary orientations.
+Other carriers and oblique toroidal motion report an unsupported geometry error. The zero
+vector returns the original solid. Positive travel must exceed OCCT's prism construction tolerance.
 [Public C++ declaration](../../../src/ModelingAlgorithms/TKAlgoExt/BRepSkinExt/BRepSkinExt_SweepTranslation.hxx) ·
 [Sweep contact condition, Adsul, Machchhar and Sohoni](https://arxiv.org/abs/1305.7351)
 
