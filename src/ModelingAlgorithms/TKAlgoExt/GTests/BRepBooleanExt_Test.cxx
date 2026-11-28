@@ -15,6 +15,7 @@
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <GC_MakeCircle.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
+#include <BRepPrimAPI_MakeSphere.hxx>
 
 #include <gtest/gtest.h>
 
@@ -41,6 +42,39 @@ TopoDS_Shape combine(BRepExt::Select     operation,
 }
 
 } // namespace
+
+// Four equal balls centred on a regular tetrahedron of edge r. The two-ball lens and
+// the four spherical patches have independent closed-form measurements. Changing the
+// tetrahedron's frame moves its vertices relative to the spherical seams and poles.
+TEST(BRepBooleanExt, SuccessiveSphereIntersectionsPreserveSphericalPatches)
+{
+  const double theta = std::acos(1. / 3.);
+  const auto   check = [&](double r, const gp_Ax2& frame) {
+    SCOPED_TRACE(r);
+    const auto ball = [&](double x, double y, double z) -> TopoDS_Shape {
+      const gp_Pnt p =
+        frame.Location().Translated((gp_Vec(frame.XDirection()) * x + gp_Vec(frame.YDirection()) * y
+                                     + gp_Vec(frame.Direction()) * z)
+                                    * r);
+      return BRepPrimAPI_MakeSphere(p, r).Shape();
+    };
+    const auto intersect = BRepExt::Select::Intersection;
+    auto       solid     = combine(intersect, ball(0, 0, 0), ball(1, 0, 0));
+    EXPECT_NEAR(volume(solid), 5 * M_PI * r * r * r / 12, 1e-6 * r * r * r);
+    solid = combine(intersect, solid, ball(.5, std::sqrt(3.) / 2, 0));
+    solid = combine(intersect, solid, ball(.5, std::sqrt(3.) / 6, std::sqrt(2. / 3.)));
+    EXPECT_TRUE(BRepExt::invalidity(solid).empty());
+    EXPECT_NEAR(volume(solid),
+                (3 * std::sqrt(2.) + 32 * M_PI - 81 * theta) * r * r * r / 12,
+                1e-6 * r * r * r);
+    GProp_GProps properties;
+    BRepGProp::SurfaceProperties(solid, properties, 1e-9);
+    EXPECT_NEAR(properties.Mass(), (8 * M_PI - 18 * theta) * r * r, 1e-6 * r * r);
+  };
+  EXPECT_NO_THROW(check(10., gp_Ax2(gp_Pnt(0, 0, 0), gp::DZ(), gp::DX())));
+  EXPECT_NO_THROW(check(2.5, gp_Ax2(gp_Pnt(17, -8, 9), gp_Dir(2, -3, 4))));
+  EXPECT_NO_THROW(check(31., gp_Ax2(gp_Pnt(-72, 51, -46), gp_Dir(-3, 1, 2))));
+}
 
 // Two cylinders of radius r with perpendicular, intersecting axes meet in the Steinmetz solid, of
 // volume 16 r^3 / 3 (Archimedes). Its edges are two ellipses where the surfaces cross; a Boolean

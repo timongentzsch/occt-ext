@@ -431,6 +431,13 @@ struct Skin
   TopoDS_Face                                face;
   Bnd_Box                                    box;
   std::unique_ptr<IntCurvesFace_Intersector> hits;
+
+  void intersect(const gp_Lin& line, double first)
+  {
+    if (!hits)
+      hits = std::make_unique<IntCurvesFace_Intersector>(face, Precision::Confusion());
+    hits->Perform(line, first, RealLast());
+  }
 };
 
 struct Lump
@@ -451,20 +458,18 @@ const gp_Dir kOutlooks[] = {gp_Dir(0.5377, 0.2939, 0.7903),
 //! nothing, and another direction is taken, from `turn` on. Only faces whose boxes the line
 //! goes through are asked; OpenCascade's own classifier prepares every face of the solid
 //! first, which on a body of spline faces took longer than the Boolean.
-TopAbs_State stateAgainst(Lump& lump, const gp_Pnt& point, double reach, int turn)
+TopAbs_State stateAgainst(std::vector<Skin>& faces, const gp_Pnt& point, double reach, int turn)
 {
   for (int tried = 0; tried < 4; ++tried)
   {
     const gp_Lin line(point, kOutlooks[(turn + tried) % 4]);
     int          crossings = 0;
     bool         on = false, unclear = false;
-    for (auto& skin : lump.skin)
+    for (auto& skin : faces)
     {
       if (skin.box.IsOut(line))
         continue;
-      if (!skin.hits)
-        skin.hits = std::make_unique<IntCurvesFace_Intersector>(skin.face, Precision::Confusion());
-      skin.hits->Perform(line, -reach, RealLast());
+      skin.intersect(line, -reach);
       if (!skin.hits->IsDone())
       {
         unclear = true;
@@ -719,7 +724,7 @@ TopAbs_State stateAgainst(Operand&      operand,
     {
       if (lump.box.IsOut(here))
         continue;
-      const auto state = stateAgainst(lump, point, reach, turn);
+      const auto state = stateAgainst(lump.skin, point, reach, turn);
       if (state == TopAbs_IN)
         return TopAbs_IN;
       if (state != TopAbs_OUT)
@@ -777,8 +782,9 @@ bool pointOn(const TopoDS_Shape& element, const Handle(IntTools_Context)& contex
 }
 
 //! A point inside a solid cell and how deep it is: from a point of one of its faces, straight
-//! in, half way to the first thing the cell has there. The count of what the line meets must
-//! be odd, or the line was not going in (a cell thinner than `floor`, or a grazing line).
+//! in, half way to the first boundary. A transverse ray must cross an odd number of faces.
+//! A hit on a shared rim or a tangent does not determine parity; classify the midpoint
+//! against the cell from an independent direction instead.
 bool pointInside(const TopoDS_Shape&             cell,
                  double                          floor,
                  const Handle(IntTools_Context)& context,
@@ -793,16 +799,19 @@ bool pointInside(const TopoDS_Shape&             cell,
     std::vector<Skin> faces;
     for (TopExp_Explorer it(cell, TopAbs_FACE); it.More(); it.Next())
     {
+      const auto way = it.Current().Orientation();
+      if (way != TopAbs_FORWARD && way != TopAbs_REVERSED)
+        continue;
       faces.emplace_back();
       faces.back().face = TopoDS::Face(it.Current());
       BRepBndLib::Add(it.Current(), faces.back().box, false);
     }
     int tried = 0;
-    for (TopExp_Explorer it(cell, TopAbs_FACE); it.More() && tried < kInsideTries; it.Next())
+    for (const auto& start : faces)
     {
-      const auto face = TopoDS::Face(it.Current());
-      if (face.Orientation() != TopAbs_FORWARD && face.Orientation() != TopAbs_REVERSED)
-        continue;
+      if (tried == kInsideTries)
+        break;
+      const auto& face = start.face;
       gp_Pnt   from;
       gp_Pnt2d uv;
       if (BOPTools_AlgoTools3D::PointInFace(face, from, uv, context) != 0)
@@ -820,26 +829,32 @@ bool pointInside(const TopoDS_Shape&             cell,
       const gp_Lin line(from, gp_Dir(outward.Reversed()));
       int          crossings = 0;
       double       nearest   = RealLast();
+      bool         complete = true, ambiguous = false;
       for (auto& skin : faces)
       {
         if (skin.box.IsOut(line))
           continue;
-        if (!skin.hits)
-          skin.hits =
-            std::make_unique<IntCurvesFace_Intersector>(skin.face, Precision::Confusion());
-        skin.hits->Perform(line, floor, RealLast());
+        skin.intersect(line, floor);
         if (!skin.hits->IsDone())
-          continue; // as IntCurvesFace_ShapeIntersector counts it: no points
+        {
+          complete = false;
+          break;
+        }
         crossings += skin.hits->NbPnt();
         for (int i = 1; i <= skin.hits->NbPnt(); ++i)
+        {
           nearest = std::min(nearest, skin.hits->WParameter(i));
+          ambiguous |=
+            skin.hits->State(i) != TopAbs_IN || skin.hits->Transition(i) == IntCurveSurface_Tangent;
+        }
       }
-      if (crossings % 2 == 0)
+      if (!complete || crossings == 0 || nearest / 2 <= depth)
         continue;
-      if (nearest / 2 <= depth)
+      const gp_Pnt midpoint = from.Translated(gp_Vec(line.Direction()) * (nearest / 2));
+      if (ambiguous ? stateAgainst(faces, midpoint, floor, 0) != TopAbs_IN : crossings % 2 == 0)
         continue;
       depth = nearest / 2;
-      point = from.Translated(gp_Vec(gp_Dir(outward.Reversed())) * depth);
+      point = midpoint;
       if (depth > 1000 * floor)
         break; // deep enough; no need to look for deeper
     }
