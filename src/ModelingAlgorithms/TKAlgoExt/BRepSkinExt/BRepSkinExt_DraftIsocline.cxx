@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
 
 #include <GeomAlgoExt_ModelTolerance.hxx>
-#include <BRepAlgoExt_Tolerance.hxx>
 // Draft of walls that OpenCascade's draft does not take (BRepOffsetAPI_DraftAngle inclines
 // planes, cylinders and cones only): a wall along a spline, or along any curve.
 //
@@ -47,9 +46,9 @@
 #include <Geom_BSplineSurface.hxx>
 #include <Geom_OffsetCurve.hxx>
 #include <Geom_TrimmedCurve.hxx>
-#include <NCollection_IndexedDataMap.hxx>
+#include <NCollection_Map.hxx>
 #include <ShapeUpgrade_UnifySameDomain.hxx>
-#include <TopExp.hxx>
+#include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 #include <gp_Pln.hxx>
@@ -82,7 +81,6 @@ constexpr double isoclineAngle = 1e-5;
 //! side of the curve that the wall faces.
 struct Wall
 {
-  TopoDS_Face        face;
   Handle(Geom_Curve) curve;             // at `low`, in a plane across the pull direction
   double             low = 0, high = 0; // heights over the neutral plane
   double             side   = 1;        // the wall faces along side * (tangent x pull)
@@ -99,7 +97,6 @@ double heightOf(const gp_Pnt& point, const gp_Pln& neutral, const gp_Dir& pull)
 Wall wallOf(const TopoDS_Face& face, const gp_Pln& neutral, const gp_Dir& pull, double tolerance)
 {
   Wall wall;
-  wall.face = face;
   const BRepAdaptor_Surface surface(face);
   gp_Dir                    outward;
   for (int i = 0; i < 5; i++)
@@ -277,7 +274,6 @@ struct Ruled
 {
   Handle(Geom_Surface) surface;
   bool                 alongU = true; // the curve runs along u, the height along v
-  double               from = 0, to = 0;
 
   //! The (u, v) limits of the piece between the heights a and b of a surface that spans z0 to z1.
   TopoDS_Face piece(double z0, double z1, double a, double b) const

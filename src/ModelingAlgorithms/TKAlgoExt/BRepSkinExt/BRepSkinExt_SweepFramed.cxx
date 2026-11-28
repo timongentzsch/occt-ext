@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
 
 #include <GeomAlgoExt_ModelTolerance.hxx>
-#include <BRepAlgoExt_Tolerance.hxx>
 #include <BRepToolsExt_GeomUtil.hxx>
 #include <BRepToolsExt_Checks.hxx>
 #include <GeomAlgoExt_Cancel.hxx>
@@ -358,7 +357,6 @@ class FramedSweep
 {
 public:
   FramedSweep(OcctKernel&                  kernel,
-              const TopoDS_Shape&          profile,
               const TopoDS_Wire&           profileWire,
               const TopoDS_Wire&           spineWire,
               double                       twist,
@@ -366,12 +364,9 @@ public:
               const std::vector<uint32_t>& guideIds,
               GuideMethod                  method,
               double                       tolerance)
-      : kernel(kernel),
-        profile(profile),
-        profileWire(profileWire),
+      : profileWire(profileWire),
         twist(twist),
         scale(scale),
-        guideIds(guideIds),
         method(method),
         tolerance(tolerance),
         pieces(piecesOf(spineWire))
@@ -379,7 +374,7 @@ public:
     if (pieces.empty())
       fail(op, invalid_input, "the path has no edges");
     placeProfile();
-    const auto   interval = followGuides();
+    const auto   interval = followGuides(kernel, guideIds);
     const double home     = station.piece + station.x;
     for (size_t k = 0; k < pieces.size(); ++k)
     {
@@ -426,7 +421,7 @@ private:
   void checkSmoothPath();
 
   //! The guides, and where each crosses the plane of the profile's station.
-  std::array<double, 2> followGuides();
+  std::array<double, 2> followGuides(OcctKernel& kernel, const std::vector<uint32_t>& guideIds);
 
   double xOf(size_t s, int j) const;
 
@@ -476,11 +471,8 @@ private:
   //! world's.
   void endMaps();
 
-  OcctKernel&                  kernel;
-  const TopoDS_Shape&          profile;
   const TopoDS_Wire&           profileWire;
   const double                 twist, scale;
-  const std::vector<uint32_t>& guideIds;
   const GuideMethod            method;
   const double                 tolerance;
   const std::vector<Piece>     pieces;
@@ -492,7 +484,6 @@ private:
   size_t                       stationStretch = 0;
   std::vector<ProfileCurve>    curves;
   double                       reach         = 0;
-  bool                         closedProfile = false;
   std::vector<std::unique_ptr<BRepAdaptor_CompCurve>> guides;
   std::vector<double>                                 crossings;
   double                   twistWeight = 0; // how far a share of the twist moves a point
@@ -539,7 +530,6 @@ void FramedSweep::placeProfile()
   }
   if (curves.empty() || reach <= 0)
     fail(op, invalid_input, "the profile has no size");
-  closedProfile = BRep_Tool::IsClosed(profileWire);
 }
 
 void FramedSweep::checkSmoothPath()
@@ -557,7 +547,8 @@ void FramedSweep::checkSmoothPath()
   }
 }
 
-std::array<double, 2> FramedSweep::followGuides()
+std::array<double, 2> FramedSweep::followGuides(OcctKernel& kernel,
+                                                const std::vector<uint32_t>& guideIds)
 {
   std::array<double, 2> interval = {0., double(pieces.size())};
   const double          home     = station.piece + station.x;
@@ -971,7 +962,6 @@ void FramedSweep::checkCubic(int stations, bool& near, bool& forward) const
 
 void FramedSweep::makeFaces(int stations)
 {
-  faces.clear();
   for (size_t k = 0; k < pieces.size(); ++k)
   {
     const size_t     from = firstStretch[k], to = firstStretch[k + 1];
@@ -1110,14 +1100,14 @@ bool FramedSweep::capFaces(bool solid)
 {
   // Flat ends close a closed profile into a solid.
   bool capped = false;
-  if (solid && closedProfile)
+  if (solid && BRep_Tool::IsClosed(profileWire))
   {
     std::vector<TopoDS_Face> caps;
     for (const auto& [linear, shift] : ends)
     {
       // A copy first: a profile that is carried nowhere would be put into the cap as it
       // is, which marks the caller's own wire as part of something.
-      const TopoDS_Shape copy = BRepBuilderAPI_Copy(profile).Shape();
+      const TopoDS_Shape copy = BRepBuilderAPI_Copy(profileWire).Shape();
       // Turned and scaled alike in every direction, the profile's curves keep their kind;
       // three guides may stretch it more one way than another.
       const gp_Mat square  = linear.Transposed() * linear;
@@ -1178,7 +1168,7 @@ TopoDS_Shape FramedSweep::sewn(bool capped)
       fail(op, no_solution, "the sweep's faces did not close into a solid");
     BRepBuilderAPI_MakeSolid solid(TopoDS::Shell(shells.Current()));
     shells.Next();
-    if (shells.More() || !solid.IsDone())
+    if (shells.More())
       fail(op, no_solution, "the sweep's faces did not close into one solid");
     TopoDS_Solid body = solid.Solid();
     BRepLib::OrientClosedSolid(body);
@@ -1229,8 +1219,7 @@ EvolutionData sweepFramed(OcctKernel&                  kernel,
   if (BRep_Tool::IsClosed(spineWire))
     fail(op, unsupported_geometry, "a closed path is not swept with frames of our own");
 
-  FramedSweep
-    sweep(kernel, profile, profileWire, spineWire, twist, scale, guideIds, method, tolerance);
+  FramedSweep sweep(kernel, profileWire, spineWire, twist, scale, guideIds, method, tolerance);
   sweep.build();
   const bool capped = sweep.capFaces(solid);
   return stored(kernel, sweep.sewn(capped));

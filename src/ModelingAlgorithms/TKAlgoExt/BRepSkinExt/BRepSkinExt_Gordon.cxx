@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
 
 #include <GeomAlgoExt_ModelTolerance.hxx>
-#include <BRepAlgoExt_Tolerance.hxx>
 #include <BRepToolsExt_Checks.hxx>
 #include <BRepToolsExt_Operations.hxx>
 #include <GeomAlgoExt_Cancel.hxx>
@@ -13,7 +12,6 @@
 #include <GeomAdaptor_Curve.hxx>
 #include <GeomLProp_CLProps.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
-#include <GCPnts_UniformAbscissa.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepFill_CompatibleWires.hxx>
@@ -283,8 +281,6 @@ void certify(const Handle(Geom_BSplineSurface)&            surface,
   // cannot distribute samples over a nonuniform parameter domain.
   // These samples are rejection witnesses; interval regularity is checked below.
   {
-    double u0, u1, v0, v1;
-    surface->Bounds(u0, u1, v0, v1);
     const auto samples = [](const auto& knots) {
       std::vector<double> result;
       const double        full = knots.Last() - knots.First();
@@ -1218,13 +1214,12 @@ Handle(Geom_BSplineSurface) GordonNet::netSurface()
         guideParams.ChangeAt(i, j)   = at[i][j].onSecond;
       }
     gordon.Init(profileList, guideList, profileParams, guideParams, tolerance);
+    gordon.SetApproximationMode(GeomFill_Gordon::ApproximationMode::ExactOnly);
     gordon.Perform();
-    if (!gordon.IsDone() || gordon.Surface().IsNull())
+    if (!gordon.IsDone())
       fail(op,
            no_solution,
            std::string("no surface through the profiles and guides: ") + said(gordon.Status()));
-    if (gordon.IsApproximate())
-      fail(op, no_solution, "the surface through the profiles and guides is only approximate");
     surface = gordon.Surface();
   }
   return surface;
@@ -1269,10 +1264,7 @@ EvolutionData skinGordon(OcctKernel&                  kernel,
     TopExp_Explorer shell(sewing.SewedShape(), TopAbs_SHELL);
     if (!shell.More() || !BRep_Tool::IsClosed(shell.Current()))
       fail(op, no_solution, "the skin and its two ends do not close into a solid");
-    BRepBuilderAPI_MakeSolid made(TopoDS::Shell(shell.Current()));
-    if (!made.IsDone())
-      fail(op, no_solution, "the skin and its two ends do not close into a solid");
-    TopoDS_Solid body = made.Solid();
+    TopoDS_Solid body = BRepBuilderAPI_MakeSolid(TopoDS::Shell(shell.Current())).Solid();
     BRepLib::OrientClosedSolid(body);
     result = body;
   }
@@ -2012,10 +2004,7 @@ TopoDS_Shape closedSkin(BRepBuilderAPI_Sewing& sewing, bool solid)
     return shell;
   if (BRepCheck_Shell(shell).Closed() != BRepCheck_NoError)
     fail(skinOp, no_solution, "the skin and its ends leave an open shell");
-  BRepBuilderAPI_MakeSolid made(shell);
-  if (!made.IsDone())
-    fail(skinOp, no_solution, "the skin and its ends do not close into a solid");
-  TopoDS_Solid body = made.Solid();
+  TopoDS_Solid body = BRepBuilderAPI_MakeSolid(shell).Solid();
   if (!BRepLib::OrientClosedSolid(body) || !BRepCheck_Analyzer(body).IsValid())
     fail(skinOp, no_solution, "the skin does not bound a valid oriented solid");
   return body;

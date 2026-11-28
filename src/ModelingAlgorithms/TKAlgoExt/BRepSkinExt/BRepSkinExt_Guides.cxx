@@ -1,35 +1,23 @@
 // Copyright (c) 2026 Timon Gentzsch
 // SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
 
-#include <GeomAlgoExt_ModelTolerance.hxx>
-#include <BRepAlgoExt_Tolerance.hxx>
 #include <BRepToolsExt_Checks.hxx>
 #include <BRepToolsExt_Operations.hxx>
 #include <GeomAlgoExt_CubicThrough.hxx>
 #include <BRepSurfaceExt_Tools.hxx>
-#include <BRepAdaptor_CompCurve.hxx>
-#include <BOPAlgo_ArgumentAnalyzer.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
-#include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_FindPlane.hxx>
 #include <BRep_Builder.hxx>
 #include <TopoDS_Compound.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
-#include <BRepBuilderAPI_Transform.hxx>
 #include <BRepCheck_Analyzer.hxx>
-#include <BRepGProp.hxx>
 #include <BRepOffsetAPI_MakeFilling.hxx>
-#include <BRepOffsetAPI_ThruSections.hxx>
-#include <GProp_GProps.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Wire.hxx>
 #include <cmath>
-#include <gp_Pln.hxx>
-#include <gp_Ax3.hxx>
-#include <GCPnts_AbscissaPoint.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRep_Tool.hxx>
@@ -38,6 +26,8 @@
 #include <Geom_TrimmedCurve.hxx>
 #include <GeomConvert.hxx>
 #include <GeomAPI_ProjectPointOnCurve.hxx>
+#include <GeomAPI_PointsToBSplineSurface.hxx>
+#include <NCollection_Array2.hxx>
 #include <BSplCLib.hxx>
 #include <Bnd_Box.hxx>
 #include <ShapeAnalysis_Surface.hxx>
@@ -49,6 +39,8 @@ namespace BRepExt
 {
 namespace
 {
+constexpr const char* op = "skinGuides";
+
 //! An edge's curve as a spline from 0 to 1, run the other way where `reversed`.
 Handle(Geom_BSplineCurve) unitCurve(const TopoDS_Edge& edge, bool reversed)
 {
@@ -97,7 +89,6 @@ std::function<gp_Pnt(double)> pointOn(const TopoDS_Edge& edge, bool back)
 
 //! The jet of the support along a profile at a share of it, or nothing where nothing is asked.
 std::function<SurfaceJet(double)> jetsOf(OcctKernel& kernel,
-                                         const char* op,
                                          uint32_t    edgeId,
                                          uint32_t    faceId,
                                          int         order,
@@ -107,7 +98,7 @@ std::function<SurfaceJet(double)> jetsOf(OcctKernel& kernel,
     return {};
   const auto boundary = surfacing::boundaryOf(kernel, op, edgeId, faceId);
   const bool flipped  = (boundary.edge.Orientation() == TopAbs_REVERSED) != back;
-  return [boundary, flipped, op](double u) { return boundary.jet(op, flipped ? 1 - u : u); };
+  return [boundary, flipped](double u) { return boundary.jet(op, flipped ? 1 - u : u); };
 }
 
 //! How the surface leaves a profile at u: the guides' way there, in the support's plane, with
@@ -149,8 +140,7 @@ Handle(Geom_BSplineCurve) splineOf(const std::vector<gp_Pnt>& values,
 //! of poles, to the tolerance: over a span of 1 of the guides' parameter these are lengths.
 //! `a1`, `a2` (`b1`, `b2`) are the first and second derivatives across at the first (last)
 //! profile, `onA` and `onB` the profiles.
-void leavingFields(const char*                              op,
-                   const Handle(Geom_BSplineCurve)&         guideA,
+void leavingFields(const Handle(Geom_BSplineCurve)&         guideA,
                    const Handle(Geom_BSplineCurve)&         guideB,
                    const Handle(Geom_BSplineCurve)&         rimA,
                    const Handle(Geom_BSplineCurve)&         rimB,
@@ -318,7 +308,6 @@ Handle(Geom_BSplineSurface) sumOfSkins(const Handle(Geom_BSplineCurve)& onA,
 //! What comes back is held to the supports apart from how it was made: G1 or G2 to the faces
 //! along the first and the last profile, where asked.
 void measureSupports(OcctKernel&        kernel,
-                     const char*        op,
                      const TopoDS_Face& face,
                      uint32_t           firstEdge,
                      uint32_t           lastEdge,
@@ -363,7 +352,6 @@ void measureSupports(OcctKernel&        kernel,
 //! supports give the plane and the bend, the guides how fast the surface leaves. Between flat
 //! supports this is the guide swept straight across.
 TopoDS_Face guidedSum(OcctKernel&                  kernel,
-                      const char*                  op,
                       const std::vector<uint32_t>& edges,
                       uint32_t                     firstFace,
                       uint32_t                     lastFace,
@@ -384,11 +372,10 @@ TopoDS_Face guidedSum(OcctKernel&                  kernel,
     startOf(last).Distance(guideA->EndPoint()) > endOf(last).Distance(guideA->EndPoint());
   const auto rimA = unitCurve(first, firstBack), rimB = unitCurve(last, lastBack);
   const auto rimPointA = pointOn(first, firstBack), rimPointB = pointOn(last, lastBack);
-  const auto jetsA = jetsOf(kernel, op, edges[0], firstFace, firstOrder, firstBack),
-             jetsB = jetsOf(kernel, op, edges[1], lastFace, lastOrder, lastBack);
+  const auto jetsA = jetsOf(kernel, edges[0], firstFace, firstOrder, firstBack),
+             jetsB = jetsOf(kernel, edges[1], lastFace, lastOrder, lastBack);
   Handle(Geom_BSplineCurve) a1, a2, b1, b2, onA, onB;
-  leavingFields(op,
-                guideA,
+  leavingFields(guideA,
                 guideB,
                 rimA,
                 rimB,
@@ -408,7 +395,6 @@ TopoDS_Face guidedSum(OcctKernel&                  kernel,
   const TopoDS_Face face =
     surfacing::makeFace(op, sumOfSkins(onA, a1, a2, b1, b2, onB, guideA, guideB), tolerance);
   measureSupports(kernel,
-                  op,
                   face,
                   edges[0],
                   edges[1],
@@ -442,16 +428,10 @@ Handle(Geom_BSplineSurface) gordonSurface(OcctKernel&                  kernel,
   const std::vector<uint32_t> profiles(edges.begin(), edges.begin() + long(last) + 1),
     guides(edges.begin() + long(last) + 1, edges.end());
   const uint32_t netId = skinGordon(kernel, profiles, guides, false, tolerance).resultId;
-  TopoDS_Face    net;
-  for (TopExp_Explorer it(get(kernel, netId), TopAbs_FACE); it.More(); it.Next())
-    net = TopoDS::Face(it.Current());
+  const TopoDS_Face net = TopoDS::Face(get(kernel, netId));
   release(kernel, netId);
-  if (net.IsNull())
-    return {};
   Handle(Geom_BSplineSurface) surface =
     Handle(Geom_BSplineSurface)::DownCast(BRep_Tool::Surface(net)->Copy());
-  if (surface.IsNull())
-    return {};
   // Weights that differ from one by rounding only (GeomFill_Gordon's exact reparametrization
   // leaves some) move no pole by more than a hundredth of the tolerance when dropped.
   if (surface->IsURational() || surface->IsVRational())
@@ -545,7 +525,6 @@ double reachAcross(OcctKernel&                        kernel,
 //! turns the way out into the support's tangent plane and, at G2, sets the bend, and is nothing
 //! to the second derivative at `width`. Null where it is not C2 there.
 Handle(Geom_BSplineSurface) endCorrection(OcctKernel&                        kernel,
-                                          const char*                        op,
                                           const Handle(Geom_BSplineSurface)& surface,
                                           uint32_t                           edgeId,
                                           uint32_t                           faceId,
@@ -556,7 +535,6 @@ Handle(Geom_BSplineSurface) endCorrection(OcctKernel&                        ker
 {
   const auto   boundary = surfacing::boundaryOf(kernel, op, edgeId, faceId);
   const double v        = atStart ? 0 : 1;
-  const int    asked    = order;
   // The move of the way out and of the bend at u, both along the support's normal there.
   const auto moves = [&](double u) {
     gp_Pnt p;
@@ -566,7 +544,7 @@ Handle(Geom_BSplineSurface) endCorrection(OcctKernel&                        ker
     const double f   = onRim.NbPoints() > 0 ? onRim.LowerDistanceParameter() : boundary.first;
     const auto   jet = boundary.jet(op, (f - boundary.first) / (boundary.last - boundary.first));
     const gp_Vec d1  = sv - jet.n * sv.Dot(jet.n);
-    const gp_Vec d2  = asked >= 2 ? jet.n * (jet.curvature(d1, d1) - svv.Dot(jet.n)) : gp_Vec();
+    const gp_Vec d2  = order >= 2 ? jet.n * (jet.curvature(d1, d1) - svv.Dot(jet.n)) : gp_Vec();
     return std::pair{d1 - sv, d2};
   };
   const auto start      = moves(0);
@@ -672,7 +650,6 @@ void addCorrections(const Handle(Geom_BSplineSurface)&              surface,
 }
 
 TopoDS_Face guidedNet(OcctKernel&                  kernel,
-                      const char*                  op,
                       const std::vector<uint32_t>& edges,
                       uint32_t                     firstFace,
                       uint32_t                     lastFace,
@@ -695,7 +672,7 @@ TopoDS_Face guidedNet(OcctKernel&                  kernel,
     if (!(width > Precision::PConfusion()))
       return {};
     const auto correction =
-      endCorrection(kernel, op, surface, edgeId, faceId, order, atStart, width, tolerance);
+      endCorrection(kernel, surface, edgeId, faceId, order, atStart, width, tolerance);
     if (correction.IsNull())
       return {};
     corrections.push_back(correction);
@@ -703,7 +680,6 @@ TopoDS_Face guidedNet(OcctKernel&                  kernel,
   addCorrections(surface, corrections);
   const TopoDS_Face face = surfacing::makeFace(op, surface, tolerance);
   measureSupports(kernel,
-                  op,
                   face,
                   edges[0],
                   edges[last],
@@ -725,7 +701,6 @@ EvolutionData skinGuides(OcctKernel&                  kernel,
                          int                          lastOrder,
                          double                       tolerance)
 {
-  const char* op = "skinGuides";
   if (edges.size() < 4 || firstOrder < 0 || firstOrder > 2 || lastOrder < 0 || lastOrder > 2
       || !std::isfinite(tolerance) || tolerance <= 0)
     fail(op,
@@ -752,7 +727,7 @@ EvolutionData skinGuides(OcctKernel&                  kernel,
       fail(op, invalid_input, "G1/G2 requires an adjacent support face");
     return stored(
       kernel,
-      guidedSum(kernel, op, edges, firstFace, lastFace, firstOrder, lastOrder, tolerance));
+      guidedSum(kernel, edges, firstFace, lastFace, firstOrder, lastOrder, tolerance));
   }
   for (int i = 0; i < int(edges.size()); ++i)
   {
@@ -796,7 +771,7 @@ EvolutionData skinGuides(OcctKernel&                  kernel,
     attemptedNetwork = true;
     try
     {
-      return guidedNet(kernel, op, edges, firstFace, lastFace, firstOrder, lastOrder, tolerance);
+      return guidedNet(kernel, edges, firstFace, lastFace, firstOrder, lastOrder, tolerance);
     }
     catch (const Failure&)
     {
@@ -836,14 +811,7 @@ EvolutionData skinGuides(OcctKernel&                  kernel,
     throw;
   }
 }
-} // namespace BRepExt
 
-#include <GeomAPI_PointsToBSplineSurface.hxx>
-#include <Geom_BSplineSurface.hxx>
-#include <NCollection_Array2.hxx>
-
-namespace BRepExt
-{
 EvolutionData skinPeriodic(OcctKernel& kernel, const std::vector<uint32_t>& ids, double tolerance)
 {
   const char* op = "skinPeriodic";

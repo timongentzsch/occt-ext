@@ -9,7 +9,6 @@
 #include <BRepToolsExt_History.hxx>
 #include <BRepOffsetExt_SewHistory.hxx>
 #include <GeomAlgoExt_ModelTolerance.hxx>
-#include <BRepAlgoExt_Tolerance.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepBuilderAPI_Sewing.hxx>

@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
 
 #include <GeomAlgoExt_ModelTolerance.hxx>
-#include <BRepAlgoExt_Tolerance.hxx>
 #include <BRepToolsExt_GeomUtil.hxx>
 // draftFaces: taper faces for mould release.
 //
@@ -21,7 +20,6 @@
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepPrimAPI_MakeCone.hxx>
-#include <BRepPrimAPI_MakeCylinder.hxx>
 #include <TopExp.hxx>
 #include <NCollection_IndexedDataMap.hxx>
 #include <gp_Cylinder.hxx>
