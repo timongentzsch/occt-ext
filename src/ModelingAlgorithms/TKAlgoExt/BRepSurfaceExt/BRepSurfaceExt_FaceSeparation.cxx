@@ -206,13 +206,13 @@ std::pair<Patch, Patch> split(const Patch& a, bool alongU, double t)
   return {lo, hi};
 }
 
-// The part of `a` over [from, to] of its parameter along u or v.
-Patch piece(const Patch& a, bool alongU, double from, double to)
+// The part of a chart row over [from, to] along v.
+Patch piece(const Patch& a, double from, double to)
 {
   if (from <= 0 && to >= 1)
     return a;
-  auto head = to >= 1 ? a : split(a, alongU, to).first;
-  return from <= 0 ? head : split(head, alongU, from / to).second;
+  auto head = to >= 1 ? a : split(a, false, to).first;
+  return from <= 0 ? head : split(head, false, from / to).second;
 }
 
 // Whether the patch's poles spread more along u than along v.
@@ -450,7 +450,7 @@ struct Side
 {
   TopoDS_Edge edge;
   int         side  = -1;
-  double      scale = 0, offset = 0, first = 0, last = 0;
+  double      scale = 0, offset = 0;
 };
 
 struct FaceData
@@ -491,7 +491,7 @@ std::optional<Side> sideOf(const TopoDS_Edge& edge, const FaceData& f)
   const gp_Pnt2d at    = line->Location();
   const gp_Dir2d along = line->Direction();
   const double   du = 1e-9 * (1 + std::abs(f.u1 - f.u0)), dv = 1e-9 * (1 + std::abs(f.v1 - f.v0));
-  Side           s{edge, -1, 0, 0, first, last};
+  Side           s{edge};
   if (std::abs(along.X()) < 1e-12)
   {
     if (std::abs(at.X() - f.u0) <= du)
@@ -737,9 +737,8 @@ double finestOf(const FaceData& a, const FaceData& b, double gap)
 
 struct Cell
 {
-  Patch                      patch;
-  int                        face = 0;
-  std::optional<Derivatives> derivatives;
+  Patch       patch;
+  Derivatives derivatives;
   // Unique to the cell as it stands: a halved cell's halves are new ones.
   long id = next();
 
@@ -767,19 +766,12 @@ struct Chart
   int row(int r) const { return wrapT ? (r % rows + rows) % rows : r; }
 };
 
-// A cell halved at its middle along s or t, its derivatives carried over where it has them.
+// Carry the derivative bounds through the same cut as the patch.
 std::pair<Cell, Cell> halvesOf(const Cell& cell, bool alongS)
 {
-  auto [a, b] = split(cell.patch, alongS, .5);
-  Cell one{std::move(a), cell.face, {}, Cell::next()},
-    two{std::move(b), cell.face, {}, Cell::next()};
-  if (cell.derivatives)
-  {
-    auto [da, db]   = halves(*cell.derivatives, one.patch, two.patch, alongS);
-    one.derivatives = std::move(da);
-    two.derivatives = std::move(db);
-  }
-  return {std::move(one), std::move(two)};
+  auto [a, b]   = split(cell.patch, alongS, .5);
+  auto [da, db] = halves(cell.derivatives, a, b, alongS);
+  return {Cell{std::move(a), std::move(da)}, Cell{std::move(b), std::move(db)}};
 }
 
 // How wide a column is: the longest chord across one of its cells.
@@ -875,28 +867,25 @@ struct BlockBound
   double lambda = 0, norm = 0, jump = 0, speedS = 0;
 };
 
-BlockBound block(Chart& chart, int c, int r, long& work)
+BlockBound block(const Chart& chart, int c, int r, long& work)
 {
-  BlockBound                      out;
-  std::vector<std::array<int, 3>> cells; // chart column, row, and the offset along s
-  const int                       cs = chart.wrapS || c + 1 < chart.columns ? 2 : 1,
-            rs                       = chart.wrapT || r + 1 < chart.rows ? 2 : 1;
+  BlockBound out;
+  std::vector<const Derivatives*> cells;
+  const int cs = chart.wrapS || c + 1 < chart.columns ? 2 : 1,
+            rs = chart.wrapT || r + 1 < chart.rows ? 2 : 1;
   for (int dc = 0; dc < cs; ++dc)
     for (int dr = 0; dr < rs; ++dr)
-      cells.push_back({chart.column(c + dc), chart.row(r + dr), dc});
+      cells.push_back(&chart.at(chart.column(c + dc), chart.row(r + dr)).derivatives);
   gp_XYZ meanS, meanT;
   double terms = 0;
-  for (const auto& [cc, rr, dc] : cells)
+  for (const auto* dv : cells)
   {
-    auto& cell = chart.at(cc, rr);
-    if (!cell.derivatives)
-      cell.derivatives = derivatives(cell.patch, work);
-    const double w2 = cell.derivatives->wMax * cell.derivatives->wMax;
-    for (const auto& d : cell.derivatives->u)
-      meanS += d / w2;
-    for (const auto& d : cell.derivatives->v)
-      meanT += d / w2;
-    terms += double(cell.derivatives->u.size());
+    const double w2 = dv->wMax * dv->wMax;
+    for (const auto& u : dv->u)
+      meanS += u / w2;
+    for (const auto& v : dv->v)
+      meanT += v / w2;
+    terms += double(dv->u.size());
   }
   meanS /= terms;
   meanT /= terms;
@@ -915,27 +904,25 @@ BlockBound block(Chart& chart, int c, int r, long& work)
   // What spoils M J being the identity: the s derivatives' share along t, which halving along s
   // shrinks, and the t derivatives' along s, their turning along t, which halving along t does.
   double leakS = 0, leakT = 0, lambda = 1e300;
-  for (const auto& [cc, rr, dc] : cells)
+  for (const auto* dv : cells)
   {
-    const auto& cell  = chart.at(cc, rr);
-    const auto& dv    = *cell.derivatives;
-    double      least = 1e300, scale = 0;
-    for (size_t k = 0; k < dv.u.size(); ++k)
+    double least = 1e300, scale = 0;
+    for (size_t k = 0; k < dv->u.size(); ++k)
     {
-      const double c00 = m0.Dot(dv.u[k]), c10 = m1.Dot(dv.u[k]), c01 = m0.Dot(dv.v[k]),
-                   c11 = m1.Dot(dv.v[k]);
+      const double c00 = m0.Dot(dv->u[k]), c10 = m1.Dot(dv->u[k]), c01 = m0.Dot(dv->v[k]),
+                   c11 = m1.Dot(dv->v[k]);
       const double h01 = (c01 + c10) / 2, mid = (c00 + c11) / 2, half = (c00 - c11) / 2;
       leakS       = std::max(leakS, std::abs(c10));
       leakT       = std::max(leakT, std::abs(c01));
       out.refineS = leakS >= leakT;
       least       = std::min(least, mid - std::sqrt(half * half + h01 * h01));
       scale       = std::max(scale, std::abs(c00) + std::abs(c11) + std::abs(h01));
-      out.speedS  = std::max(out.speedS, dv.u[k].Modulus() / (dv.wMin * dv.wMin));
+      out.speedS  = std::max(out.speedS, dv->u[k].Modulus() / (dv->wMin * dv->wMin));
     }
-    work -= long(dv.u.size());
+    work -= long(dv->u.size());
     if (!(least > 1e-10 * scale))
       return out;
-    lambda = std::min(lambda, least / (dv.wMax * dv.wMax));
+    lambda = std::min(lambda, least / (dv->wMax * dv->wMax));
   }
   // The jumps across the block's inner boundaries: zero in exact arithmetic within a face.
   double jumpS = 0, jumpT = 0;
@@ -1008,8 +995,7 @@ bool proveChart(Chart& chart,
   const bool glueOnly = chart.split >= 0;
   // Derivatives once, at the coarsest: halving carries them down at a fraction of the cost.
   for (auto& cell : chart.cells)
-    if (!cell.derivatives)
-      cell.derivatives = derivatives(cell.patch, work);
+    cell.derivatives = derivatives(cell.patch, work);
   // A wrapped direction needs three cells for no block to hold one twice.
   while (chart.wrapS && chart.columns < 3)
     refine(chart, true);
@@ -1141,7 +1127,7 @@ bool neighbours(const Chart& chart, int p, int q)
 
 // The face's patches as cells, transposed and flipped so that what is asked for is its s and
 // t, t increasing with `t` of the native coordinate along t.
-Chart cellsOf(const FaceData& f, int index, bool transpose, bool flipS, bool flipT)
+Chart cellsOf(const FaceData& f, bool transpose, bool flipS, bool flipT)
 {
   Chart chart;
   chart.columns = transpose ? f.nv : f.nu;
@@ -1158,7 +1144,7 @@ Chart cellsOf(const FaceData& f, int index, bool transpose, bool flipS, bool fli
         patch = flipped(patch, true);
       if (flipT)
         patch = flipped(patch, false);
-      chart.cells.push_back({std::move(patch), index, {}});
+      chart.cells.push_back({std::move(patch), {}});
     }
   return chart;
 }
@@ -1180,7 +1166,7 @@ bool selfClear(const FaceData& f, long& work)
 {
   if (f.kind != FaceData::Spline || !f.rectangle)
     return false;
-  auto chart       = cellsOf(f, 0, false, false, false);
+  auto chart       = cellsOf(f, false, false, false);
   chart.wrapS      = seam(f, 0, 1);
   chart.wrapT      = seam(f, 2, 3);
   const double gap = gapOf(f, f);
@@ -1235,12 +1221,12 @@ bool besideClear(const FaceData& a, const FaceData& b, const TopoDS_Edge& edge, 
       rows.push_back(x);
     else
       rows.back() = x;
-  const auto chartOf = [&](const FaceData& f, const Side& s, int index, bool last) {
+  const auto chartOf = [&](const FaceData& f, const Side& s, bool last) {
     // s along the native direction across the side, t along it.
     const bool transpose = s.side >= 2;
     const bool flipS     = last ? (s.side == 0 || s.side == 2) : (s.side == 1 || s.side == 3);
     const bool flipT     = s.scale < 0;
-    auto       chart     = cellsOf(f, index, transpose, flipS, flipT);
+    auto       chart     = cellsOf(f, transpose, flipS, flipT);
     // Cut its rows at every break, in the edge's parameter.
     const auto&         native = s.side < 2 ? f.vBreaks : f.uBreaks;
     std::vector<double> edgeBreaks;
@@ -1261,13 +1247,11 @@ bool besideClear(const FaceData& a, const FaceData& b, const TopoDS_Edge& edge, 
           ++own;
         const double lo = edgeBreaks[own], hi = edgeBreaks[own + 1];
         out.cells.push_back(
-          {piece(chart.at(c, own).patch, false, (from - lo) / (hi - lo), (to - lo) / (hi - lo)),
-           index,
-           {}});
+          {piece(chart.at(c, own).patch, (from - lo) / (hi - lo), (to - lo) / (hi - lo)), {}});
       }
     return out;
   };
-  auto  left = chartOf(a, *sa, 0, true), right = chartOf(b, *sb, 1, false);
+  auto  left = chartOf(a, *sa, true), right = chartOf(b, *sb, false);
   Chart chart;
   chart.columns = left.columns + right.columns;
   chart.rows    = left.rows;
