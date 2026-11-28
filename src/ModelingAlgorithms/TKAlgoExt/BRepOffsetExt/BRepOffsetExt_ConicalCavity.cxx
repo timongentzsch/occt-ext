@@ -151,13 +151,12 @@ std::optional<TopoDS_Shape> clipConicalWalls(const TopoDS_Shape&              so
       domain = after.Shape();
       for (const auto& face : faces)
       {
-        ShapeSet images;
-        if (!face.IsSame(cone.source))
-          for (const auto& image : walls.of(face))
-            images.Add(image);
-        for (const auto& image : boundary.of(face))
-          images.Add(image);
-        walls.set(face, {images.begin(), images.end()});
+        auto images = walls.of(face);
+        if (face.IsSame(cone.source))
+          images.clear();
+        const auto& extension = boundary.of(face);
+        images.insert(images.end(), extension.begin(), extension.end());
+        walls.set(face, std::move(images));
       }
     }
     else

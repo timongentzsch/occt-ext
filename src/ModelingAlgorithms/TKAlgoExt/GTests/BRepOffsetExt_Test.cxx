@@ -2203,6 +2203,41 @@ TEST(BRepOffsetExt, RebuiltAndSweptCapsRetainConstructorBoundaries)
         }
 }
 
+TEST(BRepOffsetExt, CurvedSweepCarriesItsCircularRimsThroughTheFinalBoolean)
+{
+  const double radius = 6, height = 11;
+  BRepPrimAPI_MakeCylinder cylinder(gp_Ax2(gp_Pnt(-3, 8, 6), gp_Dir(2, 1, 3)), radius, height);
+  const auto body = cylinder.Shape();
+  const auto side = cylinder.Cylinder().LateralFace();
+  for (double distance : {-0.8, 1.1})
+  {
+    BRepExt::Lineage images(body);
+    std::string why;
+    std::vector<TopoDS_Shape> rejected;
+    const auto result = BRepExt::sweepFaces(body, {side}, distance, 1e-6, images, why, rejected);
+    ASSERT_FALSE(result.IsNull()) << why;
+    EXPECT_TRUE(BRepCheck_Analyzer(result).IsValid());
+    EXPECT_NEAR(volume(result), M_PI * std::pow(radius + distance, 2) * height, 1e-6);
+    ASSERT_EQ(images.of(side).size(), 1u);
+    const auto changed = TopoDS::Face(images.of(side).front());
+    BRepExt::ShapeSet boundaries;
+    TopExp::MapShapes(changed, TopAbs_EDGE, boundaries);
+    int rims = 0;
+    for (TopExp_Explorer e(side, TopAbs_EDGE); e.More(); e.Next())
+      if (BRepAdaptor_Curve(TopoDS::Edge(e.Current())).GetType() == GeomAbs_Circle)
+      {
+        ASSERT_EQ(images.of(e.Current()).size(), 1u);
+        const auto rim = TopoDS::Edge(images.of(e.Current()).front());
+        EXPECT_TRUE(boundaries.Contains(rim));
+        const BRepAdaptor_Curve curve(rim);
+        ASSERT_EQ(curve.GetType(), GeomAbs_Circle);
+        EXPECT_NEAR(curve.Circle().Radius(), radius + distance, 1e-7);
+        ++rims;
+      }
+    EXPECT_EQ(rims, 2);
+  }
+}
+
 TEST(BRepOffsetExt, ReconstructingANonconvexPrismKeepsItsCapAndVolume)
 {
   BRepBuilderAPI_MakePolygon outline;

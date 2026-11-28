@@ -39,7 +39,7 @@
 #include <BRepFilletExt_Untouched.hxx>
 #include <IntAna_Int3Pln.hxx>
 #include <algorithm>
-#include <BRepAlgoAPI_Fuse.hxx>
+#include <BRepAlgoAPI_BooleanOperation.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepOffset_MakeOffset.hxx>
@@ -182,10 +182,7 @@ TopoDS_Shape planarNeighbours(const TopoDS_Shape& body, const FaceSet& moved,
     if (original.IsNull()) return {};
     for (bool reverse : {false,true})
     {
-      BRepAlgoAPI_Cut difference;
-      difference.SetArguments({reverse ? original : body});
-      difference.SetTools({reverse ? body : original});
-      difference.SetNonDestructive(true); difference.Build();
+      Untouched<BRepAlgoAPI_Cut> difference(reverse ? original : body, reverse ? body : original);
       if (!difference.IsDone() || difference.HasErrors()
           || TopExp_Explorer(difference.Shape(),TopAbs_SOLID).More()) return {};
     }
@@ -351,33 +348,23 @@ TopoDS_Shape sweepFaces(const TopoDS_Shape&              solid,
       if (!thick.IsDone() || thick.Shape().IsNull())
         return {};
       tool = thick.Shape();
-      for (const auto& source : sources)
-      {
-        std::vector<TopoDS_Shape> images;
-        for (const auto& image : thick.Generated(copy.ModifiedShape(source)))
-          if (image.ShapeType() == source.ShapeType())
-            images.push_back(image);
-        ends.set(source, std::move(images));
-      }
+      ends.through(copy);
+      ends.images(thick);
     }
   }
   catch (const Standard_Failure&)
   {
     return {};
   }
-  NCollection_List<TopoDS_Shape> bodies, tools;
-  bodies.Append(solid);
+  NCollection_List<TopoDS_Shape> tools;
   for (TopExp_Explorer solids(tool, TopAbs_SOLID); solids.More(); solids.Next())
     tools.Append(solids.Current());
   if (tools.IsEmpty() || !BRepCheck_Analyzer(tool).IsValid())
     return {};
 
-  BRepAlgoAPI_Fuse              join;
-  BRepAlgoAPI_Cut               take;
-  BRepAlgoAPI_BooleanOperation& boolean = distance > 0
-                                            ? static_cast<BRepAlgoAPI_BooleanOperation&>(join)
-                                            : static_cast<BRepAlgoAPI_BooleanOperation&>(take);
-  boolean.SetArguments(bodies);
+  BRepAlgoAPI_BooleanOperation boolean;
+  boolean.SetOperation(distance > 0 ? BOPAlgo_FUSE : BOPAlgo_CUT);
+  boolean.SetArguments({solid});
   boolean.SetTools(tools);
   boolean.SetNonDestructive(true);
   boolean.Build();
@@ -399,16 +386,12 @@ TopoDS_Shape sweepFaces(const TopoDS_Shape&              solid,
   unify.KeepShapes(keep);
   unify.Build();
   TopoDS_Shape result = unify.Shape();
-  int          count  = 0;
-  for (TopExp_Explorer solids(result, TopAbs_SOLID); solids.More(); solids.Next())
-    count++;
-  if (count == 0 || !BRepCheck_Analyzer(result).IsValid())
+  if (!TopExp_Explorer(result, TopAbs_SOLID).More() || !BRepCheck_Analyzer(result).IsValid())
   {
     why = "nothing of the body is left, or what is left is not a valid solid";
     return {};
   }
-  if (count == 1)
-    result = singleSolid(result);
+  result = solidIfSingle(result);
   // A pull adds and a push takes away.
   if ((estimatedVolume(result) - estimatedVolume(solid)) * distance <= 0.0)
   {
@@ -416,13 +399,11 @@ TopoDS_Shape sweepFaces(const TopoDS_Shape&              solid,
     return {};
   }
 
-  faces.through(boolean);
-  faces.throughHistory(unify.History());
-  Lineage swept(tool);
-  swept.through(boolean);
-  swept.throughHistory(unify.History());
-  swept.within(result);
-  ends.then(swept);
+  for (Lineage* lineage : {&faces, &ends})
+  {
+    lineage->through(boolean);
+    lineage->throughHistory(unify.History());
+  }
   ends.within(result);
   for (size_t i = 0; i < order.size(); i++)
   {

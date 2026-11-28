@@ -3,6 +3,7 @@
 
 #include <BRepOffsetExt_Parts.hxx>
 #include <BRepOffsetExt_Trim.hxx>
+#include <BRepFilletExt_Untouched.hxx>
 
 #include <BRepSurfaceExt_FaceSeparation.hxx>
 
@@ -239,9 +240,7 @@ bool intersectsItself(const TopoDS_Shape& shape)
   {
     BOPAlgo_ArgumentAnalyzer analyzer;
     analyzer.SetShape1(part);
-    analyzer.ArgumentTypeMode() = false;
-    analyzer.SmallEdgeMode()    = false;
-    analyzer.SelfInterMode()    = true;
+    analyzer.SelfInterMode() = true;
     analyzer.Perform();
     if (analyzer.HasFaulty())
       return true;
@@ -356,11 +355,7 @@ Clearance clearance(const std::vector<TopoDS_Shape>& faces,
                                                          Precision::Confusion())
                                    .Face();
           stage                = "trim intersection";
-          BRepAlgoAPI_Common common;
-          common.SetArguments(listOf({face}));
-          common.SetTools(listOf({rectangle}));
-          common.SetNonDestructive(true);
-          common.Build();
+          Untouched<BRepAlgoAPI_Common> common(face, rectangle);
           if (!common.IsDone() || common.HasErrors())
           {
             result.resolved = false;

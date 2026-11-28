@@ -1140,9 +1140,7 @@ bool crossesItself(const TopoDS_Shape& result, double eps)
   const auto check = [](const TopoDS_Shape& part) {
     BOPAlgo_ArgumentAnalyzer analyzer;
     analyzer.SetShape1(part);
-    analyzer.ArgumentTypeMode() = false;
-    analyzer.SmallEdgeMode()    = false;
-    analyzer.SelfInterMode()    = true;
+    analyzer.SelfInterMode() = true;
     analyzer.Perform();
     return analyzer.HasFaulty();
   };
