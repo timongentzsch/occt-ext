@@ -21,6 +21,18 @@ struct BlendBoundaryRoles
   std::vector<std::pair<TopoDS_Face, ShapeSet>> contacts;
 };
 
+//! A blend face as blendTopology reports it: its index in the body's face map from 0, strip (1)
+//! or corner (2) and its blend neighbours across the other edges. On a torus, tangent rails at
+//! constant v bound a section along the minor circle.
+struct BlendFace
+{
+  int              face, kind;
+  std::vector<int> cross;
+  bool             hasMinorSection;
+};
+
+Standard_EXPORT std::vector<BlendFace> blendFaces(const TopoDS_Shape& shape, double tolerance);
+
 //! Whether faces `a` and `b` lie on one surface: the same support, or equal planes or cylinders.
 Standard_EXPORT bool sameBlendSurface(const TopoDS_Face& a, const TopoDS_Face& b);
 //! Whether the faces either side of `edge` meet tangentially (a seam or degenerate edge does).

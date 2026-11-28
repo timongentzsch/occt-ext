@@ -3,12 +3,14 @@
 
 #include "BRepExtTest_Support.hxx"
 
+#include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
+#include <BRepPrimAPI_MakeTorus.hxx>
 #include <BRepToolsExt_Checks.hxx>
 #include <BRepToolsExt_Operations.hxx>
 #include <TopExp.hxx>
@@ -77,6 +79,7 @@ TEST(BRepFilletExt, RemoveFilletsSelectsRadiusAndSenseIndependently)
   };
 
   for (const Case c : {Case{FilletConvexity::Any, outer, false, true},
+                       Case{FilletConvexity::Any, outer - 5e-8, false, true},
                        Case{FilletConvexity::Convex, 0, false, true},
                        Case{FilletConvexity::Concave, 0, true, false},
                        Case{FilletConvexity::Any, 0, false, false}})
@@ -96,6 +99,7 @@ TEST(BRepFilletExt, RemoveFilletsSelectsRadiusAndSenseIndependently)
     EXPECT_TRUE(BRepExt::invalidity(result).empty());
   }
   expectRefusal(body, FilletConvexity::Any, .5, BRepExt::nothing_removed);
+  expectRefusal(body, FilletConvexity::Any, outer - 1e-6, BRepExt::nothing_removed);
   expectRefusal(body, FilletConvexity::Concave, 1., BRepExt::nothing_removed);
   expectRefusal(body, FilletConvexity::Any, -1., BRepExt::invalid_input);
   expectRefusal(body,
@@ -191,4 +195,84 @@ TEST(BRepFilletExt, RemoveFilletsDistinguishesAnUnfilteredConicFromACircularRoun
   const auto& restored = BRepExt::get(session(), removed.resultId);
   EXPECT_NEAR(volume(restored), 432., 1e-7);
   EXPECT_NEAR(area(restored), 348., 1e-7);
+}
+
+TEST(BRepFilletExt, RemoveFilletsReadsARimRoundWhoseTorusPassesInsideItsAxis)
+{
+  // Around a rounded upright corner the rim's torus has major radius corner - rim, which is
+  // below its minor radius in the last two members.
+  constexpr double width = 12., depth = 9., height = 6.;
+  for (const auto [corner, rim] : {std::pair{2.5, .6}, std::pair{1., .8}, std::pair{1.5, 1.2}})
+  {
+    const auto               box = BRepPrimAPI_MakeBox(width, depth, height).Shape();
+    BRepFilletAPI_MakeFillet uprights(box);
+    for (const auto& edge :
+         edgesWhere(box, [&](const double* b) { return near(b[5] - b[2], height); }))
+      uprights.Add(corner, edge);
+    uprights.Build();
+    ASSERT_TRUE(uprights.IsDone());
+    BRepFilletAPI_MakeFillet top(uprights.Shape());
+    const auto rimEdges = edgesWhere(uprights.Shape(), [&](const double* b) {
+      return near(b[2], height) && near(b[5], height) && near(b[1], 0.) && near(b[4], 0.);
+    });
+    ASSERT_EQ(rimEdges.size(), 1u);
+    top.Add(rim, rimEdges.front());
+    top.Build();
+    ASSERT_TRUE(top.IsDone());
+    const auto body = BRepExt::store(session(), top.Shape());
+    expectRefusal(body, FilletConvexity::Concave, 0., BRepExt::nothing_removed);
+    // Each upright quarter round replaces a square corner of the footprint.
+    const double sharp = width * depth * height;
+    for (const double ceiling : {(rim + corner) / 2, 0.})
+    {
+      const auto  made   = BRepExt::removeFillets(session(),
+                                                  body,
+                                                  {},
+                                                  BRepExt::failureHashBound,
+                                                  FilletConvexity::Convex,
+                                                  ceiling);
+      const auto& result = BRepExt::get(session(), made.resultId);
+      EXPECT_NEAR(volume(result),
+                  sharp - (ceiling > 0. ? (4 - M_PI) * corner * corner * height : 0.),
+                  1e-6);
+      EXPECT_TRUE(BRepExt::invalidity(result).empty());
+    }
+  }
+}
+
+TEST(BRepFilletExt, RemoveFilletsRefusesToFilterAnElbowWithoutARollingSection)
+{
+  struct Rod
+  {
+    double major, minor, turn, before, after;
+  };
+
+  for (const Rod rod : {Rod{6., 1., M_PI / 2, 7., 5.}, Rod{9., 2.5, 1.1, 4., 8.}})
+  {
+    // A bent rod: the torus meets a straight cylinder tangentially on each minor circle.
+    const gp_Pnt end(rod.major * std::cos(rod.turn), rod.major * std::sin(rod.turn), 0.);
+    const auto   elbow =
+      BRepPrimAPI_MakeTorus(gp_Ax2(gp_Pnt(), gp::DZ(), gp::DX()), rod.major, rod.minor, rod.turn)
+        .Shape();
+    const auto before =
+      BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(rod.major, 0., 0.), -gp::DY()), rod.minor, rod.before)
+        .Shape();
+    const auto after =
+      BRepPrimAPI_MakeCylinder(gp_Ax2(end, gp_Dir(-std::sin(rod.turn), std::cos(rod.turn), 0.)),
+                               rod.minor,
+                               rod.after)
+        .Shape();
+    const auto body =
+      BRepExt::store(session(),
+                     BRepAlgoAPI_Fuse(BRepAlgoAPI_Fuse(elbow, before).Shape(), after).Shape());
+    // Its sections between the cylinders are major circles of every radius across the rod.
+    expectRefusal(body, FilletConvexity::Convex, 0., BRepExt::unsupported_geometry);
+    expectRefusal(body, FilletConvexity::Any, 2 * rod.minor, BRepExt::unsupported_geometry);
+    // Unfiltered, the cylinders extend to a mitre: each axis gains major * tan(turn / 2).
+    const auto made = BRepExt::removeFillets(session(), body, {}, BRepExt::failureHashBound);
+    EXPECT_NEAR(volume(BRepExt::get(session(), made.resultId)),
+                M_PI * rod.minor * rod.minor
+                  * (rod.before + rod.after + 2 * rod.major * std::tan(rod.turn / 2)),
+                1e-6);
+  }
 }

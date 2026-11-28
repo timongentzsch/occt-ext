@@ -3,6 +3,7 @@
 
 #include <BRepToolsExt_Operations.hxx>
 #include <BRepToolsExt_Checks.hxx>
+#include <BRepFilletExt_BlendChecks.hxx>
 #include <BRepAlgoExt_Geometry.hxx>
 #include <GeomAlgoExt_ModelTolerance.hxx>
 
@@ -21,37 +22,48 @@ namespace
 {
 constexpr const char* operation = "removeFillets";
 
-bool qualifies(const TopoDS_Face& face, FilletConvexity convexity, double ceiling)
+bool qualifies(const TopoDS_Face& face,
+               const BlendFace&   blend,
+               FilletConvexity    convexity,
+               double             ceiling)
 {
   if (convexity == FilletConvexity::Any && ceiling == 0.)
     return true;
 
   const BRepAdaptor_Surface surface(face);
   double                    radius;
-  bool                      direct;
+  bool                      outward; // the parametric normal points away from the section's centre
   switch (surface.GetType())
   {
     case GeomAbs_Cylinder:
-      radius = surface.Cylinder().Radius();
-      direct = surface.Cylinder().Direct();
+      radius  = surface.Cylinder().Radius();
+      outward = surface.Cylinder().Direct();
       break;
     case GeomAbs_Sphere:
-      radius = surface.Sphere().Radius();
-      direct = surface.Sphere().Direct();
+      radius  = surface.Sphere().Radius();
+      outward = surface.Sphere().Direct();
       break;
-    case GeomAbs_Torus:
+    case GeomAbs_Torus: {
+      // A ball rolls on rails of constant v. An elbow between rails of constant u has none.
+      if (!blend.hasMinorSection)
+        fail(operation,
+             unsupported_geometry,
+             "a filtered toroidal blend must have its section on the minor circle");
       radius = surface.Torus().MinorRadius();
-      direct = surface.Torus().Direct();
-      if (surface.Torus().MajorRadius() <= radius)
-        fail(operation, unsupported_geometry, "a filtered toroidal round must be a ring torus");
+      // Where a spindle torus passes inside its axis the parametric normal turns over.
+      const double v = (surface.FirstVParameter() + surface.LastVParameter()) / 2;
+      outward =
+        surface.Torus().Direct() == (surface.Torus().MajorRadius() + radius * std::cos(v) > 0.);
       break;
+    }
     default:
       fail(operation,
            unsupported_geometry,
            "the blend has no recognised circular section for the filter");
   }
-  const bool convex = direct != (face.Orientation() == TopAbs_REVERSED);
-  return (ceiling == 0. || radius <= ceiling)
+  const bool convex = outward != (face.Orientation() == TopAbs_REVERSED);
+  // A radius that went through a change of units still meets its own value as the ceiling.
+  return (ceiling == 0. || radius <= ceiling + tolerance::length)
          && (convexity == FilletConvexity::Any || convex == (convexity == FilletConvexity::Convex));
 }
 
@@ -60,14 +72,14 @@ std::vector<TopoDS_Shape> matching(OcctKernel&     kernel,
                                    FilletConvexity convexity,
                                    double          ceiling)
 {
-  ShapeSet faces;
-  TopExp::MapShapes(get(kernel, id), TopAbs_FACE, faces);
-  const auto                topology = blendTopology(kernel, id, tolerance::length);
+  const auto& shape = get(kernel, id);
+  ShapeSet    faces;
+  TopExp::MapShapes(shape, TopAbs_FACE, faces);
   std::vector<TopoDS_Shape> result;
-  for (size_t i = 0; i < topology.size(); i += 3 + static_cast<size_t>(topology[i + 2]))
+  for (const auto& blend : blendFaces(shape, tolerance::length))
   {
-    const auto& face = TopoDS::Face(faces(1 + static_cast<int>(topology[i])));
-    if (qualifies(face, convexity, ceiling))
+    const auto& face = TopoDS::Face(faces(1 + blend.face));
+    if (qualifies(face, blend, convexity, ceiling))
       result.push_back(face);
   }
   return result;

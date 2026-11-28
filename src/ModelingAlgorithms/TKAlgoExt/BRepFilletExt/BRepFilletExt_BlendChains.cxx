@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
 
 #include <BRepToolsExt_Operations.hxx>
+#include <BRepFilletExt_BlendChecks.hxx>
 #include <BRepToolsExt_Checks.hxx>
 #include <BRepToolsExt_GeomUtil.hxx>
 #include <GeomAlgoExt_SurfaceJet.hxx>
@@ -38,6 +39,7 @@ struct Face
   int               kind = 0;
   std::vector<Side> sides;
   std::vector<int>  springs;
+  bool              hasMinorSection = false;
 };
 
 // Approximated circular sections need a geometric test. Single-span conics and G2 quintics
@@ -124,12 +126,10 @@ Contact contact(const TopoDS_Edge& edge,
 }
 } // namespace
 
-// Rows are face index, kind (strip or corner), count, and cross-edge neighbour indices.
 // Indices follow the body's face map, so this read has no dependence on operation history.
-std::vector<double> blendTopology(OcctKernel& kernel, uint32_t id, double tolerance)
+std::vector<BlendFace> blendFaces(const TopoDS_Shape& shape, double tolerance)
 {
-  const auto& shape = get(kernel, id);
-  ShapeSet    faces;
+  ShapeSet faces;
   TopExp::MapShapes(shape, TopAbs_FACE, faces);
   Adjacency adjacent;
   TopExp::MapShapesAndAncestors(shape, TopAbs_EDGE, TopAbs_FACE, adjacent);
@@ -216,6 +216,8 @@ std::vector<double> blendTopology(OcctKernel& kernel, uint32_t id, double tolera
           valid &=
             section(cross, std::min(a.at, b.at), std::max(a.at, b.at), tolerance, a.g2 && b.g2);
         }
+        if (valid && a.axis == 1)
+          entry.hasMinorSection = true;
         if (valid && length < shortest)
         {
           shortest      = length;
@@ -237,7 +239,7 @@ std::vector<double> blendTopology(OcctKernel& kernel, uint32_t id, double tolera
       entry.springs.clear();
     }
   }
-  std::vector<double> out;
+  std::vector<BlendFace> out;
   for (size_t i = 0; i < info.size(); ++i)
   {
     const auto& entry = info[i];
@@ -251,8 +253,19 @@ std::vector<double> blendTopology(OcctKernel& kernel, uint32_t id, double tolera
           && info[side.neighbour - 1].kind)
         cross.insert(side.neighbour - 1);
     }
-    out.insert(out.end(), {double(i), double(entry.kind), double(cross.size())});
-    out.insert(out.end(), cross.begin(), cross.end());
+    out.push_back({int(i), entry.kind, {cross.begin(), cross.end()}, entry.hasMinorSection});
+  }
+  return out;
+}
+
+// Rows are face index, kind (strip or corner), count, and cross-edge neighbour indices.
+std::vector<double> blendTopology(OcctKernel& kernel, uint32_t id, double tolerance)
+{
+  std::vector<double> out;
+  for (const auto& blend : blendFaces(get(kernel, id), tolerance))
+  {
+    out.insert(out.end(), {double(blend.face), double(blend.kind), double(blend.cross.size())});
+    out.insert(out.end(), blend.cross.begin(), blend.cross.end());
   }
   return out;
 }
