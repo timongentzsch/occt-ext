@@ -118,6 +118,17 @@ Handle(Geom_BSplineCurve) curveOf(const TopoDS_Shape& shape, double tolerance)
   return made;
 }
 
+std::vector<Handle(Geom_BSplineCurve)> curvesOf(OcctKernel&                  kernel,
+                                                const std::vector<uint32_t>& ids,
+                                                double                       tolerance)
+{
+  std::vector<Handle(Geom_BSplineCurve)> curves;
+  curves.reserve(ids.size());
+  for (const auto id : ids)
+    curves.push_back(curveOf(get(kernel, id), tolerance));
+  return curves;
+}
+
 void checkGuidedProfiles(OcctKernel& kernel, const std::vector<uint32_t>& profiles)
 {
   for (const auto id : profiles)
@@ -143,6 +154,22 @@ Crossing crossingOf(const Handle(Geom_BSplineCurve)& a, const Handle(Geom_BSplin
   nearest.TotalLowerDistanceParameters(found.onFirst, found.onSecond);
   found.gap = nearest.TotalLowerDistance();
   return found;
+}
+
+Crossing checkedCrossing(const Handle(Geom_BSplineCurve)& profile,
+                         const Handle(Geom_BSplineCurve)& guide,
+                         size_t                           i,
+                         size_t                           j,
+                         double                           tolerance)
+{
+  const Crossing at = crossingOf(profile, guide);
+  if (at.gap > tolerance)
+    fail(op,
+         no_solution,
+         "no surface through the profiles and guides: not every guide meets every profile (guide "
+           + std::to_string(j + 1) + " passes profile " + std::to_string(i + 1)
+           + " at a distance of " + std::to_string(at.gap) + ")");
+  return at;
 }
 
 gp_Vec tangentAt(const Handle(Geom_BSplineCurve)& c, double u)
@@ -939,15 +966,10 @@ public:
       : tolerance(tolerance),
         np(profileIds.size()),
         ng(guideIds.size()),
-        profiles(np),
-        guides(ng),
+        profiles(curvesOf(kernel, profileIds, tolerance)),
+        guides(curvesOf(kernel, guideIds, tolerance)),
         at(np, std::vector<Crossing>(ng))
   {
-    for (size_t i = 0; i < np; ++i)
-      profiles[i] = curveOf(get(kernel, profileIds[i]), tolerance);
-    for (size_t j = 0; j < ng; ++j)
-      guides[j] = curveOf(get(kernel, guideIds[j]), tolerance);
-    // Where every guide meets every profile.
     for (size_t i = 0; i < np; ++i)
       meet(i);
 
@@ -1004,15 +1026,7 @@ private:
 void GordonNet::meet(size_t i)
 {
   for (size_t j = 0; j < ng; ++j)
-  {
-    at[i][j] = crossingOf(profiles[i], guides[j]);
-    if (at[i][j].gap > tolerance)
-      fail(op,
-           no_solution,
-           "no surface through the profiles and guides: not every guide meets every profile (guide "
-             + std::to_string(j + 1) + " passes profile " + std::to_string(i + 1)
-             + " at a distance of " + std::to_string(at[i][j].gap) + ")");
-  }
+    at[i][j] = checkedCrossing(profiles[i], guides[j], i, j, tolerance);
 }
 
 void GordonNet::runWays()
@@ -1156,7 +1170,6 @@ Handle(Geom_BSplineSurface) GordonNet::netSurface()
 {
   // Rings that do not run alike, of unlike spans or with arcs at unlike angles, have weights that
   // differ at the crossings, which GeomFill_Gordon takes as no net.
-  Handle(Geom_BSplineSurface) network;
   if (tube
       && std::any_of(profiles.begin(),
                      profiles.end(),
@@ -1164,35 +1177,31 @@ Handle(Geom_BSplineSurface) GordonNet::netSurface()
       && !std::all_of(profiles.begin(), profiles.end(), [&](const auto& c) {
            return runAlike(profiles[0], c);
          }))
-    network = ringsNet(profiles, guides, at, tolerance);
+  {
+    if (const auto network = ringsNet(profiles, guides, at, tolerance))
+      return network;
+  }
 
   NCollection_Array1<Handle(Geom_Curve)> profileList(1, int(np)), guideList(1, int(ng));
+  std::copy(profiles.begin(), profiles.end(), profileList.begin());
+  std::copy(guides.begin(), guides.end(), guideList.begin());
+  GeomFill_Gordon            gordon;
+  NCollection_Array2<double> profileParams(1, int(np), 1, int(ng));
+  NCollection_Array2<double> guideParams(1, int(np), 1, int(ng));
   for (size_t i = 0; i < np; ++i)
-    profileList(int(i) + 1) = profiles[i];
-  for (size_t j = 0; j < ng; ++j)
-    guideList(int(j) + 1) = guides[j];
-  Handle(Geom_BSplineSurface) surface = network;
-  if (surface.IsNull())
-  {
-    GeomFill_Gordon            gordon;
-    NCollection_Array2<double> profileParams(1, int(np), 1, int(ng));
-    NCollection_Array2<double> guideParams(1, int(np), 1, int(ng));
-    for (size_t i = 0; i < np; ++i)
-      for (size_t j = 0; j < ng; ++j)
-      {
-        profileParams.ChangeAt(i, j) = at[i][j].onFirst;
-        guideParams.ChangeAt(i, j)   = at[i][j].onSecond;
-      }
-    gordon.Init(profileList, guideList, profileParams, guideParams, tolerance);
-    gordon.SetApproximationMode(GeomFill_Gordon::ApproximationMode::ExactOnly);
-    gordon.Perform();
-    if (!gordon.IsDone())
-      fail(op,
-           no_solution,
-           std::string("no surface through the profiles and guides: ") + said(gordon.Status()));
-    surface = gordon.Surface();
-  }
-  return surface;
+    for (size_t j = 0; j < ng; ++j)
+    {
+      profileParams.ChangeAt(i, j) = at[i][j].onFirst;
+      guideParams.ChangeAt(i, j)   = at[i][j].onSecond;
+    }
+  gordon.Init(profileList, guideList, profileParams, guideParams, tolerance);
+  gordon.SetApproximationMode(GeomFill_Gordon::ApproximationMode::ExactOnly);
+  gordon.Perform();
+  if (!gordon.IsDone())
+    fail(op,
+         no_solution,
+         std::string("no surface through the profiles and guides: ") + said(gordon.Status()));
+  return gordon.Surface();
 }
 
 } // namespace
@@ -1250,27 +1259,6 @@ EvolutionData skinGordon(OcctKernel&                  kernel,
 
 namespace
 {
-
-//! Where every guide meets every profile; fails where one passes another.
-void meetAll(const std::vector<Handle(Geom_BSplineCurve)>& profiles,
-             const std::vector<Handle(Geom_BSplineCurve)>& guides,
-             std::vector<std::vector<Crossing>>&           at,
-             double                                        tolerance)
-{
-  const size_t np = profiles.size(), ng = guides.size();
-  for (size_t i = 0; i < np; ++i)
-    for (size_t j = 0; j < ng; ++j)
-    {
-      at[i][j] = crossingOf(profiles[i], guides[j]);
-      if (at[i][j].gap > tolerance)
-        fail(op,
-             no_solution,
-             "no surface through the profiles and guides: not every guide meets every profile "
-             "(guide "
-               + std::to_string(j + 1) + " passes profile " + std::to_string(i + 1)
-               + " at a distance of " + std::to_string(at[i][j].gap) + ")");
-    }
-}
 
 //! Where each guide crosses each profile, as a share of the profile's length; the guides in
 //! the order they cross the first (`order`), which has to be the order they cross every other.
@@ -1520,27 +1508,36 @@ EvolutionData skinGuided(OcctKernel&                  kernel,
   checkCancelled(op);
   checkGuidedProfiles(kernel, profileIds);
   const size_t                           np = profileIds.size(), ng = guideIds.size();
-  std::vector<Handle(Geom_BSplineCurve)> profiles(np), guides(ng);
-  for (size_t i = 0; i < np; ++i)
-    profiles[i] = curveOf(get(kernel, profileIds[i]), tolerance);
-  for (size_t j = 0; j < ng; ++j)
-    guides[j] = curveOf(get(kernel, guideIds[j]), tolerance);
+  const auto                             profiles = curvesOf(kernel, profileIds, tolerance);
+  const auto                             guides   = curvesOf(kernel, guideIds, tolerance);
   for (const auto* curves : {&profiles, &guides})
     for (const auto& c : *curves)
       if (closedCurve(c, tolerance))
         fail(op, invalid_input, "this skin is of open profiles along open guides");
   std::vector<std::vector<Crossing>> at(np, std::vector<Crossing>(ng));
-  meetAll(profiles, guides, at, tolerance);
-  // The profiles run alike: by their directions where the first guide crosses them.
+  const auto                         meet = [&](size_t i, size_t j) {
+    at[i][j] = checkedCrossing(profiles[i], guides[j], i, j, tolerance);
+  };
+  for (size_t i = 0; i < np; ++i)
+    for (size_t j = 0; j < ng; ++j)
+      meet(i, j);
   for (size_t i = 1; i < np; ++i)
     if (tangentAt(profiles[i], at[i][0].onFirst).Dot(tangentAt(profiles[0], at[0][0].onFirst)) < 0)
+    {
       profiles[i]->Reverse();
-  // Each guide from the first profile to the last.
-  meetAll(profiles, guides, at, tolerance);
+      for (size_t j = 0; j < ng; ++j)
+        meet(i, j);
+    }
+  std::vector<size_t> reversed;
   for (size_t j = 0; j < ng; ++j)
     if (at[0][j].onSecond > at[np - 1][j].onSecond)
+    {
       guides[j]->Reverse();
-  meetAll(profiles, guides, at, tolerance);
+      reversed.push_back(j);
+    }
+  for (size_t i = 0; i < np; ++i)
+    for (const size_t j : reversed)
+      meet(i, j);
 
   std::vector<size_t>              order;
   std::vector<double>              nodes;
