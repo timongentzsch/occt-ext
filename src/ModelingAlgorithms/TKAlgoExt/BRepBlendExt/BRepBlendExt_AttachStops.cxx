@@ -1728,6 +1728,29 @@ void Attach::openCorner(StopEnd& st, int o, const Handle(Geom_Surface)& stopSurf
   }
 }
 
+void Attach::cutPassages(const StopEnd& st, int side)
+{
+  const auto& walk = st.walk[side];
+  const auto& sheet = pieces[st.k].sheet;
+  for (size_t j = 0; j < walk.passed.size(); ++j)
+  {
+    const auto& pass = walk.passed[j];
+    // The contact on this face uses the parameter chart of the next crossing.
+    const auto& shift = j + 1 < walk.passed.size() ? walk.passed[j + 1].at.shift : walk.at.shift;
+    TopoDS_Vertex at;
+    builder.MakeVertex(at, sheet.contact(side)->Value(sheet.rail(pass.at.first)), tolerance);
+    cut(pass.edge, pass.from, at, pass.at.second);
+    passages[{st.k, side, st.end}].push_back({at, pass.at.first, pass.face, shift});
+  }
+}
+
+void Attach::sweepEdge(const TopoDS_Edge& edge)
+{
+  for (const auto& face : facesOfEdge.FindFromKey(edge))
+    editOf(edits, face).replace.Bind(edge, TopoDS_Edge());
+  swept.push_back(edge);
+}
+
 void Attach::openStop(StopEnd& st)
 {
   const int                   k       = st.k;
@@ -1849,24 +1872,9 @@ void Attach::openStop(StopEnd& st)
   cut(walk[s].crossed, walk[s].crossedFrom, contactEnd(k, s, end).vertex, walk[s].at.second);
   for (int side = 0; side < 2; ++side)
   {
-    const auto& passed = walk[side].passed;
-    for (size_t j = 0; j < passed.size(); ++j)
-    {
-      TopoDS_Vertex at;
-      builder.MakeVertex(at, sheet.contact(side)->Value(sheet.rail(passed[j].at.first)), tolerance);
-      cut(passed[j].edge, passed[j].from, at, passed[j].at.second);
-      passages[{k, side, end}].push_back(
-        {at,
-         passed[j].at.first,
-         passed[j].face,
-         j + 1 < passed.size() ? passed[j + 1].at.shift : walk[side].at.shift});
-    }
+    cutPassages(st, side);
     for (const auto& edge : walk[side].swept)
-    {
-      for (const auto& face : facesOfEdge.FindFromKey(edge))
-        editOf(edits, face).replace.Bind(edge, TopoDS_Edge());
-      swept.push_back(edge);
-    }
+      sweepEdge(edge);
     for (const auto& v : walk[side].sweptAt)
       if (!v.IsSame(from[0]))
         swept.push_back(v);
@@ -2034,9 +2042,7 @@ void Attach::stopCuts(StopEnd& st)
 {
   const int                         k       = st.k;
   const int                         end     = st.end;
-  const Piece&                      piece   = pieces[k];
-  const Rail&                       rail    = piece.rail;
-  const Sheet&                      sheet   = piece.sheet;
+  const Rail&                       rail    = pieces[k].rail;
   const TopoDS_Vertex&              vertex  = st.vertex;
   const auto&                       walk    = st.walk;
   const std::vector<TopoDS_Face>&   faces   = st.faces;
@@ -2072,20 +2078,7 @@ void Attach::stopCuts(StopEnd& st)
     }
     else
       cut(walk[side].crossed, walk[side].crossedFrom, contactEnd(k, side, end).vertex, walk[side].at.second);
-    // Each edge the contact crosses onto a face of its support's surface is cut back to the
-    // crossing; the contact's part on that face lies in its parameters as the next crossing's.
-    const auto& passed = walk[side].passed;
-    for (size_t j = 0; j < passed.size(); ++j)
-    {
-      TopoDS_Vertex at;
-      builder.MakeVertex(at, sheet.contact(side)->Value(sheet.rail(passed[j].at.first)), tolerance);
-      cut(passed[j].edge, passed[j].from, at, passed[j].at.second);
-      passages[{k, side, end}].push_back(
-        {at,
-         passed[j].at.first,
-         passed[j].face,
-         j + 1 < passed.size() ? passed[j + 1].at.shift : walk[side].at.shift});
-    }
+    cutPassages(st, side);
     if (const TopoDS_Face& level = walk[side].level; !level.IsNull())
     {
       // The crossed edge from the vertex the blend replaces to the corner, now between the
@@ -2114,11 +2107,7 @@ void Attach::stopCuts(StopEnd& st)
       continued.push_back({part, {level, stopFace}});
     }
     for (const auto& edge : walk[side].swept)
-    {
-      for (const auto& face : facesOfEdge.FindFromKey(edge))
-        editOf(edits, face).replace.Bind(edge, TopoDS_Edge());
-      swept.push_back(edge);
-    }
+      sweepEdge(edge);
     swept.insert(swept.end(), walk[side].sweptAt.begin(), walk[side].sweptAt.end());
   }
   for (size_t i = 0; i < between.size(); ++i)

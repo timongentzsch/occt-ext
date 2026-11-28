@@ -597,11 +597,7 @@ void Attach::contacts()
   // Edges a blend runs on over (Blend::absorbEnds) go.
   for (const auto& piece : pieces)
     for (const auto& edge : piece.swallowed)
-    {
-      for (const auto& face : facesOfEdge.FindFromKey(edge))
-        editOf(edits, face).replace.Bind(edge, TopoDS_Edge());
-      swept.push_back(edge);
-    }
+      sweepEdge(edge);
   // The contacts: on each sheet, the lines at `across`; on the supports, the fit's feet. Each
   // takes the edge's place in its support.
   for (int k = 0; k < n; ++k)

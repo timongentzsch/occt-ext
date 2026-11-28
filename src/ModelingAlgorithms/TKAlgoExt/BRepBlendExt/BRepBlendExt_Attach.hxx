@@ -345,6 +345,8 @@ struct Attach
   //! One contact ends on its face: the face the other crosses onto stops the blend and grows.
   //! Where the open contact o meets the stop face's surface, in its own face's parameters.
   void openCorner(StopEnd& st, int o, const Handle(Geom_Surface)& stopSurface);
+  void cutPassages(const StopEnd& st, int side);
+  void sweepEdge(const TopoDS_Edge& edge);
   void openStop(StopEnd& st);
   //! The two corners, and where the sheet crosses each edge between stop faces.
   void stopPlaces(StopEnd& st);
