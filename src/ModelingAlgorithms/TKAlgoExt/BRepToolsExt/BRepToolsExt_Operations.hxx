@@ -102,8 +102,9 @@ enum class ImprintMethod
 //! What becomes of the loose ends of imprinted edges.
 enum class ImprintCompletion
 {
-  None   = 0, //!< left as they are
-  Extend = 1  //!< carried on straight in the face's parameters until they leave it
+  None     = 0, //!< left as they are
+  Extend   = 1, //!< carried on straight in the face's parameters until they leave it
+  Boundary = 2  //!< carried on across the divisions of one support to a free edge of the body
 };
 
 //! The corners of a swept section; the values are BRepBuilderAPI_TransitionMode's.
@@ -1163,8 +1164,8 @@ Standard_EXPORT EvolutionData isoparamEdges(OcctKernel&                kernel,
                                             int                        bound);
 
 //! Imprint curves on a body by a direction or along the faces' normals, optionally without
-//! what is hidden, and with loose ends carried on to the faces' edges: see
-//! BRepBooleanExt_ImprintMore.cxx.
+//! what is hidden, and with loose ends carried on to the faces' edges or the body's free edges:
+//! see BRepBooleanExt_ImprintMore.cxx and BRepBooleanExt_ImprintCompletion.md.
 Standard_EXPORT EvolutionData imprintCurves(OcctKernel&                  kernel,
                                             uint32_t                     shape,
                                             const std::vector<uint32_t>& curves,
