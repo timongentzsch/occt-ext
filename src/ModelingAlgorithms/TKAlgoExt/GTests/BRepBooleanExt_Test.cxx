@@ -11,6 +11,7 @@
 #include <BRepToolsExt_Operations.hxx>
 #include <GeomAlgoExt_Failure.hxx>
 
+#include <BRep_Builder.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <gp_Pln.hxx>
@@ -98,6 +99,34 @@ TEST(BRepBooleanExt, RegionRejectsCurvesAndMixedDimensionsBeforeReportingAttempt
     catch (const BRepExt::Failure& failure)
     {
       EXPECT_EQ(failure.reason, BRepExt::unsupported_geometry) << failure.what();
+    }
+  }
+}
+
+TEST(BRepBooleanExt, SeparatedEdgesAndSheetsStaySeparateWithinTheVerificationTolerance)
+{
+  for (bool sheet : {false, true})
+  {
+    const auto part = [sheet](double x, double gap) -> TopoDS_Shape {
+      if (sheet)
+        return BRepBuilderAPI_MakeFace(gp_Pln(gp_Pnt(x, 0, gap), gp::DZ()), 0, 4, 0, 2).Face();
+      return BRepBuilderAPI_MakeEdge(gp_Pnt(x, gap, 0), gp_Pnt(x + 4, gap, 0)).Edge();
+    };
+    // The distant operand widens the verification band around the two disjoint pieces.
+    const auto remote = part(20, 0);
+    for (TopExp_Explorer it(remote, TopAbs_EDGE); it.More(); it.Next())
+      BRep_Builder().UpdateEdge(TopoDS::Edge(it.Current()), 9e-6);
+    BRepExt::BooleanRequest request;
+    request.select  = BRepExt::Select::Intersection;
+    request.sources = {part(0, 0), remote};
+    for (double gap : {3e-6, 8e-6})
+    {
+      SCOPED_TRACE(::testing::Message() << "sheet " << sheet << ", gap " << gap);
+      request.tools     = {part(0, gap)};
+      const auto result = BRepExt::booleanCells(request);
+      ASSERT_EQ(result.attempts.size(), 1u);
+      EXPECT_TRUE(result.attempts.front().accepted);
+      EXPECT_EQ(result.shape.NbChildren(), 0);
     }
   }
 }

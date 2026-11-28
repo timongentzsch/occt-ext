@@ -114,11 +114,6 @@ constexpr double kTube = 2;
 using Hasher    = TopTools_ShapeMapHasher;
 using ShapeList = NCollection_List<TopoDS_Shape>;
 
-struct Clock
-{
-  static double now() { return booleanNow(); }
-};
-
 void appendOnce(ShapeSet& listed, ShapeList& list, const TopoDS_Shape& shape)
 {
   if (listed.Contains(shape))
@@ -129,7 +124,7 @@ void appendOnce(ShapeSet& listed, ShapeList& list, const TopoDS_Shape& shape)
 
 double since(double start)
 {
-  return Clock::now() - start;
+  return booleanNow() - start;
 }
 
 struct Freedom
@@ -740,7 +735,7 @@ TopAbs_State stateAgainst(Operand&      operand,
   }
   catch (const Standard_Failure&)
   {
-    return TopAbs_ON; // not known: it decides nothing
+    return TopAbs_UNKNOWN;
   }
 }
 
@@ -1021,13 +1016,6 @@ ShapeList sweptCrossings(const std::vector<Operand>& operands)
   return lines;
 }
 
-//! One way of running the fuse.
-struct Step
-{
-  const char* name;
-  double      fuzzy; // OpenCascade's fuzzy value
-};
-
 //! `lines` are given to the fuse beside the operands: they are cut with them and cut them, and
 //! are none of them, so they make no cell.
 void fuse(Partition&            partition,
@@ -1197,13 +1185,13 @@ void verify(Partition& partition, const BooleanRequest& request, BooleanAttempt&
     }
     gp_Pnt     inside;
     double     depth = RealLast();
-    auto       timed = Clock::now();
+    auto       timed = booleanNow();
     const bool found =
       cell.dimension == 3
         ? pointInside(cell.shape, kDepthFactor * reach, partition.context, inside, depth)
         : pointOn(cell.shape, partition.context, inside);
     rung.insideMs += since(timed);
-    timed     = Clock::now();
+    timed     = booleanNow();
     bool thin = !found || depth < kDepthFactor * reach;
     std::vector<TopAbs_State> states(operands.size(), TopAbs_OUT);
     if (!thin)
@@ -1220,7 +1208,7 @@ void verify(Partition& partition, const BooleanRequest& request, BooleanAttempt&
         ++rung.interior;
         // A sheet lies in a solid also where it lies in its skin; a solid's own cell
         // has to be clear of every boundary to say anything.
-        if (cell.dimension == 3 && states[o] == TopAbs_ON)
+        if (cell.dimension == 3 && (states[o] == TopAbs_ON || states[o] == TopAbs_UNKNOWN))
           thin = true;
       }
     }
@@ -1243,12 +1231,15 @@ void verify(Partition& partition, const BooleanRequest& request, BooleanAttempt&
       // The fuse has a word on it only for operands that hold something of the cell's kind.
       if (!operands[o].has[cell.dimension] || cell.in[o] == cell.owner[o])
         continue;
-      // Looked at once more, from other directions, before it is a refusal.
-      const auto again = stateAgainst(operands[o], inside, reach, cell.dimension == 3, 2);
-      if (again == TopAbs_ON || (again != TopAbs_OUT) == (cell.owner[o] != 0))
+      // A measured contact with a sheet or curve is independent of ray direction.
+      auto again = states[o];
+      if (again != TopAbs_ON || operands[o].dimension == 3)
+        again = stateAgainst(operands[o], inside, reach, cell.dimension == 3, 2);
+      const bool uncertain = again == TopAbs_ON || again == TopAbs_UNKNOWN;
+      if (uncertain || (again != TopAbs_OUT) == (cell.owner[o] != 0))
       {
         // Undecided, a solid cell is taken on the fuse's word like one too thin to place.
-        if (again == TopAbs_ON && cell.dimension == 3)
+        if (uncertain && cell.dimension == 3)
           unverified[o][3] += std::abs(measureOf(cell.shape, 3, partition.origin));
         cell.in[o] = cell.owner[o];
         continue;
@@ -1275,7 +1266,7 @@ void verify(Partition& partition, const BooleanRequest& request, BooleanAttempt&
           balance.add(cell.shape, dimension, 1);
       balance.add(operands[o].original, dimension, -1);
       double     residual, slack;
-      const auto timed = Clock::now();
+      const auto timed = booleanNow();
       balance.settle(dimension, partition.tolerance, residual, slack);
       rung.measureMs += since(timed);
       if (residual / std::max(slack, 1e-300) > rung.residual / std::max(rung.slack, 1e-300))
@@ -1445,7 +1436,7 @@ void verify(Partition& partition, const BooleanRequest& request, BooleanAttempt&
       if (located[element - 1] == 1)
       {
         const double own = shape.ShapeType() == TopAbs_VERTEX ? tolerance::own(shape) : 0;
-        const auto   timed = Clock::now();
+        const auto   timed = booleanNow();
         state =
           stateAgainst(operands[o], points[element - 1], std::max(reach, kOnFactor * own), false);
         rung.classifyMs += since(timed);
@@ -2481,26 +2472,22 @@ BooleanResult booleanCells(const BooleanRequest& request, std::vector<BooleanAtt
   divideSeams(operands);
   // Check 4 does not yet bound lower-dimensional contacts against faces. Do not let
   // a caller's fuzzy value (including a command retry) erase contacts above the ceiling.
-  const double      ceiling     = tolerance::booleanCeiling;
-  const double      callerFuzzy = std::min(request.fuzzy, ceiling);
-  std::vector<Step> ladder{{"plain", callerFuzzy}};
-  const double      fuzzy =
+  const double ceiling     = tolerance::booleanCeiling;
+  const double callerFuzzy = std::min(request.fuzzy, ceiling);
+  const double fuzzy =
     std::min({kFuzzyFactor * tolerance, tolerance::booleanFuzzyRelative * diagonal, ceiling});
-  if (fuzzy > callerFuzzy)
-    ladder.push_back({"fuzzy", fuzzy});
+  const bool canRetry = fuzzy > callerFuzzy;
 
   if (booleanTimingEnabled())
     booleanPhase("preparation", since(preparation));
   std::vector<BooleanAttempt> rungs;
-  BooleanResult     result;
-  bool              made = false;
-  for (const auto& step : ladder)
+  BooleanResult                result;
+  for (bool plain : {true, false})
   {
     checkCancelled(request.operation, request.cancellable);
-    rungs.emplace_back();
-    auto& rung = rungs.back();
-    rung.name  = step.name;
-    rung.fuzzy = step.fuzzy;
+    auto& rung = rungs.emplace_back();
+    rung.name  = plain ? "plain" : "fuzzy";
+    rung.fuzzy = plain ? callerFuzzy : fuzzy;
     BooleanPhase rungPhase("rung");
 
     // Declare the destruction timer before the partition so it can include its lifetime end.
@@ -2517,31 +2504,31 @@ BooleanResult booleanCells(const BooleanRequest& request, std::vector<BooleanAtt
 
     Partition partition;
     partition.operands = std::move(operands);
-    auto start = Clock::now();
+    auto start = booleanNow();
     try
     {
-      try
-      {
-        fuse(partition, request, step.fuzzy, lines);
-        rung.fuseMs    = since(start);
-        rung.cells     = static_cast<int>(partition.cells.size());
-        rung.tolerance = partition.tolerance;
-        start          = Clock::now();
-        verify(partition, request, rung);
-        rung.checkMs  = since(start);
-        start         = Clock::now();
-        result        = build(partition, request, rung);
-        rung.buildMs  = since(start);
-        rung.accepted = made = true;
-      }
-      catch (const Standard_Failure& error)
-      {
-        refuse(std::string("OpenCascade failed (") + error.what() + ")");
-      }
+      fuse(partition, request, rung.fuzzy, lines);
+      rung.fuseMs    = since(start);
+      rung.cells     = static_cast<int>(partition.cells.size());
+      rung.tolerance = partition.tolerance;
+      start          = booleanNow();
+      verify(partition, request, rung);
+      rung.checkMs  = since(start);
+      start         = booleanNow();
+      result        = build(partition, request, rung);
+      rung.buildMs  = since(start);
+      rung.accepted = true;
     }
     catch (const Refused& refused)
     {
       rung.refusal = refused.why;
+    }
+    catch (const Standard_Failure& error)
+    {
+      rung.refusal = std::string("OpenCascade failed (") + error.what() + ")";
+    }
+    if (!rung.accepted)
+    {
       if (rung.fuseMs == 0)
         rung.fuseMs = since(start);
       else if (rung.checkMs == 0)
@@ -2550,12 +2537,12 @@ BooleanResult booleanCells(const BooleanRequest& request, std::vector<BooleanAtt
     operands = std::move(partition.operands);
     if (booleanTimingEnabled())
       destruction.start = booleanNow();
-    if (made)
+    if (rung.accepted || !canRetry)
       break;
   }
   if (report)
     *report = rungs;
-  if (!made)
+  if (!rungs.back().accepted)
   {
     std::string why = rungs.front().refusal;
     for (size_t i = 1; i < rungs.size(); ++i)
@@ -2565,7 +2552,7 @@ BooleanResult booleanCells(const BooleanRequest& request, std::vector<BooleanAtt
            "thicker. Changing fuzzy tolerance cannot replace a verified partition.";
     fail(request.operation, no_solution, why);
   }
-  result.attempts = rungs;
+  result.attempts = std::move(rungs);
   return result;
 }
 
