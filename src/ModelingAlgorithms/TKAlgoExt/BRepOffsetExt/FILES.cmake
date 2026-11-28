@@ -8,6 +8,7 @@ set(OCCT_BRepOffsetExt_FILES
   BRepOffsetExt_Focal.hxx
   BRepOffsetExt_Faces.cxx
   BRepOffsetExt_Hollow.cxx
+  BRepOffsetExt_HollowByOffset.cxx
   BRepOffsetExt_Kept.cxx
   BRepOffsetExt_Kept.hxx
   BRepOffsetExt_Parts.cxx

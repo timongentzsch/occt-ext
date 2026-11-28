@@ -160,6 +160,18 @@ Standard_EXPORT EvolutionData shell(OcctKernel&                  kernel,
                                     int                          bound,
                                     bool                         local);
 
+//! Hollow a solid by a signed normal offset in model units: positive outside, negative inside.
+//! With no openings the wall is closed. Intersection joins keep the corners sharp. Local
+//! requires openings. Invalid inputs or an unbuildable wall raise a typed failure.
+Standard_EXPORT EvolutionData hollowByOffset(OcctKernel&                  kernel,
+                                             uint32_t                     body,
+                                             const std::vector<uint32_t>& openFaces,
+                                             double                       distance,
+                                             double                       tolerance,
+                                             const std::vector<int>&      hashes,
+                                             int                          bound,
+                                             bool                         local = false);
+
 //! A B-spline face's degrees and span counts: U degree, V degree, U spans, V spans. Fails on
 //! another surface.
 Standard_EXPORT std::vector<int> surfaceSplineInfo(OcctKernel& kernel, uint32_t face);
