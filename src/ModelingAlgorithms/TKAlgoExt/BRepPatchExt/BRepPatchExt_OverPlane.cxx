@@ -350,10 +350,10 @@ Built chartedOrRefused(const Asked&       asked,
         side.jet(std::clamp(static_cast<double>(i) / gaussPlaces, cornerInset, 1 - cornerInset)).n);
   if (direction == 0 && graphMargin(normals, {frame.x, frame.y, frame.z}) < steepest)
   {
-    std::optional<Built> charted;
     try
     {
-      charted = overChart(asked, flat);
+      if (auto charted = overChart(asked, flat))
+        return std::move(*charted);
     }
     catch (const Failure& failure)
     {
@@ -363,8 +363,6 @@ Built chartedOrRefused(const Asked&       asked,
     catch (const Standard_Failure&)
     {
     }
-    if (charted)
-      return *charted;
   }
   fail(op, unsupported_geometry, refusal);
 }
@@ -1420,21 +1418,23 @@ Built PlaneFill::tangentFill(const Built& strict)
     const InsideCurvature before = insideCurvature(strict.face);
     if (!repeated && before.wrongSign() > .34 * bend)
     {
-      std::optional<Built> turned;
+      Built turned;
       try
       {
         turned = overPlane(asked, flat, 1);
       }
-      catch (const Failure&)
+      catch (const Failure& failure)
       {
+        if (failure.reason == "cancelled")
+          throw;
         return strict;
       }
-      if (turned->measured.within)
+      if (turned.measured.within)
       {
-        const InsideCurvature after = insideCurvature(turned->face);
+        const InsideCurvature after = insideCurvature(turned.face);
         if (after.wrongSign() < before.wrongSign() && after.tightest() <= before.tightest()
-            && insideStep(turned->face) <= insideStep(strict.face))
-          return *turned;
+            && insideStep(turned.face) <= insideStep(strict.face))
+          return turned;
       }
     }
   }
@@ -1505,18 +1505,15 @@ Built overPlane(const Asked& asked, const Frame& flat, int direction)
   std::vector<gp_XY> loop;
   for (const gp_Pnt& point : polygon(asked.sides))
     loop.push_back(frame.project(point));
-  double                     area = 0;
-  std::optional<std::string> crossed;
+  double area;
   try
   {
     area = enclosed(loop);
   }
   catch (const Failure& failure)
   {
-    crossed = failure.message;
+    return chartedOrRefused(asked, flat, frame, direction, failure.message);
   }
-  if (crossed)
-    return chartedOrRefused(asked, flat, frame, direction, *crossed);
   PlaneFill fill(asked, flat, direction, turns, frame, std::move(loop), area);
   return fill.run();
 }

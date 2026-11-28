@@ -14,6 +14,8 @@
 #include <BRepPatchExt_Inside.hxx>
 #include <BRepPatchExt_Side.hxx>
 #include <GeomAlgoExt_Failure.hxx>
+#include <GeomAlgoExt_Progress.hxx>
+#include <Message_ProgressIndicator.hxx>
 
 #include <BRepAdaptor_Curve.hxx>
 #include <GCE2d_MakeSegment.hxx>
@@ -1922,6 +1924,40 @@ TEST(BRepPatchExt, WindowsRoundMoreThanHalfACylinderAreFilledOverAChartOfTheirOw
       }
     }
   }
+}
+
+TEST(BRepPatchExt, CancellationStopsASupportedPositionalFillBeforeRetry)
+{
+  const auto request = asking(window(15, 8, 20, 180, gp_Trsf{}));
+  const std::vector<int> orders(request.edges.size(), 0);
+  BRepExt::PatchControls controls;
+  controls.quad = BRepExt::PatchQuad::Off;
+  const auto fill = [&] {
+    return BRepExt::patch(session(), request.edges, request.supports, orders, {}, {},
+                          1e-3, 0.1, 0.05, BRepExt::PatchMethod::Auto, -1, controls);
+  };
+  const auto result = fill();
+  ASSERT_TRUE(BRepCheck_Analyzer(BRepExt::get(session(), result.evolution.resultId)).IsValid());
+
+  struct StopOnce : Message_ProgressIndicator
+  {
+    int polls = 0;
+    bool UserBreak() override { return ++polls == 1; }
+    void Show(const Message_ProgressScope&, const bool) override {}
+  };
+  occ::handle<StopOnce> stop = new StopOnce;
+  const auto range = stop->Start();
+  BRepExt::ProgressScope progress(range);
+  try
+  {
+    fill();
+    FAIL() << "the cancelled positional fill returned a face";
+  }
+  catch (const BRepExt::Failure& failure)
+  {
+    EXPECT_EQ(failure.reason, "cancelled");
+  }
+  EXPECT_EQ(stop->polls, 1);
 }
 
 // What says that no plane carries a fill as a height: the normals of a rim that sweep a half

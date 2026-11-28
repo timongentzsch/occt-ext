@@ -557,12 +557,11 @@ PatchResult patch(OcctKernel&                  kernel,
                   double                       flatness,
                   const PatchControls&         controls)
 {
-  try
-  {
+  const auto attempt = [&](const std::vector<int>& contact) {
     return patchAsAsked(kernel,
                         edges,
                         supports,
-                        orders,
+                        contact,
                         guides,
                         points,
                         tolerance,
@@ -571,42 +570,32 @@ PatchResult patch(OcctKernel&                  kernel,
                         method,
                         flatness,
                         controls);
+  };
+  try
+  {
+    return attempt(orders);
   }
   catch (const Failure& failure)
   {
-    // A surface that goes over smoothly into a face along an edge meets that edge: where
-    // an edge that was only to be met came with its face and no surface was found, the
-    // one that is tangent to that face is looked for, and is what was asked if it is
-    // found. What is said of the edge is then its tangent plane's miss as well.
+    if (failure.reason == invalid_input || failure.reason == "cancelled")
+      throw;
+    // Tangency also satisfies a positional request on the same support.
     std::vector<int> smoother = orders;
-    bool             any      = false;
-    for (size_t i = 0; i < smoother.size() && i < supports.size(); ++i)
-      if (smoother[i] == 0 && supports[i])
-      {
+    for (size_t i = 0; i < orders.size() && i < supports.size(); ++i)
+      if (orders[i] == 0 && supports[i])
         smoother[i] = 1;
-        any         = true;
-      }
-    if (!any || failure.reason == invalid_input)
+    if (smoother == orders)
       throw;
     try
     {
-      return patchAsAsked(kernel,
-                          edges,
-                          supports,
-                          smoother,
-                          guides,
-                          points,
-                          tolerance,
-                          g1Degrees,
-                          g2Share,
-                          method,
-                          flatness,
-                          controls);
+      return attempt(smoother);
     }
-    catch (const Failure&)
+    catch (const Failure& retry)
     {
+      if (retry.reason == "cancelled")
+        throw;
     }
-    throw failure;
+    throw;
   }
 }
 
