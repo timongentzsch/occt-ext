@@ -107,7 +107,9 @@ TopoDS_Shape kept(const TopoDS_Shape& body, double distance, double tolerance)
       // Separated contacts add endpoints at one original vertex. Every new endpoint
       // must be traced to that vertex, including the original common endpoint.
       if (type == TopAbs_VERTEX)
+      {
         EXPECT_EQ(covered.Extent(), after.Extent());
+      }
     }
   return made;
 }
@@ -702,7 +704,9 @@ TEST(BRepOffsetExt, SplineFocalWitnessIsSignedAndIndependentOfSizeAndPose)
           EXPECT_EQ(BRepExt::focalSweep(located, 0.05 * scale), BRepExt::FocalSweep::Regular);
           // The outward side of a convex graph has no positive focal distance.
           if (b >= 0 && !rational)
+          {
             EXPECT_EQ(BRepExt::focalSweep(face, -1.5 * scale), BRepExt::FocalSweep::Regular);
+          }
         }
 }
 

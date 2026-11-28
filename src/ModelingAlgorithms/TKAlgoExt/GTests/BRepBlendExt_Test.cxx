@@ -1144,7 +1144,9 @@ TEST(BRepBlendExt, LocatedFitEventsKeepTheirPhysicalStation)
       ASSERT_TRUE(knots.count(event));
       EXPECT_EQ(knots.at(event), 5);
       if (existing > 1)
+      {
         EXPECT_EQ(knots.at(0.5), existing);
+      }
       EXPECT_FALSE(raiseFitBreaks(knots, {{event, 5}}));
     }
 }
@@ -1542,7 +1544,9 @@ TEST(BRepBlendExt, CompactRoundingPreservesBoundsAndEndpointJets)
       EXPECT_LE(lower - 1e-14 * scale, std::min(a, 0.0));
       EXPECT_DOUBLE_EQ(upper, smoothMaximum(0, a, scale));
       if (std::abs(a) >= scale)
+      {
         EXPECT_DOUBLE_EQ(upper, std::max(a, 0.0));
+      }
     }
     const auto f = [&](double x) { return smoothMaximum(scale * x, 0, scale) / scale; };
     for (double x : {-1.0, 1.0})
@@ -2590,7 +2594,9 @@ TEST(BRepBlendExt, PlaneBoundaryReturnsToOneContactAcrossPosesAndScales)
                   EXPECT_NEAR(std::hypot(foot.X(), foot.Y()), cylinderRadius, 1e-9);
               }
               if (law == BRepExt::blending::Law::Conic)
+              {
                 EXPECT_NEAR(std::hypot(std::hypot(p.X(), p.Y()) - a, p.Z() - z), radius, 1e-9);
+              }
               EXPECT_GE(point.parameters[4], -1e-10);
               EXPECT_LE(point.parameters[4], 1 + 1e-10);
             }
@@ -2675,7 +2681,9 @@ TEST(BRepBlendExt, PlaneBoundaryContinuesAcrossASmoothFiniteSupport)
             const auto q = p.point.Transformed(transform.Inverted());
             EXPECT_NEAR(q.X(), cut, 1e-9);
             if (law == BRepExt::blending::Law::Conic)
+            {
               EXPECT_NEAR(std::hypot(std::hypot(q.X(), q.Y()) - a, q.Z() - z), radius, 1e-9);
+            }
           }
       }
 }

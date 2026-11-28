@@ -483,7 +483,9 @@ TEST(BRepSurfaceExt, AlignmentPolePriorPreservesTheInputWithoutRelaxingTheSeam)
               movement += made->Pole(i, j).SquareDistance(poles(i, j));
               EXPECT_TRUE(input->Pole(i, j).IsEqual(poles(i, j), 0));
               if (i > order + 2)
+              {
                 EXPECT_TRUE(made->Pole(i, j).IsEqual(poles(i, j), 0));
+              }
             }
           EXPECT_LE(movement, previous + 1e-9 * scale * scale);
           previous = movement;
@@ -497,7 +499,9 @@ TEST(BRepSurfaceExt, AlignmentPolePriorPreservesTheInputWithoutRelaxingTheSeam)
             EXPECT_LT(std::abs(gp_Vec(point(0, 0, 0), p).Dot(gp_Vec(normal))), 1e-6 * scale);
             EXPECT_LT(du.Crossed(dv).Normalized().Crossed(gp_Vec(normal)).Magnitude(), 1e-6);
             if (order == 2)
+            {
               EXPECT_LT(std::abs(duu.Dot(gp_Vec(normal))), 1e-5 * scale);
+            }
           }
         }
         EXPECT_LT(last, first * 0.999);

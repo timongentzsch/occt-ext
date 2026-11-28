@@ -1216,7 +1216,9 @@ TEST(BRepPatchExt, HeldOutStripsOnDomesAndSaddlesAreEasedAtAnyScaleAndPose)
         if (rest.empty())
           rest = net;
         else if (scale != 1)
+        {
           EXPECT_EQ(net, rest);
+        }
       }
     }
   const Rounds          flat = strips(polygons[0], 0, 0, bends, gp_Trsf());
