@@ -105,17 +105,7 @@ std::optional<Built> continued(const occ::handle<Geom_BSplineSurface>&    surfac
                             std::min(asked.limits.g0, exchangeWithin),
                             asked.size,
                             layout));
-  Built built{
-    3,
-    {},
-    measureAll(surface,
-               asked,
-               [&](const Side& side, double f, const gp_Pnt&) -> std::optional<Place> {
-                 const auto i = asked.boundaryIndex(side);
-                 return i ? std::optional<Place>(
-                              Place{rims[*i].onSurface->Value(side.parameter(f)).XY(), true})
-                          : std::nullopt;
-               })};
+  Built built{3, {}, measureAll(surface, asked, {}, rims)};
   if (!built.measured.within)
     return std::nullopt;
   built.face = trimmed(surface, asked, rims, enclosed(loop) < 0);

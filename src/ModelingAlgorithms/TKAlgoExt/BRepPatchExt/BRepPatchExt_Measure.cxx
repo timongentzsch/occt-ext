@@ -453,7 +453,8 @@ double rimBend(const Asked& asked)
 
 Measured measureAll(const occ::handle<Geom_Surface>& surface,
                     const Asked&                     asked,
-                    const Known&                     known)
+                    const Known&                     known,
+                    const std::vector<Rim>&          rims)
 {
   PatchPhase phase("measurement");
   Measured   out;
@@ -467,11 +468,15 @@ Measured measureAll(const occ::handle<Geom_Surface>& surface,
     out.excess = std::max(out.excess, excess);
   };
   const Limits& limits = asked.limits;
-  for (const Side& side : asked.sides)
+  for (size_t i = 0; i < asked.sides.size(); ++i)
   {
+    const Side& side = asked.sides[i];
     if (side.free)
       continue;
-    const Miss   miss      = measure(surface, side, known);
+    const auto along = [&](const Side&, double f, const gp_Pnt&) {
+      return Place{rims[i].onSurface->Value(side.parameter(f)).XY(), true};
+    };
+    const Miss miss = rims.empty() ? measure(surface, side, known) : measure(surface, side, along);
     const double numbers[] = {miss.g0, miss.g1, miss.faceG2Relative, miss.faceG2};
     std::copy_n(numbers, 4, out.values.begin() + side.input * 4);
     std::string said = "boundary edge " + std::to_string(side.input + 1) + " is missed by "

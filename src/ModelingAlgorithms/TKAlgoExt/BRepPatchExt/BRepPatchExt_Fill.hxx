@@ -114,6 +114,7 @@ struct Miss
   }
 };
 
+using patch_side::Rim;
 using patch_side::Side;
 
 
@@ -380,9 +381,11 @@ struct Measured
   bool unkept = false;
 };
 
+//! With rims supplied, measure each boundary on its trim curve and use `known` only for guides.
 Measured measureAll(const occ::handle<Geom_Surface>& surface,
                     const Asked&                     asked,
-                    const Known&                     known = {});
+                    const Known&                     known = {},
+                    const std::vector<Rim>&          rims = {});
 
 //! A surface with the face made of it and how it measures.
 struct Built
@@ -566,7 +569,6 @@ std::optional<Built> foursided(const Asked& asked, const Frame& frame);
 
 //! An edge of a trimmed face: the curve of a side in the surface's parameters, run by the
 //! side's own parameter, and the furthest the surface is there from the side at that parameter.
-using patch_side::Rim;
 
 //! Where a side lies on a surface: for every parameter of the side's curve, the parameters of
 //! the surface's point nearest to the curve's. A face whose edge has this as its curve in the

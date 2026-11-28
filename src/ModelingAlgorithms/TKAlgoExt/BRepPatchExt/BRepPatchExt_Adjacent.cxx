@@ -405,16 +405,7 @@ ChartFill::Checked ChartFill::certify(const occ::handle<Geom_BSplineSurface>& su
   for (size_t s = 0; s < asked.sides.size(); ++s)
     for (int k = 0; k < 16; ++k)
       around.push_back(rims[s].onSurface->Value(asked.sides[s].parameter(k / 16.0)).XY());
-  Built built{3,
-              {},
-              measureAll(surface,
-                         asked,
-                         [&](const Side& side, double f, const gp_Pnt&) -> std::optional<Place> {
-                           if (const auto s = asked.boundaryIndex(side))
-                             return Place{rims[*s].onSurface->Value(side.parameter(f)).XY(), true};
-                           // Guides are measured independently by spatial projection.
-                           return std::nullopt;
-                         })};
+  Built built{3, {}, measureAll(surface, asked, {}, rims)};
   for (size_t s = 0; s < rims.size(); ++s)
     rims[s].deviation =
       std::max(rims[s].deviation, built.measured.values[asked.sides[s].input * 4]);

@@ -410,19 +410,10 @@ Built DiscFill::certify(const occ::handle<Geom_BSplineSurface>& surface) const
   double turning = 0;
   for (size_t i = 0; i < around.size(); ++i)
     turning += around[i].Crossed(around[(i + 1) % around.size()]);
-  Built built{3,
-              {},
-              measureAll(surface,
-                         asked,
-                         [&](const Side& side, double f, const gp_Pnt&) -> std::optional<Place> {
-                           if (const auto s = asked.boundaryIndex(side))
-                             return Place{rims[*s].onSurface->Value(side.parameter(f)).XY(), true};
-                           // A guide is read at the surface's nearest from its chart place.
-                           for (size_t g = 0; g < asked.guides.size(); ++g)
-                             if (&side == &asked.guides[g])
-                               return Place{guideLayout[g](f), false};
-                           return std::nullopt;
-                         })};
+  const auto guidePlace = [&](const Side& guide, double f, const gp_Pnt&) {
+    return Place{guideLayout[&guide - asked.guides.data()](f), false};
+  };
+  Built built{3, {}, measureAll(surface, asked, guidePlace, rims)};
   for (size_t s = 0; s < count; ++s)
     rims[s].deviation =
       std::max(rims[s].deviation, built.measured.values[asked.sides[s].input * 4]);

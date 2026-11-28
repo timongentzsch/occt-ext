@@ -168,17 +168,7 @@ std::optional<Built> sweptReference(const Asked&                          asked,
   std::vector<gp_XY> loop;
   for (size_t i = 0; i < asked.sides.size(); ++i)
     loop.push_back(traces[i].onSurface->Value(asked.sides[i].from).XY());
-  Built built{
-    3,
-    {},
-    measureAll(surface,
-               asked,
-               [&](const Side& side, double f, const gp_Pnt&) -> std::optional<Place> {
-                 const auto i = asked.boundaryIndex(side);
-                 return i ? std::optional<Place>(
-                              Place{traces[*i].onSurface->Value(side.parameter(f)).XY(), true})
-                          : std::nullopt;
-               })};
+  Built built{3, {}, measureAll(surface, asked, {}, traces)};
   if (!built.measured.within)
     return {};
   built.face     = trimmed(surface, asked, traces, enclosed(loop) < 0);
@@ -1201,14 +1191,10 @@ Built PlaneFill::trimmedFill(const occ::handle<Geom_BSplineSurface>& surface, co
                                 asked.size));
   closeGaps(asked.sides, rims);
   // A side is read where the face holds it; a guide and a point at the surface's nearest.
-  Built built{3,
-              {},
-              measureAll(surface, asked, [&](const Side& side, double f, const gp_Pnt& point) {
-                const auto s = asked.boundaryIndex(side);
-                return std::optional<Place>(
-                  s ? Place{rims[*s].onSurface->Value(side.parameter(f)).XY(), true}
-                    : Place{chart.project(point), false});
-              })};
+  const auto guidePlace = [&](const Side&, double, const gp_Pnt& point) {
+    return Place{chart.project(point), false};
+  };
+  Built built{3, {}, measureAll(surface, asked, guidePlace, rims)};
   for (size_t s = 0; s < rims.size(); ++s)
     rims[s].deviation =
       std::max(rims[s].deviation, built.measured.values[asked.sides[s].input * 4]);
