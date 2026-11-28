@@ -145,14 +145,9 @@ static std::vector<TopoDS_Shape> onward(const Handle(BRepTools_History)& stage,
   return to;
 }
 
-//! Convex and concave edges asked together: those of the minority convexity at the vertices of
-//! mixed convexity go first (an edge is of the majority where most of the edges at the vertex,
-//! blended or not, are of its kind), so that the later balls roll on over the earlier blends: a
-//! convex ball over a concave blend (a torus about its axis), a boss's concave ball round the
-//! convex round. The
-//! concave edges go first where the vertices tie or disagree. Empty where the edges asked are all
-//! of one kind. `opposite` tries the other order after the preferred one refuses; each stage
-//! keeps its ordinary geometry and validity checks.
+//! All incident edges vote at a mixed vertex. Blend the minority convexity first so later balls
+//! can roll over it. Concave wins ties and conflicting votes. A refusal permits the opposite
+//! order. A selection of one convexity proceeds directly to the ordinary construction.
 static std::optional<Blended> minorityFirst(const Request& request,
                                             bool           opposite,
                                             bool           continuation)

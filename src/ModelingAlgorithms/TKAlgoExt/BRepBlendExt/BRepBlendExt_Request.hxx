@@ -3,12 +3,8 @@
 
 #pragma once
 
-// Rolling-ball blends: one blend pipeline built from the exact definition of the blend.
-// A blend is defined by its two supports, the offset distances off each, and a section law;
-// the ball's centre (the spine) and its feet (the spring curves) are marched exactly, the
-// blend surface is approximated from the exact sections with knots at the data's breaks, and
-// the blend is attached by cutting the supports back to its contacts and the stopping faces
-// back to its ends.
+// Rolling-ball blends follow exact contact stations, fit the requested sections,
+// and trim the supports and stopping faces along the resulting boundaries.
 
 #include <Standard_Macro.hxx>
 #include <BRepTools_History.hxx>
@@ -91,12 +87,8 @@ struct Request
   int replays = 0;
 };
 
-//! The blended body, made on a copy of the input without its meshes (it shares nothing with the
-//! input); what became of every face, edge and vertex of the input (for the face history and the
-//! history of edges and vertices); the faces and edges the blends left as they were, each with its
-//! copy; and what was made: the pieces, the edges added as tangent to the picked ones and the
-//! pieces on exact sheets. Construction intent, independent of the mutable BRep continuity flags. A
-//! sharp join remains in the inventory with order zero; it is not a missing contact.
+//! Join roles record construction intent independently of OCCT continuity flags.
+//! Sharp joins carry order zero.
 enum class JoinRole
 {
   Contact, UsedSupport, Joint, SupportBreak, Fold, Roll, Corner, Miter, Stop,
@@ -110,6 +102,8 @@ struct Join
   int order; //!< Required geometric continuity: 0, 1 or 2; not a measured result.
 };
 
+//! The result owns its topology and omits input meshes. History maps each input face, edge and
+//! vertex to its result. Unchanged faces and edges are paired with their copies.
 struct Blended
 {
   TopoDS_Shape                                       shape;

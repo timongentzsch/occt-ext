@@ -825,10 +825,8 @@ Fitted fit(const Rail&                      rail,
       }
       return out;
     }
-    // Breaks the fit only halves its error towards (de Boor) are looked for once a smooth fit
-    // should have converged: a foot's short excursion past a support's end between the march's
-    // stations, and where a G2 section's measured law changes form, a handle or the depth point's
-    // derivative at its limit (curvedG2): C0 in the poles there.
+    // A foot can cross a support end between march stations. At a G2 law switch the poles are
+    // only C0. Refinement alone halved the observed error, so the fit places a knot at the switch.
     if (refinement == 2)
     {
       if (raiseFitBreaks(knots, breaksOf(rail, stations, true)))

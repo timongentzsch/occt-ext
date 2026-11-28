@@ -42,7 +42,8 @@ void Attach::ballSections(const Corner&                     at,
                           const std::vector<TopoDS_Face>&   faces,
                           const std::vector<TopoDS_Vertex>& foot)
 {
-  // Each blend ends at the section through the ball's centre, from foot to foot.
+  // The common tangent sphere fixes each incident section through its centre and two support
+  // feet. The cylinder-and-two-planes construction extends to all faces sharing that sphere.
   for (const auto& [k, end] : at.ends)
   {
     const Piece& piece = pieces[k];
@@ -344,7 +345,6 @@ void Attach::cornerPatch(size_t c)
   std::vector<TopoDS_Vertex> foot(count);
   for (size_t i = 0; i < count; ++i)
     foot[i] = footAt(rests->feet[i], first.rail.scale);
-  // Each blend ends at the section through the ball's centre, from foot to foot.
   ballSections(at, faces, foot);
   // The sphere's frame. Where the edges are square to each other, as OpenCascade's own corners
   // are made, its pole is the ball's foot on the face across from the first edge and its x
@@ -378,7 +378,7 @@ void Attach::cornerPatches()
 // side its first and second derivatives run along that blend's rail, so it is G2 to the G2
 // blends (X ends in three zero poles) and G1 to conics. A conic's weight depends on the angle
 // of its faces: its corner is made where the three blends share one weight and the step H
-// is not needed. A chamfer's section is the line between its feet, X = (1, 0): the corner is
+// is not needed. A chamfer uses the linear section X = (1, 0).
 
 std::pair<TopoDS_Vertex, double> Attach::contactsCross(const Corner& at, int i, int j)
 {

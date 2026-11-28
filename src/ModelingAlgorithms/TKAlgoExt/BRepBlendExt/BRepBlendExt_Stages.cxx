@@ -191,10 +191,8 @@ struct Blend
     return rail;
   }
 
-  //! The pieces: one per edge asked and per tangent edge added, with its supports, distances and
-  //! kind.
+  //! One piece per selected edge and tangent continuation.
   void rails();
-  //! A full round's one piece.
   void fullRail(const std::vector<TopoDS_Shape>& asked);
   //! How each piece's ends meet the others': a joint, a mitre or a corner.
   void joints();
@@ -210,7 +208,6 @@ struct Blend
   //! The loops found on each piece, and each piece's creases where its round crosses itself.
   using Folds   = std::vector<std::pair<int, std::vector<Fold>>>;
   using Creases = std::vector<std::vector<std::shared_ptr<const Crease>>>;
-  //! What a step of a piece's sheet leads to: on, the same attempt again, or sheets() ends.
   enum class Next
   {
     Go,
@@ -218,9 +215,7 @@ struct Blend
     Stop
   };
 
-  //! Where a contact first changes between inside its face and outside: its side, the fit's u
-  //! there, the edge it crosses (and that edge's parameter), whether it enters the face, whether
-  //! the face beyond trims it (a notch), and over a seam the period it is carried by.
+  //! First crossing of a support boundary. `at` is the fit parameter and `overAt` the edge parameter.
   struct Crossing
   {
     int         side = -1;
@@ -231,8 +226,7 @@ struct Blend
     gp_Vec2d    seamShift;
   };
 
-  //! A piece's sheet as fitted: exact where it can be, the exact contacts, and whether the fit is
-  //! the circular pilot that finds the support crossings of a G2 section first.
+  //! A circular pilot locates support crossings before fitting a G2 section.
   struct SheetFit
   {
     std::optional<Sheet>  exact;
@@ -240,7 +234,6 @@ struct Blend
     bool                  contactPilot = false;
   };
 
-  //! The steps of sheets(): the sections' spans shared along each chain.
   void shareHalves();
   //! Piece k's sheet, split where a contact crosses an edge; false where sheets() ends.
   bool sheetOf(int k, Folds& folds, Creases& creased);
@@ -281,14 +274,11 @@ struct Blend
   void crossFolds(const std::vector<std::pair<int, std::vector<Fold>>>& folds);
   //! One kind of sheet along each chain: exact where every piece of it can be, else fitted.
   void chains();
-  //! The parts of one split edge on one sheet.
   void joinSplits();
-  //! Which sides pair at each joint.
   void pairJoints();
   //! The edges of each chain whose blends end in different balls at a joint, where the balls
   //! found through the edge's points fold back (Rail::byCentre); empty where every joint agrees.
   std::vector<TopoDS_Shape> foldedJoints() const;
-  //! The blends attached, with the history from the input.
   Blended result();
   void    splitMeeting(Blended& out);
   //! Which points of a face's surface lie off it: made once for each face, as a face of many
@@ -502,9 +492,7 @@ static std::vector<std::shared_ptr<const Crease>> checkCrossing(const Rail& rail
   return {};
 }
 
-//! Whether a conic section of the rail turns by more than 120 degrees somewhere along its edge
-//! (Rail::halves): the angle between the faces' normals at the edge's points, which the section
-//! turns by. Sampled at 17 places.
+//! Steep-rim fits led to the empirical 120-degree switch to a two-span conic (halve).
 static bool turnsWide(const Rail& rail)
 {
   if (rail.law != Law::Conic && rail.law != Law::Chordal)
@@ -593,8 +581,7 @@ void Blend::rails()
           return p.rail.edge.IsSame(edge);
         }))
       continue;
-    // A seam has its face on both sides and an edge between tangent faces has nothing to
-
+    // A seam has the same support on both sides.
     if (facesOfEdge.Contains(edge) && facesOfEdge.FindFromKey(edge).Extent() == 1
         && BRep_Tool::IsClosed(edge, TopoDS::Face(facesOfEdge.FindFromKey(edge).First())))
       continue;
@@ -1571,8 +1558,7 @@ bool Blend::fitSheet(int                                         k,
 Blend::Next Blend::offFace(int k, Stations& stations, double u0, double u1)
 {
   Piece& piece = pieces[k];
-  // A contact wholly off its face: on both, the blend rests on neither and does not fit;
-  // on one, the ball may roll over onto the next face, which the blend does not do yet.
+  // A ball can roll onto a neighbouring support when only one foot leaves its face.
   int off = 0, offSide = -1;
   for (int s2 = 0; s2 < 2; ++s2)
   {

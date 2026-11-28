@@ -60,7 +60,6 @@ struct Attach
   //! Each end of each piece: a stop face cut back to the blend's end section, a joint or a
   //! split shared with the next piece.
   void         chainEnds();
-  //! The steps of chainEnds: one end of one piece, by how it meets.
   void chainEnd(int k, int end);
   //! A joint or a split shared with the next piece: the corners, the cuts and the section.
   void jointEnd(int k, int end, const TopoDS_Vertex& endVertex);
@@ -74,7 +73,6 @@ struct Attach
   void              jointSection(int k, int end);
   void              miters();
   void              cornerPatches();
-  //! The steps of cornerPatches: one corner, by kind.
   void cornerPatch(size_t c);
   //! Every blend closes to the vertex: a degenerate end each, and no patch.
   void pinchCorner(const Corner& at);
@@ -108,7 +106,6 @@ struct Attach
   void         collisions();
   TopoDS_Shape assemble();
 
-  //! The steps of contacts: one side's contact edge, by kind.
   void sideContact(int k, int side);
   //! A notch's: the blend's edge on the face beyond, in the far edge's place.
   void notchContact(int k, int side);

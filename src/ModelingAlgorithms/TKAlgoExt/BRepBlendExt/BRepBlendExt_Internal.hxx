@@ -1024,8 +1024,7 @@ public:
                "no ball of this size rests on both faces beside the edge",
                {rail_.edge});
     }
-    // Each contact on its own face's side of the other face: offsets that meet beyond the
-
+    // Offsets meeting beyond a support produce a foot on the wrong side of the edge.
     gp_Pnt edge;
     rail_.curve.D0(middle, edge);
     for (int i = 0; i < 2 && rail_.law != Law::Full; ++i)

@@ -916,8 +916,8 @@ static bool frameTangents(const Rail&                      rail,
   return true;
 }
 
-//! A rational quadratic split at its middle into two (Rail::halves): de Casteljau on the
-//! homogeneous poles, so the curve is the same.
+//! Near a half-turn a single quadratic's middle pole recedes and its weight approaches zero.
+//! Homogeneous de Casteljau at the midpoint gives the fitter two spans of the same conic.
 static void halve(Section& out)
 {
   const double w  = out.weights[1];

@@ -14,6 +14,8 @@ struct NativePolicy
 {
   inline static constexpr double lawShare = 0;
 
+  // On a shallow bend the feet separate by approximately size * angle. Bent-prism trials
+  // placed turns below the model's length resolution in the tangent class.
   static bool tangentFor(double angle, double size)
   {
     return angle <= tolerance::coarseAngle || angle * size <= tolerance::length;

@@ -555,16 +555,10 @@ static Handle(Geom_BSplineSurface) interpolated(const NCollection_Array2<gp_Pnt>
   return new Geom_BSplineSurface(poles, uKnots, vKnots, uMults, vMults, degree, degree);
 }
 
-//! A round's patch over the loop where its contact on the cap folded: the ball where the contact
-//! crosses itself, whose arcs both sections are and which touches both blends along them (so it is
-//! G1 to them as it is), carried out radially to meet the other contact, which runs outside it,
-//! with that face's tangent plane. Over u from the place on the cap (0, where the surface closes
-//! to a point) to the other contact (1), and v from the first section (0) to the second (1): with
-//! d(u, v) the direction from the centre turning from the cap's place to the contact at v, and
-//! g(v) how far the contact lies beyond the ball, the point is C + (r + h1(u) g(v) + h2(u) k(v)) d,
-//! h1 = 3u^2 - 2u^3 and h2 = u^2 (u - 1), k chosen so the radial slope at u = 1 lies in that face.
-//! The contact is where the ball touches that face at both sections, so g and its slope vanish
-//! there and the sections stay the ball's. Interpolated at a grid; empty where it does not hold.
+//! The fold sphere supplies both end sections. Interpolate its radial correction from zero
+//! value and slope at the cap tip to the contact's measured excess and support tangent at u = 1.
+//! Cubic Hermite factors 3u^2 - 2u^3 and u^2(u - 1) impose those endpoint data. The excess and
+//! its slope vanish at the two sections, so they stay spherical.
 Handle(Geom_BSplineSurface) Attach::ballPatch(const Folded& f, int nv)
 {
   const Piece&   one  = pieces[f.a];

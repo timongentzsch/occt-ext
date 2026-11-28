@@ -656,9 +656,7 @@ void Attach::cliffStopCorner(int                  k,
                              ->Value(BRep_Tool::Parameter(contactEnd(k, side, end).vertex, beside[side]));
     return;
   }
-  // The narrow face goes on past the stop: the stop face's surface crosses the strip from
-  // the vertex to the far edge, and is carried over it to cap the blend's end there (the
-
+  // The stopping surface crosses the narrow strip beyond the vertex and bounds the cap there.
   if (narrow.cliffWhole)
     fail(op, no_solution, "the blend's end on a cliff misses the far edge's end", {rail.edge});
   const auto placed = BRep_Tool::Surface(stop);
