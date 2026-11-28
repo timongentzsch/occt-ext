@@ -268,6 +268,32 @@ TEST(GeomAlgoExtSplineFit, KnotRemovalBoundOnAffineSurface)
     }
 }
 
+TEST(GeomAlgoExtSplineFit, CompactionKeepsTheRidgeAndRemovesTheTransverseKnot)
+{
+  BRepExt::SplineNet net{1, 1, {0, 0, .35, 1, 1}, {0, 0, 1, 1}, {}};
+  for (double u : {0., .35, 1.})
+    for (double v : {0., 1.})
+      net.poles.emplace_back(u, v, std::abs(u - .35));
+  for (bool exchange : {false, true})
+  {
+    auto surface = BRepExt::surfaceOf(net);
+    surface->InsertVKnot(.65, 1, 0);
+    if (exchange)
+      surface->ExchangeUV();
+    const auto reduced = BRepExt::compactPatchSurface("ridge", surface, Precision::Confusion());
+    ASSERT_TRUE(reduced.has_value());
+    EXPECT_EQ(reduced->removals, 1);
+    EXPECT_EQ(reduced->surface->NbUKnots(), exchange ? 2 : 3);
+    EXPECT_EQ(reduced->surface->NbVKnots(), exchange ? 3 : 2);
+    for (double u : {0., .1, .35, .7, 1.})
+      for (double v : {0., .25, .65, 1.})
+      {
+        const auto p = reduced->surface->Value(exchange ? v : u, exchange ? u : v);
+        EXPECT_LE(p.Distance(gp_Pnt(u, v, std::abs(u - .35))), Precision::Confusion());
+      }
+  }
+}
+
 // Optional optimization catches OCCT builder failures, but must never swallow a stop.
 TEST(GeomAlgoExtSplineFit, CompactCancellationEscapesOptionalFailureCatch)
 {

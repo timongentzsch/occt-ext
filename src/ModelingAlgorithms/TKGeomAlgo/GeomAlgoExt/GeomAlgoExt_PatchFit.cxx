@@ -870,36 +870,18 @@ std::vector<int> fitNet(const char*                                  op,
 
 occ::handle<Geom_BSplineSurface> surfaceOf(const SplineNet& net)
 {
-  auto distinct =
-    [](const std::vector<double>& flat, std::vector<double>& knots, std::vector<int>& counts) {
-      for (double knot : flat)
-        if (!knots.empty() && knot == knots.back())
-        {
-          ++counts.back();
-        }
-        else
-        {
-          knots.push_back(knot);
-          counts.push_back(1);
-        }
-    };
-  std::vector<double> ku, kv;
-  std::vector<int>    mu, mv;
-  distinct(net.knotsU, ku, mu);
-  distinct(net.knotsV, kv, mv);
   const int                  nu = net.countU(), nv = net.countV();
   NCollection_Array2<gp_Pnt> poles(1, nu, 1, nv);
   for (int i = 0; i < nu; ++i)
     for (int j = 0; j < nv; ++j)
       poles.SetValue(i + 1, j + 1, gp_Pnt(net.poles[static_cast<size_t>(i) * nv + j]));
-  return new Geom_BSplineSurface(
-    poles,
-    NCollection_Array1<double>(ku.front(), 1, static_cast<int>(ku.size())),
-    NCollection_Array1<double>(kv.front(), 1, static_cast<int>(kv.size())),
-    NCollection_Array1<int>(mu.front(), 1, static_cast<int>(mu.size())),
-    NCollection_Array1<int>(mv.front(), 1, static_cast<int>(mv.size())),
-    net.degreeU,
-    net.degreeV);
+  const NCollection_Array1<double> u(net.knotsU.front(), 1, static_cast<int>(net.knotsU.size()));
+  const NCollection_Array1<double> v(net.knotsV.front(), 1, static_cast<int>(net.knotsV.size()));
+  NCollection_Array1<double> ku(1, BSplCLib::KnotsLength(u)), kv(1, BSplCLib::KnotsLength(v));
+  NCollection_Array1<int> mu(1, ku.Length()), mv(1, kv.Length());
+  BSplCLib::Knots(u, ku, mu);
+  BSplCLib::Knots(v, kv, mv);
+  return new Geom_BSplineSurface(poles, ku, kv, mu, mv, net.degreeU, net.degreeV);
 }
 
 } // namespace BRepExt

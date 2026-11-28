@@ -38,17 +38,15 @@ struct IntervalNet
 
 std::optional<IntervalNet> intervalNet(const occ::handle<Geom_BSplineSurface>& surface)
 {
+  const auto& u = surface->UKnotSequence();
+  const auto& v = surface->VKnotSequence();
   IntervalNet net{surface->UDegree(),
                   surface->VDegree(),
                   surface->NbUPoles(),
                   surface->NbVPoles(),
-                  {},
-                  {},
+                  {u.begin(), u.end()},
+                  {v.begin(), v.end()},
                   {}};
-  for (int i = 1; i <= surface->NbUKnots(); ++i)
-    net.u.insert(net.u.end(), surface->UMultiplicity(i), surface->UKnot(i));
-  for (int j = 1; j <= surface->NbVKnots(); ++j)
-    net.v.insert(net.v.end(), surface->VMultiplicity(j), surface->VKnot(j));
   if (net.u.size() != static_cast<size_t>(net.nu + net.degreeU + 1)
       || net.v.size() != static_cast<size_t>(net.nv + net.degreeV + 1))
     return {};
@@ -91,8 +89,6 @@ bool insertInterval(const char*  operation,
     const Range numerator = subtract({knot, knot}, {knots[i], knots[i]});
     const Range denominator =
       subtract({knots[i + degree], knots[i + degree]}, {knots[i], knots[i]});
-    if (!valid(numerator) || !valid(denominator) || !(denominator.low > 0))
-      return false;
     const Range ratio = GeomAlgoExt::interval::intersect(
       GeomAlgoExt::interval::dividePositive(numerator, denominator),
       {0, 1});
@@ -100,38 +96,41 @@ bool insertInterval(const char*  operation,
       return false;
     alpha.push_back(ratio);
   }
-  std::vector<IntervalPole> next(static_cast<size_t>(count + 1) * other);
-  const auto                old = [&](int i, int j) -> const IntervalPole& {
-    return net.poles[alongU ? i * net.nv + j : j * net.nv + i];
-  };
-  const auto at = [&](int i, int j) -> IntervalPole& {
-    return next[alongU ? i * net.nv + j : j * (net.nv + 1) + i];
-  };
-  for (int j = 0; j < other; ++j)
+  if (!net.poles.empty())
   {
-    if (j % 16 == 0)
-      checkCancelled(operation);
-    for (int i = 0; i <= k - degree; ++i)
-      at(i, j) = old(i, j);
-    for (int i = k - multiplicity; i < count; ++i)
-      at(i + 1, j) = old(i, j);
-    for (int i = k - degree + 1; i <= k - multiplicity; ++i)
+    std::vector<IntervalPole> next(static_cast<size_t>(count + 1) * other);
+    const auto                old = [&](int i, int j) -> const IntervalPole& {
+      return net.poles[alongU ? i * net.nv + j : j * net.nv + i];
+    };
+    const auto at = [&](int i, int j) -> IntervalPole& {
+      return next[alongU ? i * net.nv + j : j * (net.nv + 1) + i];
+    };
+    for (int j = 0; j < other; ++j)
     {
-      const Range a = alpha[i - (k - degree + 1)], b = subtract({1, 1}, a);
-      for (int axis = 0; axis < 3; ++axis)
+      if (j % 16 == 0)
+        checkCancelled(operation);
+      for (int i = 0; i <= k - degree; ++i)
+        at(i, j) = old(i, j);
+      for (int i = k - multiplicity; i < count; ++i)
+        at(i + 1, j) = old(i, j);
+      for (int i = k - degree + 1; i <= k - multiplicity; ++i)
       {
-        at(i, j)[axis] = add(multiply(a, old(i, j)[axis]), multiply(b, old(i - 1, j)[axis]));
-        if (!valid(at(i, j)[axis]))
-          return false;
+        const Range a = alpha[i - (k - degree + 1)], b = subtract({1, 1}, a);
+        for (int axis = 0; axis < 3; ++axis)
+        {
+          at(i, j)[axis] = add(multiply(a, old(i, j)[axis]), multiply(b, old(i - 1, j)[axis]));
+          if (!valid(at(i, j)[axis]))
+            return false;
+        }
       }
     }
+    net.poles = std::move(next);
   }
   knots.insert(knots.begin() + k + 1, knot);
   if (alongU)
     ++net.nu;
   else
     ++net.nv;
-  net.poles = std::move(next);
   return true;
 }
 
@@ -148,54 +147,6 @@ bool bezierIntervals(const char*                             operation,
     while (std::count(net.v.begin(), net.v.end(), original->VKnot(j)) < net.degreeV)
       if (!insertInterval(operation, net, false, original->VKnot(j), visits))
         return false;
-  return true;
-}
-
-// The work bezierIntervals counts for a net of these knots, and whether it would get through:
-// the same insertions and the same checks of the knots, without the coefficients (which,
-// finite, give finite intervals).
-bool countIntervals(IntervalNet                             net,
-                    const occ::handle<Geom_BSplineSurface>& original,
-                    int64_t&                                visits)
-{
-  for (const bool alongU : {true, false})
-  {
-    auto&     knots  = alongU ? net.u : net.v;
-    const int degree = alongU ? net.degreeU : net.degreeV;
-    int&      count  = alongU ? net.nu : net.nv;
-    const int other  = alongU ? net.nv : net.nu;
-    for (int i = 2; i < (alongU ? original->NbUKnots() : original->NbVKnots()); ++i)
-    {
-      const double knot = alongU ? original->UKnot(i) : original->VKnot(i);
-      while (std::count(knots.begin(), knots.end(), knot) < degree)
-      {
-        const int k =
-          static_cast<int>(std::upper_bound(knots.begin(), knots.end(), knot) - knots.begin()) - 1;
-        const int multiplicity = static_cast<int>(std::count(knots.begin(), knots.end(), knot));
-        if (!(knot > knots[degree] && knot < knots[count]) || multiplicity >= degree
-            || k - degree < 0 || k - multiplicity >= count)
-          return false;
-        const int64_t work = static_cast<int64_t>(other) * (degree - multiplicity);
-        if (visits + work > mostVisits)
-          return false;
-        visits += work;
-        for (int a = k - degree + 1; a <= k - multiplicity; ++a)
-        {
-          const Range numerator = subtract({knot, knot}, {knots[a], knots[a]});
-          const Range denominator =
-            subtract({knots[a + degree], knots[a + degree]}, {knots[a], knots[a]});
-          if (!valid(numerator) || !valid(denominator) || !(denominator.low > 0))
-            return false;
-          if (!valid(GeomAlgoExt::interval::intersect(
-                GeomAlgoExt::interval::dividePositive(numerator, denominator),
-                {0, 1})))
-            return false;
-        }
-        knots.insert(knots.begin() + k + 1, knot);
-        ++count;
-      }
-    }
-  }
   return true;
 }
 
@@ -342,32 +293,19 @@ std::optional<CompactPatchSurface> compactPatchSurface(
             auto expanded = intervalNet(trial);
             if (!expanded)
               continue;
-            // Too far from the original where it is read: refused as the common basis
-            // would refuse it, with the work it would have counted.
-            if (departure(original,
-                          trial,
-                          axis == 0,
-                          axis == 0 ? current->UKnot(knot) : current->VKnot(knot))
-                > maximumDisplacement)
-            {
-              if (countIntervals({expanded->degreeU,
-                                  expanded->degreeV,
-                                  expanded->nu,
-                                  expanded->nv,
-                                  expanded->u,
-                                  expanded->v,
-                                  {}},
-                                 original,
-                                 visits)
-                  && visits + coefficients <= mostVisits)
-                visits += coefficients;
-              continue;
-            }
-            if (!bezierIntervals(operation, *expanded, original, visits))
-              continue;
-            if (visits + coefficients > mostVisits)
+            // A sample beyond the allowance rules out the whole-surface bound. Count its
+            // knot insertions without poles to preserve the budget for subsequent trials.
+            const double removed = axis == 0 ? current->UKnot(knot) : current->VKnot(knot);
+            const bool screened =
+              departure(original, trial, axis == 0, removed) > maximumDisplacement;
+            if (screened)
+              expanded->poles.clear();
+            if (!bezierIntervals(operation, *expanded, original, visits)
+                || visits + coefficients > mostVisits)
               continue;
             visits += coefficients;
+            if (screened)
+              continue;
             const double error = intervalDisplacement(operation, *reference, *expanded);
             if (error <= maximumDisplacement && error < least)
             {
