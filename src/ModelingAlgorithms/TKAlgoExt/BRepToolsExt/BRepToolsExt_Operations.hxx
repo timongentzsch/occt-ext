@@ -216,6 +216,34 @@ Standard_EXPORT EvolutionData moveSurfacePoles(OcctKernel&             kernel,
                                                const std::vector<int>& indices,
                                                const SurfacePoleSlide& slide,
                                                double                  tolerance);
+//! Both refine the degree and active knot spans in U and V without changing the surface.
+enum class SurfaceSubdivision
+{
+  Increment, //!< add one degree and bisect the widest span
+  Double     //!< double the degree and bisect every span
+};
+//! Exact subdivision of a whole, nonperiodic rectangular spline face.
+Standard_EXPORT EvolutionData subdivideSurface(OcctKernel&        kernel,
+                                              uint32_t           face,
+                                              SurfaceSubdivision rule,
+                                              double             tolerance);
+//! Raise the degrees of selected planar or B-spline faces in their owner, preserving their trims.
+Standard_EXPORT EvolutionData raiseFaceDegrees(OcctKernel&                  kernel,
+                                               uint32_t                     body,
+                                               const std::vector<uint32_t>& faces,
+                                               int                          deltaU,
+                                               int                          deltaV,
+                                               double                       tolerance,
+                                               const std::vector<int>&      hashes,
+                                               int                          bound);
+//! Raise every face of a face, shell or solid in a copy of its owner.
+Standard_EXPORT EvolutionData raiseSurfaceDegree(OcctKernel&             kernel,
+                                                 uint32_t                body,
+                                                 int                     deltaU,
+                                                 int                     deltaV,
+                                                 double                  tolerance,
+                                                 const std::vector<int>& hashes,
+                                                 int                     bound);
 //! A face on the whole of the spline that `faceSpline` describes.
 Standard_EXPORT EvolutionData splineFace(OcctKernel& kernel, const std::vector<double>& spline);
 //! Give one face of a body the support that `faceSpline` data describes, and grow or cut its

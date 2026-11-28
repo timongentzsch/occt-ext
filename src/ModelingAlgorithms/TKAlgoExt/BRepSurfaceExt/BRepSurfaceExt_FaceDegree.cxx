@@ -11,7 +11,7 @@
 #include <BRep_Tool.hxx>
 #include <Geom2d_Curve.hxx>
 #include <TopoDS_Edge.hxx>
-#include <NCollection_Array2.hxx>
+#include <GeomConvert.hxx>
 #include <Geom_BSplineSurface.hxx>
 #include <Geom_RectangularTrimmedSurface.hxx>
 #include <TopExp.hxx>
@@ -60,19 +60,8 @@ EvolutionData raiseFaceDegrees(OcctKernel&                  k,
              "exact face elevation supports planes and B-spline surfaces");
       double a, b, c, d;
       BRepTools::UVBounds(face, a, b, c, d);
-      NCollection_Array2<gp_Pnt> poles(1, 2, 1, 2);
-      poles(1, 1) = support->Value(a, c);
-      poles(2, 1) = support->Value(b, c);
-      poles(1, 2) = support->Value(a, d);
-      poles(2, 2) = support->Value(b, d);
-      NCollection_Array1<double> uk(1, 2), vk(1, 2);
-      uk(1) = a;
-      uk(2) = b;
-      vk(1) = c;
-      vk(2) = d;
-      NCollection_Array1<int> mult(1, 2);
-      mult.Init(2);
-      spline = new Geom_BSplineSurface(poles, uk, vk, mult, mult, 1, 1);
+      spline = GeomConvert::SurfaceToBSplineSurface(
+        new Geom_RectangularTrimmedSurface(support, a, b, c, d));
     }
     else
       spline = Handle(Geom_BSplineSurface)::DownCast(spline->Copy());
