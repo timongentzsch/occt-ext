@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
 
 #include <GeomAlgoExt_ModelTolerance.hxx>
+#include <BRepAlgoExt_Properties.hxx>
 #include <BRepToolsExt_Operations.hxx>
 #include <BRepToolsExt_Checks.hxx>
 #include <BRepToolsExt_History.hxx>
@@ -54,22 +55,20 @@ namespace BRepExt
 {
 namespace
 {
-TopoDS_Face rectangular(OcctKernel& k, uint32_t id, double tolerance)
+void checkRectangle(const TopoDS_Face& face, double tolerance)
 {
-  if (get(k, id).ShapeType() != TopAbs_FACE || !std::isfinite(tolerance) || tolerance <= 0)
+  if (!std::isfinite(tolerance) || tolerance <= 0)
     fail("faceSupport", invalid_input, "face and positive tolerance required");
-  const auto face = TopoDS::Face(get(k, id));
-  double     a, b, c, d;
+  double a, b, c, d;
   BRepTools::UVBounds(face, a, b, c, d);
   const auto rectangle =
     BRepBuilderAPI_MakeFace(BRep_Tool::Surface(face), a, b, c, d, tolerance).Face();
-  const double area = surfaceArea(k, id), envelope = surfaceArea(k, store(k, rectangle));
+  const double area = measure(face, true), envelope = measure(rectangle, true);
   if (std::abs(area - envelope) > tolerance * std::max(1.0, area))
     fail("faceSupport",
          unsupported_geometry,
          "requires a complete rectangular UV face; trimmed holes and nonrectangular boundaries are "
          "unsupported");
-  return face;
 }
 
 EvolutionData result(OcctKernel& k, const TopoDS_Shape& shape)
@@ -588,7 +587,7 @@ EvolutionData unwrapFace(OcctKernel& k, uint32_t id, double tolerance)
     centreMove.SetTranslation(gp_Vec(-centre.X(), -centre.Y(), -centre.Z()));
     return result(k, BRepBuilderAPI_Transform(flat, centreMove, true).Shape());
   }
-  rectangular(k, id, tolerance);
+  checkRectangle(face, tolerance);
   if (surface.GetType() == GeomAbs_Cone)
   {
     const auto   cone  = surface.Cone();

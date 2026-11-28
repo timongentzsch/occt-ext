@@ -1243,3 +1243,21 @@ TEST(BRepSurfaceExt, CurveSupportsFindAReferencePlaneForASolid)
   const auto              target = BRepExt::store(session(), spatial.Wire());
   EXPECT_THROW(BRepExt::deformSupports(session(), ref, target, box, 1e-5), BRepExt::Failure);
 }
+
+TEST(BRepSurfaceExt, UnwrapStoresOnlyTheDevelopedFace)
+{
+  for (double radius : {1.75, 9.})
+  {
+    const gp_Cylinder cylinder(gp_Ax3(gp::XOY()), radius);
+    const auto        face   = BRepBuilderAPI_MakeFace(cylinder, .3, 2.3, -2., 5.).Face();
+    const auto        id     = BRepExt::store(session(), face);
+    const auto        before = storedShapeCount();
+    const auto        made   = BRepExt::unwrapFace(session(), id, 1e-6);
+    EXPECT_EQ(storedShapeCount(), before + 1);
+    EXPECT_NEAR(area(BRepExt::get(session(), made.resultId)), 14 * radius, 1e-8);
+  }
+  const auto sphere = BRepExt::store(session(), BRepPrimAPI_MakeSphere(3.).Face());
+  const auto before = storedShapeCount();
+  EXPECT_THROW(BRepExt::unwrapFace(session(), sphere, 1e-6), BRepExt::Failure);
+  EXPECT_EQ(storedShapeCount(), before);
+}
