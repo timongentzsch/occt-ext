@@ -123,6 +123,16 @@ TEST_F(BRepMesh_DiscretAlgoFactoryTest, DiscretFactory_SetDefaultName)
   EXPECT_EQ(aFactory.DefaultName(), "FastDiscret");
 }
 
+TEST_F(BRepMesh_DiscretAlgoFactoryTest, ExplicitRemovalPersistsUntilReregistration)
+{
+  const auto aBuiltIn = BRepMesh_DiscretAlgoFactory::FindFactory("FastDiscret");
+  ASSERT_FALSE(aBuiltIn.IsNull());
+  BRepMesh_DiscretAlgoFactory::UnregisterFactory(aBuiltIn->Name());
+  EXPECT_TRUE(BRepMesh_DiscretAlgoFactory::FindFactory(aBuiltIn->Name()).IsNull());
+  BRepMesh_DiscretAlgoFactory::RegisterFactory(aBuiltIn, true);
+  EXPECT_EQ(BRepMesh_DiscretAlgoFactory::DefaultFactory(), aBuiltIn);
+}
+
 //! Test factory name uniqueness - registering same factory twice should not duplicate
 TEST_F(BRepMesh_DiscretAlgoFactoryTest, RegisterFactory_Uniqueness)
 {

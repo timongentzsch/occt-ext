@@ -76,6 +76,9 @@ protected:
 
 protected:
   TCollection_AsciiString myName;
+
+private:
+  static NCollection_List<occ::handle<BRepMesh_DiscretAlgoFactory>>& getFactories();
 };
 
 #endif // _BRepMesh_DiscretAlgoFactory_HeaderFile

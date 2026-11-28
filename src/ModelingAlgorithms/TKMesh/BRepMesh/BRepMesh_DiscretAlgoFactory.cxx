@@ -14,17 +14,19 @@
 #include <BRepMesh_DiscretAlgoFactory.hxx>
 
 #include <BRepMesh_DiscretRoot.hxx>
+#include <BRepMesh_IncrementalMeshFactory.hxx>
 
 IMPLEMENT_STANDARD_RTTIEXT(BRepMesh_DiscretAlgoFactory, Standard_Transient)
 
-namespace
+NCollection_List<occ::handle<BRepMesh_DiscretAlgoFactory>>& BRepMesh_DiscretAlgoFactory::
+  getFactories()
 {
-static NCollection_List<occ::handle<BRepMesh_DiscretAlgoFactory>>& getFactories()
-{
-  static NCollection_List<occ::handle<BRepMesh_DiscretAlgoFactory>> TheFactories;
+  // The registry owns its built-in entry. This also links the implementation from static
+  // archives and initializes it before the first lookup or registration by a plugin.
+  static NCollection_List<occ::handle<BRepMesh_DiscretAlgoFactory>> TheFactories{
+    new BRepMesh_IncrementalMeshFactory(BRepMesh_IncrementalMeshFactory::BuiltIn{})};
   return TheFactories;
 }
-} // namespace
 
 //=================================================================================================
 

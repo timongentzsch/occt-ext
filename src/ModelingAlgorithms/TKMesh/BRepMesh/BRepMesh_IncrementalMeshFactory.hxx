@@ -36,6 +36,18 @@ public:
     const TopoDS_Shape& theShape,
     double              theLinDeflection,
     double              theAngDeflection) override;
+
+private:
+  friend class BRepMesh_DiscretAlgoFactory;
+
+  struct BuiltIn
+  {
+  };
+
+  explicit BRepMesh_IncrementalMeshFactory(BuiltIn)
+      : BRepMesh_DiscretAlgoFactory("FastDiscret")
+  {
+  }
 };
 
 #endif // _BRepMesh_IncrementalMeshFactory_HeaderFile
