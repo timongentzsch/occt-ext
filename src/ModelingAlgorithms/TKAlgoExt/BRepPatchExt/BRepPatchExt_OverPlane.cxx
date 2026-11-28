@@ -173,14 +173,8 @@ std::optional<Built> sweptReference(const Asked&                          asked,
     return {};
   built.face     = trimmed(surface, asked, traces, enclosed(loop) < 0);
   built.crossing = Crossing{true, rim.order, foot.order};
-  for (size_t i = 0; i < asked.sides.size(); ++i)
-  {
-    const Side& side = asked.sides[i];
-    if (!side.free)
-      built.spatialBoundary.push_back(
-        {side.input, traces[i].onSurface, side.from, side.to, side.originalReversed});
-    built.gaps.push_back(side.free ? traces[i].onSurface : occ::handle<Geom2d_Curve>());
-  }
+  built.spatialBoundary = spatialRims(asked, traces);
+  built.gaps            = gapCurves(asked, traces);
   measureSpatialBoundary(built, asked, false);
   if (!built.measured.within
       || !regularMargin(surface, [](double, double, double, double) { return true; })
@@ -547,13 +541,7 @@ Built PlaneFill::run()
         return refused(
           "a face to be smooth with stands too steeply against the boundary's mean plane");
     }
-  for (const Side& guide : asked.guides)
-    for (int i = 0; i <= 16; ++i)
-      if (!inside(loop, frame.project(guide.at(i / 16.0)), outsideSlack * asked.size))
-        fail(op, invalid_input, "a guide leaves the boundary");
-  for (const gp_Pnt& point : asked.points)
-    if (!inside(loop, frame.project(point), outsideSlack * asked.size))
-      fail(op, invalid_input, "a point lies outside the boundary");
+  checkInteriorProjection(asked, frame, loop);
   if (const auto base = unguidedBase())
     return *base;
   setUp();
@@ -1195,21 +1183,11 @@ Built PlaneFill::trimmedFill(const occ::handle<Geom_BSplineSurface>& surface, co
     return Place{chart.project(point), false};
   };
   Built built{3, {}, measureAll(surface, asked, guidePlace, rims)};
-  for (size_t s = 0; s < rims.size(); ++s)
-    rims[s].deviation =
-      std::max(rims[s].deviation, built.measured.values[asked.sides[s].input * 4]);
   // What is not within the limits is kept for what it says of the miss.
-  built.face = trimmed(surface, asked, rims, area < 0);
+  built.face = trimmed(surface, asked, rims, area < 0, &built.measured);
   if (fairRim)
-    for (size_t i = 0; i < rims.size(); ++i)
-      if (!asked.sides[i].free)
-        built.spatialBoundary.push_back({asked.sides[i].input,
-                                         rims[i].onSurface,
-                                         asked.sides[i].from,
-                                         asked.sides[i].to,
-                                         asked.sides[i].originalReversed});
-  for (size_t i = 0; asked.controls.open && i < rims.size(); ++i)
-    built.gaps.push_back(asked.sides[i].free ? rims[i].onSurface : occ::handle<Geom2d_Curve>());
+    built.spatialBoundary = spatialRims(asked, rims);
+  built.gaps = gapCurves(asked, rims);
   // The actual trim must meet the original spatial edge too. Let the existing finite
   // ladder react to a missed trace instead of accepting a coarse preimage and refusing
   // only after placement. The final world-coordinate measurement remains authoritative.
@@ -1496,6 +1474,27 @@ Built PlaneFill::looseOrStrict(const Built& strict)
 }
 
 } // namespace
+
+std::vector<Built::SpatialRim> spatialRims(const Asked& asked, const std::vector<Rim>& rims)
+{
+  std::vector<Built::SpatialRim> traces;
+  for (size_t i = 0; i < rims.size(); ++i)
+  {
+    const Side& side = asked.sides[i];
+    if (!side.free)
+      traces.push_back({side.input, rims[i].onSurface, side.from, side.to, side.originalReversed});
+  }
+  return traces;
+}
+
+std::vector<occ::handle<Geom2d_Curve>> gapCurves(const Asked& asked, const std::vector<Rim>& rims)
+{
+  std::vector<occ::handle<Geom2d_Curve>> gaps;
+  if (asked.controls.open)
+    for (size_t i = 0; i < rims.size(); ++i)
+      gaps.push_back(asked.sides[i].free ? rims[i].onSurface : occ::handle<Geom2d_Curve>());
+  return gaps;
+}
 
 Built overPlane(const Asked& asked, const Frame& flat, int direction)
 {

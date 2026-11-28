@@ -414,19 +414,9 @@ Built DiscFill::certify(const occ::handle<Geom_BSplineSurface>& surface) const
     return Place{guideLayout[&guide - asked.guides.data()](f), false};
   };
   Built built{3, {}, measureAll(surface, asked, guidePlace, rims)};
-  for (size_t s = 0; s < count; ++s)
-    rims[s].deviation =
-      std::max(rims[s].deviation, built.measured.values[asked.sides[s].input * 4]);
-  built.face = trimmed(surface, asked, rims, turning < 0);
-  for (size_t s = 0; s < count; ++s)
-  {
-    const Side& side = asked.sides[s];
-    if (!side.free)
-      built.spatialBoundary.push_back(
-        {side.input, rims[s].onSurface, side.from, side.to, side.originalReversed});
-    if (asked.controls.open)
-      built.gaps.push_back(side.free ? rims[s].onSurface : occ::handle<Geom2d_Curve>());
-  }
+  built.face = trimmed(surface, asked, rims, turning < 0, &built.measured);
+  built.spatialBoundary = spatialRims(asked, rims);
+  built.gaps            = gapCurves(asked, rims);
   measureSpatialBoundary(built, asked, false);
   if (built.measured.within)
   {

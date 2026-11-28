@@ -625,7 +625,8 @@ Rim preimage(const occ::handle<Geom_BSplineSurface>&    surface,
 TopoDS_Face trimmed(const occ::handle<Geom_BSplineSurface>& surface,
                     const Asked&                            asked,
                     const std::vector<Rim>&                 rims,
-                    bool                                    clockwise)
+                    bool                                    clockwise,
+                    const Measured*                         measured)
 {
   BRep_Builder             builder;
   const size_t             count = asked.sides.size();
@@ -638,7 +639,9 @@ TopoDS_Face trimmed(const occ::handle<Geom_BSplineSurface>& surface,
     // places between those it was read at: an edge that is off its own face by more than
     // the tolerance is that far off the patch too, which meets the face. OpenCascade reads
     // no edge more tightly than its own least distance.
-    gaps[i] = std::max(Precision::Confusion(), rims[i].deviation * edgeHeadroom);
+    const double deviation =
+      measured ? std::max(rims[i].deviation, measured->values[side.input * 4]) : rims[i].deviation;
+    gaps[i] = std::max(Precision::Confusion(), deviation * edgeHeadroom);
     if (side.free)
     {
       // A gap is what the surface makes of its line in the parameters.
@@ -660,11 +663,7 @@ TopoDS_Face trimmed(const occ::handle<Geom_BSplineSurface>& surface,
     TopoDS_Vertex vertex;
     builder.MakeVertex(vertex,
                        side.at(0),
-                       side.at(0).Distance(last.at(1))
-                         + std::max({gaps[i],
-                                     gaps[before],
-                                     rims[i].deviation * edgeHeadroom,
-                                     rims[before].deviation * edgeHeadroom}));
+                       side.at(0).Distance(last.at(1)) + std::max(gaps[i], gaps[before]));
     // A side that runs against its curve starts at the curve's end.
     builder.Add(edges[i], vertex.Oriented(side.from < side.to ? TopAbs_FORWARD : TopAbs_REVERSED));
     builder.Add(edges[before],

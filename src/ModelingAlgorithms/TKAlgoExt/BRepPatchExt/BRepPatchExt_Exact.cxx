@@ -41,6 +41,18 @@ constexpr double centredShare = 1e-9;
 
 } // namespace
 
+void checkInteriorProjection(const Asked& asked, const Frame& frame,
+                             const std::vector<gp_XY>& loop)
+{
+  for (const Side& guide : asked.guides)
+    for (int i = 0; i <= 16; ++i)
+      if (!inside(loop, frame.project(guide.at(i / 16.0)), outsideSlack * asked.size))
+        fail(op, invalid_input, "a guide leaves the boundary");
+  for (const gp_Pnt& point : asked.points)
+    if (!inside(loop, frame.project(point), outsideSlack * asked.size))
+      fail(op, invalid_input, "a point lies outside the boundary");
+}
+
 std::optional<TopoDS_Face> planar(const Asked& asked, const Frame& frame)
 {
   const double flat = asked.limits.g0, turn = std::cos(asked.limits.g1 * M_PI / 180 / 10);
@@ -67,14 +79,7 @@ std::optional<TopoDS_Face> planar(const Asked& asked, const Frame& frame)
   for (const gp_Pnt& point : polygon(asked.sides))
     loop.push_back(frame.project(point));
   enclosed(loop);
-  // In the plane, but beside the loop, is not on the patch: as for the other constructions.
-  for (const Side& guide : asked.guides)
-    for (int i = 0; i <= 16; ++i)
-      if (!inside(loop, frame.project(guide.at(i / 16.0)), outsideSlack * asked.size))
-        fail(op, invalid_input, "a guide leaves the boundary");
-  for (const gp_Pnt& point : asked.points)
-    if (!inside(loop, frame.project(point), outsideSlack * asked.size))
-      fail(op, invalid_input, "a point lies outside the boundary");
+  checkInteriorProjection(asked, frame, loop);
   BRepBuilderAPI_MakeWire wire;
   for (const Side& side : asked.sides)
     wire.Add(BRepBuilderAPI_MakeEdge(side.curve,

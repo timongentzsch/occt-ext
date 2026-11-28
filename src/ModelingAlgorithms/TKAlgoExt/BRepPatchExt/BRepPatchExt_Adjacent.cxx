@@ -406,18 +406,9 @@ ChartFill::Checked ChartFill::certify(const occ::handle<Geom_BSplineSurface>& su
     for (int k = 0; k < 16; ++k)
       around.push_back(rims[s].onSurface->Value(asked.sides[s].parameter(k / 16.0)).XY());
   Built built{3, {}, measureAll(surface, asked, {}, rims)};
-  for (size_t s = 0; s < rims.size(); ++s)
-    rims[s].deviation =
-      std::max(rims[s].deviation, built.measured.values[asked.sides[s].input * 4]);
-  built.face = trimmed(surface, asked, rims, enclosed(around) < 0);
+  built.face = trimmed(surface, asked, rims, enclosed(around) < 0, &built.measured);
   if (spatial || !natural.spatialBoundary.empty())
-    for (size_t i = 0; i < rims.size(); ++i)
-      if (!asked.sides[i].free)
-        built.spatialBoundary.push_back({asked.sides[i].input,
-                                         rims[i].onSurface,
-                                         asked.sides[i].from,
-                                         asked.sides[i].to,
-                                         asked.sides[i].originalReversed});
+    built.spatialBoundary = spatialRims(asked, rims);
   // Inside the loop: no fold, and how square U and V are.
   std::vector<double> angles;
   double              least = HUGE_VAL, most = 0;

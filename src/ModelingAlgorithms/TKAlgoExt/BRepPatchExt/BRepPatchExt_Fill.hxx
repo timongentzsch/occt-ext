@@ -591,12 +591,19 @@ Rim preimage(const occ::handle<Geom_BSplineSurface>&    surface,
 
 using patch_side::closeGaps;
 
+void checkInteriorProjection(const Asked& asked, const Frame& frame,
+                             const std::vector<gp_XY>& loop);
+
+std::vector<Built::SpatialRim> spatialRims(const Asked& asked, const std::vector<Rim>& rims);
+std::vector<occ::handle<Geom2d_Curve>> gapCurves(const Asked& asked, const std::vector<Rim>& rims);
+
 //! The face of `surface` inside the loop. Each edge is the side's own curve, with `rims` as
 //! its curve in the surface's parameters.
 TopoDS_Face trimmed(const occ::handle<Geom_BSplineSurface>& surface,
                     const Asked&                            asked,
                     const std::vector<Rim>&                 rims,
-                    bool                                    clockwise);
+                    bool                                    clockwise,
+                    const Measured*                         measured = nullptr);
 
 //! Check the p-curves that sewing actually delivers, including its same-parameter repair.
 void verifySewn(Built& built, const Asked& asked);
