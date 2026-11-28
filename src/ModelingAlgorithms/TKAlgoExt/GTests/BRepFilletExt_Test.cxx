@@ -457,6 +457,30 @@ TEST(BRepFilletExt, ChamferInARangeRemovesThePrismThereOnly)
   }
 }
 
+TEST(BRepFilletExt, EndLimitedChamferPreservesTheSignedChange)
+{
+  const double height = 9, setback = .65;
+  for (bool reentrant : {false, true})
+  {
+    TopoDS_Shape body = BRepPrimAPI_MakeBox(12, 10, height).Shape();
+    if (reentrant)
+      body = BRepAlgoAPI_Cut(body, BRepPrimAPI_MakeBox(gp_Pnt(5, 5, -1), gp_Pnt(14, 12, 11))).Shape();
+    const auto edge = uprightAtFarCorner(body, reentrant ? 5 : 12, reentrant ? 5 : 10);
+    ASSERT_FALSE(edge.IsNull());
+    const auto source = BRepExt::store(session(), body), picked = BRepExt::store(session(), edge);
+    for (const auto& [start, end] : {std::pair{0., .37}, std::pair{.23, 1.}})
+    {
+      const auto output = BRepExt::blendRange(session(), source, picked, setback, 0,
+                                              BRepExt::blending::Law::Chamfer, .5, 0, 0,
+                                              start, end, {}, BRepExt::failureHashBound);
+      const auto& made = BRepExt::get(session(), output.resultId);
+      const double wedge = .5 * setback * setback * height * (end - start);
+      EXPECT_TRUE(BRepExt::invalidity(made).empty());
+      EXPECT_NEAR(volume(made) - volume(body), reentrant ? wedge : -wedge, 1e-8);
+    }
+  }
+}
+
 // A blend kept between the planes square to the edge at 0.17 and 0.63 of it, on a box edge and on
 // a cylinder's rim, convex and in a cavity, conic and chamfer (G2 takes the section policy of
 // BRepBlendExt_Policy), at two scales. The

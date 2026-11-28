@@ -17,6 +17,8 @@
 #include <BRepBuilderAPI_MakeSolid.hxx>
 #include <BRep_Builder.hxx>
 #include <BOPAlgo_PaveFiller.hxx>
+#include <BOPTools_AlgoTools.hxx>
+#include <BOPTools_ConnexityBlock.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepCheck_Analyzer.hxx>
@@ -151,43 +153,22 @@ static RangeDelta localDelta(const char*              op,
       reshape.Replace(face.Current(), images);
     }
   }
-  std::vector<TopoDS_Shape> patches;
-  const auto                retained = reshape.Apply(shape);
+  NCollection_List<TopoDS_Shape> patches;
+  const auto retained = reshape.Apply(shape);
   for (TopExp_Explorer face(retained, TopAbs_FACE); face.More(); face.Next())
-    patches.push_back(face.Current());
+    patches.Append(face.Current());
   for (TopExp_Explorer face(newOnly.Shape(), TopAbs_FACE); face.More(); face.Next())
-    patches.push_back(face.Current().Reversed());
+    patches.Append(face.Current().Reversed());
 
-  // Connected components are determined by topological edges, never by a
-  // tolerance merge. Each component carries the signed boundary orientation.
-  std::vector<bool> used(patches.size(), false);
-  for (size_t seed = 0; seed < patches.size(); ++seed)
+  // Only a shared topological edge connects patches. Their orientations give the sign.
+  NCollection_List<BOPTools_ConnexityBlock> blocks;
+  BOPTools_AlgoTools::MakeConnexityBlocks(patches, TopAbs_EDGE, TopAbs_FACE, blocks);
+  for (const auto& block : blocks)
   {
-    if (used[seed])
-      continue;
     TopoDS_Shell shell;
     builder.MakeShell(shell);
-    ShapeSet edges;
-    std::vector<size_t>                                        pending{seed};
-    used[seed] = true;
-    for (size_t cursor = 0; cursor < pending.size(); ++cursor)
-    {
-      const auto& face = patches[pending[cursor]];
+    for (const auto& face : block.Shapes())
       builder.Add(shell, face);
-      TopExp::MapShapes(face, TopAbs_EDGE, edges);
-      for (size_t i = 0; i < patches.size(); ++i)
-      {
-        if (used[i])
-          continue;
-        for (TopExp_Explorer edge(patches[i], TopAbs_EDGE); edge.More(); edge.Next())
-          if (edges.Contains(edge.Current()))
-          {
-            used[i] = true;
-            pending.push_back(i);
-            break;
-          }
-      }
-    }
     auto solid = BRepBuilderAPI_MakeSolid(shell).Solid();
     if (!BRepCheck_Analyzer(solid).IsValid())
       fail(op, no_solution, "material boundary is not closed");
