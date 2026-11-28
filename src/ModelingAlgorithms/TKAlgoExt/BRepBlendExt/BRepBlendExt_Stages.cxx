@@ -2600,9 +2600,7 @@ Blended Blend::result()
                              : attach(body, pieces, corners, made, &out.joins,
                                       request.refineContacts, request.reads);
   // The input's history: into the copy, then through the blends.
-  NCollection_List<TopoDS_Shape> inputs;
-  inputs.Append(request.body);
-  out.history = new BRepTools_History(inputs, copy);
+  out.history = new BRepTools_History({request.body}, copy);
   out.history->Merge(made);
   if (request.meet > 0)
     splitMeeting(out);

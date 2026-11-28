@@ -128,6 +128,23 @@ std::vector<TopoDS_Shape> withTangent(const TopoDS_Shape&              body,
   return edges;
 }
 
+//! What one stage made of these shapes: each modified, kept or removed.
+static std::vector<TopoDS_Shape> onward(const Handle(BRepTools_History)& stage,
+                                        const std::vector<TopoDS_Shape>& from)
+{
+  std::vector<TopoDS_Shape> to;
+  for (const auto& shape : from)
+  {
+    if (stage->IsRemoved(shape))
+      continue;
+    if (stage->Modified(shape).IsEmpty())
+      to.push_back(shape);
+    for (const auto& next : stage->Modified(shape))
+      to.push_back(next);
+  }
+  return to;
+}
+
 //! Convex and concave edges asked together: those of the minority convexity at the vertices of
 //! mixed convexity go first (an edge is of the majority where most of the edges at the vertex,
 //! blended or not, are of its kind), so that the later balls roll on over the earlier blends: a
@@ -196,14 +213,6 @@ static std::optional<Blended> minorityFirst(const Request& request,
   Request                    first = request;
   first.edges                      = early;
   const Blended made               = blendStage(first, continuation);
-  const auto    image              = [&](const TopoDS_Shape& shape) {
-    std::vector<TopoDS_Shape> out;
-    for (const auto& next : made.history->Modified(shape))
-      out.push_back(next);
-    if (out.empty() && !made.history->IsRemoved(shape))
-      out.push_back(shape);
-    return out;
-  };
   Request second = request;
   second.body    = made.shape;
   second.edges.clear();
@@ -211,7 +220,7 @@ static std::optional<Blended> minorityFirst(const Request& request,
   {
     // An asked edge the first blends took whole (running on along it where it goes on straight
     // from theirs) would be dropped unasked: that order does not make what was asked.
-    const auto next = image(shape);
+    const auto next = onward(made.history, {shape});
     if (next.empty())
       fail(request.operation,
            unsupported_geometry,
@@ -222,19 +231,19 @@ static std::optional<Blended> minorityFirst(const Request& request,
   // The later blends run on over what the earlier ones made, and along edges tangent to them in
   // the body as it was; not along edges that the earlier blends left tangent to them.
   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> old;
-  for (const auto& shape : withTangent(request.body, late, std::max(request.first, request.second)))
-    for (const auto& next : image(shape))
-      old.Add(next);
+  const auto tangentEdges = withTangent(request.body, late, std::max(request.first, request.second));
+  for (const auto& next : onward(made.history, tangentEdges))
+    old.Add(next);
   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> images;
   for (TopExp_Explorer e(request.body, TopAbs_EDGE); e.More(); e.Next())
-    for (const auto& next : image(e.Current()))
+    for (const auto& next : onward(made.history, {e.Current()}))
       images.Add(next);
   for (TopExp_Explorer e(made.shape, TopAbs_EDGE); e.More(); e.Next())
     if (old.Contains(e.Current()) || !images.Contains(e.Current()))
       second.mayAdd.push_back(e.Current());
   if (!request.reference.IsNull())
   {
-    const auto faces = image(request.reference);
+    const auto faces = onward(made.history, {request.reference});
     second.reference = faces.empty() ? TopoDS_Shape() : faces.front();
   }
   Blended then = blendStage(second, continuation);
@@ -284,29 +293,6 @@ static bool foldsOn(const TopoDS_Edge& edge, const TopoDS_Face& cap, double r)
   return false;
 }
 
-//! An existing round that the blends asked cannot roll over, because its radius is the smaller
-//! (the contact on the face beside it folds, or no ball rests on it): the round is taken off, the
-//! edges asked are blended on the sharp body, and the round is put back at its own radius along
-//! them (an edge rounded 1 under a top rounded 3 ends in a rolling ball of 1 between the two 3s).
-//! `folded`
-//! are the edges that could not be blended; empty where no round beside them is smaller.
-//! What one stage made of these shapes: each modified, kept or removed.
-static std::vector<TopoDS_Shape> onward(const Handle(BRepTools_History)& stage,
-                                        const std::vector<TopoDS_Shape>& from)
-{
-  std::vector<TopoDS_Shape> to;
-  for (const auto& shape : from)
-  {
-    if (stage->IsRemoved(shape))
-      continue;
-    if (stage->Modified(shape).IsEmpty())
-      to.push_back(shape);
-    for (const auto& next : stage->Modified(shape))
-      to.push_back(next);
-  }
-  return to;
-}
-
 //! What became of each shape of `body` through the histories one after the other: its images
 //! carried through every stage (modified, kept or removed), and what each stage generated from
 //! them carried through the stages after.
@@ -343,6 +329,25 @@ static Handle(BRepTools_History) composed(const TopoDS_Shape&                   
   return out;
 }
 
+static Handle(BRepTools_History) copyHistory(
+  const TopoDS_Shape& body,
+  const BRepBuilderAPI_Copy& copy,
+  NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>& original)
+{
+  Handle(BRepTools_History) history = new BRepTools_History;
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> parts;
+  TopExp::MapShapes(body, parts);
+  for (const auto& part : parts)
+    if (BRepTools_History::IsSupportedType(part))
+    {
+      const auto copied = copy.ModifiedShape(part);
+      history->AddModified(part, copied);
+      original.Bind(copied, part);
+    }
+  return history;
+}
+
+//! Reapply a smaller round after blending the sharp body when a larger ball folds on it.
 static std::optional<Blended> replayOverrun(const Request&                   request,
                                             const std::vector<TopoDS_Shape>& folded)
 {
@@ -385,20 +390,9 @@ static std::optional<Blended> replayOverrun(const Request&                   req
     return {};
   // Defeaturing adds curves to the edges it is given: it is given a copy, so that the input is
   // left as it is; the copy's history goes first.
-  BRepBuilderAPI_Copy       copy(request.body, true, false);
-  Handle(BRepTools_History) lifted = new BRepTools_History;
-  NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>
-    original; // copy -> input
-  {
-    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> parts;
-    TopExp::MapShapes(request.body, parts);
-    for (int i = 1; i <= parts.Extent(); ++i)
-      if (BRepTools_History::IsSupportedType(parts(i)))
-      {
-        lifted->AddModified(parts(i), copy.ModifiedShape(parts(i)));
-        original.Bind(copy.ModifiedShape(parts(i)), parts(i));
-      }
-  }
+  BRepBuilderAPI_Copy copy(request.body, true, false);
+  NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher> original;
+  const auto lifted = copyHistory(request.body, copy, original);
   BRepAlgoAPI_Defeaturing lift;
   lift.SetShape(copy.Shape());
   for (const auto& face : rounds)
@@ -410,14 +404,6 @@ static std::optional<Blended> replayOverrun(const Request&                   req
     return {};
   const Handle(BRepTools_History) defeatured = lift.History();
   lifted->Merge(defeatured);
-  const auto through = [](const Handle(BRepTools_History)& history, const TopoDS_Shape& shape) {
-    std::vector<TopoDS_Shape> out;
-    for (const auto& next : history->Modified(shape))
-      out.push_back(next);
-    if (out.empty() && !history->IsRemoved(shape))
-      out.push_back(shape);
-    return out;
-  };
   Request first = request;
   first.body    = lift.Shape();
   first.replays = request.replays + 1;
@@ -430,15 +416,12 @@ static std::optional<Blended> replayOverrun(const Request&                   req
   first.edges.clear();
   for (const auto& edge : withTangent(request.body, request.edges, reach, request.mayAdd))
     if (!alongRounds.Contains(edge))
-      for (const auto& next : through(lifted, edge))
+      for (const auto& next : onward(lifted, {edge}))
         first.edges.push_back(next);
-  first.mayAdd.clear();
-  for (const auto& edge : request.mayAdd)
-    for (const auto& next : through(lifted, edge))
-      first.mayAdd.push_back(next);
+  first.mayAdd = onward(lifted, request.mayAdd);
   if (!request.reference.IsNull())
   {
-    const auto faces = through(lifted, request.reference);
+    const auto faces = onward(lifted, {request.reference});
     first.reference  = faces.empty() ? TopoDS_Shape() : faces.front();
   }
   if (first.edges.empty())
@@ -480,11 +463,9 @@ static std::optional<Blended> replayOverrun(const Request&                   req
         kept.emplace_back(*input, after);
     for (size_t r = 0; r < rounds.size(); ++r)
     {
-      std::vector<TopoDS_Shape> a, b, sharp;
-      for (const auto& s : through(lifted, recognised[r].supports[0]))
-        a.push_back(s);
-      for (const auto& s : through(lifted, recognised[r].supports[1]))
-        b.push_back(s);
+      const auto a = onward(lifted, {recognised[r].supports[0]});
+      const auto b = onward(lifted, {recognised[r].supports[1]});
+      std::vector<TopoDS_Shape> sharp;
       const auto holds = [](const std::vector<TopoDS_Shape>& in, const TopoDS_Shape& s) {
         return std::any_of(in.begin(), in.end(), [&](const TopoDS_Shape& x) {
           return x.IsSame(s);
@@ -513,9 +494,7 @@ static std::optional<Blended> replayOverrun(const Request&                   req
       again.first     = recognised[r].radius();
       again.law       = Law::Conic;
       again.rho       = 0.5;
-      for (const auto& edge : sharp)
-        for (const auto& next : through(fromSharp, edge))
-          again.edges.push_back(next);
+      again.edges = onward(fromSharp, sharp);
       const Blended then = blend(again);
       // The round taken off goes on as the faces put back along its edge.
       std::vector<TopoDS_Shape> back;
@@ -921,22 +900,10 @@ static std::optional<Blended> liftFeatures(const Request&                   requ
   if (!lifted)
     return {};
   // The input's shapes into the copy, then the feature lifted off.
-  Handle(BRepTools_History) lifting = new BRepTools_History;
-  NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>
-    original; // copy -> input
-  {
-    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> parts;
-    TopExp::MapShapes(request.body, parts);
-    for (int i = 1; i <= parts.Extent(); ++i)
-      if (BRepTools_History::IsSupportedType(parts(i)))
-      {
-        lifting->AddModified(parts(i), copy.ModifiedShape(parts(i)));
-        original.Bind(copy.ModifiedShape(parts(i)), parts(i));
-      }
-  }
+  NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher> original;
+  const auto lifting = copyHistory(request.body, copy, original);
   lifting->Merge(lifted->history);
-  const auto through = [&](const TopoDS_Shape& shape) { return onward(lifting, {shape}); };
-  Request    first   = request;
+  Request first = request;
   first.body         = lifted->shape;
   first.replays      = request.replays + 1;
   first.edges.clear();
@@ -946,15 +913,13 @@ static std::optional<Blended> liftFeatures(const Request&                   requ
     if (std::none_of(to.begin(), to.end(), [&](const TopoDS_Shape& s) { return s.IsSame(shape); }))
       to.push_back(shape);
   };
-  for (const auto& edge : request.edges)
-    for (const auto& next : through(edge))
-      add(first.edges, next);
-  for (const auto& edge : request.mayAdd)
-    for (const auto& next : through(edge))
-      add(first.mayAdd, next);
+  for (const auto& next : onward(lifting, request.edges))
+    add(first.edges, next);
+  for (const auto& next : onward(lifting, request.mayAdd))
+    add(first.mayAdd, next);
   if (!request.reference.IsNull())
   {
-    const auto faces = through(request.reference);
+    const auto faces = onward(lifting, {request.reference});
     first.reference  = faces.empty() ? TopoDS_Shape() : faces.front();
   }
   try
@@ -1046,12 +1011,7 @@ static std::optional<Blended> joinedPlanarSupports(const Request& request)
   TopExp::MapShapes(unify.Shape(), TopAbs_FACE, after);
   if (after.Extent() >= before.Extent() || !BRepCheck_Analyzer(unify.Shape()).IsValid())
     return {};
-  Handle(BRepTools_History)                                     copied = new BRepTools_History;
-  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> parts;
-  TopExp::MapShapes(request.body, parts);
-  for (int i = 1; i <= parts.Extent(); ++i)
-    if (BRepTools_History::IsSupportedType(parts(i)))
-      copied->AddModified(parts(i), copy.ModifiedShape(parts(i)));
+  const Handle(BRepTools_History) copied = new BRepTools_History({request.body}, copy);
   const auto normalization = composed(request.body, {copied, unify.History()});
   Request    next          = request;
   next.body                = unify.Shape();
@@ -1070,9 +1030,10 @@ static std::optional<Blended> joinedPlanarSupports(const Request& request)
     auto made    = blend(next);
     made.history = composed(request.body, {normalization, made.history});
     std::vector<std::pair<TopoDS_Shape, TopoDS_Shape>> kept;
-    for (int i = 1; i <= parts.Extent(); ++i)
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> parts;
+    TopExp::MapShapes(request.body, parts);
+    for (const auto& part : parts)
     {
-      const auto& part = parts(i);
       if (!BRepTools_History::IsSupportedType(part))
         continue;
       const auto copiedPart = copy.ModifiedShape(part);
