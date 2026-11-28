@@ -1,7 +1,8 @@
 // Copyright (c) 2026 Timon Gentzsch
 // SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
 
-#include <BRepToolsExt_GeomUtil.hxx>
+#include <BRepAlgoExt_Geometry.hxx>
+#include <BRepAlgoExt_Properties.hxx>
 #include <BRepToolsExt_History.hxx>
 #include <BRepToolsExt_Operations.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
@@ -35,17 +36,16 @@
 #include <Geom_TrimmedCurve.hxx>
 #include <IntTools_CommonPrt.hxx>
 #include <IntTools_EdgeEdge.hxx>
-#include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_List.hxx>
 #include <Precision.hxx>
 #include <ShapeAnalysis_Surface.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
+#include <TopOpeBRepTool_TOPOLOGY.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Vertex.hxx>
-#include <TopTools_ShapeMapHasher.hxx>
 #include <gp_Pln.hxx>
 #include <algorithm>
 #include <cmath>
@@ -113,19 +113,13 @@ EvolutionData splitFaceEdges(OcctKernel&                  kernel,
     clip.Build();
     if (!clip.IsDone())
       fail(op, no_solution, "the offset could not be clipped to the face");
-    for (TopExp_Explorer it(clip.Shape(), TopAbs_EDGE); it.More(); it.Next())
-      tools.Append(it.Current());
+    FUN_tool_shapes(clip.Shape(), TopAbs_EDGE, tools);
   }
   if (tools.IsEmpty())
     fail(op, no_solution, "the offset lies outside the selected face; no edges can be inserted");
   auto result = splitBy(op, kernel, shape, tools, hashes, bound);
-  auto count  = [](const TopoDS_Shape& s) {
-    int n = 0;
-    for (TopExp_Explorer it(s, TopAbs_FACE); it.More(); it.Next())
-      ++n;
-    return n;
-  };
-  if (count(get(kernel, result.resultId)) <= count(shape))
+  if (FUN_tool_nbshapes(get(kernel, result.resultId), TopAbs_FACE)
+      <= FUN_tool_nbshapes(shape, TopAbs_FACE))
   {
     release(kernel, result.resultId);
     fail(op, no_solution, "the offset does not divide the selected face");
@@ -163,18 +157,13 @@ EvolutionData isoparamEdges(OcctKernel&                kernel,
   BRepTools::UVBounds(face, u0, u1, v0, v1);
   if (subdivide)
   {
-    int count = 0;
-    for (TopExp_Explorer it(shape, TopAbs_FACE); it.More(); it.Next())
-      ++count;
+    const int count = FUN_tool_nbshapes(shape, TopAbs_FACE);
     auto base = surface;
     while (auto trimmed = Handle(Geom_RectangularTrimmedSurface)::DownCast(base))
       base = trimmed->BasisSurface();
     const auto spline    = Handle(Geom_BSplineSurface)::DownCast(base);
     const auto rectangle = BRepBuilderAPI_MakeFace(surface, u0, u1, v0, v1, tolerance).Face();
-    // Stored only to be measured, and taken out of the store again.
-    const uint32_t whole = store(kernel, rectangle);
-    const double   all   = surfaceArea(kernel, whole);
-    release(kernel, whole);
+    const double all = measure(rectangle, true);
     if (count != 1 || spline.IsNull() || spline->IsUPeriodic() || spline->IsVPeriodic()
         || std::abs(surfaceArea(kernel, faceId) - all) > tolerance * std::max(1.0, all))
       fail(op,
@@ -204,8 +193,7 @@ EvolutionData isoparamEdges(OcctKernel&                kernel,
     if (history.tracks(face))
     {
       NCollection_List<TopoDS_Shape> parts;
-      for (TopExp_Explorer it(sewing.SewedShape(), TopAbs_FACE); it.More(); it.Next())
-        parts.Append(it.Current());
+      FUN_tool_shapes(sewing.SewedShape(), TopAbs_FACE, parts);
       history.modified(face, parts);
     }
     return history.finish(store(kernel, sewing.SewedShape()));
@@ -322,7 +310,7 @@ EvolutionData imprintCurves(OcctKernel&                  kernel,
       || completion < ImprintCompletion::None || completion > ImprintCompletion::Extend
       || curveIds.empty())
     fail(op, invalid_input, "curves, a method and a completion are required");
-  std::vector<TopoDS_Edge> projected;
+  NCollection_List<TopoDS_Shape> tools;
   for (const auto id : curveIds)
   {
     if (method == ImprintMethod::Normal)
@@ -353,23 +341,19 @@ EvolutionData imprintCurves(OcctKernel&                  kernel,
             > 10
                 * std::max(BRep_Tool::Tolerance(TopoDS::Edge(it.Current())),
                            Precision::Confusion()))
-          projected.push_back(TopoDS::Edge(it.Current()));
+          tools.Append(it.Current());
     }
     else
     {
       const auto made = hideOccluded ? projectCurveVisible(kernel, id, shapeId, direction, both)
                                      : projectCurve(kernel, id, shapeId, direction, both);
-      for (TopExp_Explorer it(get(kernel, made.resultId), TopAbs_EDGE); it.More(); it.Next())
-        projected.push_back(TopoDS::Edge(it.Current()));
+      FUN_tool_shapes(get(kernel, made.resultId), TopAbs_EDGE, tools);
       // The projection is only a step on the way: it is not left in the store.
       release(kernel, made.resultId);
     }
   }
-  if (projected.empty())
+  if (tools.IsEmpty())
     fail(op, no_solution, "nothing of the curves falls on the body");
-  NCollection_List<TopoDS_Shape> tools;
-  for (const auto& edge : projected)
-    tools.Append(edge);
   if (completion == ImprintCompletion::Extend)
   {
     // The ends of the projected edges, and how many edges each is an end of. Two ends are
@@ -383,8 +367,9 @@ EvolutionData imprintCurves(OcctKernel&                  kernel,
     };
 
     std::vector<End> ends;
-    for (const auto& edge : projected)
+    for (const auto& projected : tools)
     {
+      const auto&       edge = TopoDS::Edge(projected);
       BRepAdaptor_Curve c(edge);
       const double      a = c.FirstParameter(), b = c.LastParameter();
       const double      tolerance = std::max(BRep_Tool::Tolerance(edge), Precision::Confusion());
@@ -570,8 +555,7 @@ EvolutionData completeEdges(OcctKernel&                  kernel,
   if (edgeIds.empty() || !std::isfinite(tolerance) || tolerance <= 0)
     fail(op, invalid_input, "edges and a positive tolerance are required");
   const auto selected = subShapes(kernel, op, shape, edgeIds, TopAbs_EDGE);
-  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>
-    edgesAt, facesOf;
+  Adjacency edgesAt, facesOf;
   TopExp::MapShapesAndUniqueAncestors(shape, TopAbs_VERTEX, TopAbs_EDGE, edgesAt);
   TopExp::MapShapesAndUniqueAncestors(shape, TopAbs_EDGE, TopAbs_FACE, facesOf);
 
@@ -714,9 +698,9 @@ EvolutionData completeEdges(OcctKernel&                  kernel,
          "none of the selected edges has a loose end: other edges meet each of them at both ends",
          selected);
   // Where two edges meet, as the Boolean operations find it.
-  auto meetings = [](const TopoDS_Edge& a, const TopoDS_Edge& b, double fuzz, auto&& take) {
+  auto meetings = [tolerance](const TopoDS_Edge& a, const TopoDS_Edge& b, auto&& take) {
     IntTools_EdgeEdge meeting(a, b);
-    meeting.SetFuzzyValue(fuzz);
+    meeting.SetFuzzyValue(tolerance);
     meeting.Perform();
     if (!meeting.IsDone())
       return;
@@ -738,7 +722,7 @@ EvolutionData completeEdges(OcctKernel&                  kernel,
       const TopoDS_Edge other = TopoDS::Edge(it.Current());
       if (BRep_Tool::Degenerated(other) || BRep_Tool::IsClosed(other, run.face))
         continue;
-      meetings(ray, other, tolerance, [&](const IntTools_CommonPrt& part) {
+      meetings(ray, other, [&](const IntTools_CommonPrt& part) {
         const double t =
           part.Type() == TopAbs_VERTEX ? part.VertexParameter1() : part.Range1().First();
         if (t < hit && run.travelled(t) > run.near)
@@ -775,7 +759,6 @@ EvolutionData completeEdges(OcctKernel&                  kernel,
         continue;
       meetings(runEdge(runs[i], runs[i].to),
                runEdge(runs[j], runs[j].to),
-               tolerance,
                [&](const IntTools_CommonPrt& part) {
                  if (part.Type() != TopAbs_VERTEX)
                    return;
