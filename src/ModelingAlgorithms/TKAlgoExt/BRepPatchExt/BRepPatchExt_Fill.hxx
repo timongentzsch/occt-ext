@@ -424,6 +424,13 @@ void measureSpatialBoundary(Built& built, const Asked& input, bool originalDirec
 void measureTrimmedInterior(Built& built, const Asked& asked);
 
 std::vector<double> clampedKnots(double from, double to, int spans, int degree);
+std::vector<double> clampedKnots(const std::vector<double>& breaks, int degree);
+//! Greville poles reproduce the frame's plane in its own parameters.
+SplineNet flatNet(const Frame&        frame,
+                  int                 degree,
+                  std::vector<double> knotsU,
+                  std::vector<double> knotsV);
+double smallestSpan(const std::vector<double>& breaksU, const std::vector<double>& breaksV);
 
 //! A convex cyclic polygon with parabolic sides of common lift. The chart is
 //! perpendicular to the common direction of lift, including for nonlevel vertices.

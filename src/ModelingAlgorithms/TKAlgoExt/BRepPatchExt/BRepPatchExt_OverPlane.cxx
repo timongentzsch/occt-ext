@@ -867,28 +867,11 @@ SplineNet PlaneFill::layNet(int spans, int spansU, int spansV) const
     ends(low.X(), high.X(), spansU, finerU);
     ends(low.Y(), high.Y(), spansV, finerV);
   }
-  SplineNet net{
-    degree,
+  return flatNet(
+    frame,
     degree,
     gradedKnots(low.X() - margin.X(), high.X() + margin.X(), spansU, degree, finerU, breaksU),
-    gradedKnots(low.Y() - margin.Y(), high.Y() + margin.Y(), spansV, degree, finerV, breaksV),
-    {}};
-  // The net lies in the mean plane, each pole where the plane's own parameters put it,
-  // and is free to rise from it: a height over the plane.
-  const int  nu = net.countU(), nv = net.countV();
-  const auto mean = [](const std::vector<double>& knots, int degree, int i) {
-    double sum = 0;
-    for (int k = 1; k <= degree; ++k)
-      sum += knots[i + k];
-    return sum / degree;
-  };
-  net.poles.resize(static_cast<size_t>(nu) * nv);
-  for (int i = 0; i < nu; ++i)
-    for (int j = 0; j < nv; ++j)
-      net.poles[static_cast<size_t>(i) * nv + j] =
-        (frame.origin.XYZ() + frame.x.XYZ() * mean(net.knotsU, degree, i)
-         + frame.y.XYZ() * mean(net.knotsV, degree, j));
-  return net;
+    gradedKnots(low.Y() - margin.Y(), high.Y() + margin.Y(), spansV, degree, finerV, breaksV));
 }
 
 std::vector<Target> PlaneFill::targetsOf(const SplineNet&         net,

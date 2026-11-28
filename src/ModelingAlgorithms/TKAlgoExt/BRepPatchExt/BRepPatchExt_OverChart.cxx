@@ -307,18 +307,9 @@ private:
   //! Where a guide or a point lies on the disc in space; fails where that is outside the loop.
   gp_XY onDisc(const gp_Pnt& point) const;
 
-  //! The knots of a net of `degree` with these breaks, clamped at both ends.
-  std::vector<double> knots(const std::vector<double>& breaks) const;
-
   //! `surface` trimmed by the loop, measured along its edges and checked to be regular, valid
   //! and one to keep where the face uses it.
   Built certify(const occ::handle<Geom_BSplineSurface>& surface) const;
-
-  //! The net of the current breaks, flat in the frame's plane.
-  SplineNet flatNet() const;
-
-  //! The shortest span of the current breaks.
-  double smallestSpan() const;
 
   //! What the fit is held to along the sides and guides and at the points, about
   //! `placesPerSpan` places to the shortest span; per target, in `along`, the way along its side
@@ -360,8 +351,9 @@ std::optional<Built> DiscFill::run()
   int                       idle = 0, unkept = 0;
   for (double before = HUGE_VAL;;)
   {
-    SplineNet           net      = flatNet();
-    const double        smallest = smallestSpan();
+    SplineNet net =
+      flatNet(frame, degree, clampedKnots(breaksU, degree), clampedKnots(breaksV, degree));
+    const double smallest = smallestSpan(breaksU, breaksV);
     std::vector<Target> targets;
     std::vector<gp_Vec> along;
     placeTargets(targets, along, smallest);
@@ -425,14 +417,6 @@ gp_XY DiscFill::onDisc(const gp_Pnt& point) const
   if (!inside(loop, at, outsideSlack * asked.size))
     fail(op, invalid_input, "a guide or a point lies outside the boundary");
   return at;
-}
-
-std::vector<double> DiscFill::knots(const std::vector<double>& breaks) const
-{
-  std::vector<double> out(degree, breaks.front());
-  out.insert(out.end(), breaks.begin(), breaks.end());
-  out.insert(out.end(), degree, breaks.back());
-  return out;
 }
 
 Built DiscFill::certify(const occ::handle<Geom_BSplineSurface>& surface) const
@@ -507,32 +491,6 @@ Built DiscFill::certify(const occ::handle<Geom_BSplineSurface>& surface) const
     }
   }
   return built;
-}
-
-SplineNet DiscFill::flatNet() const
-{
-  SplineNet  net{degree, degree, knots(breaksU), knots(breaksV), {}};
-  const int  nu = net.countU(), nv = net.countV();
-  const auto mean = [&](const std::vector<double>& knots, int i) {
-    double sum = 0;
-    for (int k = 1; k <= degree; ++k)
-      sum += knots[i + k];
-    return sum / degree;
-  };
-  for (int i = 0; i < nu; ++i)
-    for (int j = 0; j < nv; ++j)
-      net.poles.push_back(frame.origin.XYZ() + frame.x.XYZ() * mean(net.knotsU, i)
-                          + frame.y.XYZ() * mean(net.knotsV, j));
-  return net;
-}
-
-double DiscFill::smallestSpan() const
-{
-  double smallest = HUGE_VAL;
-  for (const auto* breaks : {&breaksU, &breaksV})
-    for (size_t k = 1; k < breaks->size(); ++k)
-      smallest = std::min(smallest, (*breaks)[k] - (*breaks)[k - 1]);
-  return smallest;
 }
 
 void DiscFill::placeTargets(std::vector<Target>& targets,

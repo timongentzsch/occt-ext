@@ -14,12 +14,52 @@
 #include <GeomAlgoExt_Phase.hxx>
 
 #include <BRepCheck_Analyzer.hxx>
+#include <BSplCLib.hxx>
 #include <ShapeAnalysis_Surface.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 
 namespace BRepExt::patch_fill
 {
+
+std::vector<double> clampedKnots(const std::vector<double>& breaks, int degree)
+{
+  std::vector<double> out(degree, breaks.front());
+  out.insert(out.end(), breaks.begin(), breaks.end());
+  out.insert(out.end(), degree, breaks.back());
+  return out;
+}
+
+SplineNet flatNet(const Frame&        frame,
+                  int                 degree,
+                  std::vector<double> knotsU,
+                  std::vector<double> knotsV)
+{
+  SplineNet net{degree, degree, std::move(knotsU), std::move(knotsV), {}};
+  const auto sites = [degree](const std::vector<double>& knots) {
+    const int                  last = static_cast<int>(knots.size()) - 1;
+    NCollection_Array1<double> values(0, last - degree - 1);
+    const NCollection_Array1<double> flat(knots.front(), 0, last);
+    BSplCLib::BuildSchoenbergPoints(degree, flat, values);
+    return values;
+  };
+  const auto u = sites(net.knotsU), v = sites(net.knotsV);
+  net.poles.reserve(static_cast<size_t>(u.Length()) * v.Length());
+  for (double x : u)
+    for (double y : v)
+      net.poles.push_back(frame.origin.XYZ() + frame.x.XYZ() * x + frame.y.XYZ() * y);
+  return net;
+}
+
+double smallestSpan(const std::vector<double>& breaksU, const std::vector<double>& breaksV)
+{
+  double smallest = HUGE_VAL;
+  for (const auto* breaks : {&breaksU, &breaksV})
+    for (size_t i = 1; i < breaks->size(); ++i)
+      smallest = std::min(smallest, (*breaks)[i] - (*breaks)[i - 1]);
+  return smallest;
+}
+
 namespace
 {
 
@@ -142,18 +182,9 @@ private:
   //! allow a constraint to slide away from the chart that defines the flow.
   gp_XY interiorPlace(const gp_Pnt& point) const;
 
-  //! The knots of a net of `degree` with these breaks, clamped at both ends.
-  std::vector<double> knots(const std::vector<double>& breaks) const;
-
   //! `surface` trimmed by the loop, measured along its edges and read inside it for folds and
   //! for how square its U and V are; `spatial` keeps the edges' curves in space for measuring.
   Checked certify(const occ::handle<Geom_BSplineSurface>& surface, bool spatial = false) const;
-
-  //! The net of the current breaks, flat in the frame's plane.
-  SplineNet flatNet() const;
-
-  //! The shortest span of the current breaks.
-  double smallestSpan() const;
 
   //! The Natural fill inside, wished for at the node nearest the middle of every part of
   //! every span, `placesPerSpan` parts each way: as many wishes as the net can follow.
@@ -219,8 +250,9 @@ Built ChartFill::run()
   for (double before = HUGE_VAL;;)
   {
     ++iterations;
-    SplineNet    net      = flatNet();
-    const double smallest = smallestSpan();
+    SplineNet net =
+      flatNet(frame, degree, clampedKnots(breaksU, degree), clampedKnots(breaksV, degree));
+    const double smallest = smallestSpan(breaksU, breaksV);
     // The Natural fill inside, wished for at the node nearest the middle of every part of
     // every span, `placesPerSpan` parts each way: as many wishes as the net can follow.
     std::vector<Target> targets;
@@ -326,14 +358,6 @@ gp_XY ChartFill::interiorPlace(const gp_Pnt& point) const
   return chart.map(sourceProject.ValueOfUV(point, BRepExt::tolerance::exactLength).XY());
 }
 
-std::vector<double> ChartFill::knots(const std::vector<double>& breaks) const
-{
-  std::vector<double> out(degree, breaks.front());
-  out.insert(out.end(), breaks.begin(), breaks.end());
-  out.insert(out.end(), degree, breaks.back());
-  return out;
-}
-
 ChartFill::Checked ChartFill::certify(const occ::handle<Geom_BSplineSurface>& surface,
                                       bool                                    spatial) const
 {
@@ -419,32 +443,6 @@ ChartFill::Checked ChartFill::certify(const occ::handle<Geom_BSplineSurface>& su
       built.measured.excess = unkeptExcess;
     }
   return Checked{std::move(built), std::move(folded), folds};
-}
-
-SplineNet ChartFill::flatNet() const
-{
-  SplineNet  net{degree, degree, knots(breaksU), knots(breaksV), {}};
-  const int  nu = net.countU(), nv = net.countV();
-  const auto mean = [&](const std::vector<double>& knots, int i) {
-    double sum = 0;
-    for (int k = 1; k <= degree; ++k)
-      sum += knots[i + k];
-    return sum / degree;
-  };
-  for (int i = 0; i < nu; ++i)
-    for (int j = 0; j < nv; ++j)
-      net.poles.push_back(frame.origin.XYZ() + frame.x.XYZ() * mean(net.knotsU, i)
-                          + frame.y.XYZ() * mean(net.knotsV, j));
-  return net;
-}
-
-double ChartFill::smallestSpan() const
-{
-  double smallest = HUGE_VAL;
-  for (const auto* breaks : {&breaksU, &breaksV})
-    for (size_t i = 1; i < breaks->size(); ++i)
-      smallest = std::min(smallest, (*breaks)[i] - (*breaks)[i - 1]);
-  return smallest;
 }
 
 void ChartFill::wishInterior(std::vector<Target>& targets) const
