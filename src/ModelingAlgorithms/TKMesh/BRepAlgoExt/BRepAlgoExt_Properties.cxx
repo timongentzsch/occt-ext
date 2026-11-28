@@ -37,18 +37,8 @@ namespace
 
 // Algebraic polynomial contours admit degree-exact quadrature. Rational
 // carriers or trims retain the existing adaptive trimmed-property integration.
-int polynomialDegree(const Handle(Adaptor3d_Curve)& c)
-{
-  if (c->GetType() == GeomAbs_Line)
-    return 1;
-  if (c->GetType() == GeomAbs_BezierCurve && !c->IsRational())
-    return c->Degree();
-  if (c->GetType() == GeomAbs_BSplineCurve && !c->IsRational())
-    return c->Degree();
-  return 0;
-}
-
-int polynomialDegree(const BRepAdaptor_Curve2d& c)
+template <class Curve>
+int polynomialDegree(const Curve& c)
 {
   if (c.GetType() == GeomAbs_Line)
     return 1;
@@ -60,13 +50,23 @@ int polynomialDegree(const BRepAdaptor_Curve2d& c)
 
 int polynomialExtrusion(const TopoDS_Face& face, const BRepAdaptor_Surface& s)
 {
-  const int p = polynomialDegree(s.BasisCurve());
+  const int p = polynomialDegree(*s.BasisCurve());
   if (!p)
     return 0;
   for (TopExp_Explorer it(face, TopAbs_EDGE); it.More(); it.Next())
     if (!polynomialDegree(BRepAdaptor_Curve2d(TopoDS::Edge(it.Current()), face)))
       return 0;
   return p;
+}
+
+std::vector<double> spanBreaks(const NCollection_Array1<double>& knots, double first, double last)
+{
+  std::vector<double> breaks{first};
+  for (double knot : knots)
+    if (knot > first && knot < last)
+      breaks.push_back(knot);
+  breaks.push_back(last);
+  return breaks;
 }
 
 // Boundary integration of the surface Jacobian. Split at spline spans before
@@ -137,13 +137,12 @@ public:
     BRepTools::UVBounds(face, u0, u1, v0, v1);
     // The Boolean balance already measured this forward face with the same GProp call.
     // Reuse that exact estimate, retaining every tolerance and quadrature evaluation.
-    GProp_GProps estimate;
+    double area = areaEstimate ? *areaEstimate : 0.;
     if (!areaEstimate && !fixed)
-      BRepGProp::SurfaceProperties(face, estimate);
-    const double area      = areaEstimate ? *areaEstimate : estimate.Mass();
-    double       tolerance = std::max(1e-12, std::abs(area) * 1e-8);
-    noise                  = std::max(1e-14, std::abs(area) * 1e-12);
-    absoluteNoise          = noise;
+      area = estimatedArea(face);
+    double tolerance = std::max(1e-12, std::abs(area) * 1e-8);
+    noise            = std::max(1e-14, std::abs(area) * 1e-12);
+    absoluteNoise    = noise;
     if (volume)
     {
       Bnd_Box box;
@@ -160,9 +159,9 @@ public:
       noise         = 1e-13;
       absoluteNoise = tolerance * 1e-3;
     }
-    const int                  count = surface.NbUIntervals(GeomAbs_CN);
-    NCollection_Array1<double> knots(1, count + 1);
+    NCollection_Array1<double> knots(1, surface.NbUIntervals(GeomAbs_CN) + 1);
     surface.UIntervals(knots, GeomAbs_CN);
+    const auto breaks = spanBreaks(knots, u0, u1);
     auto density = [&](double u, double v) {
       ++evaluations;
       gp_Pnt p;
@@ -187,29 +186,19 @@ public:
       const double offset = std::acos(std::clamp(std::sin(half) / half, -1., 1.));
       return half * (density(mid - offset, v) + density(mid + offset, v));
     };
-    std::vector<double> breaks{u0};
-    for (int i = 1; i <= count + 1; ++i)
-      if (knots(i) > u0 && knots(i) < u1)
-        breaks.push_back(knots(i));
-    breaks.push_back(u1);
     const bool rectangle = GeomAlgoExt::parameterRectangle(face, u0, u1, v0, v1);
-    const bool planeArea = !volume && surface.GetType() == GeomAbs_Plane;
+    const bool planeArea = !volume && type == GeomAbs_Plane;
     if (rectangle && planeArea)
       return (u1 - u0) * (v1 - v0);
     // On an extrusion, a cylinder among them, the density is independent of V: the normal
     // is the same along a ruling, and so is the part of the position along it.
     const bool extrusion =
-      surface.GetType() == GeomAbs_SurfaceOfExtrusion || surface.GetType() == GeomAbs_Cylinder;
+      type == GeomAbs_SurfaceOfExtrusion || type == GeomAbs_Cylinder;
     if (rectangle)
     {
-      const int                  nv = surface.NbVIntervals(GeomAbs_CN);
-      NCollection_Array1<double> vk(1, nv + 1);
-      surface.VIntervals(vk, GeomAbs_CN);
-      std::vector<double> vb{v0};
-      for (int i = 1; i <= nv + 1; ++i)
-        if (vk(i) > v0 && vk(i) < v1)
-          vb.push_back(vk(i));
-      vb.push_back(v1);
+      NCollection_Array1<double> vKnots(1, surface.NbVIntervals(GeomAbs_CN) + 1);
+      surface.VIntervals(vKnots, GeomAbs_CN);
+      const auto vb = spanBreaks(vKnots, v0, v1);
       double total = 0;
       for (size_t i = 1; i < breaks.size(); ++i)
         for (size_t j = 1; j < vb.size(); ++j)
@@ -243,7 +232,7 @@ public:
     // p.(du x dv)/3 is affine in V (the terms with two D factors vanish).
     // Cache the two endpoint primitives instead of reintegrating every U
     // span at each contour sample. Area density is not affine in V.
-    const bool ruledVolume = volume && surface.GetType() == GeomAbs_BSplineSurface
+    const bool ruledVolume = volume && type == GeomAbs_BSplineSurface
                              && surface.VDegree() == 1 && !surface.IsURational()
                              && !surface.IsVRational() && surface.NbVIntervals(GeomAbs_CN) == 1
                              && v1 - v0 > 1e-14;
@@ -282,7 +271,7 @@ public:
           const double right = std::clamp(uv.X(), u0, u1);
           if (rotational)
             return angularIntegral(u0, right, uv.Y()) * derivative.Y();
-          const double tol   = tolerance / (100 * std::max(1.0, v1 - v0) * (count + 1));
+          const double tol = tolerance / (100 * std::max(1.0, v1 - v0) * knots.Length());
           if (extrusion || ruledVolume)
           {
             const auto at = std::min(
@@ -294,11 +283,11 @@ public:
               sum += (other[at] - prefix[at]) * (uv.Y() - v0) / (v1 - v0);
           }
           else
-            for (int i = 1; i <= count + 1; ++i)
-              if (knots(i) > left && knots(i) < right)
+            for (double knot : breaks)
+              if (knot > left && knot < right)
               {
-                sum += integrate(inner, left, knots(i), tol);
-                left = knots(i);
+                sum += integrate(inner, left, knot, tol);
+                left = knot;
               }
           sum += integrate(inner, left, right, tol);
           return sum * derivative.Y();
@@ -324,19 +313,14 @@ Standard_NOINLINE double polynomialFaceFlux(const TopoDS_Face&         original,
   const auto face = TopoDS::Face(original.Oriented(TopAbs_FORWARD));
   double     u0, u1, v0, v1;
   BRepTools::UVBounds(face, u0, u1, v0, v1);
-  const int                  count = surface.NbUIntervals(GeomAbs_CN);
-  NCollection_Array1<double> knots(1, count + 1);
+  NCollection_Array1<double> knots(1, surface.NbUIntervals(GeomAbs_CN) + 1);
   surface.UIntervals(knots, GeomAbs_CN);
-  std::vector<double> breaks{u0};
-  for (int i = 1; i <= count + 1; ++i)
-    if (knots(i) > u0 && knots(i) < u1)
-      breaks.push_back(knots(i));
-  breaks.push_back(u1);
+  const auto breaks = spanBreaks(knots, u0, u1);
+  polynomialFlux::Flux flux(surface, origin);
+  flux.prepare(breaks);
+  polynomialFlux::Real total = 0;
   if (rectangle)
   {
-    polynomialFlux::Flux flux(surface, origin);
-    flux.prepare(breaks);
-    polynomialFlux::Real total = 0;
     for (size_t i = 1; i < breaks.size(); ++i)
       total += polynomialFlux::integral(flux, breaks[i - 1], breaks[i], degree);
     total *= polynomialFlux::Real(v1) - v0;
@@ -346,9 +330,6 @@ Standard_NOINLINE double polynomialFaceFlux(const TopoDS_Face&         original,
   // For S=C(u)+vD, g=(S-origin).(Su cross Sv)/3 is independent of v.
   // Green gives integral g du dv = -integral (v-v0) g du over each UV wire.
   // This primitive needs no inversion of a boundary that folds over U.
-  polynomialFlux::Flux flux(surface, origin);
-  flux.prepare(breaks);
-  polynomialFlux::Real total = 0;
   for (TopExp_Explorer wires(face, TopAbs_WIRE); wires.More(); wires.Next())
   {
     std::vector<std::pair<polynomialFlux::Vector, polynomialFlux::Vector>> ends;
@@ -361,9 +342,7 @@ Standard_NOINLINE double polynomialFaceFlux(const TopoDS_Face&         original,
       const int                  n = boundary.NbIntervals(GeomAbs_CN);
       NCollection_Array1<double> intervals(1, n + 1);
       boundary.Intervals(intervals, GeomAbs_CN);
-      std::vector<double> cuts;
-      for (int i = 1; i <= n + 1; ++i)
-        cuts.push_back(intervals(i));
+      std::vector<double> cuts(intervals.begin(), intervals.end());
       double                first, last;
       const auto            curve = BRep_Tool::CurveOnSurface(walk.Current(), face, first, last);
       polynomialFlux::Curve exactBoundary(boundary);
@@ -475,66 +454,45 @@ double faceMeasure(const TopoDS_Face& face,
                    bool*              converged,
                    const double*      areaEstimate)
 {
-  double total = 0;
+  const BRepAdaptor_Surface adaptor(face);
+  const auto                type = adaptor.GetType();
+  if (type == GeomAbs_Plane)
   {
-    BRepAdaptor_Surface adaptor(face);
-    if (adaptor.GetType() == GeomAbs_Plane)
+    // Planar flux density is constant. Integrate the pcurve spans to resolve oscillating trims.
+    AreaIntegral integral;
+    const double area = integral.face(face);
+    if (converged)
+      *converged &= integral.didConverge();
+    if (surface)
+      return area;
+    const auto   plane = adaptor.Plane();
+    const gp_Vec normal(orientedPlaneNormal(plane, face.Orientation()));
+    return area * gp_Vec(origin, plane.Location()).Dot(normal) / 3;
+  }
+  double total = 0;
+  if (surface && type <= GeomAbs_Torus)
+  {
+    GProp_GProps props;
+    BRepGProp::SurfaceProperties(face, props, 1e-9);
+    total += props.Mass();
+  }
+  else
+  {
+    const int degree = !surface && type == GeomAbs_SurfaceOfExtrusion
+                         ? polynomialExtrusion(face, adaptor)
+                         : 0;
+    const bool nonElementary   = degree != 0 || trimmedSupport(face);
+    const bool rectangularFlux = !surface && nonElementary && GeomAlgoExt::parameterRectangle(face);
+    // The eight-point rectangle rule already integrates degrees through fifteen.
+    if (degree && (!rectangularFlux || degree > 8))
+      total += polynomialFaceFlux(face, adaptor, origin, degree, rectangularFlux);
+    else if (nonElementary && !rectangularFlux)
     {
-      // On a plane, (p-origin).normal is constant. Integrate only its
-      // trimmed area rather than a nested adaptive volume integral.
-      // Besides avoiding pathological near-tangent trim subdivisions,
-      // this keeps small removed volumes accurate on large flat bodies.
-      // Integrate each pcurve span. OCCT's nested adaptive surface rule can
-      // report a small error while missing oscillations in a spline trim.
-      AreaIntegral integral;
-      const double area = integral.face(face);
-      if (converged)
-        *converged &= integral.didConverge();
-      if (surface)
-        return area;
-      const auto   plane = adaptor.Plane();
-      const gp_Vec normal(orientedPlaneNormal(plane, face.Orientation()));
-      return area * gp_Vec(origin, plane.Location()).Dot(normal) / 3;
-    }
-    if (surface && adaptor.GetType() <= GeomAbs_Torus)
-    {
-      GProp_GProps props;
-      BRepGProp::SurfaceProperties(face, props, 1e-9);
-      total += props.Mass();
-    }
-    else if (surface && trimmedSupport(face))
-    {
-      const auto measured = trimmedFace(face);
-      total += measured.area;
-      if (converged)
-        *converged &= measured.converged;
-    }
-    else if (const int degree = !surface && adaptor.GetType() == GeomAbs_SurfaceOfExtrusion
-                                  ? polynomialExtrusion(face, adaptor)
-                                  : 0;
-             degree)
-    {
-      const bool rectangle = GeomAlgoExt::parameterRectangle(face);
-      if (rectangle && degree <= 8)
-      {
-        // The existing eight-point rule is already exact through degree 15.
-        AreaIntegral integral;
-        total += integral.face(face, true, origin, areaEstimate);
-        if (converged)
-          *converged &= integral.didConverge();
-      }
-      else
-        total += polynomialFaceFlux(face, adaptor, origin, degree, rectangle);
-    }
-    else if (!surface && trimmedSupport(face) && !GeomAlgoExt::parameterRectangle(face))
-    {
-      // Integrate only material inside the trim. A boundary primitive over
-      // the whole support reintegrates every U span at every trim sample,
-      // and can spend minutes cancelling extrapolated spline regions.
-      const auto measured = trimmedFace(face, &origin);
-      total += (face.Orientation() == TopAbs_REVERSED ? -1 : 1) * measured.volume;
+      const auto measured = trimmedFace(face, surface ? nullptr : &origin);
       if (converged)
         *converged &= measured.converged;
+      const int sign = face.Orientation() == TopAbs_REVERSED ? -1 : 1;
+      total += surface ? measured.area : sign * measured.volume;
     }
     else
     {
@@ -588,9 +546,7 @@ double faceArea(const TopoDS_Face& original)
         break;
     }
   }
-  GProp_GProps props;
-  BRepGProp::SurfaceProperties(face, props);
-  return props.Mass();
+  return estimatedArea(face);
 }
 
 // The material bracket uses the fixed eight-node rule for the remaining numerical

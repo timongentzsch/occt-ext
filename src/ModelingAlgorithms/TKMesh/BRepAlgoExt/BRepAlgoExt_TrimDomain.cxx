@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
 
 #include <BRepAlgoExt_TrimDomain.hxx>
+#include <GeomAlgoExt_Bernstein.hxx>
 #include <GeomAlgoExt_Failure.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
@@ -35,13 +36,7 @@ void unique(std::vector<double>& x)
           x.end());
 }
 
-double choose(int n, int k)
-{
-  double out = 1;
-  for (int i = 1; i <= k; ++i)
-    out = out * (n - i + 1) / i;
-  return out;
-}
+using GeomAlgoExt::choose;
 
 std::vector<double> product(const std::vector<double>& a, const std::vector<double>& b)
 {
