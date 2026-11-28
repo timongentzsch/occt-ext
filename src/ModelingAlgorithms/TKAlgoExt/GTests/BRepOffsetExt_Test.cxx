@@ -371,7 +371,10 @@ TEST(BRepOffsetExt, ThickenNamesTheOriginalCylinderRimsAtAndBeyondTheAxis)
   ASSERT_EQ(rims.Extent(), 2);
   for (const bool reversed : {false, true})
   {
-    const auto sheet = keep(reversed ? side.Reversed() : side);
+    TopoDS_Shape face = side;
+    if (reversed)
+      face.Reverse();
+    const auto sheet = keep(face);
     for (const double distance : {4.0, 5.0})
     {
       try
