@@ -836,6 +836,26 @@ Standard_EXPORT EvolutionData filletStations(OcctKernel&                  kernel
                                              const std::vector<int>&      hashes,
                                              int                          bound);
 
+//! Section and transport settings for pipe. Lengths use model units, angles radians.
+struct PipeOptions
+{
+  double      diameter = 1;
+  int         vertexCount = 0; //!< Zero for a circle, otherwise at least three.
+  double      thickness = 0;   //!< Positive grows a wall outward from the nominal section.
+  double      angle = 0, twist = 0;
+  double      start = 0, end = 1, scale = 1;
+  Vec3        referenceDirection{}; //!< Projected start X direction, or zero for OCCT's frame.
+  uint32_t    customProfile = 0;    //!< Edge, wire or region in the first trimmed start plane.
+  SweepCorner corner = SweepCorner::Right;
+};
+
+//! One pipe per oriented path, separate in a compound for multiple results. The start and end
+//! are arc-length fractions. Open custom sections make sheets. Holes in planar faces are kept.
+Standard_EXPORT EvolutionData pipe(OcctKernel&                  kernel,
+                                   const std::vector<uint32_t>& paths,
+                                   const PipeOptions&           options,
+                                   double                       tolerance);
+
 //! A planar `profile` swept along `path`, scaled evenly to `scale` at its end; with `parallel`,
 //! the sections stay parallel to the profile. Fails on a profile that is not planar.
 Standard_EXPORT EvolutionData sweepSection(OcctKernel& kernel,
