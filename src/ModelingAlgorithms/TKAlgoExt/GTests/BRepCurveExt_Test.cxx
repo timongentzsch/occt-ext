@@ -44,6 +44,7 @@
 #include <NCollection_HArray1.hxx>
 #include <IntCurvesFace_ShapeIntersector.hxx>
 #include <gp_Lin.hxx>
+#include <GeomAPI_ProjectPointOnCurve.hxx>
 #include <gtest/gtest.h>
 
 using namespace BRepExtTest;
@@ -773,6 +774,82 @@ TEST(BRepCurveExt, ImplicitTargetReachReportsClosedAndSingularInputs)
       EXPECT_EQ(e.operation, "extendCurve");
       EXPECT_EQ(e.reason, BRepExt::invalid_input);
       EXPECT_EQ(e.message, reason);
+    }
+  }
+}
+
+TEST(BRepCurveExt, TangentCircleFindsBothSidesOfASplineBetweenParallelLines)
+{
+  const auto spline = interpolatedSpline({{0.5, -1, 0}, {-0.5, 1, 0}, {0.5, 3, 0}, {-0.3, 5, 0}});
+  const auto wall   = BRepExt::store(session(), BRepBuilderAPI_MakeEdge(spline).Edge());
+  const auto line   = [](double y) {
+    return BRepExt::store(session(),
+                          BRepBuilderAPI_MakeEdge(gp_Pnt(-8, y, 0), gp_Pnt(8, y, 0)).Edge());
+  };
+  const auto low = line(0), high = line(4);
+  for (double side : {-1., 1.})
+  {
+    const auto      made = BRepExt::tangentCircle(session(),
+                                                  low,
+                                                  high,
+                                                  wall,
+                                                  0,
+                                                  {0, 0, 0},
+                                                  {0, 0, 1},
+                                                  {1, 0, 0},
+                                                  {side * 5, 2, 0},
+                                                  1e-7);
+    TopExp_Explorer edges(BRepExt::get(session(), made.resultId), TopAbs_EDGE);
+    ASSERT_TRUE(edges.More());
+    const auto circle = BRepAdaptor_Curve(TopoDS::Edge(edges.Current())).Circle();
+    EXPECT_NEAR(circle.Radius(), 2, 1e-8);
+    EXPECT_NEAR(circle.Location().Y(), 2, 1e-8);
+    EXPECT_GT(side * circle.Location().X(), 1.5);
+    GeomAPI_ProjectPointOnCurve foot(circle.Location(), spline);
+    ASSERT_GT(foot.NbPoints(), 0);
+    EXPECT_NEAR(foot.LowerDistance(), circle.Radius(), 1e-8);
+  }
+}
+
+TEST(BRepCurveExt, TangentArcFindsSplineContactsAndTrimmedLineEndpoints)
+{
+  const auto spline =
+    interpolatedSpline({{4, -6, 0}, {4.3, -3, 0}, {3.8, 0, 0}, {4.2, 3, 0}, {3.9, 6, 0}});
+  const auto line = BRepBuilderAPI_MakeEdge(gp_Pnt(4, 1, 0), gp_Pnt(4, 4, 0)).Edge();
+  for (const auto& edge : {line, BRepBuilderAPI_MakeEdge(spline).Edge()})
+  {
+    SCOPED_TRACE(edge.IsSame(line) ? "line endpoint" : "spline");
+    BRepExt::EvolutionData made;
+    ASSERT_NO_THROW(made = BRepExt::tangentArcToCurve(session(),
+                                                      {0, 0, 0},
+                                                      {1, 0, 0},
+                                                      BRepExt::store(session(), edge),
+                                                      {0, 0, 1},
+                                                      {4, 4, 0},
+                                                      1e-7));
+    TopExp_Explorer it(BRepExt::get(session(), made.resultId), TopAbs_EDGE);
+    ASSERT_TRUE(it.More());
+    BRepAdaptor_Curve arc(TopoDS::Edge(it.Current()));
+    ASSERT_EQ(arc.GetType(), GeomAbs_Circle);
+    const auto end = arc.Value(arc.LastParameter());
+    gp_Pnt     start;
+    gp_Vec     derivative;
+    arc.D1(arc.FirstParameter(), start, derivative);
+    EXPECT_LT(start.Distance(gp_Pnt(0, 0, 0)), 1e-8);
+    EXPECT_LT(derivative.Angle(gp_Vec(1, 0, 0)), 1e-7);
+    if (edge.IsSame(line))
+      EXPECT_LT(end.Distance(gp_Pnt(4, 4, 0)), 1e-7);
+    else
+    {
+      GeomAPI_ProjectPointOnCurve foot(end, spline);
+      ASSERT_GT(foot.NbPoints(), 0);
+      EXPECT_LT(foot.LowerDistance(), 1e-7);
+      gp_Pnt q;
+      gp_Vec tangent;
+      spline->D1(foot.LowerDistanceParameter(), q, tangent);
+      EXPECT_LT(
+        std::abs(tangent.Normalized().Dot(gp_Vec(arc.Circle().Location(), end).Normalized())),
+        1e-7);
     }
   }
 }

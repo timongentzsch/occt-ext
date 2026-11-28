@@ -183,8 +183,12 @@ int placesOn(const Handle(Geom_Curve)& curve)
 std::vector<Circle> tangentToThree(const Flat& flat)
 {
   std::vector<Circle> found;
-  auto                keep = [&](double t[3], Circle circle) {
-    if (!settle(flat, t, circle))
+  auto                keep = [&](double t[3]) {
+    At p[3];
+    for (int c = 0; c < 3; ++c)
+      p[c] = at(flat, c, t[c]);
+    Circle circle{};
+    if (!through(p, circle) || !settle(flat, t, circle))
       return;
     for (const auto& other : found)
       if (std::hypot(other.x - circle.x, other.y - circle.y) < 1e-7 * circle.radius
@@ -199,15 +203,9 @@ std::vector<Circle> tangentToThree(const Flat& flat)
       {
         const int index[3] = {i, j, k};
         double    t[3];
-        At        p[3];
         for (int c = 0; c < 3; ++c)
-        {
           t[c] = flat.first[c] + (flat.last[c] - flat.first[c]) * (index[c] + 0.5) / grid;
-          p[c] = at(flat, c, t[c]);
-        }
-        Circle circle{};
-        if (through(p, circle))
-          keep(t, circle);
+        keep(t);
       }
 
   // The second search.
@@ -268,19 +266,12 @@ std::vector<Circle> tangentToThree(const Flat& flat)
         for (const bool here : {true, false})
         {
           double start[3];
-          for (int c = 0; c < 3; ++c)
-            start[c] = here ? t[c] : lastT[c];
-          At q[3];
-          for (int c = 0; c < 3; ++c)
-            q[c] = at(flat, c, start[c]);
-          Circle circle{};
-          if (through(q, circle))
-            keep(start, circle);
+          std::copy_n(here ? t : lastT, 3, start);
+          keep(start);
         }
       }
       last = value;
-      for (int c = 0; c < 3; ++c)
-        lastT[c] = t[c];
+      std::copy_n(t, 3, lastT);
     }
   }
   return found;
@@ -661,19 +652,13 @@ EvolutionData tangentArcToCurve(OcctKernel& kernel,
   std::sort(offers.begin(), offers.end(), [](const Offer& a, const Offer& b) {
     return a.distance < b.distance;
   });
-  const Offer* chosen = nullptr;
-  for (const auto& candidate : offers)
-  {
-    if (!crossesBefore(candidate.center, candidate.radius, candidate.end))
-    {
-      chosen = &candidate;
-      break;
-    }
-    if (!chosen)
-      chosen = &candidate;
-  }
-  if (!chosen)
+  if (offers.empty())
     fail(op, no_solution, "no arc ends tangent to the trimmed target");
+  auto chosen = std::find_if(offers.begin(), offers.end(), [&](const Offer& candidate) {
+    return !crossesBefore(candidate.center, candidate.radius, candidate.end);
+  });
+  if (chosen == offers.end())
+    chosen = offers.begin();
   double       angle;
   const gp_Ax2 placement = arcTo(chosen->center, chosen->end, angle);
   const double radius    = chosen->radius;
