@@ -105,38 +105,27 @@ struct Lengths
   double span;
   // Two candidates have the same image where they are this near in it: the accuracy the
   // silhouettes are traced to, times ten.
-  double sameImage;
+  double sameImage = 2e-7 * span;
   // A silhouette that is not an exact curve lies this near the true one.
-  double traced;
+  double traced = 2e-8 * span;
   // Two points are at the same depth to this.
-  double sameDepth;
+  double sameDepth = 1e-8 * span;
   // How far to each side of a candidate the rays are cast at most: far enough to clear the
   // tolerance the rays hit faces with, near enough to stay beside the candidate.
-  double aside;
+  double aside = 1e-6 * span;
   // The tolerance the rays hit faces with.
-  double rays;
+  double rays = 1e-8 * span;
   // A polyline of a candidate's image leaves it by no more than this (and by no more than a
   // twentieth of each of its pieces).
-  double flat;
+  double flat = 2e-3 * span;
   // Below this two points of the image are one: the rounding of the arithmetic.
-  double point;
+  double point = 1e-10 * span;
   // Two events this near in the image are one event: twenty times the rounding, a hundredth
   // of what makes two images the same.
-  double one;
-
-  explicit Lengths(double size)
-      : span(size),
-        sameImage(2e-7 * size),
-        traced(2e-8 * size),
-        sameDepth(1e-8 * size),
-        aside(1e-6 * size),
-        rays(1e-8 * size),
-        flat(2e-3 * size),
-        point(1e-10 * size),
-        one(2e-9 * size)
-  {
-  }
+  double one = 2e-9 * span;
 };
+
+constexpr Lengths len{10000};
 
 // Two candidates run the same way where the sine of the angle between their images is under this.
 constexpr double sameWay = 1e-4;
@@ -148,7 +137,7 @@ constexpr double edgeOn = BRepExt::tolerance::angularResolution;
 // Looking along a straight prism, its two caps have the same shadow and its walls
 // are edge-on. Recognise that exactly for line and full-circle boundaries; no rays
 // or arrangement are needed. Other bodies take the general event path below.
-TopoDS_Shape axialPrism(const TopoDS_Shape& shape, const View& view, const Lengths& len)
+TopoDS_Shape axialPrism(const TopoDS_Shape& shape, const View& view)
 {
   std::vector<TopoDS_Face> caps;
   for (TopExp_Explorer it(shape, TopAbs_FACE); it.More(); it.Next())
@@ -290,7 +279,7 @@ void roots(F f, double a, double fa, double b, double fb, int depth, std::vector
 
 // The polyline of a candidate's image, as fine as the image is curved, and the places where
 // the image turns back on itself. False for a candidate seen end-on: a point bounds nothing.
-bool prepare(Candidate& c, const View& view, const Lengths& len, std::vector<double>& folds)
+bool prepare(Candidate& c, const View& view, std::vector<double>& folds)
 {
   const bool straight = c.curve->IsKind(STANDARD_TYPE(Geom_Line));
   int        pieces   = straight ? 1 : 16;
@@ -577,7 +566,6 @@ double apart(const Candidate& a,
 struct Scene
 {
   View                   view;
-  Lengths                len{1};
   std::vector<Candidate> candidates;
   std::vector<OnFace>    faces;
 
@@ -1075,7 +1063,6 @@ Handle(Geom_Curve) fitted(
   bool                                                                       closed,
   const Facing&                                                              facing,
   const Handle(ShapeAnalysis_Surface)&                                       project,
-  const Lengths&                                                             len,
   const std::function<bool(const OnSurface&, const OnSurface&, OnSurface&)>& between)
 {
   const auto&  surface = facing.surface;
@@ -1191,7 +1178,6 @@ Handle(Geom_Curve) fitted(
 void trace(const char*                          op,
            const Facing&                        facing,
            const Handle(ShapeAnalysis_Surface)& project,
-           const Lengths&                       len,
            std::vector<Handle(Geom_Curve)>&     out,
            const std::vector<double>&           isoU,
            const std::vector<double>&           isoV)
@@ -1412,7 +1398,7 @@ void trace(const char*                          op,
           break;
         current = forward;
       }
-      const auto curve = fitted(op, points, closed, facing, project, len, between);
+      const auto curve = fitted(op, points, closed, facing, project, between);
       if (!curve.IsNull())
         out.push_back(curve);
     };
@@ -1431,7 +1417,6 @@ void silhouettes(const char*                         op,
                  const TopoDS_Face&                  face,
                  const OnFace&                       onFace,
                  const gp_Vec&                       view,
-                 const Lengths&                      len,
                  std::vector<Handle(Geom_Curve)>&    out,
                  std::vector<std::array<double, 2>>& ranges)
 {
@@ -1551,7 +1536,7 @@ void silhouettes(const char*                         op,
             found.u         = std::fmod(found.u, 2 * M_PI);
             return to - a.u > 1e-13;
           };
-        const auto curve = fitted(op, points, true, facing, onFace.surface, len, between);
+        const auto curve = fitted(op, points, true, facing, onFace.surface, between);
         if (!curve.IsNull())
           add(curve, curve->FirstParameter(), curve->LastParameter());
       }
@@ -1584,7 +1569,7 @@ void silhouettes(const char*                         op,
     }
   }
   std::vector<Handle(Geom_Curve)> traced;
-  trace(op, facing, onFace.surface, len, traced, uBranches, vBranches);
+  trace(op, facing, onFace.surface, traced, uBranches, vBranches);
   for (const auto& curve : traced)
     add(curve, curve->FirstParameter(), curve->LastParameter());
 }
@@ -1618,9 +1603,8 @@ EvolutionData outline(OcctKernel& kernel,
     fail(op, invalid_input, "the body has no size");
   // OCCT's intersection algorithms also use Confusion internally. Work at one size
   // as well as one place so those internal lengths have the same relative meaning.
-  constexpr double workingSpan = 10000;
   gp_Trsf          home;
-  home.SetScale(gp_Pnt(0, 0, 0), size / workingSpan);
+  home.SetScale(gp_Pnt(0, 0, 0), size / len.span);
   home.SetTranslationPart(gp_Vec((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2));
   const TopoDS_Shape shape = BRepBuilderAPI_Transform(given, home.Inverted(), true).Shape();
   Scene              scene;
@@ -1628,8 +1612,6 @@ EvolutionData outline(OcctKernel& kernel,
                         gp_Vec(axes.XDirection()),
                         gp_Vec(axes.YDirection()),
                         gp_Vec(axes.Direction())};
-  scene.len          = Lengths(workingSpan);
-  const Lengths& len = scene.len;
   auto finish = [&](const TopoDS_Shape& result) {
     const TopoDS_Shape back = BRepBuilderAPI_Transform(result, home, true).Shape();
     if (!BRepCheck_Analyzer(back).IsValid())
@@ -1651,7 +1633,7 @@ EvolutionData outline(OcctKernel& kernel,
       throw;
     }
   };
-  const TopoDS_Shape axial = axialPrism(shape, scene.view, len);
+  const TopoDS_Shape axial = axialPrism(shape, scene.view);
   if (!axial.IsNull())
     return finish(axial);
   scene.load(shape);
@@ -1665,7 +1647,7 @@ EvolutionData outline(OcctKernel& kernel,
     Candidate candidate{curve, a, b, face, beside, false, {}, {}, {}, {}, {}, {}};
     candidate.closed = curve->Value(a).Distance(curve->Value(b)) <= len.point;
     std::vector<double> turns;
-    if (prepare(candidate, scene.view, len, turns))
+    if (prepare(candidate, scene.view, turns))
     {
       scene.candidates.push_back(candidate);
       folds.push_back(turns);
@@ -1712,7 +1694,7 @@ EvolutionData outline(OcctKernel& kernel,
                         std::make_shared<BRepTopAdaptor_FClass2d>(face, Precision::Confusion())};
     std::vector<Handle(Geom_Curve)>    found;
     std::vector<std::array<double, 2>> ranges;
-    silhouettes(op, face, onFace, scene.view.n, len, found, ranges);
+    silhouettes(op, face, onFace, scene.view.n, found, ranges);
     if (found.empty())
       continue;
     scene.faces.push_back(onFace);
