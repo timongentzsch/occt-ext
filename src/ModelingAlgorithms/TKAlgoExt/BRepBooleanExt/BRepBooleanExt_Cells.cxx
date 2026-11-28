@@ -63,35 +63,17 @@ namespace BRepExt
 namespace
 {
 
-// ---- The tolerances of the check, by name -------------------------------------------------
-//
-// T, "the partition's tolerance", is the largest of: OpenCascade's own Precision::Confusion()
-// (1e-7), the fuzzy value the fuse ran at, and the largest tolerance of an edge or a face of
-// the partition; but no more than tolerance::booleanCeiling. It is the width of the tube inside
-// which two things may be taken for one, so nothing nearer than that to a boundary can say on which
-// side it is. Vertex tolerances are left out of T: they are local (a ball round one point),
-// and a probe at a vertex takes that vertex's own tolerance instead.
-
-//! A point within kOnFactor x T of an operand's boundary is "on" it and decides nothing. Two,
-//! because the point and the boundary may each be T off where they are meant to be.
+// T is the largest of confusion, fuzzy, edge and face tolerances, subject to the cap below.
+// Vertex tolerances are local to their own probes.
+// The point and the boundary can each be off by T, giving an on-distance of 2T (Loft 6f32369120).
 constexpr double kOnFactor = 2;
-//! A point inside a cell counts as inside only if it is at least kDepthFactor "on" distances
-//! from the two faces it was found between; a cell thinner than that is "thin". Two: clear of
-//! "on" with as much again to spare. (At four, a wall of 1e-6 between two cylinders was thin,
-//! and a right Boolean refused.)
+//! Four on-distances rejected a 1e-6 wall between cylinders. Two kept a usable interior witness
+//! while leaving an on-distance of clearance (Loft 248b73f481).
 constexpr double kDepthFactor = 2;
-// T is no more than tolerance::booleanCeiling, or than the largest tolerance an operand came
-// with if that is more: ten times the document's tolerance of 1e-6. OpenCascade loosens an edge or
-// a face as far as it needs to make two things one (a cylinder and its copy turned 1e-4
-// rad: 1.18e-3; and as far as the caller's fuzzy value). Were T to follow, "on", "thin" and the
-// allowance would grow with it and pass what is 1e-3 off. A section between curved faces in general
-// position is loosened too (a torus and a ball: 6e-5) and is right, so a loose partition is
-// not refused for being loose: it is checked at the ceiling, and what the fuse took for one
-// must be one at that (check 4).
-
-//! A face that the fuse took for a face of two operands is asked at up to kSharedSamples x
-//! kSharedSamples places, or, where that grid misses it, along kSharedSamples lines across it
-//! each way.
+// Cap T at the larger of the input edge/face tolerance and booleanCeiling. A rotated cylinder
+// acquired 1.18e-3 on an incorrect rim. A valid torus/sphere section acquired 6e-5.
+//! A 3x3 grid misses the annulus of radii 9.9 and 10. Hatch intervals supply interior samples
+//! when the grid is empty (Loft 52fd96128b).
 constexpr int kSharedSamples = 3;
 //! How many faces of a cell are tried for a point inside it before the cell is called thin.
 constexpr int kInsideTries = 6;
@@ -103,12 +85,8 @@ constexpr int kInsideTries = 6;
 //! It is never above tolerance::booleanFuzzyRelative of the
 //! operands' diagonal, however loose they are.
 constexpr double kFuzzyFactor = 10;
-//! The cells of an operand must add up to the operand within
-//!   kTube x T x (what bounds the faces that were cut)
-//!     + tolerance::booleanQuadrature x (what those faces hold),
-//! summed over the faces that had to be integrated at all (see Balance). The first term is
-//! what a boundary that is T off can hold, on either side of it. The second is five times the
-//! 1e-8 of a face that BRepAlgoExt_Properties.cxx integrates to; what was measured is far inside it
+//! A boundary displaced by T on either side allows 2T times its measure. Balance adds a separate
+//! quadrature allowance of five times the face integration precision for the surviving faces.
 constexpr double kTube = 2;
 
 using Hasher    = TopTools_ShapeMapHasher;
@@ -189,7 +167,6 @@ const char* nameOf(Select select)
   return "boolean";
 }
 
-//! How every refusal of a partition begins.
 std::string inconsistent(const BooleanRequest& request)
 {
   return std::string("the cells did not form a consistent ") + nameOf(request.select)
@@ -203,8 +180,7 @@ std::string at(const gp_Pnt& p)
   return text;
 }
 
-//! 3 for solids, 2 for sheets, 1 for curves: the highest of what the operand holds. A body may
-//! hold several kinds (a solid and a curve beside it); each is cut into cells of its own kind.
+//! The highest dimension sets the operand's kind. Lower-dimensional components still supply cells.
 int dimensionOf(const char* operation, const TopoDS_Shape& shape)
 {
   if (shape.IsNull())
@@ -231,16 +207,9 @@ TopAbs_ShapeEnum unitType(int dimension)
   return dimension == 3 ? TopAbs_SOLID : dimension == 2 ? TopAbs_FACE : TopAbs_EDGE;
 }
 
-//! Whether two sets of shapes hold the same, in volume (area for sheets, length for curves),
-//! without measuring what they have in common. Each side is added up face by face, one side
-//! counted for and the other against; a face that both have, the same way round, and a face
-//! between two cells of one side, cancel as they are counted, and are never integrated. What
-//! is left is where the Boolean worked: the pieces of a face on one side and the face they
-//! were cut from on the other. Those are integrated, all volumes about one origin: a flat
-//! face bounded by lines and arcs by OpenCascade's plain Gauss rule, which is exact there and
-//! quick; any other adaptively (BRepAlgoExt_Properties.cxx, to 1e-8 of the face), since with
-//! splines in the surface or its outline the plain rule is off by more than a wrong result is
-//! (2.4e-5 of a prism on a closed spline).
+//! Shared and internal faces cancel before integration. A common origin makes the signed volume
+//! additive. Fixed Gauss integration suffices for planes bounded by lines and circles. It missed
+//! 2.4e-5 of a closed-spline prism's volume, so curved trims and surfaces use adaptive integration.
 struct Balance
 {
   gp_Pnt origin;
@@ -280,8 +249,6 @@ struct Balance
     }
   }
 
-  //! What the two sides differ by, and what that may be: see kTube and
-  //! tolerance::booleanQuadrature.
   static bool plain(const TopoDS_Face& face)
   {
     if (BRepAdaptor_Surface(face, false).GetType() != GeomAbs_Plane)
@@ -317,9 +284,7 @@ struct Balance
       else
       {
         const auto face = TopoDS::Face(counts.FindKey(i).Oriented(TopAbs_FORWARD));
-        // What bounds it, one measure down: its area for a volume, its outline for an area.
-        // A plain face's area is what it holds, by the Gauss rule that is exact there; of
-        // any other only the allowance and the integral's tolerance come from it.
+        // The displacement allowance uses face area for volumes and perimeter for areas.
         const bool isPlain = plain(face);
         double     bound;
         if (dimension == 3 && !isPlain)
@@ -393,8 +358,8 @@ double tubeOf(const TopoDS_Shape& shape)
                   BRep_Tool::MaxTolerance(shape, TopAbs_FACE));
 }
 
-//! A face of a solid operand, with what a line is intersected with it by: made when the
-//! first line comes near the face, and kept for the lines after it.
+//! Preparing every spline face can dominate the Boolean. Construct the intersector once a ray
+//! reaches the face's box.
 struct Skin
 {
   TopoDS_Face                                face;
@@ -436,11 +401,7 @@ const gp_Dir kOutlooks[] = {gp_Dir(0.5377, 0.2939, 0.7903),
                             gp_Dir(0.2319, -0.8547, 0.4645),
                             gp_Dir(-0.4129, -0.3391, -0.8453)};
 
-//! Where a point is against one solid: a line from it crosses the solid's faces an odd number
-//! of times if it is inside. A line that meets a face on its rim or only grazes it says
-//! nothing, and another direction is taken, from `turn` on. Only faces whose boxes the line
-//! goes through are asked; OpenCascade's own classifier prepares every face of the solid
-//! first, which on a body of spline faces took longer than the Boolean.
+//! Count transverse crossings. A rim hit or tangency makes parity ambiguous, so try another ray.
 TopAbs_State stateAgainst(std::vector<Skin>& faces, const gp_Pnt& point, double reach, int turn)
 {
   for (int tried = 0; tried < 4; ++tried)
@@ -655,15 +616,8 @@ void divideSeams(std::vector<Operand>& operands)
   }
 }
 
-//! Warnings that are not refusals by themselves, because what they warn of is what the check
-//! of the cells measures:
-//! - a piece of a face that OpenCascade could not tell the way round of: the wrong way round
-//!   it gives its cell a wrong volume;
-//! - edges that no face was divided along: a line where two faces touch and do not cross
-//!   divides nothing and is such an edge; one that should have divided a face leaves a cell
-//!   that lies on both sides of an operand's boundary, which the probes find;
-//! - faces that no solid was built from, where a sheet is among the operands: the part of a
-//!   sheet that ends inside a solid bounds nothing. Between solids alone it stays a refusal.
+//! Cell balance exposes reversed faces and boundary probes expose missing cuts. A sheet ending
+//! inside a solid can legitimately leave faces unused (Loft 6f32369120).
 bool checked(const Handle(Message_Alert)& alert, bool sheets)
 {
   return alert->IsKind(STANDARD_TYPE(BOPAlgo_AlertUnableToOrientTheShape))
@@ -671,7 +625,6 @@ bool checked(const Handle(Message_Alert)& alert, bool sheets)
          || (sheets && alert->IsKind(STANDARD_TYPE(BOPAlgo_AlertSolidBuilderUnusedFaces)));
 }
 
-//! OpenCascade's alerts of one gravity, by name; of its warnings those that `checked` leaves.
 std::string alerts(const BOPAlgo_CellsBuilder& builder,
                    Message_Gravity             gravity,
                    bool                        sheets = false)
@@ -893,10 +846,8 @@ ShapeList sweptCrossings(const std::vector<Operand>& operands)
       BRepBndLib::Add(it.Current(), walls[o].back().box, false);
     }
   ShapeList lines;
-  // A rim that lies in the other wall's surface does not cross it: the two walls are one
-  // there (two prisms on one outline), which OpenCascade finds by itself. Over the wall's own
-  // parameters: its surface runs on without end along the sweep, and a search spread over all
-  // of that took milliseconds a point; a rim beyond the wall does not meet it either.
+  // Coincident rims need no crossing line. Restrict projection to the trimmed wall because
+  // an extrusion's underlying surface is unbounded in the sweep direction.
   const auto lies = [](const BRepAdaptor_Curve& curve, GeomAPI_ProjectPointOnSurf& foot) {
     for (const double at : {0.21, 0.5, 0.83})
     {
@@ -912,9 +863,7 @@ ShapeList sweptCrossings(const std::vector<Operand>& operands)
     BRepTools::UVBounds(wall.face, u0, u1, v0, v1);
     foot.Init(BRep_Tool::Surface(wall.face), u0, u1, v0, v1, Precision::Confusion());
   };
-  // A line lies along both walls, each of which it crosses on a line of its own along the
-  // sweep: its curve on each is that line between the feet of its ends, given with it, so that
-  // the fuse does not project it. Where an end or its middle is not on the wall the fuse does.
+  // Supply the straight pcurve only if its endpoints and midpoint agree with the wall.
   const auto curveOn = [](const TopoDS_Edge&          line,
                           const gp_Pnt&               low,
                           const gp_Pnt&               high,
@@ -1065,8 +1014,6 @@ void fuse(Partition&            partition,
   if (builder.HasErrors())
     refuse(inconsistent(request) + "OpenCascade could not intersect the operands ("
            + alerts(builder, Message_Fail) + ")");
-  // A warning is OpenCascade saying that it left something out or patched something up:
-  // an intersection it gave up on, edges a face was not built from, faces a solid was not.
   bool sheets = false;
   for (const auto& operand : operands)
     sheets |= operand.dimension < 3;
@@ -1124,20 +1071,8 @@ void fuse(Partition&            partition,
   }
 }
 
-// ---- The check -----------------------------------------------------------------------------
-//
-// 1. Every cell is in or out of each operand: one point inside the cell is classified against
-//    the ORIGINAL operands, and where the fuse has its own word on that (which operands it
-//    made the cell from), the two must agree.
-// 2. The cells of each operand add up to the operand, in volume (area for a sheet, length for
-//    a curve). Summed over two operands this is V(A) + V(B) = V(A or B) + V(A and B), and
-//    V(A - B) = V(A) - V(A and B) is then how the difference is chosen.
-// 3. No cell says otherwise on its boundary: a point of each face, edge and vertex of a cell
-//    that is not itself on an operand's boundary must be on the side of that operand that the
-//    cell is on. This is what finds operands that overlap and were not cut by each other
-//    (where 1 and 2 hold: each cell is one whole operand), since a boundary that crosses a
-//    cell unnoticed has that cell's faces, edges or corners on both of its sides.
-
+//! Check cell membership, conservation, shared boundaries and boundary witnesses against the
+//! original operands. Conservation alone cannot detect two overlapping solids left uncut.
 void verify(Partition& partition, const BooleanRequest& request, BooleanAttempt& rung)
 {
   auto&             operands     = partition.operands;
@@ -1145,7 +1080,6 @@ void verify(Partition& partition, const BooleanRequest& request, BooleanAttempt&
   const std::string inconsistent = BRepExt::inconsistent(request);
 
   BooleanPhase check("verify");
-  // 1.
   const double                       interiorStart = booleanTimingEnabled() ? booleanNow() : 0;
   std::vector<std::array<double, 4>> unverified(operands.size(), std::array<double, 4>{});
   for (auto& cell : partition.cells)
@@ -1253,7 +1187,6 @@ void verify(Partition& partition, const BooleanRequest& request, BooleanAttempt&
   if (booleanTimingEnabled())
     booleanPhase("interior", since(interiorStart));
   const double balanceStart = booleanTimingEnabled() ? booleanNow() : 0;
-  // 2.
   for (size_t o = 0; o < operands.size(); ++o)
     for (const int dimension : {3, 2, 1})
     {
@@ -1298,12 +1231,8 @@ void verify(Partition& partition, const BooleanRequest& request, BooleanAttempt&
   if (booleanTimingEnabled())
     booleanPhase("balance", since(balanceStart));
   const double sharedStart = booleanTimingEnabled() ? booleanNow() : 0;
-  // 4. What the fuse took for one is one. A face (an edge) of the partition that the fuse
-  //    has as the image of a face (an edge) of two operands lies on both of those, within
-  //    the same "on" distance, wherever it is asked. OpenCascade takes two things for one
-  //    within whatever tolerance it has loosened them to, or the caller's fuzzy value: two
-  //    cylinders of 5000 moved 1e-4 across each other came back with one rim for the two
-  //    lower ones and no bottom between them.
+  // A 1e-4 displacement between cylinder rims was lost when the fuse merged them.
+  // Match shared images to each original boundary at input tolerance (Loft 248b73f481).
   for (const bool faces : {true, false})
   {
     const auto type = faces ? TopAbs_FACE : TopAbs_EDGE;
@@ -1386,9 +1315,6 @@ void verify(Partition& partition, const BooleanRequest& request, BooleanAttempt&
             if (distance.IsDone())
               apart = distance.Value();
           }
-          // A section may acquire a loose tolerance without making two distinct
-          // input boundaries the same. A shared image must agree at the INPUTS'
-          // tolerance, rather than at the tolerance the fuse raised to merge them.
           if (apart <= sharedReach)
             continue;
           char numbers[220];
@@ -1408,7 +1334,6 @@ void verify(Partition& partition, const BooleanRequest& request, BooleanAttempt&
   if (booleanTimingEnabled())
     booleanPhase("shared", since(sharedStart));
   BooleanPhase boundary("boundary");
-  // 3.
   ShapeSet                              elements;
   std::vector<std::vector<signed char>> known; // per element and operand: -1 not asked yet
   std::vector<gp_Pnt>                   points;
@@ -1425,7 +1350,6 @@ void verify(Partition& partition, const BooleanRequest& request, BooleanAttempt&
       auto& box = reaches[element - 1];
       if (box.IsVoid())
         BRepBndLib::Add(shape, box, false);
-      // Nothing of what the operand's box does not reach is inside the operand.
       if (operands[o].box.IsOut(box))
       {
         cached = static_cast<signed char>(TopAbs_OUT);
@@ -1501,11 +1425,8 @@ void verify(Partition& partition, const BooleanRequest& request, BooleanAttempt&
 
 // ---- Choosing and putting together -----------------------------------------------------------
 
-//! Takes out of a body's faces the edges of intersection that lie inside a face and divide nothing:
-//! where two operands touch along a line in a face, the partition keeps that line in the face as a
-//! wire of INTERNAL edges. It has the face on both sides, so the face's points are the same without
-//! it, and it is an edge on one face in the shell. In place: these wires are the partition's own,
-//! and an edge an operand brought with it is left alone.
+//! Tangency can leave an INTERNAL wire with the same face on both sides. Only remove wires made
+//! entirely of new intersection edges, preserving internal edges supplied by the caller.
 void dropIntersectionWithin(const TopoDS_Shape& body, const BooleanRequest& request)
 {
   NCollection_IndexedMap<TopoDS_Shape, Hasher> given;
@@ -1766,13 +1687,6 @@ std::vector<TopoDS_Shape> enclosed(Partition&            partition,
   return regions ? solids : joined(solids, request);
 }
 
-// ---- Sides of a sheet ------------------------------------------------------------------------
-//
-// A sheet tool given a side of material (face normals pointing away from the material, or
-// into it) bounds what it cuts through: a cell of a source lies
-// behind it or in front of it. The side is read where the cell meets the sheet, against the
-// normal of the tool's own face there, as the caller gave it.
-
 enum class Side
 {
   None,
@@ -1845,10 +1759,8 @@ bool toolNormal(const TopoDS_Face&              face,
   return true;
 }
 
-//! Which side of the sheet tools `cell` lies on. A solid cell is bounded by pieces of the
-//! sheet: it lies on the side its outward normal there points away from. A face of a sheet
-//! source meets the sheet along edges: it lies on the side it leaves the sheet towards, which
-//! a point of it just off such an edge says when it is clear of "on" (kOnFactor x T).
+//! A solid lies behind its outward boundary. For a sheet, project the displacement from a
+//! shared edge into the face interior onto the oriented tool normal (Loft 417906f3a7).
 Side sideOf(const Cell& cell, const SheetFaces& sheets, Partition& partition)
 {
   Side side = Side::None;
@@ -2185,15 +2097,8 @@ Families familiesOf(Partition&                                                  
   return families;
 }
 
-//! Pieces of one original face that lie side by side in one body of the result are that face
-//! again, and an edge that ran through to a new vertex is one edge again. Faces of different
-//! origin keep the edge between them, and every vertex that an operand had stays.
-//!
-//! It is done on a copy of the body, geometry and all. The body shares every face that the
-//! fuse left alone with an operand, and ShapeUpgrade_UnifySameDomain changes what it works on
-//! in place where a surface is closed (it moved the curves of a torus operand's face on its
-//! surface, which left the operand invalid and with it the body that was returned). `twins`
-//! receives, for each face of the copy, the face it is a copy of.
+//! Reunite adjacent fragments of one input face within one body, preserving original vertices.
+//! Work on a deep copy because unification can change a torus operand's pcurves in place.
 TopoDS_Shape reunite(Partition&                                               partition,
                      const TopoDS_Shape&                                      shape,
                      const std::vector<TopoDS_Shape>&                         bodies,
@@ -2341,7 +2246,6 @@ BooleanResult build(Partition& partition, const BooleanRequest& request, Boolean
   result.shape   = compound;
   result.decided = chosen.decided;
   auto families  = familiesOf(partition, compound, roots);
-  // What was put together is the cells that were chosen, and is a body.
   const auto sound = [&](const TopoDS_Shape& shape) {
     if (!accepts(shape))
       return false;
@@ -2364,8 +2268,7 @@ BooleanResult build(Partition& partition, const BooleanRequest& request, Boolean
   Handle(BRepTools_History) transformation = new BRepTools_History;
   if (request.select != Select::Imprint && request.select != Select::Region)
   {
-    // Tidying is not owed: where the pieces of a face do not go back into one face that
-    // is sound, they stay pieces, and the body is right as it is.
+    // Keep the verified fragments if reunion alters validity or material.
     auto                                               reunited = families;
     std::vector<std::pair<TopoDS_Shape, TopoDS_Shape>> displayCopies;
     const auto                                         tidy =
@@ -2457,7 +2360,6 @@ BooleanResult booleanCells(const BooleanRequest& request, std::vector<BooleanAtt
   if (!box.IsVoid() && !box.IsOpen())
     diagonal = std::sqrt(box.SquareExtent());
 
-  // The ladder. Each rung is verified against the operands as the caller gave them.
   ShapeList            lines;
   std::vector<Operand> operands;
   {
@@ -2470,8 +2372,7 @@ BooleanResult booleanCells(const BooleanRequest& request, std::vector<BooleanAtt
   }
   spherePoles(operands);
   divideSeams(operands);
-  // Check 4 does not yet bound lower-dimensional contacts against faces. Do not let
-  // a caller's fuzzy value (including a command retry) erase contacts above the ceiling.
+  // Lower-dimensional contacts against faces still depend on the fuzzy ceiling on every rung.
   const double ceiling     = tolerance::booleanCeiling;
   const double callerFuzzy = std::min(request.fuzzy, ceiling);
   const double fuzzy =

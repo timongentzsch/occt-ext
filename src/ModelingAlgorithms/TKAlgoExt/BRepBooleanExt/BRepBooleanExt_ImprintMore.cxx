@@ -51,10 +51,6 @@
 #include <cmath>
 #include <vector>
 
-// Isoparam (edges on a face of a solid or sheet along the U or V direction), and Imprint with its
-// Normal method, with what is hidden left out, and with its edges carried on to the edges of the
-// face (Completion: Edge).
-
 namespace BRepExt
 {
 namespace
@@ -127,10 +123,6 @@ EvolutionData splitFaceEdges(OcctKernel&                  kernel,
   return result;
 }
 
-// Edges on a face of a body along lines of constant u or v of its surface, at `parameters`
-// (shares of the face's extent in that direction): the face is split along them and stays
-// part of its body. With `subdivide` each part gets a surface of its own, with its own control
-// points: that is done for a sheet of one whole rectangular spline face, and refused otherwise.
 EvolutionData isoparamEdges(OcctKernel&                kernel,
                             uint32_t                   shapeId,
                             uint32_t                   faceId,
@@ -198,10 +190,7 @@ EvolutionData isoparamEdges(OcctKernel&                kernel,
     }
     return history.finish(store(kernel, sewing.SewedShape()));
   }
-  // Of each line only what lies inside the face is drawn: the line is cut where it crosses
-  // the face's edges, and of its pieces those are kept whose middle is in the face. Drawn
-  // across the face's whole extent it would also divide whatever else of the body lies on
-  // the same surface there, such as a face inside a hole of this one.
+  // Clip each iso to the trim so a face inside a hole on the same surface stays untouched.
   BRepTopAdaptor_FClass2d inside(face, Precision::PConfusion());
   const double            low = alongU ? v0 : u0, high = alongU ? v1 : u1;
   // Two lines, or a line and the end of the face's extent, that are nowhere further apart
@@ -286,13 +275,6 @@ EvolutionData isoparamEdges(OcctKernel&                kernel,
   return splitBy(op, kernel, shape, tools, hashes, bound);
 }
 
-// Imprint: `method` Direction projects each curve along `direction` (`both`: and against it),
-// Normal along the normals of the faces (onto the nearest of the body). `hideOccluded` keeps of
-// a projection along a direction only what has nothing of the body between it and the curve.
-// `completion` None leaves the projected edges as they are; Extend carries each loose end on,
-// straight in the parameters of the face it lies on, until it leaves that face (it stretches
-// projected edges until they contact other edges). A third completion, to the boundary, is not
-// built.
 EvolutionData imprintCurves(OcctKernel&                  kernel,
                             uint32_t                     shapeId,
                             const std::vector<uint32_t>& curveIds,
@@ -315,9 +297,7 @@ EvolutionData imprintCurves(OcctKernel&                  kernel,
   {
     if (method == ImprintMethod::Normal)
     {
-      // Onto the nearest of the body: what lies further from the curve than the curve ever
-      // is from the body (at 32 places to each edge, and a hundredth more) is left out, so
-      // that a curve on a face is not also drawn on the faces behind it.
+      // Bound normal projection by the curve's distance to the body to exclude hidden faces.
       double     furthest = 0;
       DistanceTo toShape(shape);
       for (TopExp_Explorer e(get(kernel, id), TopAbs_EDGE); e.More(); e.Next())
@@ -348,7 +328,6 @@ EvolutionData imprintCurves(OcctKernel&                  kernel,
       const auto made = hideOccluded ? projectCurveVisible(kernel, id, shapeId, direction, both)
                                      : projectCurve(kernel, id, shapeId, direction, both);
       FUN_tool_shapes(get(kernel, made.resultId), TopAbs_EDGE, tools);
-      // The projection is only a step on the way: it is not left in the store.
       release(kernel, made.resultId);
     }
   }
@@ -498,9 +477,6 @@ EvolutionData imprintCurves(OcctKernel&                  kernel,
   return splitBy(op, kernel, shape, tools, hashes, bound);
 }
 
-// The Knife: the faces of a body split along curves that lie on them, and only those faces.
-// Every edge of the curves has to lie on the body to the tolerance (at 16 places to each edge
-// and its ends); an edge that only touches a face's boundary at a point divides nothing of it.
 EvolutionData splitOnFaces(OcctKernel&                  kernel,
                            uint32_t                     shapeId,
                            const std::vector<uint32_t>& curveIds,
@@ -537,12 +513,8 @@ EvolutionData splitOnFaces(OcctKernel&                  kernel,
   return splitBy(op, kernel, shape, tools, hashes, bound);
 }
 
-// Complete Edge: "Extend the selected Edge until it intersects with another Edge". Each loose
-// end of the selected edges, an end that no other edge of the body meets, runs on across its
-// face until it meets an edge of the face, and the body is split along the runs. A run lies
-// where the face's surface meets the plane of the edge's direction at its end and the
-// surface's normal there: on a plane the straight line the edge leaves along, round a cylinder
-// an ellipse through its axis. Two runs that cross both stop where they cross.
+// The tangent and support normal determine a section plane at each loose end. Its intersection
+// with the support gives a straight continuation on a plane and follows a curved support.
 EvolutionData completeEdges(OcctKernel&                  kernel,
                             uint32_t                     shapeId,
                             const std::vector<uint32_t>& edgeIds,
@@ -567,7 +539,6 @@ EvolutionData completeEdges(OcctKernel&                  kernel,
     double             from, to;
     double             near; // how far along it a meeting is still its own start
 
-    // How far along the run `t` is.
     double travelled(double t) const
     {
       return GCPnts_AbscissaPoint::Length(GeomAdaptor_Curve(way), from, t);
@@ -592,7 +563,6 @@ EvolutionData completeEdges(OcctKernel&                  kernel,
       if (faces.Extent() != 1)
         fail(op, invalid_input, "an edge with a loose end does not lie inside one face", {edge});
       const TopoDS_Face face = TopoDS::Face(faces.First());
-      // The edge's direction at this end, out of the edge.
       const double t = BRep_Tool::Parameter(vertex, edge);
       gp_Pnt       on;
       gp_Vec       leaving;
@@ -697,7 +667,6 @@ EvolutionData completeEdges(OcctKernel&                  kernel,
          invalid_input,
          "none of the selected edges has a loose end: other edges meet each of them at both ends",
          selected);
-  // Where two edges meet, as the Boolean operations find it.
   auto meetings = [tolerance](const TopoDS_Edge& a, const TopoDS_Edge& b, auto&& take) {
     IntTools_EdgeEdge meeting(a, b);
     meeting.SetFuzzyValue(tolerance);
@@ -737,8 +706,7 @@ EvolutionData completeEdges(OcctKernel&                  kernel,
            no_solution,
            "a loose end of an edge runs on without meeting an edge of its face",
            {run.edge});
-    // A way that closes on itself comes round to the end it started from, along the edge
-    // there: it would touch its own edge rather than meet another.
+    // Returning to the same edge on a periodic support supplies no new boundary.
     if (own && run.way->IsPeriodic())
       fail(
         op,

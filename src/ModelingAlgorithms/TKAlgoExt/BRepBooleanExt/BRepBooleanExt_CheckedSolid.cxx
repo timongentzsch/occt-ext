@@ -18,9 +18,6 @@
 #include <TopExp.hxx>
 #include <NCollection_IndexedMap.hxx>
 
-// The kernel's Booleans, as the commands call them. All of them are selections of the cells of
-// one General Fuse, verified against the operands as they were given: see BRepBooleanExt_Cells.cxx.
-
 namespace BRepExt
 {
 namespace
@@ -98,9 +95,6 @@ BooleanRequest requestOf(OcctKernel&                  k,
   return request;
 }
 
-//! Faces within `angle` of one surface made one, as BRepAlgoAPI's SimplifyResult does, with
-//! what each operand's face became carried through. On a copy: the result shares faces with
-//! the operands, and the unifying changes what it works on in place (see `reunite`).
 } // namespace
 
 void simplifyBooleanResult(BooleanResult&                   result,
@@ -108,6 +102,7 @@ void simplifyBooleanResult(BooleanResult&                   result,
                            double                           angle,
                            const std::vector<TopoDS_Shape>& kept)
 {
+  // Unification can rewrite pcurves on faces shared with the operands.
   SharedSurfaceCopy copier(result.shape);
   ShapeUpgrade_UnifySameDomain unify(copier.Shape(), true, true, false);
   for (const auto& shape : kept)
