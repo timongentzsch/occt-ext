@@ -4,4 +4,5 @@ set(OCCT_BRepBooleanExt_FILES
   BRepBooleanExt_Cells.cxx
   BRepBooleanExt_CheckedSolid.cxx
   BRepBooleanExt_ImprintMore.cxx
+  BRepBooleanExt_Unjoin.cxx
 )

@@ -118,6 +118,16 @@ enum class SweepCorner
 //! most the kernel resolution.
 Standard_EXPORT EvolutionData makeBox(OcctKernel& kernel, double dx, double dy, double dz);
 
+//! Detach every face (empty selection) or the given faces. The result compound holds independent
+//! sheets, selected first, then the edge-connected remainder. groupAdjacent keeps connected
+//! explicitly selected faces together. See BRepBooleanExt_Unjoin.md.
+Standard_EXPORT EvolutionData unjoinFaces(OcctKernel&                  kernel,
+                                          uint32_t                     body,
+                                          const std::vector<uint32_t>& faces,
+                                          bool                         groupAdjacent,
+                                          const std::vector<int>&      hashes,
+                                          int                          bound);
+
 //! The union, difference or intersection (`operation`) of `sources` with `tools`, verified as
 //! booleanCells; faces within `angle` (radians, 0: none) are merged. Fails on another selection.
 Standard_EXPORT EvolutionData booleanChecked(OcctKernel&                  kernel,

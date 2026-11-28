@@ -6,6 +6,7 @@ set(OCCT_TKAlgoExt_GTests_FILES
   BRepBlendExt_Boundary_Test.cxx
   BRepBlendExt_EdgeSelection_Test.cxx
   BRepBooleanExt_Test.cxx
+  BRepBooleanExt_Unjoin_Test.cxx
   BRepCurveExt_Test.cxx
   BRepExtTest_Support.cxx
   BRepExtTest_Support.hxx
