@@ -608,6 +608,25 @@ static bool coupleSplitNormals(const char*                  op,
   return false;
 }
 
+static Handle(Geom_BSplineCurve) sectionAtDistance(const Rail& rail,
+                                                   Stations&   stations,
+                                                   double      from,
+                                                   double      distance)
+{
+  if (distance != 0)
+  {
+    const auto along = railParameterAt(rail, from, distance);
+    if (!along)
+      return {};
+    from = *along;
+  }
+  Station station;
+  Section section;
+  if (!stations.at(from, station) || !sectionAt(rail, station, section))
+    return {};
+  return sectionCurve(section);
+}
+
 // One-sided derivatives of exact sections distinguish inherited jet incompatibility
 // from derivative error in the fitted sheets. Physical arclength steps and their
 // halving keep the trigger independent of the rail's parameterization.
@@ -622,34 +641,19 @@ static bool sectionJetBreak(const Rail& a,
                                   radius});
   if (!(length > limit::degenerate * std::max(a.scale, b.scale)))
     return false;
-  const auto curveAt = [&](const Rail& rail,
-                           Stations&   stations,
-                           double      endpoint,
-                           double      distance) -> Handle(Geom_BSplineCurve) {
-    double t = endpoint;
-    if (distance != 0)
-    {
-      const auto along = railParameterAt(rail, endpoint, distance);
-      if (!along)
-        return {};
-      t = *along;
-    }
-    Station station;
-    Section section;
-    if (!stations.at(t, station) || !sectionAt(rail, station, section))
-      return {};
-    return sectionCurve(section);
-  };
-  const auto endA = curveAt(a, atA, a.last, 0), endB = curveAt(b, atB, b.first, 0);
+  const auto endA = sectionAtDistance(a, atA, a.last, 0);
+  const auto endB = sectionAtDistance(b, atB, b.first, 0);
   if (endA.IsNull() || endB.IsNull())
     return false;
   double previous = -1;
   int    stable   = 0;
   for (int refinement = 0; refinement < 6; ++refinement)
   {
-    const double h  = length * .005 / std::pow(2.0, refinement);
-    const auto   a1 = curveAt(a, atA, a.last, -h), a2 = curveAt(a, atA, a.last, -2 * h),
-               b1 = curveAt(b, atB, b.first, h), b2 = curveAt(b, atB, b.first, 2 * h);
+    const double h = length * .005 / std::pow(2.0, refinement);
+    const auto a1 = sectionAtDistance(a, atA, a.last, -h);
+    const auto a2 = sectionAtDistance(a, atA, a.last, -2 * h);
+    const auto b1 = sectionAtDistance(b, atB, b.first, h);
+    const auto b2 = sectionAtDistance(b, atB, b.first, 2 * h);
     if (a1.IsNull() || a2.IsNull() || b1.IsNull() || b2.IsNull())
       return false;
     double worst = 0;
@@ -913,29 +917,11 @@ static double lawBreak(const Rail& a,
                        double      tb,
                        double      radius)
 {
-  const auto curveAt = [&](const Rail& rail,
-                           Stations&   stations,
-                           double      from,
-                           double      distance) -> Handle(Geom_BSplineCurve) {
-    double t = from;
-    if (distance != 0)
-    {
-      const auto along = railParameterAt(rail, from, distance);
-      if (!along)
-        return {};
-      t = *along;
-    }
-    Station station;
-    Section section;
-    if (!stations.at(t, station) || !sectionAt(rail, station, section))
-      return {};
-    return sectionCurve(section);
-  };
-  const double h  = radius * .005;
-  const auto   a0 = curveAt(a, atA, ta, 0), a1 = curveAt(a, atA, ta, -h),
-             a2 = curveAt(a, atA, ta, -2 * h);
-  const auto b0 = curveAt(b, atB, tb, 0), b1 = curveAt(b, atB, tb, h),
-             b2 = curveAt(b, atB, tb, 2 * h);
+  const double h = radius * .005;
+  const auto a0 = sectionAtDistance(a, atA, ta, 0), a1 = sectionAtDistance(a, atA, ta, -h),
+             a2 = sectionAtDistance(a, atA, ta, -2 * h);
+  const auto b0 = sectionAtDistance(b, atB, tb, 0), b1 = sectionAtDistance(b, atB, tb, h),
+             b2 = sectionAtDistance(b, atB, tb, 2 * h);
   if (a0.IsNull() || a1.IsNull() || a2.IsNull() || b0.IsNull() || b1.IsNull() || b2.IsNull())
     return 0;
   double bent = 0;
