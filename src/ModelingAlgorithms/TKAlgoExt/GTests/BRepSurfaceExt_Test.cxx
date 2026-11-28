@@ -969,3 +969,85 @@ TEST(BRepSurfaceExt, FittedRingPatchesKeepTheirSubdivisionBoundaryCorners)
   }
   EXPECT_EQ(index, n);
 }
+
+TEST(BRepSurfaceExt, RebuildFitsUnequalDegreesAndPreservesSourceBreaks)
+{
+  gp_Trsf pose;
+  pose.SetRotation(gp_Ax1(gp_Pnt(), gp_Dir(2, -3, 1)), .47);
+  pose.SetTranslationPart(gp_Vec(13, -4, 7));
+  auto source = occ::down_cast<Geom_BSplineSurface>(BRep_Tool::Surface(waveFace(11., .9, pose)));
+  auto uk = source->UKnots(), vk = source->VKnots();
+  for (int i = 1; i <= uk.Length(); ++i)
+  {
+    uk(i) = -2 + 7 * uk(i);
+    vk(i) = 10 + 25 * vk(i);
+  }
+  source->SetUKnots(uk);
+  source->SetVKnots(vk);
+  const double a = -.9, b = 4.5, c = 12., d = 33.;
+  auto         face = BRepBuilderAPI_MakeFace(source, a, b, c, d, 1e-7).Face();
+  face.Reverse();
+  const auto id = BRepExt::store(session(), face);
+  for (const auto& [du, dv] : {std::pair{3, 5}, std::pair{7, 4}})
+  {
+    const auto result = BRepExt::rebuildFace(session(), id, du, dv, 6, 1e-7);
+    const auto made   = TopoDS::Face(BRepExt::get(session(), result.resultId));
+    ASSERT_EQ(made.Orientation(), face.Orientation());
+    const auto spline = occ::down_cast<Geom_BSplineSurface>(BRep_Tool::Surface(made));
+    ASSERT_FALSE(spline.IsNull());
+    EXPECT_EQ(spline->UDegree(), du);
+    EXPECT_EQ(spline->VDegree(), dv);
+    EXPECT_EQ(spline->NbUKnots(), 7);
+    EXPECT_EQ(spline->NbVKnots(), 7);
+    for (int i = 0; i <= 17; ++i)
+      for (int j = 0; j <= 19; ++j)
+      {
+        const double u = i / 17., v = j / 19.;
+        EXPECT_LT(spline->Value(u, v).Distance(source->Value(a + (b - a) * u, c + (d - c) * v)),
+                  1e-8);
+      }
+  }
+  EXPECT_THROW(BRepExt::rebuildFace(session(), id, 3, 3, 1, 1e-7), BRepExt::Failure);
+}
+
+TEST(BRepSurfaceExt, BodyRebuildKeepsBothSidesOfACylindricalSeam)
+{
+  constexpr double         radius = 3.75, height = 8., tolerance = 2e-5;
+  BRepPrimAPI_MakeCylinder cylinder(radius, height);
+  const auto               body   = BRepExt::store(session(), cylinder.Shape());
+  const auto               side   = BRepExt::store(session(), cylinder.Face());
+  const auto               result = BRepExt::rebuildBodyFace(session(),
+                                                             body,
+                                                             side,
+                                                             5,
+                                                             3,
+                                                             16,
+                                                             tolerance,
+                                                             {},
+                                                             BRepExt::failureHashBound);
+  const auto&              solid  = BRepExt::get(session(), result.resultId);
+  ASSERT_EQ(solid.ShapeType(), TopAbs_SOLID);
+  EXPECT_TRUE(BRepExt::invalidity(solid).empty());
+  int fittedFaces = 0;
+  for (TopExp_Explorer it(solid, TopAbs_FACE); it.More(); it.Next())
+  {
+    const auto face = TopoDS::Face(it.Current());
+    const auto s    = occ::down_cast<Geom_BSplineSurface>(BRep_Tool::Surface(face));
+    if (s.IsNull())
+      continue;
+    ++fittedFaces;
+    int seams = 0;
+    for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next())
+      if (BRep_Tool::IsClosed(TopoDS::Edge(e.Current()), face))
+        ++seams;
+    EXPECT_EQ(seams, 2);
+    for (double v : {0., .42 * height, height})
+      for (int i = 0; i <= 61; ++i)
+      {
+        const double u = 2 * M_PI * i / 61.;
+        EXPECT_LT(s->Value(u, v).Distance(gp_Pnt(radius * std::cos(u), radius * std::sin(u), v)),
+                  tolerance);
+      }
+  }
+  EXPECT_EQ(fittedFaces, 1);
+}

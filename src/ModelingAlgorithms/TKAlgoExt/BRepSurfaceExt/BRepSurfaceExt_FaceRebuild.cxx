@@ -10,6 +10,7 @@
 #include <BRepBuilderAPI_Copy.hxx>
 #include <NCollection_IndexedMap.hxx>
 #include <Standard_Failure.hxx>
+#include <Standard_OutOfRange.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
@@ -29,9 +30,8 @@
 #include <BRep_Tool.hxx>
 #include <Geom_BSplineCurve.hxx>
 #include <NCollection_Array2.hxx>
-#include <math_Gauss.hxx>
-#include <math_Matrix.hxx>
-#include <math_Vector.hxx>
+#include <BSplCLib.hxx>
+#include <BSplSLib.hxx>
 #include <Geom_BSplineSurface.hxx>
 #include <Geom_BezierSurface.hxx>
 #include <GeomConvert.hxx>
@@ -159,38 +159,6 @@ Handle(Geom_BSplineCurve) basisCurve(const BRepAdaptor_Surface& source,
   return Handle(Geom_BSplineCurve)(new Geom_BSplineCurve(poles, knots, mult, degree));
 }
 
-//! The Greville sites of `curve`: the means of its knots, a site to a pole.
-std::vector<double> sitesOf(const Handle(Geom_BSplineCurve)& curve)
-{
-  std::vector<double> expanded, sites;
-  for (int i = 1; i <= curve->NbKnots(); ++i)
-    for (int j = 0; j < curve->Multiplicity(i); ++j)
-      expanded.push_back(curve->Knot(i));
-  for (int i = 0; i < curve->NbPoles(); ++i)
-  {
-    double t = 0;
-    for (int j = 1; j <= curve->Degree(); ++j)
-      t += expanded[i + j] / curve->Degree();
-    sites.push_back(t);
-  }
-  return sites;
-}
-
-//! The collocation matrix of `curve`'s basis at `sites`.
-math_Matrix collocation(const Handle(Geom_BSplineCurve)& curve, const std::vector<double>& sites)
-{
-  const int   n = curve->NbPoles();
-  math_Matrix m(1, n, 1, n);
-  for (int col = 1; col <= n; ++col)
-  {
-    curve->SetPole(col, gp_Pnt(1, 0, 0));
-    for (int row = 1; row <= n; ++row)
-      m(row, col) = curve->Value(sites[row - 1]).X();
-    curve->SetPole(col, gp_Pnt());
-  }
-  return m;
-}
-
 Fit fitSupport(const char*        op,
                const TopoDS_Face& face,
                int                uDegree,
@@ -218,33 +186,26 @@ Fit fitSupport(const char*        op,
   BRepAdaptor_Surface source(face);
   auto                u = basisCurve(source, a, b, spans, uDegree, true),
        v                = basisCurve(source, c, d, spans, vDegree, false);
-  const auto us = sitesOf(u), vs = sitesOf(v);
-  math_Gauss solveU(collocation(u, us)), solveV(collocation(v, vs));
-  if (!solveU.IsDone() || !solveV.IsDone())
-    fail(op, no_solution, "singular surface fit");
   const int                  nu = u->NbPoles(), nv = v->NbPoles();
-  NCollection_Array2<gp_Pnt> poles(1, nu, 1, nv), middle(1, nu, 1, nv);
-  for (int axis = 1; axis <= 3; ++axis)
-  {
+  NCollection_Array1<double> us(1, nu), vs(1, nv);
+  BSplCLib::BuildSchoenbergPoints(uDegree, u->KnotSequence(), us);
+  BSplCLib::BuildSchoenbergPoints(vDegree, v->KnotSequence(), vs);
+  NCollection_Array2<gp_Pnt> poles(1, nu, 1, nv);
+  for (int i = 1; i <= nu; ++i)
     for (int j = 1; j <= nv; ++j)
-    {
-      math_Vector rhs(1, nu), solution(1, nu);
-      for (int i = 1; i <= nu; ++i)
-        rhs(i) = source.Value(a + (b - a) * us[i - 1], c + (d - c) * vs[j - 1]).Coord(axis);
-      solveU.Solve(rhs, solution);
-      for (int i = 1; i <= nu; ++i)
-        middle(i, j).SetCoord(axis, solution(i));
-    }
-    for (int i = 1; i <= nu; ++i)
-    {
-      math_Vector rhs(1, nv), solution(1, nv);
-      for (int j = 1; j <= nv; ++j)
-        rhs(j) = middle(i, j).Coord(axis);
-      solveV.Solve(rhs, solution);
-      for (int j = 1; j <= nv; ++j)
-        poles(i, j).SetCoord(axis, solution(j));
-    }
+      poles(i, j) = source.Value(a + (b - a) * us(i), c + (d - c) * vs(j));
+  int singular = 0;
+  try
+  {
+    BSplSLib::Interpolate(uDegree, vDegree, u->KnotSequence(), v->KnotSequence(), us, vs, poles,
+                          singular);
   }
+  catch (const Standard_OutOfRange&)
+  {
+    singular = 1;
+  }
+  if (singular)
+    fail(op, no_solution, "singular surface fit");
   Handle(Geom_BSplineSurface) fitted = new Geom_BSplineSurface(poles,
                                                                u->Knots(),
                                                                v->Knots(),
