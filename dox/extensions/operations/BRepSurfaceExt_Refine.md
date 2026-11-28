@@ -25,9 +25,8 @@ an incompatible face or a requested degree above the kernel maximum reports
 
 ## Raise Surface Degree
 
-`raiseFaceDegrees` takes a body and its selected faces. `raiseSurfaceDegree` with
-face-history arguments raises every face of a face, shell or solid. Both return a
-new owner with shared edges, trims, face orientations and face history. Degrees
+`raiseFaceDegrees` takes a body and its selected faces. `raiseBodyDegree` raises every
+face of a face, shell or solid. Both return a new owner with shared edges, trims, face orientations and face history. Degrees
 increase by the caller's explicit nonnegative integer U and V increments, each
 from 0 to 24. A zero increment leaves that direction's degree alone. An empty
 selection in the selected-faces operation reports `invalid_input`.

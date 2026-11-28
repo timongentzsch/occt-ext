@@ -125,7 +125,7 @@ TEST(BRepSurfaceExt, RaiseDegreeInTheOwnerKeepsBoxVolumeSharedEdgesAndHistory)
     for (bool whole : {false, true})
     {
       const auto result =
-        whole ? raiseSurfaceDegree(session(), id, seed, 1, 1.e-7, hashes, failureHashBound)
+        whole ? raiseBodyDegree(session(), id, seed, 1, 1.e-7, hashes, failureHashBound)
               : raiseFaceDegrees(session(), id, {chosen}, seed, 1, 1.e-7, hashes, failureHashBound);
       const auto& shape = get(session(), result.resultId);
       EXPECT_EQ(shape.ShapeType(), TopAbs_SOLID);
@@ -161,7 +161,7 @@ TEST(BRepSurfaceExt, RaiseDegreeOnRationalFacesPreservesTheirParametrization)
     const auto source = rationalPatch(seed);
     const auto face   = BRepBuilderAPI_MakeFace(source, 1.e-7).Face();
     const auto id     = store(session(), face);
-    const auto result = raiseSurfaceDegree(session(), id, 0, seed, 1.e-7, {}, failureHashBound);
+    const auto result = raiseBodyDegree(session(), id, 0, seed, 1.e-7, {}, failureHashBound);
     const auto s      = occ::down_cast<Geom_BSplineSurface>(
       BRep_Tool::Surface(TopoDS::Face(get(session(), result.resultId))));
     ASSERT_FALSE(s.IsNull());
@@ -179,9 +179,9 @@ TEST(BRepSurfaceExt, RefinementRefusesUnrepresentableDegreesAndIncompatibleSuppo
   source->IncreaseDegree(13, 3);
   const auto id = store(session(), BRepBuilderAPI_MakeFace(source, 1.e-7).Face());
   EXPECT_THROW(subdivideSurface(session(), id, SurfaceSubdivision::Double, 1.e-7), Failure);
-  EXPECT_THROW(raiseSurfaceDegree(session(), id, 15, 0, 1.e-7, {}, failureHashBound), Failure);
+  EXPECT_THROW(raiseBodyDegree(session(), id, 15, 0, 1.e-7, {}, failureHashBound), Failure);
   const auto cylinder = store(session(), BRepPrimAPI_MakeCylinder(2., 4.).Shape());
-  EXPECT_THROW(raiseSurfaceDegree(session(), cylinder, 1, 1, 1.e-7, {}, failureHashBound), Failure);
+  EXPECT_THROW(raiseBodyDegree(session(), cylinder, 1, 1, 1.e-7, {}, failureHashBound), Failure);
   EXPECT_THROW(raiseFaceDegrees(session(), cylinder, {}, 1, 1, 1.e-7, {}, failureHashBound),
                Failure);
   EXPECT_EQ(source->UDegree(), 13);

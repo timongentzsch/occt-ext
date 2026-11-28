@@ -34,7 +34,7 @@ Handle(Geom_BSplineSurface) slide(uint32_t                id,
                                   const std::vector<int>& selection,
                                   const SurfacePoleSlide& options)
 {
-  const auto result = moveSurfacePoles(session(), id, selection, options, 1.e-7);
+  const auto result = slideSurfacePoles(session(), id, selection, options, 1.e-7);
   return occ::down_cast<Geom_BSplineSurface>(
     BRep_Tool::Surface(TopoDS::Face(get(session(), result.resultId))));
 }

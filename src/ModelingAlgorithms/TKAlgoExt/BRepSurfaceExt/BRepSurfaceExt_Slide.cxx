@@ -12,7 +12,7 @@ namespace BRepExt
 {
 namespace
 {
-constexpr const char* op = "moveSurfacePoles";
+constexpr const char* op = "slideSurfacePoles";
 
 double hat(int steps, double radius)
 {
@@ -103,11 +103,11 @@ void mirrorMoves(const Hull&             hull,
 }
 } // namespace
 
-EvolutionData moveSurfacePoles(OcctKernel&             kernel,
-                               uint32_t                face,
-                               const std::vector<int>& indices,
-                               const SurfacePoleSlide& slide,
-                               double                  tolerance)
+EvolutionData slideSurfacePoles(OcctKernel&             kernel,
+                                uint32_t                face,
+                                const std::vector<int>& indices,
+                                const SurfacePoleSlide& slide,
+                                double                  tolerance)
 {
   if (indices.empty() || indices.size() % 2 || !std::isfinite(tolerance) || tolerance <= 0.
       || !std::isfinite(slide.distance) || !std::isfinite(slide.linearRadiusU)

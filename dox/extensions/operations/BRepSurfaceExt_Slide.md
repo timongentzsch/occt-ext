@@ -1,6 +1,6 @@
 # Sliding surface control vertices
 
-`moveSurfacePoles(kernel, face, indices, slide, tolerance)` edits a whole rectangular,
+`slideSurfacePoles(kernel, face, indices, slide, tolerance)` edits a whole rectangular,
 nonperiodic, nonrational B-spline face of degree at most five in each direction and at
 most 400 poles. It returns a new face with the input orientation. The Cartesian-offset
 overload supplies the edit and validity checks. Indices are distinct, zero-based U,V

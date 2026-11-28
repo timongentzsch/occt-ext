@@ -8,18 +8,18 @@
 
 namespace BRepExt
 {
-EvolutionData raiseSurfaceDegree(OcctKernel&             kernel,
-                                 uint32_t                body,
-                                 int                     deltaU,
-                                 int                     deltaV,
-                                 double                  tolerance,
-                                 const std::vector<int>& hashes,
-                                 int                     bound)
+EvolutionData raiseBodyDegree(OcctKernel&             kernel,
+                              uint32_t                body,
+                              int                     deltaU,
+                              int                     deltaV,
+                              double                  tolerance,
+                              const std::vector<int>& hashes,
+                              int                     bound)
 {
   const auto& owner = get(kernel, body);
   if (owner.ShapeType() != TopAbs_FACE && owner.ShapeType() != TopAbs_SHELL
       && owner.ShapeType() != TopAbs_SOLID)
-    fail("raiseSurfaceDegree", invalid_input, "select a face, shell or solid");
+    fail("raiseBodyDegree", invalid_input, "select a face, shell or solid");
   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> faces;
   TopExp::MapShapes(owner, TopAbs_FACE, faces);
   std::vector<uint32_t> ids;
