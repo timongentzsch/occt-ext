@@ -94,12 +94,6 @@ namespace BRepExt
 namespace
 {
 
-//! The normal of a plane as its parametrisation has it: d/du x d/dv.
-gp_Vec planeNormal(const gp_Pln& plane)
-{
-  return gp_Vec(plane.XAxis().Direction()).Crossed(gp_Vec(plane.YAxis().Direction()));
-}
-
 //! The volume of a body as the kernel measures it: curved faces integrated to 1e-8.
 double held(const TopoDS_Shape& shape, bool bracket = false)
 {
@@ -1877,7 +1871,7 @@ BooleanResult closingBall(Maker&              maker,
     BRepAdaptor_Surface surface(TopoDS::Face(wall));
     const bool          vertical =
       surface.GetType() == GeomAbs_Plane
-                 ? std::abs(planeNormal(surface.Plane()).Dot(up)) < BRepExt::tolerance::angle
+                 ? std::abs(gp_Vec(orientedPlaneNormal(surface.Plane())).Dot(up)) < BRepExt::tolerance::angle
                  : surface.GetType() == GeomAbs_Cylinder
             && surface.Cylinder().Axis().Direction().IsParallel(gp_Dir(up),
                                                                 BRepExt::tolerance::angle);
@@ -1922,9 +1916,7 @@ BooleanResult closingBall(Maker&              maker,
             BRepAdaptor_Surface cap(TopoDS::Face(neighbour));
             if (cap.GetType() != GeomAbs_Plane)
               continue;
-            gp_Vec normal = planeNormal(cap.Plane());
-            if (neighbour.Orientation() == TopAbs_REVERSED)
-              normal.Reverse();
+            const gp_Vec normal(orientedPlaneNormal(cap.Plane(), neighbour.Orientation()));
             mouth |=
               normal.Dot(up) > 0 && normal.Crossed(up).Magnitude() < BRepExt::tolerance::angle;
           }
@@ -2118,10 +2110,7 @@ BooleanResult faceBlend(const char*                      op,
   if (top.IsNull())
     fail(op, unsupported_geometry, "the edges are not the whole outline of one flat face");
   const gp_Pln plane = BRepAdaptor_Surface(top).Plane();
-  // The surface's own normal (a plane's axis is the other way in a mirrored frame).
-  gp_Vec outward = planeNormal(plane);
-  if (top.Orientation() == TopAbs_REVERSED)
-    outward.Reverse();
+  const gp_Vec outward(orientedPlaneNormal(plane, top.Orientation()));
   // Which way the walls go from the face: into the body at a convex outline.
   Adjacency facesOfEdge;
   TopExp::MapShapesAndAncestors(shape, TopAbs_EDGE, TopAbs_FACE, facesOfEdge);
@@ -2216,9 +2205,7 @@ BooleanResult faceBlend(const char*                      op,
     if (own.Distance(footAt) > BRepExt::tolerance::length
         || !own.Axis().Direction().IsParallel(gp_Dir(outward), BRepExt::tolerance::angle))
       continue;
-    gp_Vec normal = planeNormal(own);
-    if (face.Orientation() == TopAbs_REVERSED)
-      normal.Reverse();
+    const gp_Vec normal(orientedPlaneNormal(own, face.Orientation()));
     if (normal.Dot(outward) < 0)
       continue;
     if (!foot.IsNull())
