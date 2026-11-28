@@ -21,12 +21,20 @@ For an adjacent draft, the moving face must be planar on a solid and must surviv
 Push it first with the selected grow rule, then tilt all edge neighbours about their intersections
 with a neutral plane parallel to the original moving face. `neutralOffset` locates that plane
 along the original outward normal. `adjacentAngle` is in radians and has magnitude below π/2.
-A positive angle narrows a vertical prism on the outward side of that plane. At signed height
-`h` above it each straight wall moves inward by `h tan(angle)`. This is the geometry of OCCT's
-neutral-plane draft. Planar, cylindrical and conical neighbours are supported when the draft
-closes a valid solid. A topology change that loses the moving face or an unbuildable draft
-raises a typed failure. The returned history follows the push and the draft.
+A positive angle narrows the body on the outward side of that plane. At signed height `h` above
+it each wall moves inward by `h tan(angle)`. This is the geometry of OCCT's neutral-plane draft.
+
+Every neighbour must be a wall along the push direction: a plane that contains the moving face's
+normal or a cylinder whose axis is parallel to it, within OCCT's angular resolution. OCCT's
+draft sets a wall at the given angle to the direction whatever its lean was. Only for such walls
+is that the same as turning them by the angle, and only for them does a vanishing angle leave the
+body unchanged. On a frustum of radii 6 and 4 mm and height 9 mm, drafting about its top by
+0.1 rad left the side at 0.1 rad to the axis: 562.203 mm³, where a turn by 0.1 rad would give
+871.291 mm³. A leaning or otherwise curved neighbour is therefore refused. A
+topology change that loses the moving face or an unbuildable draft raises a typed failure. The
+returned history follows the push and the draft.
 
 The fork defaults to no angle, zero neutral offset and `FaceGrow::None`. The defaults reproduce
 a plain normal push. The manual leaves the hinge, angle sign and order of the combined edit
-unspecified. They are explicit fork conventions pending a same-setting angled export.
+unspecified, and does not say whether an already leaning neighbour is turned by the angle or set
+to it. The first three are explicit fork conventions pending a same-setting angled export.

@@ -167,13 +167,19 @@ EvolutionData pushFace(OcctKernel&             kernel,
   {
     for (const auto& neighbour : neighbours)
     {
-      const TopoDS_Face adjacent = TopoDS::Face(neighbour);
-      const auto        type     = BRepAdaptor_Surface(adjacent).GetType();
-      if (type != GeomAbs_Plane && type != GeomAbs_Cylinder && type != GeomAbs_Cone)
+      // OpenCascade's draft sets a wall at the angle to the direction whatever its lean was, so
+      // only a wall along the direction is turned by the angle, and stays put at none.
+      const TopoDS_Face         adjacent = TopoDS::Face(neighbour);
+      const BRepAdaptor_Surface wall(adjacent);
+      const double              angular = Precision::Angular();
+      if (!(wall.GetType() == GeomAbs_Plane
+            && wall.Plane().Axis().Direction().IsNormal(normal, angular))
+          && !(wall.GetType() == GeomAbs_Cylinder
+               && wall.Cylinder().Axis().Direction().IsParallel(normal, angular)))
         fail(op,
              unsupported_geometry,
-             "adjacent draft supports planes, cylinders and cones",
-             {face});
+             "adjacent draft needs planar or cylindrical walls along the push direction",
+             {adjacent});
       draft.Add(adjacent, normal, angle, neutral);
       if (!draft.AddDone())
         fail(op, no_solution, "an adjacent wall could not turn about the neutral plane", {face});

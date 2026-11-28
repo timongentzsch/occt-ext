@@ -4,6 +4,7 @@
 #include "BRepExtTest_Support.hxx"
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
+#include <BRepPrimAPI_MakeCone.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakeSphere.hxx>
 #include <BRepToolsExt_Checks.hxx>
@@ -88,6 +89,23 @@ TEST(BRepOffsetExt, PushFaceDraftsACylindricalWallIntoAFrustum)
                   M_PI * end * (low * low + low * high + high * high) / 3,
                   1e-6);
     }
+}
+
+TEST(BRepOffsetExt, PushFaceRefusesToDraftALeaningWall)
+{
+  const double h       = 9.;
+  const auto   frustum = BRepPrimAPI_MakeCone(6., 4., h).Shape();
+  const auto   top =
+    facesWhere(frustum, [h](const double* b) { return near(b[2], h) && near(b[5], h); });
+  ASSERT_EQ(top.size(), 1u);
+  const auto      body = store(session(), frustum), cap = store(session(), top.front());
+  PushFaceOptions options;
+  options.adjacentAngle = 0.1;
+  EXPECT_THROW(pushFace(session(), body, cap, 1., 1e-6, {}, failureHashBound, options), Failure);
+  EXPECT_NEAR(
+    volume(get(session(), pushFace(session(), body, cap, 1., 1e-6, {}, failureHashBound).resultId)),
+    M_PI * (h + 1) * (36 + 6 * (4 - 2. / 9) + (4 - 2. / 9) * (4 - 2. / 9)) / 3,
+    1e-6);
 }
 
 TEST(BRepOffsetExt, PushFaceToMatchesCoaxialCylindersAndConcentricSpheres)

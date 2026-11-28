@@ -580,8 +580,9 @@ struct PushFaceOptions
   double   neutralOffset = 0.; //!< signed distance from the original face to the neutral plane
 };
 
-//! Push one face by a signed normal distance. A nonzero adjacent angle drafts the planar,
-//! cylindrical or conical neighbours of a planar face on a solid. Zero distance permits draft alone.
+//! Push one face by a signed normal distance. A nonzero adjacent angle drafts the neighbours of a
+//! planar face on a solid, which must be planes or cylinders along its normal. Zero distance
+//! permits draft alone.
 Standard_EXPORT EvolutionData pushFace(OcctKernel&             kernel,
                                        uint32_t                body,
                                        uint32_t                moving,
