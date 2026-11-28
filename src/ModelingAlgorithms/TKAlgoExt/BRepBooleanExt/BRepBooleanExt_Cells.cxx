@@ -556,39 +556,39 @@ ShapeList imagesOf(Partition& partition, const TopoDS_Shape& original)
   return imagesOf(*partition.builder, original);
 }
 
-// A complete sphere has one face; its pole/seam placement is arbitrary. Put the poles
-// away from the near-coincident section, rather than accepting a lost cell at a pole.
-bool wholeSphere(const TopoDS_Shape& shape, gp_Sphere& sphere, TopoDS_Face& face)
+TopoDS_Face onlyFace(const TopoDS_Shape& shape)
 {
-  if (shape.ShapeType() != TopAbs_SOLID)
-    return false;
   TopExp_Explorer it(shape, TopAbs_FACE);
   if (!it.More())
-    return false;
-  face = TopoDS::Face(it.Current());
+    return {};
+  const auto face = TopoDS::Face(it.Current());
   it.Next();
-  if (it.More())
-    return false;
-  BRepAdaptor_Surface surface(face);
-  if (surface.GetType() != GeomAbs_Sphere
-      || surface.LastUParameter() - surface.FirstUParameter()
-           < 2 * M_PI - tolerance::booleanSurfaceParameter
-      || surface.LastVParameter() - surface.FirstVParameter()
-           < M_PI - tolerance::booleanSurfaceParameter)
-    return false;
-  sphere = surface.Sphere();
-  return true;
+  return it.More() ? TopoDS_Face() : face;
 }
 
+// A complete sphere's poles can be placed away from a near-coincident section.
 void spherePoles(std::vector<Operand>& operands)
 {
   if (operands.size() != 2)
     return;
   gp_Sphere   spheres[2];
   TopoDS_Face faces[2];
-  if (!wholeSphere(operands[0].original, spheres[0], faces[0])
-      || !wholeSphere(operands[1].original, spheres[1], faces[1]))
-    return;
+  for (size_t i = 0; i < 2; ++i)
+  {
+    if (operands[i].original.ShapeType() != TopAbs_SOLID)
+      return;
+    faces[i] = onlyFace(operands[i].original);
+    if (faces[i].IsNull())
+      return;
+    const BRepAdaptor_Surface surface(faces[i]);
+    if (surface.GetType() != GeomAbs_Sphere
+        || surface.LastUParameter() - surface.FirstUParameter()
+             < 2 * M_PI - tolerance::booleanSurfaceParameter
+        || surface.LastVParameter() - surface.FirstVParameter()
+             < M_PI - tolerance::booleanSurfaceParameter)
+      return;
+    spheres[i] = surface.Sphere();
+  }
   const gp_Vec between(spheres[0].Location(), spheres[1].Location());
   const double distance = between.Magnitude();
   if (distance <= Precision::Confusion()
@@ -616,16 +616,26 @@ void spherePoles(std::vector<Operand>& operands)
 
 void divideSeams(std::vector<Operand>& operands)
 {
-  for (auto& operand : operands)
+  if (operands.size() != 2)
+    return;
+  BRepAdaptor_Surface surfaces[2];
+  for (size_t i = 0; i < 2; ++i)
   {
-    bool closed = false;
-    for (TopExp_Explorer it(operand.original, TopAbs_FACE); it.More(); it.Next())
-    {
-      BRepAdaptor_Surface surface(TopoDS::Face(it.Current()));
-      closed |= surface.GetType() == GeomAbs_Torus && surface.IsUClosed();
-    }
-    if (!closed)
+    const auto face = onlyFace(operands[i].original);
+    if (face.IsNull())
+      return;
+    surfaces[i].Initialize(face);
+    if (surfaces[i].GetType() != GeomAbs_Torus)
+      return;
+  }
+  const auto axis = surfaces[0].Torus().Axis();
+  if (axis.IsParallel(surfaces[1].Torus().Axis(), tolerance::angularResolution))
+    return;
+  for (size_t i = 0; i < 2; ++i)
+  {
+    if (!surfaces[i].IsUClosed())
       continue;
+    auto& operand = operands[i];
     BRepBuilderAPI_Copy            copier(operand.original, true, false);
     ShapeUpgrade_ShapeDivideClosed divide(copier.Shape());
     divide.SetNbSplitPoints(1);
@@ -2468,27 +2478,7 @@ BooleanResult booleanCells(const BooleanRequest& request, std::vector<BooleanAtt
     lines = sweptCrossings(operands);
   }
   spherePoles(operands);
-  bool   torusPair = operands.size() == 2;
-  gp_Dir torusAxes[2];
-  size_t torusIndex = 0;
-  if (torusPair)
-    for (const auto& operand : operands)
-    {
-      TopExp_Explorer face(operand.original, TopAbs_FACE);
-      if (!face.More()
-          || BRepAdaptor_Surface(TopoDS::Face(face.Current())).GetType() != GeomAbs_Torus)
-      {
-        torusPair = false;
-        continue;
-      }
-      torusAxes[torusIndex++] =
-        BRepAdaptor_Surface(TopoDS::Face(face.Current())).Torus().Axis().Direction();
-      face.Next();
-      if (face.More())
-        torusPair = false;
-    }
-  if (torusPair && !torusAxes[0].IsParallel(torusAxes[1], BRepExt::tolerance::angularResolution))
-    divideSeams(operands);
+  divideSeams(operands);
   // Check 4 does not yet bound lower-dimensional contacts against faces. Do not let
   // a caller's fuzzy value (including a command retry) erase contacts above the ceiling.
   const double      ceiling     = tolerance::booleanCeiling;
