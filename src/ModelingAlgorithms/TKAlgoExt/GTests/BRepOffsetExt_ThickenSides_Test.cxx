@@ -3,7 +3,10 @@
 
 #include "BRepExtTest_Support.hxx"
 #include <BRepPrimAPI_MakeBox.hxx>
+#include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
+#include <BRepPrimAPI_MakeSphere.hxx>
+#include <Geom_BezierSurface.hxx>
 #include <BRepToolsExt_Checks.hxx>
 #include <BRepToolsExt_Operations.hxx>
 
@@ -66,6 +69,42 @@ TEST(BRepOffsetExt, ThickenSidesOnACylinderTracesTheTwoAnnularBoundaries)
   EXPECT_NEAR(radii[0], r - back, 1e-8);
   EXPECT_NEAR(radii[1], r + front, 1e-8);
   EXPECT_THROW(thickenSides(session(), id, front, r, 1e-6, {}, failureHashBound), Failure);
+}
+
+TEST(BRepOffsetExt, ThickenSidesJoinsTheWallsOfDoublyCurvedSheets)
+{
+  const double front = 1.25, back = 0.75;
+  // A patch of a sphere between two latitudes over a quarter turn: a spherical shell's share.
+  const double R = 9, south = -M_PI / 6, north = M_PI / 4, turn = M_PI / 2;
+  TopoDS_Face  patch;
+  for (TopExp_Explorer f(BRepPrimAPI_MakeSphere(R, south, north, turn).Shape(), TopAbs_FACE);
+       f.More();
+       f.Next())
+    if (BRepAdaptor_Surface(TopoDS::Face(f.Current())).GetType() == GeomAbs_Sphere)
+      patch = TopoDS::Face(f.Current());
+  ASSERT_FALSE(patch.IsNull());
+  const auto shell =
+    thickenSides(session(), store(session(), patch), front, back, 1e-6, {}, failureHashBound);
+  EXPECT_TRUE(invalidity(get(session(), shell.resultId)).empty());
+  EXPECT_NEAR(volume(get(session(), shell.resultId)),
+              turn * (std::sin(north) - std::sin(south))
+                * (std::pow(R + front, 3) - std::pow(R - back, 3)) / 3,
+              1e-6);
+
+  // A polynomial sheet: the two one-sided walls meet only on the sheet, so their volumes add.
+  NCollection_Array2<gp_Pnt> poles(1, 4, 1, 3);
+  for (int i = 1; i <= 4; ++i)
+    for (int j = 1; j <= 3; ++j)
+      poles(i, j) = gp_Pnt(6. * i, 7. * j, 2 * std::sin(1.1 * i) + 1.5 * std::cos(0.7 * j));
+  const auto sheet =
+    store(session(), BRepBuilderAPI_MakeFace(new Geom_BezierSurface(poles), 1e-7).Face());
+  double sides = 0;
+  for (const double t : {front, -back})
+    sides +=
+      volume(get(session(), thicken(session(), sheet, t, 1e-6, {}, failureHashBound).resultId));
+  const auto wall = thickenSides(session(), sheet, front, back, 1e-6, {}, failureHashBound);
+  EXPECT_TRUE(invalidity(get(session(), wall.resultId)).empty());
+  EXPECT_NEAR(volume(get(session(), wall.resultId)), sides, 1e-6);
 }
 
 TEST(BRepOffsetExt, ThickenSidesRetainsTheCornerJoinOfAFoldedSheet)
