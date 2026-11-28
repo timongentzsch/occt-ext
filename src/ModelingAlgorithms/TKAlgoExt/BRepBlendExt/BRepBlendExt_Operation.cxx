@@ -5,7 +5,7 @@
 // OpenCascade's own failures are reported by name, and the result is accepted only if it is a
 // valid, closed body whose curvature-continuous seams hold their claim.
 
-#include <BRepToolsExt_Session.hxx>
+#include <BRepToolsExt_Operations.hxx>
 #include <BRepFilletExt_Blend.hxx>
 #include <BRepBlendExt_Internal.hxx>
 #include <GeomAlgoExt_SurfaceJet.hxx>
@@ -58,55 +58,8 @@ Blended blendStored(const OcctKernel&            kernel,
                     double                       angle,
                     bool                         deferredFit)
 {
-  if (law < Law::Conic || law > Law::Full)
-    fail(op, invalid_input, "unknown section law");
-  if (!counts.empty() && counts.size() != edges.size())
-    fail(op, invalid_input, "one count of size places for each edge");
-  Request request;
-  request.operation = op;
-  request.fitWork   = deferredFit ? FitWork::Deferred : FitWork::Bounded;
-  request.body      = get(kernel, shape);
-  request.edges = subShapes(kernel, op, request.body, edges, TopAbs_EDGE);
-  request.first  = first;
-  request.second = second;
-  request.law    = law;
-  request.rho    = rho;
-  request.angle  = angle;
-  if (reference)
-    request.reference = subShapes(kernel, op, request.body, {reference}, TopAbs_FACE)[0];
-  size_t next = 0;
-  for (const int count : counts)
-  {
-    auto& points = request.radii.emplace_back();
-    for (int k = 0; k < count; ++k, next += 2)
-    {
-      if (next + 1 >= sizes.size())
-        fail(op, invalid_input, "fewer size places than counted");
-      points.emplace_back(sizes[next], sizes[next + 1]);
-    }
-  }
-  if (next != sizes.size())
-    fail(op, invalid_input, "more size places than counted");
-  Blended blended;
-  try
-  {
-    blended = blend(request);
-  }
-  catch (const Standard_Failure& error)
-  {
-    // OpenCascade's own failures carry its type, often no text: name both.
-    fail(op,
-         no_solution,
-         std::string("OpenCascade could not build the blend (") + error.ExceptionType()
-           + (*error.what() ? std::string(": ") + error.what() : std::string()) + ")");
-  }
-  // The blend's size: its largest, where it changes along the edges.
-  double size = std::max(first, second);
-  for (const auto& points : request.radii)
-    for (const auto& [place, at] : points)
-      size = std::max(size, std::max(first, second) * at / first);
-  accepted(op, request.body, blended.shape, size, &blended);
-  return blended;
+  return blendSelected(kernel, op, shape, edges, EdgePropagation::Tangent, first, second, law, rho,
+                     reference, counts, sizes, angle, deferredFit);
 }
 
 void accepted(const char*         op,

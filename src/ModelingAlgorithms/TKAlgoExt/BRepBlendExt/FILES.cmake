@@ -18,6 +18,7 @@ set(OCCT_BRepBlendExt_FILES
   BRepBlendExt_EndBoundary.hxx
   BRepBlendExt_Fit.cxx
   BRepBlendExt_Internal.hxx
+  BRepBlendExt_EdgeSelection.cxx
   BRepBlendExt_Operation.cxx
   BRepBlendExt_Policy.hxx
   BRepBlendExt_Smooth.hxx

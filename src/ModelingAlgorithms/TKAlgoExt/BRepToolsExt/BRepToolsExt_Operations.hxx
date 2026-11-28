@@ -348,6 +348,29 @@ Standard_EXPORT EvolutionData blendRange(OcctKernel&                  kernel,
                                          int                          bound,
                                          const std::vector<double>&   sizes = {},
                                          std::vector<blending::Join>* joins = nullptr);
+namespace blending
+{
+//! Whether a blend may run onto an unselected tangent edge with matching support normals.
+enum class EdgePropagation { SelectedOnly, Tangent };
+
+//! Blend stored edges with an explicit tangent-chain selection. The other arguments are
+//! blendStored's. SelectedOnly refuses a result that rounds an unselected tangent edge.
+Standard_EXPORT Blended blendSelected(const OcctKernel&            kernel,
+                                    const char*                  operation,
+                                    uint32_t                     shape,
+                                    const std::vector<uint32_t>& edges,
+                                    EdgePropagation              propagation,
+                                    double                       first,
+                                    double                       second,
+                                    Law                          law,
+                                    double                       rho,
+                                    uint32_t                     reference,
+                                    const std::vector<int>&      counts      = {},
+                                    const std::vector<double>&   sizes       = {},
+                                    double                       angle       = 0,
+                                    bool                         deferredFit = true);
+} // namespace blending
+
 //! The indices, in the shape's map of edges from 0, of its free boundary edges.
 Standard_EXPORT std::vector<int> boundaryEdgeIndices(OcctKernel& kernel, uint32_t shape);
 //! Boundary `edges` of a planar face, or full circles of a cylindrical band, offset by `distance`
