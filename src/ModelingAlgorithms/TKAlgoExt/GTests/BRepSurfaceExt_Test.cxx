@@ -26,6 +26,7 @@
 #include <NCollection_IndexedMap.hxx>
 #include <TopExp.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
+#include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <Geom_BSplineSurface.hxx>
 #include <Geom_Plane.hxx>
@@ -34,8 +35,59 @@
 #include <BRepPrimAPI_MakeSphere.hxx>
 
 #include <gtest/gtest.h>
+#include <algorithm>
 
 using namespace BRepExtTest;
+
+TEST(BRepSurfaceExt, ReplacingAPrismCapRetainsItsExactPlanarIntersectionCurves)
+{
+  constexpr int    du = 5, dv = 7;
+  constexpr double width = 17., depth = 9.;
+  gp_Trsf          pose;
+  pose.SetRotation(gp_Ax1(gp_Pnt(), gp_Dir(-2, 3, 1)), .73);
+  pose.SetTranslationPart(gp_Vec(41, -15, 7));
+  BRepPrimAPI_MakeBox box(gp::XOY().Transformed(pose), width, depth, 14.);
+  const auto          body = BRepExt::store(session(), box.Shape());
+  const auto          face = BRepExt::store(session(), box.TopFace());
+  for (bool rational : {false, true})
+  {
+    std::vector<double>
+           net{du, dv, 2, 2, du + 1, dv + 1, 0, 1, du + 1, du + 1, 0, 1, dv + 1, dv + 1};
+    double sum = 0.;
+    for (int i = 0; i <= du; ++i)
+      for (int j = 0; j <= dv; ++j)
+      {
+        const double z = 5. + 1.4 * std::sin(.93 * i) + std::cos(1.32 * j) + .022 * i * j;
+        const auto   p = gp_Pnt(width * i / du, depth * j / dv, z).Transformed(pose);
+        // Geometric-progressive Bernstein weights reparametrize each axis while
+        // preserving the polynomial surface as a point set.
+        const double w = rational ? std::pow(1.1, i) * std::pow(.85, j) : 1.;
+        net.insert(net.end(), {p.X(), p.Y(), p.Z(), w});
+        sum += z;
+      }
+    const auto result =
+      BRepExt::replaceFaceSupport(session(), body, face, net, 1.e-6, {}, BRepExt::failureHashBound);
+    const auto& made = BRepExt::get(session(), result.resultId);
+    EXPECT_TRUE(BRepExt::invalidity(made).empty());
+    // Integrating a tensor-product Bernstein graph averages the pole heights.
+    GProp_GProps measured;
+    BRepGProp::VolumePropertiesGK(made, measured, 1.e-11, false, true);
+    EXPECT_NEAR(measured.Mass(), width * depth * sum / ((du + 1) * (dv + 1)), 1.e-5);
+    std::vector<int> degrees;
+    for (TopExp_Explorer f(made, TopAbs_FACE); f.More(); f.Next())
+      if (BRepAdaptor_Surface(TopoDS::Face(f.Current())).GetType() == GeomAbs_BSplineSurface)
+        for (TopExp_Explorer e(f.Current(), TopAbs_EDGE); e.More(); e.Next())
+        {
+          BRepAdaptor_Curve rim(TopoDS::Edge(e.Current()));
+          ASSERT_TRUE(rim.GetType() == GeomAbs_BSplineCurve
+                      || rim.GetType() == GeomAbs_BezierCurve);
+          degrees.push_back(rim.Degree());
+          EXPECT_EQ(rim.NbPoles(), rim.Degree() + 1);
+        }
+    std::sort(degrees.begin(), degrees.end());
+    EXPECT_EQ(degrees, (std::vector<int>{du, du, dv, dv}));
+  }
+}
 
 // Scaling x, y, z by (fx, fy, fz) about a centre multiplies every volume by fx fy fz and every
 // point of every face lands where the factors put it. A sphere becomes an ellipsoid of volume 4/3

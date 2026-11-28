@@ -24,6 +24,14 @@ checked on an independent grid; the number of poles a deformation target needs f
 plane beside a surface of revolution about its normal, in closed form (the surface meets the plane in circles; a band
 of width `gap / sin t`).
 
+When replacing the support of a face, a planar neighbour can meet the new spline along
+an entire natural boundary. The kernel checks that the end knot is clamped, the boundary
+poles lie in the plane to roundoff and every other pole lies strictly on one side. The
+positive rational basis then keeps the interior on that side. If the endpoints also match
+the two moved corners, the kernel uses the original isoparametric curve and its planar
+projection. Other intersections use the adaptive curve fit. Repeated point projections
+onto one surface reuse OCCT's surface samples.
+
 ### Alignment input-shape prior
 
 `alignSurface` accepts `inputShapeInfluence` w in [0, 1] (finite, default zero). It acts only when extra blend rows

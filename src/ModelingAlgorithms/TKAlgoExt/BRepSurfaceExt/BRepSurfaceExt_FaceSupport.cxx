@@ -26,6 +26,7 @@
 #include <BRepToolsExt_Operations.hxx>
 #include <BRepSurfaceExt_Tools.hxx>
 
+#include <BRepAdaptor_Surface.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRepCheck_Analyzer.hxx>
@@ -41,6 +42,7 @@
 #include <GeomAPI_Interpolate.hxx>
 #include <GeomAPI_ProjectPointOnCurve.hxx>
 #include <GeomAPI_ProjectPointOnSurf.hxx>
+#include <GeomAlgoExt_ModelTolerance.hxx>
 #include <GeomLib.hxx>
 #include <Geom_BSplineCurve.hxx>
 #include <Geom_BSplineSurface.hxx>
@@ -53,6 +55,7 @@
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Wire.hxx>
+#include <gp_Pln.hxx>
 #include <math_Gauss.hxx>
 #include <math_Matrix.hxx>
 #include <math_Vector.hxx>
@@ -96,6 +99,16 @@ double distanceTo(const gp_Pnt& point, const occ::handle<Geom_Surface>& surface)
   GeomAPI_ProjectPointOnSurf projection(point, surface);
   return projection.NbPoints() ? projection.LowerDistance()
                                : std::numeric_limits<double>::infinity();
+}
+
+//! Prepare the same full-domain projection as the point constructor, retaining its
+//! surface sampling for each subsequent point.
+void initProjection(GeomAPI_ProjectPointOnSurf&      projection,
+                    const occ::handle<Geom_Surface>& surface)
+{
+  double u0, u1, v0, v1;
+  surface->Bounds(u0, u1, v0, v1);
+  projection.Init(surface, u0, u1, v0, v1, Precision::Confusion());
 }
 
 //! The largest distance from `count` points along a curve's range to `surface`.
@@ -244,6 +257,7 @@ struct Edge
   TopoDS_Edge             made;     // its replacement, forward
   occ::handle<Geom_Curve> curve;    // world, of `made`
   double                  first = 0, last = 0;
+  bool                    naturalBoundary = false;
 };
 
 //! Where a curve passes `point`: its parameter, and the distance it passes at.
@@ -254,6 +268,61 @@ double parameterOn(const occ::handle<Geom_Curve>& curve, const gp_Pnt& point, do
     return std::numeric_limits<double>::infinity();
   parameter = projection.LowerDistanceParameter();
   return projection.LowerDistance();
+}
+
+//! A clamped spline boundary is its exact intersection with a supporting plane when
+//! the boundary poles lie on that plane and all other poles lie strictly on one side.
+//! Positive rational B-spline weights preserve this convex-hull property.
+occ::handle<Geom_Curve> boundaryOnPlane(const occ::handle<Geom_BSplineSurface>& surface,
+                                        const TopoDS_Face&                      neighbour,
+                                        const gp_Pnt&                           start,
+                                        const gp_Pnt&                           end,
+                                        double                                  tolerance)
+{
+  BRepAdaptor_Surface other(neighbour, false);
+  if (other.GetType() != GeomAbs_Plane)
+    return {};
+  const auto plane = other.Plane();
+  double     u0, u1, v0, v1;
+  surface->Bounds(u0, u1, v0, v1);
+  const int nu = surface->NbUPoles(), nv = surface->NbVPoles();
+  for (bool fixedU : {true, false})
+    for (bool last : {false, true})
+    {
+      const int knot = last ? (fixedU ? surface->NbUKnots() : surface->NbVKnots()) : 1;
+      if (fixedU ? surface->UMultiplicity(knot) != surface->UDegree() + 1
+                 : surface->VMultiplicity(knot) != surface->VDegree() + 1)
+        continue;
+      auto       curve = fixedU ? surface->UIso(last ? u1 : u0) : surface->VIso(last ? v1 : v0);
+      const auto a     = curve->Value(curve->FirstParameter()),
+                 b     = curve->Value(curve->LastParameter());
+      if (!((a.Distance(start) <= tolerance && b.Distance(end) <= tolerance)
+            || (a.Distance(end) <= tolerance && b.Distance(start) <= tolerance)))
+        continue;
+      const int boundary = last ? (fixedU ? nu : nv) : 1;
+      double    low = RealLast(), high = -RealLast();
+      bool      onPlane = true;
+      for (int i = 1; i <= nu && onPlane; ++i)
+        for (int j = 1; j <= nv && onPlane; ++j)
+        {
+          const gp_Pnt p = surface->Pole(i, j);
+          const double d = plane.SignedDistance(p);
+          if ((fixedU ? i : j) == boundary)
+          {
+            const double roundoff =
+              BRepExt::tolerance::rounding(plane.Location().XYZ().Modulus() + p.XYZ().Modulus());
+            onPlane = std::abs(d) <= std::min(tolerance, roundoff);
+          }
+          else
+          {
+            low  = std::min(low, d);
+            high = std::max(high, d);
+          }
+        }
+      if (onPlane && (low > tolerance || high < -tolerance))
+        return curve;
+    }
+  return {};
 }
 
 //! A face of a body put on a new spline support: its corners kept or slid along the edges that
@@ -583,18 +652,24 @@ void SupportReplacement::faceEdgesOn()
       edges.push_back(edgeOn(edge, curve, start, end, false));
       continue;
     }
-    const auto curve2 = meetingCurve(op,
-                                     curve,
-                                     first,
-                                     last,
-                                     extended,
-                                     worldSurface(across.Find(edge)),
-                                     BRep_Tool::Pnt(start),
-                                     BRep_Tool::Pnt(end),
-                                     start.IsSame(end),
-                                     tolerance,
-                                     at(edge));
+    const auto& neighbour = across.Find(edge);
+    const auto  from = BRep_Tool::Pnt(start), to = BRep_Tool::Pnt(end);
+    auto        curve2  = boundaryOnPlane(wanted, neighbour, from, to, tolerance);
+    const bool  natural = !curve2.IsNull();
+    if (!natural)
+      curve2 = meetingCurve(op,
+                            curve,
+                            first,
+                            last,
+                            extended,
+                            worldSurface(neighbour),
+                            from,
+                            to,
+                            start.IsSame(end),
+                            tolerance,
+                            at(edge));
     edges.push_back(edgeOn(edge, curve2, start, end, true));
+    edges.back().naturalBoundary = natural;
   }
 }
 
@@ -628,12 +703,15 @@ void SupportReplacement::supportFor()
   wanted->Bounds(u0, u1, v0, v1);
   double lowU = u0, highU = u1, lowV = v0, highV = v1;
   bool   beyond = false;
+  GeomAPI_ProjectPointOnSurf projection;
+  initProjection(projection, extended);
   for (const auto& edge : edges)
+  {
+    if (edge.naturalBoundary)
+      continue;
     for (int i = 0; i <= 32; ++i)
     {
-      GeomAPI_ProjectPointOnSurf projection(
-        edge.curve->Value(edge.first + (edge.last - edge.first) * i / 32),
-        extended);
+      projection.Perform(edge.curve->Value(edge.first + (edge.last - edge.first) * i / 32));
       if (!projection.NbPoints())
         fail(op, no_solution, "an edge left the extended surface", at(edge.original));
       double u, v;
@@ -644,6 +722,7 @@ void SupportReplacement::supportFor()
       lowU = std::min(lowU, u), highU = std::max(highU, u), lowV = std::min(lowV, v),
       highV = std::max(highV, v);
     }
+  }
   support = wanted;
   if (beyond)
   {
@@ -666,6 +745,8 @@ occ::handle<Geom2d_Curve> SupportReplacement::laid(const Edge&                  
   auto wrap            = [](double value, double toward, double period) {
     return period > 0 ? nearPeriod(value, toward, period) : value;
   };
+  GeomAPI_ProjectPointOnSurf projection;
+  initProjection(projection, surface);
   for (int count = 32;; count *= 2)
   {
     occ::handle<NCollection_HArray1<gp_Pnt2d>> points =
@@ -675,7 +756,7 @@ occ::handle<Geom2d_Curve> SupportReplacement::laid(const Edge&                  
     for (int i = 0; i <= count; ++i)
     {
       const double               t = edge.first + (edge.last - edge.first) * i / count;
-      GeomAPI_ProjectPointOnSurf projection(edge.curve->Value(t), surface);
+      projection.Perform(edge.curve->Value(t));
       if (!projection.NbPoints())
         fail(op, no_solution, "could not lay an edge on its face", at(edge.original));
       double u, v;
@@ -714,7 +795,11 @@ void SupportReplacement::pcurve(Edge&                            edge,
   const auto     forward = on.IsSame(made) ? occ::handle<Geom2d_Curve>()
                                            : BRep_Tool::CurveOnSurface(edge.original, stored, f0, l0);
   const gp_Pnt2d start   = forward.IsNull() ? gp_Pnt2d() : forward->Value(f0);
-  const auto     curve2d = laid(edge, surface, forward.IsNull() ? nullptr : &start);
+  occ::handle<Geom2d_Curve> curve2d;
+  if (edge.naturalBoundary && !on.IsSame(made))
+    curve2d = BRep_Tool::CurveOnPlane(edge.made, surface, TopLoc_Location(), f0, l0);
+  if (curve2d.IsNull())
+    curve2d = laid(edge, surface, forward.IsNull() ? nullptr : &start);
   if (forward.IsNull() || !BRep_Tool::IsClosed(edge.original, on))
   {
     builder.UpdateEdge(edge.made, curve2d, on, within);

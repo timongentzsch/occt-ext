@@ -69,7 +69,6 @@
 #include <BRepLProp_SLProps.hxx>
 #include <BRepTools.hxx>
 #include <BRep_Builder.hxx>
-#include <BRep_Tool.hxx>
 #include <TopoDS_Compound.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
@@ -995,6 +994,50 @@ void volumeBenchmarks()
       M_PI * (4 * r + distance) * std::pow(2 * r - distance, 2) / 12);
 }
 
+//! The mean of the pole heights integrates a polynomial graph over an affine rectangle.
+void supportBenchmarks()
+{
+  const auto run = [](int du, int dv) {
+    const std::string name = std::to_string(du) + " by " + std::to_string(dv);
+    if (name.find(inputFilter) == std::string::npos)
+      return;
+    constexpr double    width = 17., depth = 9.;
+    BRepPrimAPI_MakeBox box(width, depth, 14.);
+    const auto          body = BRepExt::store(session(), box.Shape());
+    const auto          face = BRepExt::store(session(), box.TopFace());
+    const double        nu = du + 1, nv = dv + 1;
+    std::vector<double> net{double(du), double(dv), 2, 2, nu, nv, 0, 1, nu, nu, 0, 1, nv, nv};
+    double              sum = 0.;
+    for (int i = 0; i <= du; ++i)
+      for (int j = 0; j <= dv; ++j)
+      {
+        const double z = 5. + 1.4 * std::sin(.93 * i) + std::cos(1.32 * j) + .022 * i * j;
+        net.insert(net.end(), {width * i / du, depth * j / dv, z, 1.});
+        sum += z;
+      }
+    const double expected = width * depth * sum / (nu * nv);
+    double       error    = 0.;
+    const auto   times    = measure([&] {
+      const auto  r    = BRepExt::replaceFaceSupport(session(),
+                                                     body,
+                                                     face,
+                                                     net,
+                                                     1.e-6,
+                                                     {},
+                                                     BRepExt::failureHashBound);
+      const auto& made = BRepExt::get(session(), r.resultId);
+      error            = std::abs(volume(made) - expected);
+      return valid(made) && error <= 1.e-7 * expected;
+    });
+    char         quality[96];
+    std::snprintf(quality, sizeof quality, "absolute volume error %.3g", error);
+    row("replace face", name.c_str(), "extension", times, quality);
+  };
+  run(4, 6);
+  run(11, 8);
+  run(15, 15);
+}
+
 #if __has_include(<BRepSkinExt_SweepTranslation.hxx>)
 // The same driver can still time existing groups against builds predating solid translation.
 void translationBenchmarks()
@@ -1043,13 +1086,15 @@ void translationBenchmarks()
 int main(int argc, char** argv)
 {
   // With an argument, only that group is run (for debugging one group: fillet, patch, rounds,
-  // junction, hollow, offset, skin, volume or translation).
+  // junction, hollow, offset, skin, volume, support or translation).
   const std::string only = argc > 1 ? argv[1] : "";
   inputFilter            = argc > 2 ? argv[2] : "";
   const auto want        = [&](const char* group) { return only.empty() || only == group; };
   std::printf("operation | input | who | ok/runs | CPU median [min, max] ms | quality\n");
   if (want("volume"))
     volumeBenchmarks();
+  if (want("support"))
+    supportBenchmarks();
 #if __has_include(<BRepSkinExt_SweepTranslation.hxx>)
   if (want("translation"))
     translationBenchmarks();
