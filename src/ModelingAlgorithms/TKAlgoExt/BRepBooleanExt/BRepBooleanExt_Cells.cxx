@@ -263,10 +263,7 @@ struct Balance
     const auto count  = [&](const TopoDS_Shape& found, int by) {
       const TopoDS_Shape* twin = twins ? twins->Seek(found) : nullptr;
       const TopoDS_Shape& part = twin ? *twin : found;
-      if (int* seen = counts.ChangeSeek(part))
-        *seen += by;
-      else
-        counts.Add(part, by);
+      counts.TryEmplaced(part, 0) += by;
     };
     if (dimension == 3)
     {
@@ -281,14 +278,9 @@ struct Balance
             count(it.Current(), -weight); // else it hangs inside and bounds nothing
         }
     }
-    else if (dimension == 2)
-    {
-      for (TopExp_Explorer it(shape, TopAbs_FACE, TopAbs_SOLID); it.More(); it.Next())
-        count(it.Current(), weight);
-    }
     else
     {
-      for (TopExp_Explorer it(shape, TopAbs_EDGE, TopAbs_FACE); it.More(); it.Next())
+      for (auto it = unitsOf(shape, dimension); it.More(); it.Next())
         count(it.Current(), weight);
     }
   }
@@ -350,9 +342,8 @@ struct Balance
         allowed += kTube * tolerance * std::abs(bound);
         if (!isPlain)
         {
-          const double area = bound;
-          held = dimension == 3 ? faceMeasure(face, false, origin, nullptr, &area)
-                                              : faceMeasure(face, dimension == 2, origin, nullptr);
+          held =
+            faceMeasure(face, dimension == 2, origin, nullptr, dimension == 3 ? &bound : nullptr);
         }
         else if (dimension == 3)
         {
@@ -403,24 +394,8 @@ double measureOf(const TopoDS_Shape& shape, int dimension, const gp_Pnt& origin)
 //! The largest tolerance of an edge or a face.
 double tubeOf(const TopoDS_Shape& shape)
 {
-  double   largest = 0;
-  ShapeSet seen;
-  TopExp::MapShapes(shape, TopAbs_EDGE, seen);
-  for (int i = 1; i <= seen.Extent(); ++i)
-    largest = std::max(largest, tolerance::own(seen(i)));
-  seen.Clear();
-  TopExp::MapShapes(shape, TopAbs_FACE, seen);
-  for (int i = 1; i <= seen.Extent(); ++i)
-    largest = std::max(largest, tolerance::own(seen(i)));
-  return largest;
-}
-
-double vertexToleranceOf(const TopoDS_Shape& shape)
-{
-  double largest = 0;
-  for (TopExp_Explorer it(shape, TopAbs_VERTEX); it.More(); it.Next())
-    largest = std::max(largest, tolerance::own(it.Current()));
-  return largest;
+  return std::max(BRep_Tool::MaxTolerance(shape, TopAbs_EDGE),
+                  BRep_Tool::MaxTolerance(shape, TopAbs_FACE));
 }
 
 //! A face of a solid operand, with what a line is intersected with it by: made when the
@@ -438,6 +413,21 @@ struct Skin
     hits->Perform(line, first, RealLast());
   }
 };
+
+std::vector<Skin> skinOf(const TopoDS_Shape& solid)
+{
+  std::vector<Skin> faces;
+  for (TopExp_Explorer it(solid, TopAbs_FACE); it.More(); it.Next())
+  {
+    const auto& face = it.Current();
+    if (face.Orientation() != TopAbs_FORWARD && face.Orientation() != TopAbs_REVERSED)
+      continue; // Internal faces do not bound material.
+    auto& skin = faces.emplace_back();
+    skin.face  = TopoDS::Face(face);
+    BRepBndLib::Add(face, skin.box, false);
+  }
+  return faces;
+}
 
 struct Lump
 {
@@ -787,18 +777,7 @@ bool pointInside(const TopoDS_Shape&             cell,
   depth = 0;
   try
   {
-    // The faces of the cell, each asked only by a line through its box, and given its
-    // intersector then (as an operand's skin is): the cell's other faces cannot be met.
-    std::vector<Skin> faces;
-    for (TopExp_Explorer it(cell, TopAbs_FACE); it.More(); it.Next())
-    {
-      const auto way = it.Current().Orientation();
-      if (way != TopAbs_FORWARD && way != TopAbs_REVERSED)
-        continue;
-      faces.emplace_back();
-      faces.back().face = TopoDS::Face(it.Current());
-      BRepBndLib::Add(it.Current(), faces.back().box, false);
-    }
+    auto faces = skinOf(cell);
     int tried = 0;
     for (const auto& start : faces)
     {
@@ -869,18 +848,9 @@ Operand operandOf(const BooleanRequest& request, const TopoDS_Shape& shape, bool
   BRepBndLib::Add(shape, operand.box, false);
   for (auto it = unitsOf(shape, 3); it.More(); it.Next())
   {
-    operand.lumps.emplace_back();
-    auto& lump = operand.lumps.back();
+    auto& lump = operand.lumps.emplace_back();
     BRepBndLib::Add(it.Current(), lump.box, false);
-    for (TopExp_Explorer face(it.Current(), TopAbs_FACE); face.More(); face.Next())
-    {
-      const auto way = face.Current().Orientation();
-      if (way != TopAbs_FORWARD && way != TopAbs_REVERSED)
-        continue; // hangs inside, bounds nothing
-      lump.skin.emplace_back();
-      lump.skin.back().face = TopoDS::Face(face.Current());
-      BRepBndLib::Add(face.Current(), lump.skin.back().box, false);
-    }
+    lump.skin = skinOf(it.Current());
   }
   for (const int dimension : {2, 1})
     for (auto it = unitsOf(shape, dimension); it.More(); it.Next())
@@ -1344,9 +1314,7 @@ void verify(Partition& partition, const BooleanRequest& request, BooleanAttempt&
         {
           if (image.ShapeType() != type)
             continue;
-          if (!origins.Contains(image))
-            origins.Add(image, {});
-          origins.ChangeFromKey(image).emplace_back(o, it.Current());
+          origins.TryEmplaced(image).emplace_back(o, it.Current());
         }
     for (int index = 1; index <= origins.Extent(); ++index)
     {
@@ -1656,10 +1624,7 @@ std::vector<TopoDS_Shape> joined(const std::vector<TopoDS_Shape>& cells,
         {
           if (face.Value().Orientation() == TopAbs_INTERNAL)
             continue;
-          if (int* seen = uses.ChangeSeek(face.Value()))
-            ++*seen;
-          else
-            uses.Add(face.Value(), 1);
+          ++uses.TryEmplaced(face.Value(), 0);
         }
       }
     }
@@ -1844,13 +1809,10 @@ struct SheetFaces
       for (TopExp_Explorer face(operand.original, TopAbs_FACE); face.More(); face.Next())
         for (const auto& image : imagesOf(partition, face.Current()))
         {
-          if (!faceOf.IsBound(image))
-            faceOf.Bind(image, TopoDS::Face(face.Current()));
+          faceOf.TryBind(image, TopoDS::Face(face.Current()));
           for (TopExp_Explorer edge(image, TopAbs_EDGE); edge.More(); edge.Next())
           {
-            if (!edgeOf.IsBound(edge.Current()))
-              edgeOf.Bind(edge.Current(), {});
-            auto& faces = edgeOf.ChangeFind(edge.Current());
+            auto& faces = edgeOf.TryEmplaced(edge.Current());
             if (std::none_of(faces.begin(), faces.end(), [&](const TopoDS_Face& known) {
                   return known.IsSame(face.Current());
                 }))
@@ -2277,9 +2239,7 @@ TopoDS_Shape reunite(Partition&                                               pa
     {
       if (piece.ShapeType() != TopAbs_FACE)
         continue;
-      if (!origins.IsBound(piece))
-        origins.Bind(piece, {});
-      origins.ChangeFind(piece).push_back(origin);
+      origins.TryEmplaced(piece).push_back(origin);
     }
   Adjacency beside;
   TopExp::MapShapesAndAncestors(shape, TopAbs_EDGE, TopAbs_FACE, beside);
@@ -2521,7 +2481,8 @@ BooleanResult booleanCells(const BooleanRequest& request, std::vector<BooleanAtt
     for (const auto& shape : *group)
     {
       dimensionOf(request.operation, shape);
-      tolerance = std::max({tolerance, tubeOf(shape), vertexToleranceOf(shape)});
+      tolerance =
+        std::max({tolerance, tubeOf(shape), BRep_Tool::MaxTolerance(shape, TopAbs_VERTEX)});
       BRepBndLib::Add(shape, box, false);
     }
   if (!box.IsVoid() && !box.IsOpen())
