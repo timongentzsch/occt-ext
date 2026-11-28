@@ -203,7 +203,7 @@ Built fitsInTurn(const Asked& asked, const Frame& frame)
     built = ruledRound(asked, frame);
   std::optional<Built> rotatingQuad;
   if (!built && asked.guides.empty() && asked.points.empty()
-      && squarish(asked.sides, asked.limits.g1))
+      && asked.sides.size() == 4)
   {
     built = foursided(asked, frame);
     // Retain the established graph preference where a quad turns rapidly.
@@ -263,11 +263,6 @@ Built constructFill(const Asked& asked, const Frame& frame, PatchMethod method)
   }
   else if (controls.quad == PatchQuad::On)
   {
-    if (!quadRuns(asked.sides, asked.limits.g1))
-      fail(op,
-           unsupported_geometry,
-           "Quad sided requires four sides with regular corners: four edges, or edges that meet "
-           "without a corner");
     auto quad = foursided(asked, frame);
     if (!quad || !quad->measured.within)
       fail(op,

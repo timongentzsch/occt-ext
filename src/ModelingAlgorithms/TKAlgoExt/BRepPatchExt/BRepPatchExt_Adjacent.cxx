@@ -754,18 +754,6 @@ void ChartFill::compactBest(std::optional<Built>&      best,
   }
 }
 
-//! The Adjacent fit over the chart.
-Built adjacentOver(const Asked&                                  asked,
-                   const Frame&                                  frame,
-                   const Built&                                  natural,
-                   const ConformalChart&                         chart,
-                   const std::vector<occ::handle<Geom2d_Curve>>& held,
-                   double                                        area)
-{
-  ChartFill fill(asked, frame, natural, chart, held, area);
-  return fill.run();
-}
-
 } // namespace
 
 Built adjacent(const Asked& asked, const Frame& frame, const Built& natural)
@@ -806,7 +794,7 @@ Built adjacent(const Asked& asked, const Frame& frame, const Built& natural)
   const ConformalChart chart = conformalChart(natural.face,
                                               area / perimeter / trianglesAcross,
                                               chartDeflection * asked.limits.g0);
-  return adjacentOver(asked, frame, natural, chart, held, area);
+  return ChartFill(asked, frame, natural, chart, held, area).run();
 }
 
 } // namespace BRepExt::patch_fill

@@ -516,13 +516,6 @@ double apart(const occ::handle<Geom_Surface>&         coarser,
 //! ladder would be spent on a net that comes no nearer.
 constexpr double stillFalling = 0.75;
 
-//! How far one side turns into the next at their corner, in degrees: none where it goes straight
-//! on, 180 where it turns back.
-double turning(const Side& from, const Side& to);
-
-//! Whether four sides meet at corners, so that they can be the edges of one surface.
-bool squarish(const std::vector<Side>& sides, double g1Degrees);
-
 //! One side of a quad: an edge, or edges in loop order that meet without a corner.
 struct Run
 {

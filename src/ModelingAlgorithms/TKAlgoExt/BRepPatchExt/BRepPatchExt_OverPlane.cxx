@@ -558,7 +558,7 @@ std::optional<Built> PlaneFill::unguidedBase() const
     if (!candidate && !asked.controls.open)
       candidate = ruledRound(unguided, flat);
     if (!candidate && !asked.controls.open && unguided.points.empty()
-        && squarish(unguided.sides, asked.limits.g1))
+        && unguided.sides.size() == 4)
       candidate = foursided(unguided, flat);
     Built base = candidate && candidate->measured.within ? *candidate : overPlane(unguided, flat);
     if (base.measured.within)

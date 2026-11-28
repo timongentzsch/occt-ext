@@ -93,15 +93,6 @@ SplineNet coons(const occ::handle<Geom_BSplineCurve>& bottom,
 //! sides are better taken as one loop and trimmed.
 constexpr double sharpestCorner = 0.966;
 
-//! Whether two sides meet at a corner of a quad: one that turns by more than the angular
-//! tolerance, and turns back by less: four curves make a quad at turns from under 4 to over 176
-//! degrees.
-bool cornered(const Side& from, const Side& to, double g1Degrees)
-{
-  const double angle = turning(from, to);
-  return angle > g1Degrees && angle < 180 - g1Degrees;
-}
-
 //! Places along a side of a four-sided net per pole of it that way: four, so that between
 //! two knots of the border, which the surface follows exactly, the tangent plane is asked
 //! more often than the net has freedom to wiggle between.
@@ -174,23 +165,6 @@ double apart(const occ::handle<Geom_Surface>&         coarser,
   return farthest;
 }
 
-double turning(const Side& from, const Side& to)
-{
-  return std::acos(
-           std::clamp(from.tangent(1).Normalized().Dot(to.tangent(0).Normalized()), -1.0, 1.0))
-         * 180 / M_PI;
-}
-
-bool squarish(const std::vector<Side>& sides, double g1Degrees)
-{
-  if (sides.size() != 4)
-    return false;
-  for (size_t i = 0; i < 4; ++i)
-    if (!cornered(sides[i], sides[(i + 1) % 4], g1Degrees))
-      return false;
-  return true;
-}
-
 std::optional<std::vector<Run>> quadRuns(const std::vector<Side>& sides, double g1Degrees)
 {
   const size_t n = sides.size();
@@ -200,10 +174,12 @@ std::optional<std::vector<Run>> quadRuns(const std::vector<Side>& sides, double 
   for (size_t i = 0; i < n; ++i)
   {
     const Side &from = sides[i], &to = sides[(i + 1) % n];
-    if (n == 4 ? !cornered(from, to, g1Degrees) : turning(from, to) >= 180 - g1Degrees)
-      return std::nullopt;
-    if (n == 4 || turning(from, to) > g1Degrees)
+    const double cosine = from.tangent(1).Normalized().Dot(to.tangent(0).Normalized());
+    const double angle  = std::acos(std::clamp(cosine, -1., 1.)) * 180 / M_PI;
+    if (angle > g1Degrees && angle < 180 - g1Degrees)
       corners.push_back((i + 1) % n);
+    else if (n == 4 || angle >= 180 - g1Degrees)
+      return std::nullopt;
   }
   if (corners.size() != 4)
     return std::nullopt;
@@ -361,7 +337,7 @@ private:
   gp_XY along(size_t s, double f) const;
 
   //! Where an edge is in its side, for a place of it to be found on the surface.
-  gp_XY place(const Side& side, double f) const;
+  std::optional<Place> place(const Side& side, double f) const;
 
   //! The way the isocurves across a side are to leave it, as the one direction in the
   //! tangent plane that the derivative across is to have nothing of: square to the side for
@@ -604,16 +580,16 @@ gp_XY QuadFill::along(size_t s, double f) const
                   : gp_XY(0, (1 - f) * lv);
 }
 
-gp_XY QuadFill::place(const Side& side, double f) const
+std::optional<Place> QuadFill::place(const Side& side, double f) const
 {
   for (size_t s = 0; s < 4; ++s)
     for (size_t k = 0; k < runs[s].parts.size(); ++k)
       if (runs[s].parts[k] == &side)
       {
         const double end = k + 1 < runs[s].parts.size() ? runs[s].starts[k + 1] : 1;
-        return along(s, runs[s].starts[k] + f * (end - runs[s].starts[k]));
+        return Place{along(s, runs[s].starts[k] + f * (end - runs[s].starts[k])), false};
       }
-  return gp_XY();
+  return std::nullopt;
 }
 
 gp_Vec QuadFill::axis(size_t s, double f) const
@@ -936,16 +912,9 @@ Built QuadFill::measured(const occ::handle<Geom_BSplineSurface>& surface) const
 {
   Built built{fitting ? 2 : 1,
               {},
-              measureAll(surface,
-                         asked,
-                         [&](const Side& side, double f, const gp_Pnt&) -> std::optional<Place> {
-                           return std::any_of(
-                                    asked.sides.begin(),
-                                    asked.sides.end(),
-                                    [&](const Side& boundary) { return &side == &boundary; })
-                                    ? std::optional<Place>(Place{place(side, f), false})
-                                    : std::nullopt;
-                         })};
+              measureAll(surface, asked, [&](const Side& side, double f, const gp_Pnt&) {
+                return place(side, f);
+              })};
   for (size_t side = 0; asked.controls.flow != PatchFlow::Natural && side < 4; ++side)
     for (int k = 0; k < places && !gap[side]; ++k)
     {
@@ -995,12 +964,17 @@ void QuadFill::finer()
 std::optional<Built> foursided(const Asked& asked, const Frame& frame)
 {
   PatchPhase phase("quad");
-  const auto found = quadRuns(asked.sides, asked.limits.g1);
-  if (!found)
-    return {};
-  std::vector<Run> runs = *found;
-  QuadFill         quad(asked, frame, std::move(runs));
-  return quad.run();
+  auto runs = quadRuns(asked.sides, asked.limits.g1);
+  if (!runs)
+  {
+    if (asked.controls.quad == PatchQuad::On)
+      fail(op,
+           unsupported_geometry,
+           "Quad sided requires four sides with regular corners: four edges, or edges that meet "
+           "without a corner");
+    return std::nullopt;
+  }
+  return QuadFill(asked, frame, std::move(*runs)).run();
 }
 
 std::optional<Built> chainedQuad(const Asked& asked, const Frame& frame)

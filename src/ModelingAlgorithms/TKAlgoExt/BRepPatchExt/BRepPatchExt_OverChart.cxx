@@ -273,9 +273,7 @@ public:
   DiscFill(const DiscFill&)            = delete;
   DiscFill& operator=(const DiscFill&) = delete;
 
-  //! The fill, made finer span by span where a place it is held to is missed, as the Adjacent
-  //! fit is (see adjacentOver): the nose of a wing asks for spans far shorter than the rest of
-  //! its chart does. Nothing where no net meets every limit.
+  //! Local refinement gives a wing nose shorter spans than the rest of its chart.
   std::optional<Built> run();
 
 private:
