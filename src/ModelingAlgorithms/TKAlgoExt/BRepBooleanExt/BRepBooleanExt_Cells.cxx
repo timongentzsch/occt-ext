@@ -1609,12 +1609,14 @@ std::vector<TopoDS_Shape> joined(const std::vector<TopoDS_Shape>& cells,
   for (const auto& block : blocks)
   {
     checkCancelled(request.operation, request.cancellable);
-    NCollection_IndexedDataMap<TopoDS_Shape, int, Hasher> uses;
-    int                                                   count = 0;
-    TopoDS_Shape                                          only;
-    for (TopoDS_Iterator solid(block); solid.More(); solid.Next(), ++count)
+    if (block.NbChildren() == 1)
     {
-      only = solid.Value();
+      solids.push_back(withoutInternals(TopoDS_Iterator(block).Value()));
+      continue;
+    }
+    NCollection_IndexedDataMap<TopoDS_Shape, int, Hasher> uses;
+    for (TopoDS_Iterator solid(block); solid.More(); solid.Next())
+    {
       for (TopoDS_Iterator shell(solid.Value()); shell.More(); shell.Next())
       {
         if (shell.Value().Orientation() == TopAbs_INTERNAL
@@ -1627,11 +1629,6 @@ std::vector<TopoDS_Shape> joined(const std::vector<TopoDS_Shape>& cells,
           ++uses.TryEmplaced(face.Value(), 0);
         }
       }
-    }
-    if (count == 1)
-    {
-      solids.push_back(withoutInternals(only));
-      continue;
     }
     ShapeList outer;
     for (int i = 1; i <= uses.Extent(); ++i)
@@ -1656,12 +1653,11 @@ TopoDS_Shape sheetOf(const std::vector<TopoDS_Shape>& faces)
   return shell;
 }
 
-//! Faces (or edges) gathered into what hangs together, across every shared edge (or end) that
-//! is not in `walls`.
+//! Group incident faces or edges in input order. A slice can restrict which boundaries join them.
 std::vector<std::vector<TopoDS_Shape>> connected(
-  const std::vector<TopoDS_Shape>&                parts,
-  TopAbs_ShapeEnum                                across,
-  const std::function<bool(const TopoDS_Shape&)>& wall)
+  const std::vector<TopoDS_Shape>& parts,
+  TopAbs_ShapeEnum                 across,
+  const ShapeSet*                  joins = nullptr)
 {
   std::vector<int> group(parts.size());
   std::iota(group.begin(), group.end(), 0);
@@ -1672,7 +1668,7 @@ std::vector<std::vector<TopoDS_Shape>> connected(
   for (size_t i = 0; i < parts.size(); ++i)
     for (TopExp_Explorer it(parts[i], across); it.More(); it.Next())
     {
-      if (wall(it.Current()))
+      if (joins && !joins->Contains(it.Current()))
         continue;
       if (const int* other = first.Seek(it.Current()))
         group[root(static_cast<int>(i))] = root(*other);
@@ -1959,8 +1955,8 @@ Chosen choose(Partition& partition, const BooleanRequest& request, BooleanAttemp
       fail(request.operation, invalid_input, "an automatic Boolean takes solids on both sides");
     // The cells are verified: each knows which operands it lies in, so the clash is read
     // off them instead of being asked of the kernel again.
-    bool     overlap = false;
-    ShapeSet sourceFaces;
+    bool overlap = false, touching = false;
+    NCollection_DataMap<TopoDS_Shape, bool, Hasher> faceInSource;
     for (const auto& cell : partition.cells)
     {
       if (cell.dimension != 3)
@@ -1968,25 +1964,15 @@ Chosen choose(Partition& partition, const BooleanRequest& request, BooleanAttemp
       bool inSource = false, inTool = false;
       for (size_t o = 0; o < operands.size(); ++o)
         (operands[o].tool ? inTool : inSource) |= cell.in[o] != 0;
-      overlap |= inSource && inTool;
-      if (inSource && !inTool)
-        for (TopExp_Explorer it(cell.shape, TopAbs_FACE); it.More(); it.Next())
-          sourceFaces.Add(it.Current());
-    }
-    bool touching = false;
-    for (const auto& cell : partition.cells)
-    {
-      if (overlap || touching)
+      if (inSource && inTool)
+      {
+        overlap = true;
         break;
-      if (cell.dimension != 3)
-        continue;
-      bool inSource = false, inTool = false;
-      for (size_t o = 0; o < operands.size(); ++o)
-        (operands[o].tool ? inTool : inSource) |= cell.in[o] != 0;
-      if (!inTool || inSource)
-        continue;
-      for (TopExp_Explorer it(cell.shape, TopAbs_FACE); it.More() && !touching; it.Next())
-        touching = sourceFaces.Contains(it.Current());
+      }
+      // Opposite memberships at a shared face establish contact.
+      if (inSource || inTool)
+        for (TopExp_Explorer it(cell.shape, TopAbs_FACE); it.More() && !touching; it.Next())
+          touching = faceInSource.TryBound(it.Current(), inSource) != inSource;
     }
     if (!overlap && !touching)
     {
@@ -2004,7 +1990,6 @@ Chosen choose(Partition& partition, const BooleanRequest& request, BooleanAttemp
            "a side of a sheet is chosen with sheets as tools, from solids or sheets");
     const SheetFaces          sheets(partition);
     const Side                wanted = select == Select::Behind ? Side::Behind : Side::Front;
-    std::vector<TopoDS_Shape> kept;
     for (const auto& cell : partition.cells)
     {
       checkCancelled(request.operation, request.cancellable);
@@ -2032,18 +2017,16 @@ Chosen choose(Partition& partition, const BooleanRequest& request, BooleanAttemp
              "or its faces are not turned alike");
       if (side != wanted)
         continue;
-      kept.push_back(cell.shape);
       chosen.cells.push_back(cell.shape);
     }
     if (sourceDimension == 3)
     {
-      chosen.bodies = joined(kept, request);
-      chosen.merged = !kept.empty();
+      chosen.bodies = joined(chosen.cells, request);
+      chosen.merged = !chosen.cells.empty();
     }
     else
     {
-      const auto never = [](const TopoDS_Shape&) { return false; };
-      for (const auto& group : connected(kept, TopAbs_EDGE, never))
+      for (const auto& group : connected(chosen.cells, TopAbs_EDGE))
         chosen.bodies.push_back(sheetOf(group));
     }
     return chosen;
@@ -2133,27 +2116,19 @@ Chosen choose(Partition& partition, const BooleanRequest& request, BooleanAttemp
 
   // Where a sheet (a curve) is divided: along every edge (at every end) that a tool has or
   // that the sources did not have before, which is one that the fuse cut into them.
-  ShapeSet had;
-  for (const auto& operand : operands)
-  {
-    if (operand.tool)
-      continue;
-    for (const auto type : {TopAbs_EDGE, TopAbs_VERTEX})
-      for (TopExp_Explorer it(operand.original, type); it.More(); it.Next())
-        for (const auto& image : imagesOf(partition, it.Current()))
-          had.Add(image);
-  }
-  const auto wall = [&](const TopoDS_Shape& edge) {
-    if (!had.Contains(edge))
-      return true;
-    for (const auto& operand : operands)
-      if (operand.tool && operand.on.Contains(edge))
-        return true;
-    return false;
-  };
-  const auto never = [](const TopoDS_Shape&) { return false; };
+  ShapeSet joins;
   if (select == Select::Slice)
   {
+    for (const auto& operand : operands)
+      if (!operand.tool)
+        for (const auto type : {TopAbs_EDGE, TopAbs_VERTEX})
+          for (TopExp_Explorer it(operand.original, type); it.More(); it.Next())
+            for (const auto& image : imagesOf(partition, it.Current()))
+              joins.Add(image);
+    for (const auto& operand : operands)
+      if (operand.tool)
+        for (const auto& boundary : operand.on)
+          joins.RemoveKey(boundary);
     for (const auto& cell : cells[3])
       chosen.bodies.push_back(withoutInternals(cell));
   }
@@ -2169,11 +2144,10 @@ Chosen choose(Partition& partition, const BooleanRequest& request, BooleanAttemp
     chosen.bodies = joined(cells[3], request);
     chosen.merged = !cells[3].empty();
   }
-  const std::function<bool(const TopoDS_Shape&)> divides =
-    select == Select::Slice ? std::function<bool(const TopoDS_Shape&)>(wall) : never;
-  for (const auto& group : connected(cells[2], TopAbs_EDGE, divides))
+  const ShapeSet* sliceJoins = select == Select::Slice ? &joins : nullptr;
+  for (const auto& group : connected(cells[2], TopAbs_EDGE, sliceJoins))
     chosen.bodies.push_back(sheetOf(group));
-  for (const auto& group : connected(cells[1], TopAbs_VERTEX, divides))
+  for (const auto& group : connected(cells[1], TopAbs_VERTEX, sliceJoins))
     chosen.bodies.push_back(wireOf(group));
   return chosen;
 }
