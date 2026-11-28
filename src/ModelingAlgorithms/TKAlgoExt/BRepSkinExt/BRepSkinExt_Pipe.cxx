@@ -184,32 +184,26 @@ EvolutionData pipe(OcctKernel&                  kernel,
       place.SetDisplacement(first, frame);
       const TopoDS_Shape placed = BRepBuilderAPI_Transform(section, place, true).Shape();
       const LocalShape   path{kernel, store(kernel, spine)};
-      auto               sweep = [&](const TopoDS_Wire& wire, bool solid) {
-        const LocalShape    profile{kernel, store(kernel, wire)};
-        const EvolutionData swept =
-          o.twist == 0
-            ? sweepSection(kernel, profile.id, path.id, o.scale, o.corner, false, solid, tol)
-            : sweepFramed(kernel,
-                          profile.id,
-                          path.id,
-                          o.twist,
-                          o.scale,
-                          {},
-                          GuideMethod::Point,
-                          tol,
-                          solid);
-        return LocalShape{kernel, swept.resultId}.shape();
+      SweepOptions       settings;
+      settings.twist  = o.twist;
+      settings.scale  = o.scale;
+      settings.corner = o.corner;
+      auto swept      = [&](const TopoDS_Wire& wire, bool solid) {
+        const LocalShape profile{kernel, store(kernel, wire)};
+        settings.solid = solid;
+        return LocalShape{kernel, sweep(kernel, profile.id, path.id, settings, tol).resultId}
+          .shape();
       };
       if (placed.ShapeType() == TopAbs_WIRE)
-        results.Append(sweep(TopoDS::Wire(placed), false));
+        results.Append(swept(TopoDS::Wire(placed), false));
       for (TopExp_Explorer faces(placed, TopAbs_FACE); faces.More(); faces.Next())
       {
         const TopoDS_Face face  = TopoDS::Face(faces.Current());
         const TopoDS_Wire outer = BRepTools::OuterWire(face);
-        TopoDS_Shape      solid = sweep(outer, true);
+        TopoDS_Shape      solid = swept(outer, true);
         for (TopExp_Explorer wires(face, TopAbs_WIRE); wires.More(); wires.Next())
           if (!wires.Current().IsSame(outer))
-            solid = difference(solid, sweep(TopoDS::Wire(wires.Current()), true));
+            solid = difference(solid, swept(TopoDS::Wire(wires.Current()), true));
         solid = singleSolid(solid);
         if (solid.IsNull())
           fail("pipe", no_solution, "section did not sweep to a single solid");

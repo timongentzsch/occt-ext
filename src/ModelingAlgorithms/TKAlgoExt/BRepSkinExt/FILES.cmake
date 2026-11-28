@@ -10,6 +10,7 @@ set(OCCT_BRepSkinExt_FILES
   BRepSkinExt_Pipe.cxx
   BRepSkinExt_RingSections.cxx
   BRepSkinExt_RingSections.hxx
+  BRepSkinExt_Sweep.cxx
   BRepSkinExt_SweepFramed.cxx
   BRepSkinExt_SweepParallel.cxx
 )

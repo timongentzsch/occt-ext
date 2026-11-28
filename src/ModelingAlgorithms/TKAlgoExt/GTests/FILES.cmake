@@ -13,6 +13,7 @@ set(OCCT_TKAlgoExt_GTests_FILES
   BRepPatchExt_Test.cxx
   BRepSkinExt_GuideExtent_Test.cxx
   BRepSkinExt_Pipe_Test.cxx
+  BRepSkinExt_SweepSimplify_Test.cxx
   BRepSkinExt_Test.cxx
   BRepSkinExt_ConeNet_Test.cxx
   BRepSurfaceExt_Test.cxx

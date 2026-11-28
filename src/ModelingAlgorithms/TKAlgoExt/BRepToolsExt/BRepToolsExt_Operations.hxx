@@ -856,6 +856,25 @@ Standard_EXPORT EvolutionData pipe(OcctKernel&                  kernel,
                                    const PipeOptions&           options,
                                    double                       tolerance);
 
+//! Settings of a sweep. The twist is in radians; the scale is the size at the path's end.
+struct SweepOptions
+{
+  double                twist = 0, scale = 1;
+  SweepCorner           corner   = SweepCorner::Right;
+  bool                  parallel = false, solid = false;
+  bool                  simplify = false; //!< Spline faces that are flat become trimmed planes.
+  std::vector<uint32_t> guides;
+  GuideMethod           guideMethod = GuideMethod::Point;
+};
+
+//! A `profile` wire swept along a `path` wire: by sweepFramed with a twist or guides, else by
+//! sweepSection. See dox/extensions/operations/BRepSkinExt_Sweep.md.
+Standard_EXPORT EvolutionData sweep(OcctKernel&         kernel,
+                                    uint32_t            profile,
+                                    uint32_t            path,
+                                    const SweepOptions& options,
+                                    double              tolerance);
+
 //! A planar `profile` swept along `path`, scaled evenly to `scale` at its end; with `parallel`,
 //! the sections stay parallel to the profile. Fails on a profile that is not planar.
 Standard_EXPORT EvolutionData sweepSection(OcctKernel& kernel,
