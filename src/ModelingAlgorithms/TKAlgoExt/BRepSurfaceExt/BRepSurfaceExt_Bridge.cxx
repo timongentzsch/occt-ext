@@ -3,7 +3,7 @@
 
 #include <GeomAlgoExt_ModelTolerance.hxx>
 #include <BRepToolsExt_Checks.hxx>
-#include <BRepSurfaceExt_Tools.hxx>
+#include <BRepSurfaceExt_Bridge.hxx>
 #include <GeomAPI_Interpolate.hxx>
 #include <Geom_BSplineCurve.hxx>
 #include <NCollection_HArray1.hxx>
@@ -95,6 +95,18 @@ EvolutionData bridgeSurface(OcctKernel& k,
   }
   auto a = surfacing::boundaryOf(k, op, firstEdge, firstFace),
        b = surfacing::boundaryOf(k, op, secondEdge, secondFace);
+  return stored(k, surfacing::bridgeFace(op, a, b, orderA, orderB, tensionA, tensionB, tolerance));
+}
+
+TopoDS_Face surfacing::bridgeFace(const char* op,
+                                  Boundary    a,
+                                  Boundary    b,
+                                  int         orderA,
+                                  int         orderB,
+                                  double      tensionA,
+                                  double      tensionB,
+                                  double      tolerance)
+{
   if (a.edge.IsSame(b.edge) || a.point(0).Distance(a.point(1)) < BRepExt::tolerance::length
       || b.point(0).Distance(b.point(1)) < BRepExt::tolerance::length)
     fail(op, unsupported_geometry, "two distinct open boundary edges are required");
@@ -168,7 +180,7 @@ EvolutionData bridgeSurface(OcctKernel& k,
     auto       made =
       surfacing::makeFace(op, surface, tolerance, normal < 0 ? TopAbs_REVERSED : TopAbs_FORWARD);
     surfacing::measure(op, made, targets, tolerance);
-    return stored(k, made);
+    return made;
   }
 }
 } // namespace BRepExt
