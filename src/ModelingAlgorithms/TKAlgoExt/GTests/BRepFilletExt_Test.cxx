@@ -292,6 +292,32 @@ TEST(BRepFilletExt, ChamferOfRoundedCapStopsOrFollowsItsRim)
 }
 
 
+TEST(BRepFilletExt, IsolatedChamferStopsNormalToAnEdgeWithSlopingEnds)
+{
+  const double width = 5, depth = 7, height = 4, d = 1.2;
+  for (const double slope : {-.6, .35})
+  {
+    BRepBuilderAPI_MakePolygon outline(gp_Pnt(0, 0, 0),
+                                       gp_Pnt(width, 0, slope * width),
+                                       gp_Pnt(width, depth, slope * width),
+                                       gp_Pnt(0, depth, 0),
+                                       true);
+    const auto body = BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(outline.Wire()).Face(),
+                                             gp_Vec(0, 0, height)).Shape();
+    const auto edge = uprightAtFarCorner(body, 0, 0);
+    ASSERT_FALSE(edge.IsNull());
+    const auto result = BRepExt::chamfer(session(), BRepExt::store(session(), body),
+                                         {BRepExt::store(session(), edge)}, d, d, 0, {},
+                                         BRepExt::failureHashBound, 0, false);
+    const auto& made = BRepExt::get(session(), result.resultId);
+    // Normal ends bound the wedge to [0, height]. Its overlap with the body at x has
+    // height - |slope| x, and the triangle's centroid is at x = d / 3.
+    const double removed = .5 * d * d * (height - std::abs(slope) * d / 3);
+    EXPECT_TRUE(BRepExt::invalidity(made).empty());
+    EXPECT_NEAR(volume(body) - volume(made), removed, 1e-8);
+  }
+}
+
 TEST(BRepFilletExt, IsolatedDistanceAngleChamferOfAnObliquePrism)
 {
   const double side = 8., height = 4., setback = .7, angle = .53;

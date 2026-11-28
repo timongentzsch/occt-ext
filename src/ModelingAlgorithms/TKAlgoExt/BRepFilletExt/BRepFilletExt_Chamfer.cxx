@@ -8,6 +8,7 @@
 #include <BRepAlgoExt_FaceBlend.hxx>
 #include <BRepFilletExt_BlendChecks.hxx>
 #include <optional>
+#include <string>
 #include <algorithm>
 #include <BRepFilletExt_Untouched.hxx>
 #include <BRepToolsExt_History.hxx>
@@ -252,9 +253,8 @@ EvolutionData chamfer(OcctKernel&                  kernel,
                       double                       angle,
                       bool                         propagate)
 {
-  const char*   op = "chamfer";
-  BooleanResult faced;
-  const auto&   shape = get(kernel, shapeId);
+  const char* op = "chamfer";
+  const auto& shape = get(kernel, shapeId);
   if (!std::isfinite(distance1) || !std::isfinite(distance2) || distance1 <= 0 || distance2 <= 0
       || !std::isfinite(angle) || angle < 0 || angle >= M_PI / 2)
     fail(op, invalid_input, "chamfer distances must be positive");
@@ -276,7 +276,8 @@ EvolutionData chamfer(OcctKernel&                  kernel,
          FailureKind::TangentEdge);
   if (!propagate && edges.size() != 1)
     fail(op, unsupported_geometry, "isolated chamfer requires one selected edge");
-  if (propagate && distance1 == distance2 && angle == 0 && !referenceId)
+  const bool symmetric = distance1 == distance2 && angle == 0 && !referenceId;
+  if (propagate && symmetric)
     edges = blendContours<BRepFilletAPI_MakeChamfer>(shape, edges);
   std::vector<std::pair<TopoDS_Face, TopoDS_Face>> supports;
   for (const auto& selected : edges)
@@ -306,37 +307,8 @@ EvolutionData chamfer(OcctKernel&                  kernel,
                            angle,
                            hashes,
                            bound);
-  // The bevel of a flat face's whole outline against walls square to it, also past the
-  // tightest bend of the outline (BRepFilletExt_BlendFace.cxx): where OpenCascade's builder cannot.
-  // Sets `vanished` where nothing of the face would be left.
-  BRepFilletAPI_MakeChamfer maker(shape);
-  bool                      vanished = false, wrongSetbacks = false, nativeFailed = false;
-  std::optional<Failure>    faceRefusal, nativeRefusal;
-  const auto                byFace = [&]() -> bool {
-    if (distance1 != distance2 || angle > 0 || referenceId)
-      return false;
-    try
-    {
-      // The whole runs of the chosen edges, as the builder has found them.
-      ShapeSet selectedRuns;
-      for (const auto& edge : edges)
-        selectedRuns.Add(edge);
-      for (int contour = 1; contour <= maker.NbContours(); ++contour)
-        for (int i = 1; i <= maker.NbEdges(contour); ++i)
-          selectedRuns.Add(maker.Edge(contour, i));
-      std::vector<TopoDS_Shape> runs;
-      for (int i = 1; i <= selectedRuns.Extent(); ++i)
-        runs.push_back(selectedRuns(i));
-      faced = faceBlend(op, shape, runs, distance1, true);
-      return true;
-    }
-    catch (const Failure& refused)
-    {
-      faceRefusal = refused;
-      vanished    = refused.kind == FailureKind::CapConsumed;
-      return false;
-    }
-  };
+  BRepFilletAPI_MakeChamfer  maker(shape);
+  std::optional<std::string> nativeError;
   for (size_t i = 0; i < edges.size(); ++i)
   {
     try
@@ -348,20 +320,13 @@ EvolutionData chamfer(OcctKernel&                  kernel,
     }
     catch (const Standard_Failure& error)
     {
-      nativeFailed = true;
-      nativeRefusal.emplace(op,
-                            no_solution,
-                            std::string("OCCT chamfer: ") + error.what(),
-                            std::vector<int>{},
-                            "CONSTRUCTION_FAILED",
-                            FailureKind::NativeBuilder);
+      nativeError = std::string("OCCT chamfer: ") + error.what();
     }
   }
-  // The chamfer walker mismeasures the setback when a planar cap contour
-  // changes from an extrusion wall to a B-spline support (the surface made by
-  // rounding two spline walls). BRepCheck still accepts that wrong geometry.
-  // Inspect the complete propagated contour, not just the user's seed edge.
-  for (int contour = 1; contour <= maker.NbContours(); ++contour)
+  // The walker can return a valid solid with the wrong setback where a propagated
+  // planar cap contour changes from an extrusion to a spline wall.
+  bool mixedWalls = false;
+  for (int contour = 1; !mixedWalls && contour <= maker.NbContours(); ++contour)
   {
     bool extrusion = false, spline = false;
     for (int i = 1; i <= maker.NbEdges(contour); ++i)
@@ -376,54 +341,64 @@ EvolutionData chamfer(OcctKernel&                  kernel,
       extrusion |= side == GeomAbs_SurfaceOfExtrusion;
       spline |= side == GeomAbs_BSplineSurface;
     }
-    if (extrusion && spline && byFace())
+    mixedWalls = extrusion && spline;
+  }
+  bool wrongSetbacks = false;
+  if (!mixedWalls && !nativeError)
+  {
+    try
+    {
+      maker.Build();
+      if (maker.IsDone() && BRepExt::invalidity(maker.Shape(), shape).empty())
+      {
+        wrongSetbacks =
+          angle == 0
+          && !chamferHasSetbacks(adjacency, maker, distance1, distance2,
+                                 referenceId ? get(kernel, referenceId) : TopoDS_Shape());
+        if (!wrongSetbacks)
+        {
+          FaceHistory history(op, hashes, bound);
+          history.collect(maker, shape);
+          return history.finish(store(kernel, solidIfSingle(maker.Shape())));
+        }
+      }
+    }
+    catch (const Standard_Failure& error)
+    {
+      nativeError = std::string("OCCT chamfer: ") + error.what();
+    }
+  }
+  std::optional<Failure> faceRefusal;
+  if (symmetric)
+  {
+    // A full cap can still be bevelled beyond the tightest bend of its outline.
+    BooleanResult faced;
+    try
+    {
+      ShapeSet runs;
+      for (const auto& edge : edges)
+        runs.Add(edge);
+      for (int contour = 1; contour <= maker.NbContours(); ++contour)
+        for (int i = 1; i <= maker.NbEdges(contour); ++i)
+          runs.Add(maker.Edge(contour, i));
+      faced = faceBlend(op, shape, {runs.begin(), runs.end()}, distance1, true);
+    }
+    catch (const Failure& refused)
+    {
+      faceRefusal = refused;
+    }
+    if (!faceRefusal)
     {
       FaceHistory history(op, hashes, bound);
       history.collect(faced, shape);
       return history.finish(store(kernel, faced.shape));
     }
-    if (extrusion && spline)
-      fail(op,
-           unsupported_geometry,
-           "chamfer across an extrusion/B-spline support transition is unsupported: "
-           "OCCT does not preserve the requested setback");
   }
-  try
-  {
-    if (!nativeFailed)
-      maker.Build();
-    if (!nativeFailed && maker.IsDone() && BRepExt::invalidity(maker.Shape(), shape).empty())
-    {
-      wrongSetbacks =
-        angle == 0
-        && !chamferHasSetbacks(adjacency,
-                               maker,
-                               distance1,
-                               distance2,
-                               referenceId ? get(kernel, referenceId) : TopoDS_Shape());
-      if (!wrongSetbacks)
-      {
-        FaceHistory history(op, hashes, bound);
-        history.collect(maker, shape);
-        return history.finish(store(kernel, solidIfSingle(maker.Shape())));
-      }
-    }
-  }
-  catch (const Standard_Failure& error)
-  {
-    nativeRefusal.emplace(op,
-                          no_solution,
-                          std::string("OCCT chamfer: ") + error.what(),
-                          std::vector<int>{},
-                          "CONSTRUCTION_FAILED",
-                          FailureKind::NativeBuilder);
-  }
-  if (byFace())
-  {
-    FaceHistory history(op, hashes, bound);
-    history.collect(faced, shape);
-    return history.finish(store(kernel, faced.shape));
-  }
+  if (mixedWalls)
+    fail(op,
+         unsupported_geometry,
+         "chamfer across an extrusion/B-spline support transition is unsupported: "
+         "OCCT does not preserve the requested setback");
   if (wrongSetbacks)
     fail(op,
          no_solution,
@@ -431,25 +406,14 @@ EvolutionData chamfer(OcctKernel&                  kernel,
            + (faceRefusal
                 ? faceRefusal->message
                 : std::string("the face bevel does not support these distances or reference")));
-  if (vanished)
-    fail(op, no_solution, "requested distance consumes the planar cap: top face vanishes");
-  if (angle == 0 && distance1 == distance2 && blendConsumesPrismCap(shape, edges, distance1))
+  if ((faceRefusal && faceRefusal->kind == FailureKind::CapConsumed)
+      || (angle == 0 && distance1 == distance2 && blendConsumesPrismCap(shape, edges, distance1)))
     fail(op, no_solution, "requested distance consumes the planar cap: top face vanishes");
   if (angle > 0)
-  {
-    if (nativeRefusal)
-      fail(op, no_solution, nativeRefusal->message, edges, FailureKind::NativeBuilder);
-    fail(op,
-         no_solution,
-         "distance-angle chamfer builder failed",
-         edges,
-         FailureKind::NativeBuilder);
-  }
-  // Face-consuming chamfers of convex polyhedra are intersections of half
-  // spaces. OCCT's blend builder rejects a vanishing support face; its boolean
-  // builder can remove it. Restrict the fallback to convex planar polyhedra: an
-  // infinite bevel plane is incorrect on concave bodies or curved faces. Check
-  // every face against every vertex.
+    fail(op, no_solution, nativeError.value_or("distance-angle chamfer builder failed"),
+         edges, FailureKind::NativeBuilder);
+  // An infinite bevel plane can remove a vanishing face on a convex polyhedron.
+  // On a concave body it could also cut a remote part of the solid.
   for (TopExp_Explorer f(shape, TopAbs_FACE); f.More(); f.Next())
   {
     const auto          face = TopoDS::Face(f.Current());
@@ -494,10 +458,7 @@ EvolutionData chamfer(OcctKernel&                  kernel,
   history.collect(cut, shape);
   return history.finish(store(kernel, solidIfSingle(cut.Shape())));
 }
-} // namespace BRepExt
 
-namespace BRepExt
-{
 EvolutionData clipPlane(OcctKernel&             kernel,
                         uint32_t                shapeId,
                         Vec3                    origin,
