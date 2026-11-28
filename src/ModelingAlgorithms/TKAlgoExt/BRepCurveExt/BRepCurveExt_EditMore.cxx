@@ -2,20 +2,17 @@
 // SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
 
 #include <GeomAlgoExt_ModelTolerance.hxx>
-#include <BRepAlgoExt_Tolerance.hxx>
-#include <BRepToolsExt_GeomUtil.hxx>
+#include <BRepAlgoExt_Geometry.hxx>
 #include <BRepToolsExt_Checks.hxx>
 #include <BRepSurfaceExt_DeformUvn.hxx>
 #include <BRepToolsExt_Operations.hxx>
 #include <BRepAdaptor_CompCurve.hxx>
 #include <BRepAdaptor_Curve.hxx>
-#include <BRepAdaptor_Surface.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
-#include <BRepTools.hxx>
 #include <BRepTools_WireExplorer.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
@@ -27,9 +24,7 @@
 #include <GeomConvert_CompCurveToBSplineCurve.hxx>
 #include <GeomProjLib.hxx>
 #include <Geom_Plane.hxx>
-#include <GeomConvert.hxx>
 #include <Geom_BSplineCurve.hxx>
-#include <Geom_Surface.hxx>
 #include <Geom_TrimmedCurve.hxx>
 #include <IntCurvesFace_ShapeIntersector.hxx>
 #include <NCollection_Array1.hxx>
@@ -43,7 +38,6 @@
 #include <algorithm>
 #include <cmath>
 #include <gp_Lin.hxx>
-#include <gp_Pln.hxx>
 #include <vector>
 
 // More of the curve tools: Deform with heights (Scale N, Offset N, Mirror, Normal), Rebuild
@@ -81,7 +75,6 @@ EvolutionData deformCurveUVN(OcctKernel& kernel,
   const auto reference = TopoDS::Face(get(kernel, referenceId)),
              target    = TopoDS::Face(get(kernel, targetId));
   const DeformUVN map(op, reference, target, scale, offset, swapUV, mirror, flipNormal);
-  auto            mapped = [&](const gp_Pnt& point) { return map.point(point); };
   // Each edge becomes one spline. Where the edge's own curve is smooth (between the places
   // where it is less than twice differentiable) the carried curve is a spline of degree 5
   // with the edge's own parameters. Its knots are the edge's knots, three times each, so
@@ -97,7 +90,7 @@ EvolutionData deformCurveUVN(OcctKernel& kernel,
   {
     BRepAdaptor_Curve          curve(it.Current());
     const bool                 back    = it.Current().Orientation() == TopAbs_REVERSED;
-    auto                       carried = [&](double t) { return mapped(curve.Value(t)); };
+    auto                       carried = [&](double t) { return map.point(curve.Value(t)); };
     NCollection_Array1<double> smooth(1, curve.NbIntervals(GeomAbs_C2) + 1),
       spans(1, curve.NbIntervals(GeomAbs_CN) + 1);
     curve.Intervals(smooth, GeomAbs_C2);
@@ -260,7 +253,7 @@ EvolutionData rebuildCurveWeighted(OcctKernel& kernel,
     at[row] = source.Value(first + (last - first) * row / samples).XYZ();
   // Normal equations over the inner control points; the two ends are known.
   const int                        n = count - 2;
-  std::vector<std::vector<double>> m(std::max(n, 0), std::vector<double>(n + 3, 0.0));
+  std::vector<std::vector<double>> m(n, std::vector<double>(n + 3, 0.0));
   const gp_XYZ                     start = at.front(), end = at.back();
   const double near = weight / (samples + 1), smooth = (1 - weight) / std::max(1, count - 2);
   auto         known = [&](int col) { return col == 0 ? start : end; };

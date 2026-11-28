@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
 
 #include <BRepToolsExt_Operations.hxx>
-#include <BRepToolsExt_GeomUtil.hxx>
+#include <GeomAlgoExt_Coordinates.hxx>
 #include <BRepToolsExt_Checks.hxx>
 
 #include <BRepAdaptor_Curve.hxx>

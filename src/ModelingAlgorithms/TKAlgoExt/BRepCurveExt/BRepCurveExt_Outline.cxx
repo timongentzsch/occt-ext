@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
 
 #include <GeomAlgoExt_ModelTolerance.hxx>
-#include <BRepAlgoExt_Tolerance.hxx>
 #include <BRepToolsExt_Checks.hxx>
 #include <BRepToolsExt_Operations.hxx>
 #include <BRepAdaptor_Surface.hxx>
@@ -24,7 +23,6 @@
 #include <Geom_Line.hxx>
 #include <Geom_Surface.hxx>
 #include <Geom_SurfaceOfRevolution.hxx>
-#include <Geom_BSplineSurface.hxx>
 #include <IntCurvesFace_Intersector.hxx>
 #include <NCollection_HArray1.hxx>
 #include <NCollection_IndexedMap.hxx>
@@ -32,7 +30,6 @@
 #include <ShapeAnalysis_Surface.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
-#include <TopLoc_Location.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
@@ -47,9 +44,9 @@
 #include <gp_Sphere.hxx>
 #include <gp_Torus.hxx>
 #include <gp_Trsf.hxx>
+#include <limits>
 #include <map>
 #include <memory>
-#include <set>
 #include <vector>
 
 // The outline of a body seen along a direction: the boundary of its shadow. It is worked out
@@ -732,7 +729,7 @@ struct Scene
     const Candidate& c    = candidates[index];
     const auto       next = std::upper_bound(c.events.begin(), c.events.end(), t);
     const long k = std::clamp(long(next - c.events.begin()) - 1, 0L, long(c.state.size()) - 1);
-    return !c.state.empty() && c.state[size_t(k)] != 0;
+    return c.state[size_t(k)] != 0;
   }
 
   // Whether another kept stretch with the same image, nearer the eye (or, at the same
@@ -1080,13 +1077,13 @@ struct OnSurface
 // within `len.traced` of the surface and of the place where the surface turns away from the eye.
 // `between` gives a point of the silhouette between two given ones.
 Handle(Geom_Curve) fitted(
-  const char*                                                                               op,
-  std::vector<OnSurface>                                                                    points,
-  bool                                                                                      closed,
-  const Facing&                                                                             facing,
-  const Handle(ShapeAnalysis_Surface)&                                                      project,
-  const Lengths&                                                                            len,
-  const std::function<bool(const OnSurface&, const OnSurface&, const gp_Pnt&, OnSurface&)>& between)
+  const char*                                                                op,
+  std::vector<OnSurface>                                                     points,
+  bool                                                                       closed,
+  const Facing&                                                              facing,
+  const Handle(ShapeAnalysis_Surface)&                                       project,
+  const Lengths&                                                             len,
+  const std::function<bool(const OnSurface&, const OnSurface&, OnSurface&)>& between)
 {
   const auto&  surface = facing.surface;
   const double hu = 1e-6 * (facing.u2 - facing.u1), hv = 1e-6 * (facing.v2 - facing.v1);
@@ -1162,10 +1159,8 @@ Handle(Geom_Curve) fitted(
     {
       const OnSurface &from = points[size_t(i)], &to = points[size_t((i + 1) % count)];
       finer.push_back(from);
-      const double t    = (knots->Value(i + 1) + (i + 1 < count ? knots->Value(i + 2) : along)) / 2;
-      const gp_Pnt p    = curve->Value(t);
+      const double first = knots->Value(i + 1), last = knots->Value(i + 2);
       double       away = 0;
-      const double first = knots->Value(i + 1), last = i + 1 < count ? knots->Value(i + 2) : along;
       for (const double share : {0.25, 0.5, 0.75})
       {
         const gp_Pnt2d uv =
@@ -1175,7 +1170,7 @@ Handle(Geom_Curve) fitted(
       if (away <= len.traced)
         continue;
       OnSurface middle;
-      if (!between(from, to, p, middle)
+      if (!between(from, to, middle)
           || middle.p.Distance(from.p) <= BRepExt::tolerance::exactLength * len.span
           || middle.p.Distance(to.p) <= BRepExt::tolerance::exactLength * len.span)
       {
@@ -1368,7 +1363,7 @@ void trace(const char*                          op,
     // A point of the silhouette between two others: from the middle of their parameters,
     // down the slope of the facing to where it is nought.
     const double hu = 1e-6 * (u2 - u1), hv = 1e-6 * (v2 - v1);
-    auto between = [&](const OnSurface& a, const OnSurface& b, const gp_Pnt&, OnSurface& found) {
+    auto between = [&](const OnSurface& a, const OnSurface& b, OnSurface& found) {
       double bu = b.u, bv = b.v;
       if (surface->IsUPeriodic())
         bu = a.u + std::remainder(b.u - a.u, surface->UPeriod());
@@ -1410,7 +1405,7 @@ void trace(const char*                          op,
     std::map<int, bool> used;
     auto                walk = [&](int start, bool closed) {
       std::vector<OnSurface> points;
-      int                    current = start, previous = -1;
+      int                    current = start;
       while (true)
       {
         used[current]     = true;
@@ -1418,12 +1413,11 @@ void trace(const char*                          op,
         points.push_back({surface->Value(uv.X(), uv.Y()), uv.X(), uv.Y()});
         int forward = -1;
         for (const int candidate : next[current])
-          if (candidate != previous && !used[candidate])
+          if (!used[candidate])
             forward = candidate;
         if (forward < 0)
           break;
-        previous = current;
-        current  = forward;
+        current = forward;
       }
       const auto curve = fitted(op, points, closed, facing, project, len, between);
       if (!curve.IsNull())
@@ -1575,7 +1569,7 @@ void silhouettes(const char*                         op,
             ++i;
         }
         auto between =
-          [&](const OnSurface& a, const OnSurface& b, const gp_Pnt&, OnSurface& found) {
+          [&](const OnSurface& a, const OnSurface& b, OnSurface& found) {
             const double to = b.u > a.u ? b.u : b.u + 2 * M_PI;
             found           = pointAt((a.u + to) / 2);
             found.u         = std::fmod(found.u, 2 * M_PI);
@@ -1667,8 +1661,6 @@ EvolutionData outline(OcctKernel& kernel,
                         gp_Vec(axes.Direction())};
   scene.len          = Lengths(workingSpan);
   const Lengths& len = scene.len;
-  if (!(len.span > 0))
-    fail(op, invalid_input, "the body has no size");
   auto finish = [&](const TopoDS_Shape& result) {
     const TopoDS_Shape back = BRepBuilderAPI_Transform(result, home, true).Shape();
     if (!BRepCheck_Analyzer(back).IsValid())

@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
 
 #include <GeomAlgoExt_ModelTolerance.hxx>
-#include <BRepAlgoExt_Tolerance.hxx>
 #include <BRepToolsExt_GeomUtil.hxx>
 #include <BRepToolsExt_Checks.hxx>
 #include <BRepToolsExt_Operations.hxx>
@@ -18,7 +17,6 @@
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepClass_FaceClassifier.hxx>
-#include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepGProp.hxx>
 #include <BRepOffsetAPI_MakeOffset.hxx>
 #include <BRepTools.hxx>
@@ -32,7 +30,6 @@
 #include <GCPnts_TangentialDeflection.hxx>
 #include <GProp_GProps.hxx>
 #include <Geom2dAPI_InterCurveCurve.hxx>
-#include <Geom2d_TrimmedCurve.hxx>
 #include <GeomAPI.hxx>
 #include <GeomAdaptor_Curve.hxx>
 #include <Geom_BSplineCurve.hxx>
@@ -908,7 +905,7 @@ static EvolutionData offsetCurveSeen(const char* op,
     fail(op, unsupported_geometry, "the curve is not planar");
   const gp_Pln plane = found.Plane()->Pln();
   auto         wires = offsetWires(op, wire, wire, plane, open, distance * factor, gap);
-  if (open && !wires.empty())
+  if (open)
   {
     gp_Vec       normal(plane.Axis().Direction());
     const gp_Vec given(up.x, up.y, up.z);
