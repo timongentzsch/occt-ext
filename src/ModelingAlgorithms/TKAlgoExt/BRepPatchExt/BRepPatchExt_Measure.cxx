@@ -5,6 +5,7 @@
 // reads them, inside its loop, and once its face is sewn.
 
 #include <BRepPatchExt_Fill.hxx>
+#include <GeomAlgoExt_Bernstein.hxx>
 #include <GeomAlgoExt_ModelTolerance.hxx>
 
 #include <GeomAlgoExt_Cancel.hxx>
@@ -612,15 +613,6 @@ bool convexPlanarFace(const TopoDS_Face& face)
   return convexPlane;
 }
 
-//! The binomial coefficient n over k, as a double.
-double choose(int n, int k)
-{
-  double c = 1;
-  for (int i = 1; i <= k; ++i)
-    c *= double(n - i + 1) / i;
-  return c;
-}
-
 //! A guide as a B-spline over its own stretch, approximated where it is no polynomial curve;
 //! `approximation` gets the error of that.
 Handle(Geom_BSplineCurve) guideSpline(const Side& guide, const Asked& asked, double& approximation)
@@ -893,6 +885,7 @@ bool TrimmedWitness::polynomialCover(const Handle(Geom_BSplineCurve)& part,
                    (v0 - vs[iv]) / (vs[iv + 1] - vs[iv]),
                    (v1 - vs[iv]) / (vs[iv + 1] - vs[iv]));
     const int                  p = patch->UDegree(), q = patch->VDegree(), degree = p + q;
+    using GeomAlgoExt::choose;
     NCollection_Array1<gp_Pnt> poles(1, degree + 1);
     for (int k = 0; k <= degree; ++k)
     {

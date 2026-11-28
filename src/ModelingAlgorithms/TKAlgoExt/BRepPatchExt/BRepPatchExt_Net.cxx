@@ -5,6 +5,7 @@
 // its net.
 
 #include <BRepPatchExt_Fill.hxx>
+#include <GeomAlgoExt_Bernstein.hxx>
 
 #include <math_Gauss.hxx>
 #include <math_Matrix.hxx>
@@ -413,12 +414,7 @@ bool polynomialHeight(const Asked& asked, const Frame& frame, SplineNet& net, bo
       out.push_back(uv.SquareModulus());
     return out;
   };
-  const auto choose = [](int n, int k) {
-    double value = 1;
-    for (int j = 1; j <= k; ++j)
-      value *= static_cast<double>(n - j + 1) / j;
-    return value;
-  };
+  using GeomAlgoExt::choose;
   const auto powers = [&](const std::vector<double>& knots, int degree, int i) {
     std::array<double, 6> out{1, 0, 0, 0, 0, 0};
     for (int j = 1; j <= degree; ++j)
