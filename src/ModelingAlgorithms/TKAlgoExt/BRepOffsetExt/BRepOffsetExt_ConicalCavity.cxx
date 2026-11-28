@@ -105,8 +105,8 @@ std::optional<ConeCavity> clippedConeCavity(const TopoDS_Shape&              sol
       || std::abs(wide.radius - slope * height - narrow.radius) > Precision::Confusion())
     return std::nullopt;
 
-  // Along the axis from the wider disk, the inner radius is
-  // R - slope*z - wall*sqrt(1 + slope^2). The physical cavity ends at radius zero.
+  // Fork dc0596466b translated the meridian by its unit normal: the inner radius
+  // is R - slope*z - wall*sqrt(1 + slope^2) and its positive branch ends at zero.
   const double apex = (wide.radius - wall * std::hypot(1.0, slope)) / slope;
   const double top  = height - (!narrow.cap.IsNull() && !narrow.open ? wall : 0);
   if (apex > top || !BRepCheck_Analyzer(solid).IsValid())

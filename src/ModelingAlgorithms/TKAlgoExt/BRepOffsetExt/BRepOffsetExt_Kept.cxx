@@ -1,39 +1,11 @@
 // Copyright (c) 2026 Timon Gentzsch
 // SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
 
-// The offset that keeps the topology: each face on its own offset surface, each edge and vertex
-// where those surfaces meet. That is the intersection join.
-//
-// Faces. BRepOffset::Surface gives the offset of a surface in the surface's own parameters: a plane
-// is translated, a cylinder, sphere, torus or cone keeps its axes and (u, v), anything else is a
-// Geom_OffsetSurface of the same (u, v). So a point (u, v) of a face goes to (u, v) of its offset.
-//
-// Edges. Where two faces are tangent along an edge and move by the same distance, they meet along
-// the offset of the edge: at a point c of it both have the normal n, so c + d n is on both offset
-// surfaces, with the normal n on both. The edge's curves on the two faces stay as they are; this
-// is measured, not assumed (`kinds`): the two faces' points of each parameter of the edge must
-// agree within the tolerance after the move. Everywhere else (a sharp edge, or a face moved beside
-// one that stays) the new edge is where the two surfaces cross. It is found section by section: in
-// the plane through the point c(t) of the old edge normal to it, the point on both surfaces, by
-// Newton's method on the two surfaces' parameters from the old edge's curves on them. The new
-// edge keeps the old edge's parameter t, its curves are interpolated through the sections, and
-// the sections are doubled until the curves between two of them are within a tenth of the
-// tolerance of the section there.
-//
-// Vertices. A vertex is on every face around it. Where one of its edges keeps its curves on its
-// faces (a tangent edge, a seam, an edge between two faces that stay), the vertex is where that
-// curve, on the moved faces, meets another face around the vertex, the one it crosses most
-// steeply; where the edge has no such face, the vertex goes with the edge. Else it is where three
-// of its faces cross, the three whose normals are furthest from a common plane. Either way it must
-// then lie on all its faces, or the move would change the topology there (four planes of a
-// pyramid's apex, a face that shrinks to nothing).
-//
-// Certificate, apart from how the result was built: a valid solid; points inside each face at the
-// distance from its source surface, on the side moved to; points along each edge at their
-// distances from both faces' sources; the faces clear of each other; the volume grown by a move
-// outwards and shrunk by one inwards; and where every face moves, nothing nearer the body than the
-// distance. Each distance is to the unbounded surface (Newton on the foot point), as a face that
-// was extended to meet its neighbours lies beyond its old bounds.
+// Equally shifted tangent faces share c + d*n along their edge. A sharp edge lies
+// on both offset carriers. Fork a1c2d87d1a derived its parameters by intersecting
+// those carriers with the planes normal to the original edge, one parameter at a time.
+// Reconstructed faces may extend past the old trims, so their signed distances
+// are measured against the original unbounded supports.
 
 #include <BRepOffsetExt_Kept.hxx>
 #include <BRepOffsetExt_CreasedSurface.hxx>

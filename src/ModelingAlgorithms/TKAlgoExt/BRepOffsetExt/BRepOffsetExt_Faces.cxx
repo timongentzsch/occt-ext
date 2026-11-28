@@ -1,36 +1,10 @@
 // Copyright (c) 2026 Timon Gentzsch
 // SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
 
-// offsetFaces: push-pull.
-//
-// Four ways, in this order:
-//
-// 0. Where every face moves: each on its own offset surface, the topology kept
-//    (BRepOffsetExt_Kept.cxx), certified apart from how it was built. It would take any set of
-//    faces with no tangent neighbour that stays, but a move of some faces keeps the first way:
-//    after it the incremental display mesh of a later Boolean differed from a fresh one (fuzz
-//    seeds 32 and 43 of incremental-mesh-equivalence), for a cause not yet found.
-// 1. BRepOffset_MakeOffset with a global offset of zero, a per-face offset (SetOffsetOnFace)
-//    on the moved faces and GeomAbs_Intersection joins, which makes the unmoved neighbours
-//    extend or trim to the moved faces. It is the engine of BRepOffsetAPI_MakeThickSolid, used
-//    directly because the API class has no per-face offsets. It keeps the topology: a move
-//    that removes a face or opens a hole makes it return no shape. And it returns
-//    plausible-looking wrong solids in three situations, so each is checked:
-//      - a moved face is tangent to a face that does not move with it (never tried),
-//      - a concave face is offset past its centre of curvature and comes out inverted,
-//      - a face travels past the far side of the body and the result intersects itself.
-//    Measured on the same cases: a non-zero global offset with zero set on the other faces
-//    hangs on a plain box, and GeomAbs_Arc joins fail with "command not done".
-// 2. The exact reconstructions of BRepOffsetExt_Reconstruct.hxx for a few analytic cases.
-// 3. The swept solid and a Boolean (BRepOffsetExt_Faces.cxx), which is what moves a face that is
-// tangent
-//    to a neighbour and what takes a move through any change of topology.
-//
-// Grow, for a face that is pulled out to a wall that faces the
-// same way: None goes on past the wall by itself; Fixed stops where the face is flush with the
-// wall; Moving goes on from there with the wall, the two as one face.
-//
-// A face of a sheet is moved by the first way alone.
+// The kept-support solver is tried first only when every face moves. For a subset,
+// incremental meshing after a later Boolean differed from a fresh mesh (seeds 32 and 43).
+// The stock engine needs a zero global offset and per-face intersection joins:
+// the converse hangs on a box, and arc joins fail there.
 
 #include <GeomAlgoExt_Cancel.hxx>
 #include <BRepToolsExt_Checks.hxx>

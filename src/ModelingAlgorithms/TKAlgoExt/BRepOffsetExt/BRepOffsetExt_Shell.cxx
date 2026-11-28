@@ -1,27 +1,9 @@
 // Copyright (c) 2026 Timon Gentzsch
 // SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
 
-// A solid hollowed to a wall, with faces of it removed to open it.
-//
-// Where no face vanishes OpenCascade's own shell (BRepOffsetAPI_MakeThickSolid) is tried
-// first. It cannot remove a blend whose radius the wall reaches, nor open a face that is
-// tangent to its neighbours. Then, and where it returns something that does not hold:
-//
-//   1. the faces that the wall makes vanish are removed from a working copy
-//   (BRepOffsetExt_Solid.cxx);
-//   2. the copy is offset inwards, with the faces to open moved a little outwards instead, so
-//      that the walls beside an opening run on through it; where an opening is tangent to
-//      its neighbours they cannot run on, and the copy is offset as a whole and a prism of
-//      the opening's own image stands in for it;
-//   3. that body is subtracted from the ORIGINAL, whose outer blends therefore stay, and since
-//      it stands out of the faces to open, what is left of those is the rim of the opening.
-//
-// Local (hollow every face but those that border
-// no opening): only the faces round the openings get a wall. The others are removed from the
-// working copy first and the faces round the openings extended to close it, so that the inside
-// is that of the walls round the openings alone, subtracted from the original: what lies behind
-// the other faces stays solid, a pocket there that reaches the inside opens into it. Where the
-// faces round the openings cannot close it, nothing is made.
+// Keep the original exterior when a blend disappears from the inset. At a
+// tangent opening the neighbouring walls cannot extend through its original
+// face, so the opening's inset face is carried through the wall instead.
 
 #include <BRepOffsetExt_Solid.hxx>
 #include <GeomAlgoExt_Cancel.hxx>
@@ -52,7 +34,6 @@ namespace
 
 const char* const op = "shell";
 
-//! OpenCascade's shell, if what it returns holds.
 std::optional<EvolutionData> quickShell(OcctKernel&                      kernel,
                                         const TopoDS_Shape&              source,
                                         const std::vector<TopoDS_Shape>& removed,
@@ -184,7 +165,6 @@ EvolutionData shell(OcctKernel&                  kernel,
   const auto  picked = subShapes(kernel, op, given, ids, TopAbs_FACE);
   if (!local && thickness > 0 && !picked.empty() && planarWallContact(given, picked, thickness))
     return history.finish(store(kernel, given));
-  // Divided along any C0 surface's knots first (dividedAtC0); the faces to open go with it.
   Lineage                   divided(given);
   const TopoDS_Shape        source = dividedAtC0(given, divided);
   std::vector<TopoDS_Shape> removed;
@@ -193,7 +173,8 @@ EvolutionData shell(OcctKernel&                  kernel,
       removed.push_back(part);
 
   Lineage inner(source);
-  // With Local, the body whose inside is hollowed: the source without the faces left alone.
+  // Loft 417906f3a7 extends the retained neighbours into a closed cutting tool.
+  // Subtracting it from the original preserves material behind the excluded faces.
   TopoDS_Shape              closed = source;
   std::vector<TopoDS_Shape> alone, openedInClosed = removed;
   const auto finish = [&](const TopoDS_Shape& tool, Lineage& walls, const TopoDS_Shape& sealed) {
@@ -291,7 +272,6 @@ EvolutionData shell(OcctKernel&                  kernel,
       for (const TopoDS_Shape& image : inner.of(face))
         openedInClosed.push_back(image);
   }
-  // Fails where a face is too tight for the wall in a part of it only.
   const TopoDS_Shape work            = withoutVanishing(op, closed, -thickness, inner);
   const bool         nothingVanishes = work.IsSame(closed);
   const bool         originalWork    = nothingVanishes && !local;
@@ -307,7 +287,6 @@ EvolutionData shell(OcctKernel&                  kernel,
                          : "a wall outside the body that makes faces vanish is not built",
          removed);
 
-  // The faces to open, as the working copy has them.
   std::vector<TopoDS_Shape> openings;
   for (const TopoDS_Shape& face : removed)
   {
