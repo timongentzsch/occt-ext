@@ -121,3 +121,72 @@ TEST(BRepSkinExt, VertexBridgeContinuesItsSupportsToTheRequestedOrder)
       }
     }
 }
+
+namespace
+{
+//! What two curves share at a point of third-order contact, whatever their parameters: the
+//! direction, the curvature vector, the rate of curvature along the curve and the torsion.
+struct Contact
+{
+  gp_Vec direction, curvature;
+  double curvatureRate, torsion;
+};
+
+Contact contactAt(const TopoDS_Edge& edge, double u)
+{
+  gp_Pnt p;
+  gp_Vec d1, d2, d3;
+  BRepAdaptor_Curve(edge).D3(u, p, d1, d2, d3);
+  const double s    = d1.Magnitude();
+  const gp_Vec turn = d1.Crossed(d2);
+  return {d1 / s,
+          turn.Crossed(d1) / std::pow(s, 4),
+          turn.Dot(d1.Crossed(d3)) / (turn.Magnitude() * std::pow(s, 4))
+            - 3 * turn.Magnitude() * d1.Dot(d2) / std::pow(s, 6),
+          turn.Dot(d3) / turn.SquareMagnitude()};
+}
+
+//! The twisted cubic (a t, b t^2, c t^3) over [0, 1], moved by `from`.
+TopoDS_Edge twistedCubic(const gp_Pnt& from, double a, double b, double c)
+{
+  NCollection_Array1<gp_Pnt> poles(1, 4);
+  poles(1) = from;
+  poles(2) = from.Translated(gp_Vec(a / 3, 0, 0));
+  poles(3) = from.Translated(gp_Vec(2 * a / 3, b / 3, 0));
+  poles(4) = from.Translated(gp_Vec(a, b, c));
+  return BRepBuilderAPI_MakeEdge(new Geom_BezierCurve(poles)).Edge();
+}
+} // namespace
+
+TEST(BRepSkinExt, VertexBridgeSharesTorsionAndCurvatureRateWithSpaceCurves)
+{
+  for (const double size : {1., 4.})
+  {
+    const auto left = twistedCubic(gp_Pnt(0, 0, 0), 2 * size, 1.5 * size, size);
+    const auto right =
+      twistedCubic(gp_Pnt(6 * size, 3 * size, 2 * size), 3 * size, -size, 2 * size);
+    const BRepExt::LoftVertex first{BRepExt::store(session(), TopExp::LastVertex(left)),
+                                    BRepExt::store(session(), left),
+                                    3,
+                                    1.1,
+                                    .3,
+                                    -.2};
+    const BRepExt::LoftVertex last{BRepExt::store(session(), TopExp::FirstVertex(right)),
+                                   BRepExt::store(session(), right),
+                                   3,
+                                   .9,
+                                   -.4,
+                                   .5};
+    const auto                made   = BRepExt::skinBridgeVertices(session(), first, last, 1e-6);
+    const auto                bridge = TopoDS::Edge(BRepExt::get(session(), made.resultId));
+    for (const auto& joint : {std::pair{contactAt(left, 1), contactAt(bridge, 0)},
+                              std::pair{contactAt(right, 0), contactAt(bridge, 1)}})
+    {
+      const Contact &support = joint.first, &bridged = joint.second;
+      EXPECT_LT((support.direction - bridged.direction).Magnitude(), 1e-9);
+      EXPECT_LT((support.curvature - bridged.curvature).Magnitude() * size, 1e-9);
+      EXPECT_NEAR(support.curvatureRate * size * size, bridged.curvatureRate * size * size, 1e-8);
+      EXPECT_NEAR(support.torsion * size, bridged.torsion * size, 1e-8);
+    }
+  }
+}
