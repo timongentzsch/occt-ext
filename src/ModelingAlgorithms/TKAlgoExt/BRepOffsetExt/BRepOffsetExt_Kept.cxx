@@ -1205,7 +1205,6 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape&           body,
                                        Lineage&                      lineage,
                                        std::string&                  why,
                                        std::optional<OffsetRecovery> recovery,
-                                       bool                          splitContacts,
                                        bool&                         separatedContact)
 {
   separatedContact = false;
@@ -1546,7 +1545,8 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape&           body,
       {
         // Recovery changes incidence, never the support or the assigned tolerance.
         bool splitFound = false;
-        if (splitContacts && around.Size() == 3)
+        separatedContact = true;
+        if (around.Size() == 3)
           for (const auto& candidate : edgesOfVertex.FindFromKey(vertex))
           {
             const auto seam = TopoDS::Edge(candidate);
@@ -1619,7 +1619,6 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape&           body,
           }
         if (!splitFound)
         {
-          separatedContact = true;
           why = "the faces round a vertex do not meet in one point after the move; the topology "
                 "would change there";
           return {};
@@ -2286,27 +2285,6 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape&           body,
             "tolerance";
       return {};
     }
-  // The modifier and explicit split graph are the correspondence. Preserve it before
-  // those construction objects leave scope; no carrier or coordinate matching is needed.
-  ShapeSet sources;
-  TopExp::MapShapes(body, sources);
-  for (const auto& source : sources)
-  {
-    if (!BRepTools_History::IsSupportedType(source))
-      continue;
-    std::vector<TopoDS_Shape> descendants{modified(source)};
-    for (const auto& split : splits)
-    {
-      if (source.IsSame(split.third) || source.IsSame(split.sides[0])
-          || source.IsSame(split.sides[1]))
-        descendants.push_back(split.patch);
-      if (source.IsSame(split.vertex))
-        descendants.insert(descendants.end(), {split.made[0], split.made[1]});
-    }
-    lineage.set(source, std::move(descendants));
-  }
-  lineage.within(result);
-
   // Every endpoint occurrence, including both ends of closed edges and both pcurves of a
   // seam. Output metadata cannot enlarge this budget: it was assigned before fitting.
   for (TopExp_Explorer f(body, TopAbs_FACE); f.More(); f.Next())
@@ -2554,6 +2532,27 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape&           body,
       return {};
     }
   }
+  // The modifier and explicit split graph are the correspondence. Preserve it before
+  // those construction objects leave scope; no carrier or coordinate matching is needed.
+  ShapeSet sources;
+  TopExp::MapShapes(body, sources);
+  for (const auto& source : sources)
+  {
+    if (!BRepTools_History::IsSupportedType(source))
+      continue;
+    std::vector<TopoDS_Shape> descendants{modified(source)};
+    for (const auto& split : splits)
+    {
+      if (source.IsSame(split.third) || source.IsSame(split.sides[0])
+          || source.IsSame(split.sides[1]))
+        descendants.push_back(split.patch);
+      if (source.IsSame(split.vertex))
+        descendants.insert(descendants.end(), {split.made[0], split.made[1]});
+    }
+    lineage.set(source, std::move(descendants));
+  }
+  lineage.within(result);
+
   return result;
 }
 
@@ -2573,7 +2572,6 @@ TopoDS_Shape recoverKeptOffset(const TopoDS_Shape& body,
                             lineage,
                             why,
                             recovery,
-                            true,
                             separated);
 }
 
@@ -2585,36 +2583,21 @@ TopoDS_Shape keptOffset(const TopoDS_Shape& body,
                         std::string&        why)
 {
   bool separatedContact = false;
-  auto result =
-    offsetWithContacts(body, moved, distance, tolerance, lineage, why, {}, false, separatedContact);
-  if (!result.IsNull())
-    return result;
-  if (!separatedContact)
-    return {};
-  Lineage recovered(lineage);
   try
   {
-    result = offsetWithContacts(body,
-                                moved,
-                                distance,
-                                tolerance,
-                                recovered,
-                                why,
-                                {},
-                                true,
-                                separatedContact);
+    auto result = offsetWithContacts(body, moved, distance, tolerance, lineage, why, {}, separatedContact);
+    if (separatedContact && !result.IsNull())
+      why.clear();
+    return result;
   }
   catch (const Standard_Failure&)
   {
+    if (!separatedContact)
+      throw;
+    checkCancelled(op);
     why = "a separated contact strip could not be constructed on its supports";
     return {};
   }
-  if (!result.IsNull())
-  {
-    lineage = std::move(recovered);
-    why.clear();
-  }
-  return result;
 }
 
 } // namespace BRepExt

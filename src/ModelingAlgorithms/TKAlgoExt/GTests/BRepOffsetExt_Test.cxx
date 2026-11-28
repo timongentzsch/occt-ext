@@ -279,6 +279,31 @@ TEST(BRepOffsetExt, OpposingCapsMeetOnlyWhileTheRemainingSupportsIntersect)
   }
 }
 
+TEST(BRepOffsetExt, TangentPlanarOpeningExtendsItsInsetThroughTheWall)
+{
+  const double width = 12, depth = 8, height = 9, radius = 3;
+  const auto box = BRepPrimAPI_MakeBox(width, depth, height).Shape();
+  const auto corner = edgesWhere(box, [](const double* b) { return near(b[3], 0) && near(b[4], 0); });
+  ASSERT_EQ(corner.size(), 1u);
+  BRepFilletAPI_MakeFillet round(box);
+  round.Add(radius, corner.front());
+  const auto body = round.Shape();
+  const auto front = facesWhere(body, [](const double* b) { return near(b[4], 0); });
+  ASSERT_EQ(front.size(), 1u);
+  for (double wall : {0.5, 1.2})
+  {
+    const auto result = BRepExt::shell(session(), keep(body), keep(front), wall, 1e-6,
+                                       BRepExt::OffsetJoin::Intersection, {},
+                                       BRepExt::failureHashBound, false);
+    const auto& made = BRepExt::get(session(), result.resultId);
+    const double inset = (width - 2 * wall) * (depth - 2 * wall)
+                         - (1 - M_PI / 4) * std::pow(radius - wall, 2);
+    const double opening = (width - wall - radius) * wall;
+    EXPECT_TRUE(BRepCheck_Analyzer(made).IsValid());
+    EXPECT_NEAR(volume(made), volume(body) - (height - 2 * wall) * (inset + opening), 1e-6);
+  }
+}
+
 TEST(BRepOffsetExt, OpenConeRetainsNormalWallThicknessUpToTheNewApex)
 {
   const gp_Ax2 frame(gp_Pnt(24, -13, 7), gp_Dir(2, -1, 3));

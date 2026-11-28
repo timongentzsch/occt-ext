@@ -363,10 +363,11 @@ EvolutionData shell(OcctKernel&                  kernel,
     onlyC1 = BRep_Tool::Surface(TopoDS::Face(f.Current()))->Continuity() < GeomAbs_C2;
   const auto pushed = [&] {
     walls = inner;
-    tool  = tangent ? TopoDS_Shape()
-                    : offsetBody(work, -thickness, tolerance, join, openings, overshoot, walls);
+    tool  = offsetBody(work, -thickness, tolerance, join, openings, overshoot, walls);
   };
-  if (onlyC1)
+  if (openings.empty() || tangent)
+    wholeInside();
+  else if (onlyC1)
   {
     try
     {
