@@ -874,3 +874,33 @@ TEST(BRepCurveExt, SplineOffsetsUseTheWorkingScaleAtEveryModelSize)
     EXPECT_NEAR(length(BRepExt::get(session(), made.resultId)) / scale, 20 + 0.6 * M_PI, 2e-6);
   }
 }
+
+TEST(BRepCurveExt, ProjectionDistinguishesMissingRaysFromAnEmptySection)
+{
+  const auto spline = interpolatedSpline({{-3, -1, 0}, {-1, 1, 0}, {1, -1, 0}, {3, 1, 0}});
+  const auto source =
+    BRepExt::store(session(),
+                   BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(spline).Edge()).Wire());
+  const auto      outside = BRepBuilderAPI_MakeFace(rectangle(4, 0, 4.5, .5)).Face();
+  BRep_Builder    builder;
+  TopoDS_Compound mixed;
+  builder.MakeCompound(mixed);
+  builder.Add(mixed, BRepPrimAPI_MakeSphere(5).Shape());
+  builder.Add(mixed, outside);
+  const std::pair<TopoDS_Shape, const char*> cases[] = {
+    {mixed, "projection does not cover the source rays"},
+    {outside, "no curves were produced"}};
+  for (const auto& [target, message] : cases)
+  {
+    try
+    {
+      BRepExt::projectCurve(session(), source, BRepExt::store(session(), target), {0, 0, 1}, false);
+      FAIL() << "Expected " << message;
+    }
+    catch (const BRepExt::Failure& e)
+    {
+      EXPECT_EQ(e.reason, BRepExt::no_solution);
+      EXPECT_EQ(e.message, message);
+    }
+  }
+}

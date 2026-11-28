@@ -37,6 +37,7 @@
 #include <TopoDS_Wire.hxx>
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <gp_Ax2.hxx>
 #include <gp_Lin.hxx>
 #include <gp_Pln.hxx>
@@ -147,20 +148,16 @@ EvolutionData projectCurve(OcctKernel& kernel, uint32_t wire, uint32_t body, Vec
     shift.SetTranslation(-travel * extent);
     start = BRepBuilderAPI_Transform(source, shift, true).Shape();
   }
-  auto sectionOf = [&](const TopoDS_Shape& on) {
+  IntCurvesFace_ShapeIntersector rays;
+  rays.Load(target, BRepExt::tolerance::length);
+  auto sectionOf = [&](const TopoDS_Shape& on) -> std::optional<TopoDS_Shape> {
     BRepPrimAPI_MakePrism prism(start, travel * (both ? 2 * extent : extent), true);
     BRepAlgoAPI_Section   section(prism.Shape(), on, false);
     section.Approximation(true);
     section.Build();
     if (!section.IsDone())
       fail(op, no_solution, "projection intersection failed");
-    return section.Shape();
-  };
-  auto                           result = sectionOf(target);
-  IntCurvesFace_ShapeIntersector rays;
-  rays.Load(target, BRepExt::tolerance::length);
-  auto complete = [&](const TopoDS_Shape& candidate) {
-    DistanceTo toCandidate(candidate);
+    DistanceTo toCandidate(section.Shape());
     for (TopExp_Explorer it(source, TopAbs_EDGE); it.More(); it.Next())
     {
       BRepAdaptor_Curve c(TopoDS::Edge(it.Current()));
@@ -173,13 +170,14 @@ EvolutionData projectCurve(OcctKernel& kernel, uint32_t wire, uint32_t body, Vec
         {
           const auto apart = toCandidate.from(rays.Pnt(j));
           if (!apart || *apart > 1e-5)
-            return false;
+            return std::nullopt;
         }
       }
     }
-    return true;
+    return section.Shape();
   };
-  if (!complete(result))
+  auto result = sectionOf(target);
+  if (!result)
   {
     // A complete sphere has no geometric pole, only a singular UV chart.
     // Move that chart's axis away from the projection direction and retry the
@@ -199,10 +197,10 @@ EvolutionData projectCurve(OcctKernel& kernel, uint32_t wire, uint32_t body, Vec
       result =
         sectionOf(BRepPrimAPI_MakeSphere(gp_Ax2(sphere.Location(), axis), sphere.Radius()).Shape());
     }
-    if (!complete(result))
+    if (!result)
       fail(op, no_solution, "projection does not cover the source rays");
   }
-  return curves(kernel, op, result);
+  return curves(kernel, op, *result);
 }
 
 EvolutionData projectPlane(OcctKernel& kernel, uint32_t shapeId, Vec3 origin, Vec3 normal)
