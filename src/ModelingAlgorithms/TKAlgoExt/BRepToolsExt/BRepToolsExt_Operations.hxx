@@ -369,6 +369,26 @@ Standard_EXPORT EvolutionData isoparam(OcctKernel&                kernel,
                                        bool                       alongU,
                                        const std::vector<double>& parameters,
                                        double                     tolerance);
+//! Curves alone, edges dividing the owner, or separate spline supports along those edges.
+enum class IsoparamOutput
+{
+  Curves    = 0,
+  Edges     = 1,
+  Subdivide = 2
+};
+//! A family of constant U or V lines centred at a normalized face parameter.
+//! Positive spacing is in UV-box fractions. Zero spacing uses 1/(count+1).
+Standard_EXPORT EvolutionData isoparamFamily(OcctKernel&             kernel,
+                                             uint32_t                body,
+                                             uint32_t                face,
+                                             bool                    alongU,
+                                             double                  centre,
+                                             int                     count,
+                                             IsoparamOutput          output,
+                                             double                  tolerance,
+                                             const std::vector<int>& hashes,
+                                             int                     bound,
+                                             double                  spacing = 0.);
 //! An untrimmed rectangular sheet extended by `distance` at `side` with `continuity` 1 or 2.
 //! Fails on a trimmed sheet or one with holes.
 Standard_EXPORT EvolutionData extendSheet(OcctKernel&   kernel,
