@@ -79,10 +79,11 @@ std::optional<EvolutionData> quickShell(OcctKernel&                      kernel,
                                false,
                                progress(true)->Start());
     checkCancelled(op);
-    if (!maker.IsDone() || maker.Shape().IsNull() || !BRepCheck_Analyzer(maker.Shape()).IsValid())
+    const TopoDS_Shape made = maker.IsDone() ? singleSolid(maker.Shape()) : TopoDS_Shape();
+    if (made.IsNull() || !BRepCheck_Analyzer(made).IsValid())
       return {};
     // A wall below what the offset resolves comes back as the input.
-    const double before = estimatedVolume(source), after = estimatedVolume(maker.Shape());
+    const double before = estimatedVolume(source), after = estimatedVolume(made);
     if (std::abs(after) <= 1e-15 || std::abs(after - before) <= std::abs(before) * 1e-8)
       return {};
     // An inward wall takes material away and an outward one is all new.
@@ -90,20 +91,20 @@ std::optional<EvolutionData> quickShell(OcctKernel&                      kernel,
       return {};
     Lineage walls(source);
     walls.images(maker);
-    walls.within(maker.Shape());
+    walls.within(made);
     if (!clearance(walls.all(removed), source, removed, std::abs(thickness),
                    std::abs(thickness) - clearanceSlack * tolerance)
            .satisfies(std::abs(thickness) - clearanceSlack * tolerance))
       return {};
     Lineage changed(source);
     changed.through(maker);
-    changed.within(maker.Shape());
+    changed.within(made);
     Lineage outer = divided, inner = divided;
     outer.then(changed);
     inner.then(walls);
     outer.modified(history);
     inner.generated(history);
-    return history.finish(store(kernel, maker.Shape()));
+    return history.finish(store(kernel, made));
   }
   catch (const Standard_Failure&)
   {
@@ -187,6 +188,15 @@ EvolutionData shell(OcctKernel&                  kernel,
     for (const TopoDS_Shape& part : divided.of(face))
       removed.push_back(part);
 
+  // A trimmed wall can be regular even when the untrimmed normal offset folds
+  // beyond its new boundary, as at a cone's receding apex. Check the completed
+  // shell's topology and wall clearance before classifying untrimmed faces.
+  const bool sourceTangent = !local && hasTangentOpening(source, removed);
+  if (!local && !sourceTangent)
+    if (auto quick =
+          quickShell(kernel, source, removed, thickness, tolerance, join, divided, history))
+      return *quick;
+
   Lineage inner(source);
   // With Local, the body whose inside is hollowed: the source without the faces left alone.
   TopoDS_Shape              closed = source;
@@ -231,14 +241,7 @@ EvolutionData shell(OcctKernel&                  kernel,
   // Fails where a face is too tight for the wall in a part of it only.
   const TopoDS_Shape work            = withoutVanishing(op, closed, -thickness, inner);
   const bool         nothingVanishes = work.IsSame(closed);
-  // It cannot open a face that is tangent to its neighbours (it hands back the input), so it
-  // is not asked to.
-  const bool originalWork  = nothingVanishes && !local;
-  const bool sourceTangent = originalWork && hasTangentOpening(source, removed);
-  if (originalWork && !sourceTangent)
-    if (auto quick =
-          quickShell(kernel, source, removed, thickness, tolerance, join, divided, history))
-      return *quick;
+  const bool         originalWork    = nothingVanishes && !local;
   if (thickness < 0)
     fail(op,
          no_solution,

@@ -239,6 +239,14 @@ Standard_EXPORT EvolutionData thicken(OcctKernel&             kernel,
                                       double                  tolerance,
                                       const std::vector<int>& hashes,
                                       int                     bound);
+//! Thicken a sheet, rounding its creases (Arc) or intersecting the offset faces (Intersection).
+Standard_EXPORT EvolutionData thickenWithJoin(OcctKernel&             kernel,
+                                              uint32_t                sheet,
+                                              double                  thickness,
+                                              double                  tolerance,
+                                              OffsetJoin              join,
+                                              const std::vector<int>& hashes,
+                                              int                     bound);
 //! Why thickening `sheet` by `thickness` fails: always fails, naming the edges that shrink to
 //! nothing or turn over (first order on curved faces).
 Standard_EXPORT EvolutionData thickenFailure(OcctKernel& kernel, uint32_t sheet, double thickness);

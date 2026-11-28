@@ -278,6 +278,80 @@ TEST(BRepOffsetExt, OpposingCapsMeetOnlyWhileTheRemainingSupportsIntersect)
   }
 }
 
+TEST(BRepOffsetExt, OpenConeRetainsNormalWallThicknessUpToTheNewApex)
+{
+  const gp_Ax2 frame(gp_Pnt(24, -13, 7), gp_Dir(2, -1, 3));
+  for (const double height : {8.0, 13.0})
+  {
+    const double         radius = 6.0;
+    const double         slant  = std::hypot(radius, height);
+    BRepPrimAPI_MakeCone cone(frame, radius, 0, height);
+    const auto           body = keep(cone.Shape());
+    const auto           cap  = keep(cone.Cone().BottomFace());
+    for (const double wall : {0.2, 1.0, 2.6})
+    {
+      const auto   r         = BRepExt::shell(session(),
+                                              body,
+                                              {cap},
+                                              wall,
+                                              1e-7,
+                                              BRepExt::OffsetJoin::Intersection,
+                                              {},
+                                              BRepExt::failureHashBound,
+                                              false);
+      const auto&  made      = BRepExt::get(session(), r.resultId);
+      const double innerR    = radius - wall * slant / height;
+      const double innerH    = height - wall * slant / radius;
+      const double expectedV = M_PI / 3 * (radius * radius * height - innerR * innerR * innerH);
+      const double expectedA = M_PI
+                               * (radius * slant + innerR * std::hypot(innerR, innerH)
+                                  + radius * radius - innerR * innerR);
+      EXPECT_TRUE(BRepCheck_Analyzer(made).IsValid());
+      EXPECT_NEAR(volume(made), expectedV, 1e-7 * expectedV);
+      EXPECT_NEAR(area(made), expectedA, 1e-7 * expectedA);
+    }
+  }
+}
+
+TEST(BRepOffsetExt, ThickenedOpenSheetsRetainTheSpecifiedCornerJoin)
+{
+  const double length = 9, width = 7, wall = 0.8;
+  for (const double height : {4.0, 13.0})
+  {
+    BRepPrimAPI_MakeBox box(length, width, height);
+    BRep_Builder        builder;
+    TopoDS_Shell        sheet;
+    builder.MakeShell(sheet);
+    for (const auto& face :
+         {box.BottomFace(), box.FrontFace(), box.BackFace(), box.LeftFace(), box.RightFace()})
+      builder.Add(sheet, face);
+    const auto   id      = keep(sheet);
+    const double boxV    = length * width * height;
+    const double inward  = boxV - (length - 2 * wall) * (width - 2 * wall) * (height - wall);
+    const double sharp   = (length + 2 * wall) * (width + 2 * wall) * (height + wall) - boxV;
+    const double skin    = length * width + 2 * height * (length + width);
+    const double creases = 2 * (length + width) + 4 * height;
+    const double rounded = skin * wall + M_PI * wall * wall * (creases / 4 + 2 * wall / 3);
+    for (const auto join : {BRepExt::OffsetJoin::Arc, BRepExt::OffsetJoin::Intersection})
+      for (const double distance : {-wall, wall})
+      {
+        const auto   r        = BRepExt::thickenWithJoin(session(),
+                                                         id,
+                                                         distance,
+                                                         1e-7,
+                                                         join,
+                                                         {},
+                                                         BRepExt::failureHashBound);
+        const auto&  made     = BRepExt::get(session(), r.resultId);
+        const double expected = distance < 0                       ? inward
+                                : join == BRepExt::OffsetJoin::Arc ? rounded
+                                                                   : sharp;
+        EXPECT_TRUE(BRepCheck_Analyzer(made).IsValid());
+        EXPECT_NEAR(volume(made), expected, 1e-7 * expected);
+      }
+  }
+}
+
 // Every face of a solid moved out by d: with round joins the result is the parallel body, whose
 // volume is Steiner's polynomial abc + 2d(ab + bc + ca) + pi d^2 (a + b + c) + 4/3 pi d^3; with
 // sharp joins the box simply grows to (a + 2d)(b + 2d)(c + 2d); moved in by d it shrinks to (a -

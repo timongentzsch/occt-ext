@@ -22,10 +22,24 @@ EvolutionData thicken(OcctKernel&             kernel,
                       const std::vector<int>& hashes,
                       int                     bound)
 {
+  return thickenWithJoin(kernel, id, thickness, tolerance, OffsetJoin::Arc, hashes, bound);
+}
+
+EvolutionData thickenWithJoin(OcctKernel&             kernel,
+                              uint32_t                id,
+                              double                  thickness,
+                              double                  tolerance,
+                              OffsetJoin              join,
+                              const std::vector<int>& hashes,
+                              int                     bound)
+{
   const char*        op    = "thicken";
   const TopoDS_Shape given = get(kernel, id);
   if (!std::isfinite(thickness) || thickness == 0 || !std::isfinite(tolerance) || tolerance <= 0)
     fail(op, invalid_input, "a finite nonzero thickness and positive tolerance are required");
+  if (join != OffsetJoin::Arc && join != OffsetJoin::Intersection)
+    fail(op, invalid_input, "sheet thickening requires an arc or intersection join");
+  const auto joinType = static_cast<GeomAbs_JoinType>(join);
   if (given.ShapeType() == TopAbs_FACE || given.ShapeType() == TopAbs_SHELL)
     for (TopExp_Explorer faces(given, TopAbs_FACE); faces.More(); faces.Next())
       if (focalSweep(TopoDS::Face(faces.Current()), thickness) == FocalSweep::Crosses)
@@ -42,7 +56,7 @@ EvolutionData thicken(OcctKernel&             kernel,
   if (work.ShapeType() == TopAbs_FACE || work.ShapeType() == TopAbs_SHELL)
   {
     BRepOffset_MakeOffset maker;
-    maker.Initialize(work, thickness, tolerance, BRepOffset_Skin, false, false, GeomAbs_Arc, true);
+    maker.Initialize(work, thickness, tolerance, BRepOffset_Skin, false, false, joinType, true);
     maker.MakeOffsetShape(progress(true)->Start());
     checkCancelled(op);
     if (!maker.IsDone() || maker.Shape().IsNull())
@@ -68,7 +82,7 @@ EvolutionData thicken(OcctKernel&             kernel,
                              BRepOffset_Skin,
                              false,
                              false,
-                             GeomAbs_Arc,
+                             joinType,
                              false,
                              progress(true)->Start());
   checkCancelled(op);

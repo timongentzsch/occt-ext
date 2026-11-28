@@ -24,6 +24,17 @@ Part of the [operations reference](../operations.md). Each entry gives the const
 
 ### Offsets and shells
 
+For an opening without a tangent continuation, the shell operation checks the completed
+OCCT result for one valid solid, material change and clearance over the inner walls.
+Trimming can remove a fold of the untrimmed parallel surface. A cone opened at its base
+has this property when its inward wall ends at a new apex. The native regression measures
+the volume and surface area of six such shells in an oblique frame.
+
+Sheet thickening accepts an arc join or an intersection join through `thickenWithJoin`.
+The original `thicken` entry point keeps the arc join. Both operate on the connected
+sheet. On a 10 mm open cube a 1 mm outward wall occupies 564.926248 mm³ with arcs and
+584 mm³ with intersecting walls. The inward wall occupies 424 mm³ for either choice.
+
 A solid offset first classifies the faces the distance would shrink to nothing, removes them from a working copy by
 extending their neighbours (`BRepAlgoAPI_Defeaturing`) and offsets that copy; a face too tightly bent in part is
 refused by name. Stock `BRepOffset_MakeOffset` removes vanishing faces only where every face is planar
