@@ -544,6 +544,30 @@ TEST(BRepFilletExt, AngleChamferWhoseSetbackGrowsRemovesItsSections)
 
 // An open parabolic rim has both ends in y>5 and its middle outside it.
 // The retained portions are two runs, although there are only two crossings.
+TEST(BRepFilletExt, StationLimitsClipConvexAndReentrantRounds)
+{
+  const double height = 8, radius = .6, lo = 1.5, hi = 6.25;
+  for (bool reentrant : {false, true})
+  {
+    TopoDS_Shape body = BRepPrimAPI_MakeBox(6, 6, height).Shape();
+    if (reentrant)
+      body = BRepAlgoAPI_Cut(body, BRepPrimAPI_MakeBox(gp_Pnt(3, 3, -1), gp_Pnt(7, 7, 9))).Shape();
+    const double xy = reentrant ? 3 : 6;
+    const auto edge = uprightAtFarCorner(body, xy, xy);
+    ASSERT_FALSE(edge.IsNull());
+    const auto id = BRepExt::store(session(), body), picked = BRepExt::store(session(), edge);
+    const auto result = BRepExt::filletStations(session(), id, {picked}, radius, {picked, picked},
+                                                {xy, xy, 2., radius, xy, xy, 5., radius},
+                                                {picked, picked},
+                                                {xy, xy, hi, 0, 0, -3, xy, xy, lo, 0, 0, 2},
+                                                {}, BRepExt::failureHashBound);
+    const auto& made = BRepExt::get(session(), result.resultId);
+    const double change = radius * radius * (1 - M_PI / 4) * (hi - lo);
+    EXPECT_TRUE(BRepExt::invalidity(made).empty());
+    EXPECT_NEAR(volume(made) - volume(body), reentrant ? change : -change, 1e-8);
+  }
+}
+
 TEST(BRepFilletExt, OpenLimitedContourCannotRetainTwoRuns)
 {
   for (double level : {1.0, 5.0, 9.0})

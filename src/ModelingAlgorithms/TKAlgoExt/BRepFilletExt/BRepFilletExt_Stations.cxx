@@ -187,9 +187,7 @@ EvolutionData filletStations(OcctKernel&                  kernel,
             && s.first < p.from + p.length - BRepExt::tolerance::length)
           points.emplace_back((s.first - p.from) / p.length, s.second);
       points.emplace_back(1, radiusAt(p.from + p.length));
-      NCollection_Array1<gp_Pnt2d> values(1, int(points.size()));
-      for (size_t j = 0; j < points.size(); ++j)
-        values(int(j) + 1) = points[j];
+      const NCollection_Array1<gp_Pnt2d> values(points.front(), 1, int(points.size()));
       maker.SetRadius(values, contour, int(i) + 1);
     }
   };
@@ -296,34 +294,23 @@ EvolutionData filletStations(OcctKernel&                  kernel,
       fail(op, unsupported_geometry, "limited spline chain re-enters its stopping planes");
     if (!stops.empty() && std::none_of(kept.begin(), kept.end(), [](bool value) { return value; }))
       fail(op, invalid_input, "limits leave no interval on the selected chain");
-    auto clip = [&](TopoDS_Shape tool) {
-      for (size_t i = 0; i < stopEdges.size(); ++i)
+    // Close spline supports can lose material in an ordinary Boolean difference.
+    auto take = booleanCells({op, Select::Difference, {shape}, {maker.Shape()}}).shape;
+    auto give = booleanCells({op, Select::Difference, {maker.Shape()}, {shape}}).shape;
+    for (const auto& stop : stops)
+    {
+      const auto plane = BRepBuilderAPI_MakeFace(gp_Pln(stop.point, gp_Dir(stop.direction))).Face();
+      const auto half = BRepPrimAPI_MakeHalfSpace(plane, stop.point.Translated(stop.direction)).Solid();
+      for (auto* part : {&take, &give})
       {
-        if (all.Contour(TopoDS::Edge(stopEdges[i])) != c)
-          continue;
-        const auto   edge = TopoDS::Edge(stopEdges[i]);
-        const double at =
-          projected(edge, gp_Pnt(limits[6 * i], limits[6 * i + 1], limits[6 * i + 2]));
-        const gp_Pnt p = BRepAdaptor_Curve(edge).Value(at);
-        const gp_Vec direction(limits[6 * i + 3], limits[6 * i + 4], limits[6 * i + 5]);
-        if (direction.Magnitude() < 1e-12)
-          fail(op, invalid_input, "limit direction has no length");
-        const auto plane = BRepBuilderAPI_MakeFace(gp_Pln(p, gp_Dir(direction))).Face();
-        const auto half =
-          BRepPrimAPI_MakeHalfSpace(plane, p.Translated(direction.Normalized())).Solid();
-        Untouched<BRepAlgoAPI_Common> common(tool, half);
+        Untouched<BRepAlgoAPI_Common> common(*part, half);
         if (!common.IsDone())
           fail(op, no_solution, "limit intersection failed");
-        tool = common.Shape();
+        *part = common.Shape();
       }
-      return tool;
-    };
-    // Closely coincident spline supports can make an ordinary difference lose most
-    // of the blend volume without reporting an error. Use the shared verified partition.
-    const auto take = booleanCells({op, Select::Difference, {shape}, {maker.Shape()}});
-    const auto give = booleanCells({op, Select::Difference, {maker.Shape()}, {shape}});
-    builder.Add(removed, clip(take.shape));
-    builder.Add(added, clip(give.shape));
+    }
+    builder.Add(removed, take);
+    builder.Add(added, give);
   }
   Untouched<BRepAlgoAPI_Cut> cut(shape, removed);
   if (!cut.IsDone())
