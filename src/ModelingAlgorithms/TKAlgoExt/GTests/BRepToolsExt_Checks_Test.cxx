@@ -27,6 +27,8 @@
 #include <gp_Cylinder.hxx>
 
 #include <gtest/gtest.h>
+#include <algorithm>
+#include <cmath>
 #include <iterator>
 
 using namespace BRepExtTest;
@@ -81,35 +83,46 @@ TEST(BRepToolsExtChecks, IncrementalCheckLooksAtWhatTheOperationMade)
 
 TEST(BRepToolsExtBounds, FullAndTrimmedQuadraticPatch)
 {
-  // z = u(1-u) + v(1-v). The maximum moves from the interior to the diagonal trim.
+  // Trimming the paraboloid z = x(1-x) + y(1-y) can move its maximum onto a boundary edge.
   NCollection_Array2<gp_Pnt> poles(1, 3, 1, 3);
   for (int i = 0; i < 3; ++i)
     for (int j = 0; j < 3; ++j)
       poles(i + 1, j + 1) = gp_Pnt(i * .5, j * .5, (i == 1 ? .5 : 0) + (j == 1 ? .5 : 0));
-  const Handle(Geom_BezierSurface) surface = new Geom_BezierSurface(poles);
-  for (double side : {1., .6, .8})
+  for (double ratio : {1., 2.})
   {
-    SCOPED_TRACE(side);
-    TopoDS_Face face;
-    if (side == 1)
-      face = BRepBuilderAPI_MakeFace(surface, Precision::Confusion()).Face();
-    else
+    SCOPED_TRACE(ratio);
+    // Geometric weights reparameterize each coordinate, preserving the same physical paraboloid.
+    const auto chart = [ratio](double t) { return ratio * t / (1 + (ratio - 1) * t); };
+    NCollection_Array2<double> weights(1, 3, 1, 3);
+    for (int i = 0; i < 3; ++i)
+      for (int j = 0; j < 3; ++j)
+        weights(i + 1, j + 1) = std::pow(ratio, i + j);
+    const Handle(Geom_BezierSurface) surface = new Geom_BezierSurface(poles, weights);
+    for (double side : {1., .6, .8})
     {
-      const gp_Pnt2d          points[] = {{0, 0}, {side, 0}, {0, side}};
-      BRepBuilderAPI_MakeWire wire;
-      for (int i = 0; i < 3; ++i)
-        wire.Add(BRepBuilderAPI_MakeEdge(GCE2d_MakeSegment(points[i], points[(i + 1) % 3]).Value(),
-                                         surface));
-      face = BRepBuilderAPI_MakeFace(surface, wire.Wire()).Face();
-      ASSERT_TRUE(BRepLib::BuildCurves3d(face));
+      SCOPED_TRACE(side);
+      TopoDS_Face face;
+      if (side == 1)
+        face = BRepBuilderAPI_MakeFace(surface, Precision::Confusion()).Face();
+      else
+      {
+        const gp_Pnt2d          points[] = {{0, 0}, {side, 0}, {0, side}};
+        BRepBuilderAPI_MakeWire wire;
+        for (int i = 0; i < 3; ++i)
+          wire.Add(BRepBuilderAPI_MakeEdge(GCE2d_MakeSegment(points[i], points[(i + 1) % 3]).Value(),
+                                           surface));
+        face = BRepBuilderAPI_MakeFace(surface, wire.Wire()).Face();
+        ASSERT_TRUE(BRepLib::BuildCurves3d(face, 1e-9));
+      }
+      const auto id = BRepExt::store(session(), face);
+      const auto bounds = BRepExt::boundingBox(session(), id);
+      BRepExt::release(session(), id);
+      ASSERT_EQ(bounds.size(), 6u);
+      const double peak = std::min(.5, chart(side / 2));
+      const double expected[] = {0, 0, 0, chart(side), chart(side), 2 * peak * (1 - peak)};
+      for (int axis = 0; axis < 6; ++axis)
+        EXPECT_NEAR(bounds[axis], expected[axis], 3 * Precision::Confusion());
     }
-    const auto id = BRepExt::store(session(), face);
-    const auto bounds = BRepExt::boundingBox(session(), id);
-    BRepExt::release(session(), id);
-    ASSERT_EQ(bounds.size(), 6u);
-    const double expected[] = {0, 0, 0, side, side, side * (1 - side / 2)};
-    for (int axis = 0; axis < 6; ++axis)
-      EXPECT_NEAR(bounds[axis], expected[axis], 3 * Precision::Confusion());
   }
 }
 

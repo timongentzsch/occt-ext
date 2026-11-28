@@ -217,19 +217,13 @@ Bnd_Box splineBox(const Handle(Geom_BSplineSurface)& surface,
         }
         if (domain && isMonotone(cell.patch, axis))
         {
-          // Its extremes are on its sides: those inside the trim, read exactly from the
-          // side curves; those on the rim, in the rim's box.
-          bool read = true;
+          // Only the cell sides inside the trim can extend the rim bound.
+          // Both isoparametric curves of a Bezier patch are Bezier curves.
           for (bool alongU : {true, false})
             for (double end : {0.0, 1.0})
             {
               auto curve = Handle(Geom_BezierCurve)::DownCast(alongU ? cell.patch->UIso(end)
                                                                      : cell.patch->VIso(end));
-              if (curve.IsNull())
-              {
-                read = false;
-                continue;
-              }
               for (double t : coordinateExtrema(curve, axis))
               {
                 const double u = cell.a + (alongU ? end : t) * (cell.b - cell.a);
@@ -238,8 +232,7 @@ Bnd_Box splineBox(const Handle(Geom_BSplineSurface)& surface,
                   found = std::max(found, sign * curve->Value(t).Coord(axis));
               }
             }
-          if (read)
-            continue;
+          continue;
         }
         // Halve across the way this coordinate of the poles bends most.
         const auto& p     = cell.patch;
