@@ -663,6 +663,77 @@ TEST(BRepSkinExt, InteriorGuideUsesCommonArcFractionAndFlatEndedDisplacement)
       EXPECT_NEAR(du.Z(), 0., 1e-5);
     }
   }
+  // Original OBJ vertices in millimetres. These probe the face at physical positions.
+  for (const gp_Pnt& p : {gp_Pnt(3.79698, 15, 2.03934),
+                          gp_Pnt(13.15776, 11.25, 2.24113),
+                          gp_Pnt(6.17762, 22.5, 2.30713)})
+  {
+    BRepExtrema_DistShapeShape distance(BRepBuilderAPI_MakeVertex(p).Vertex(), face);
+    ASSERT_TRUE(distance.IsDone());
+    EXPECT_LT(distance.Value(), 1.e-5);
+  }
+}
+
+TEST(BRepSkinExt, TwoGuidesSpaceUnequalProfilesByArcLength)
+{
+  // The second straight profile has zero parameter speed at its start.
+  const auto a    = storeLine({0, 0, 0}, {24, 0, 0});
+  const auto b    = BRepExt::store(session(), bezierEdge({{0, 18, 0}, {0, 18, 0}, {36, 18, 0}}));
+  const auto left = BRepExt::store(session(), bezierEdge({{3, 0, 0}, {8.25, 9, 8}, {13.5, 18, 0}}));
+  const auto right =
+    BRepExt::store(session(), bezierEdge({{15, 0, 0}, {23.25, 9, -4}, {31.5, 18, 0}}));
+  const auto made = BRepExt::skinGuided(session(), {a, b}, {right, left}, 1.e-6);
+  const auto face = TopoDS::Face(BRepExt::get(session(), made.resultId));
+  ASSERT_TRUE(BRepCheck_Analyzer(face).IsValid());
+
+  // Common crossings are 1/4 and 3/4. The midpoint of a cubic on this half-unit
+  // interval is the mean of the two ends plus (left speed - right speed)/16.
+  const double x0 = 9. + (std::sqrt(12. * 24.) - std::sqrt(24. * 36.)) / 16.;
+  const double x1 = 22.5 + (std::sqrt(54. * 36.) - std::sqrt(36. * 18.)) / 16.;
+  for (double v : {.25, .5, .75})
+  {
+    const gp_Pnt               p((1 - v) * x0 + v * x1, 18 * v, 4 * v * (1 - v));
+    BRepExtrema_DistShapeShape distance(BRepBuilderAPI_MakeVertex(p).Vertex(), face);
+    ASSERT_TRUE(distance.IsDone());
+    EXPECT_LT(distance.Value(), 1.e-6);
+  }
+}
+
+TEST(BRepSkinExt, GuidedSpacingPreservesOrderOnNarrowStrips)
+{
+  const auto a = storeLine({0, 0, 0}, {10, 0, 0}), b = storeLine({0, 10, 0}, {10, 10, 0});
+  const auto guide = BRepExt::store(session(), bezierEdge({{.05, 0, 0}, {2, 5, 2}, {3.95, 10, 0}}));
+  const auto made  = BRepExt::skinGuided(session(), {a, b}, {guide}, 1.e-6);
+  const auto surface = BRep_Tool::Surface(TopoDS::Face(BRepExt::get(session(), made.resultId)));
+  // The first strip covers just 0.05 mm on one profile and 3.95 mm on the other.
+  for (double v : {0., .5, 1.})
+  {
+    EXPECT_NEAR(surface->Value(0., v).X(), 0., 1.e-6);
+    EXPECT_NEAR(surface->Value(.2, v).X(), .05 + 3.9 * v, 1.e-6);
+    EXPECT_NEAR(surface->Value(1., v).X(), 10., 1.e-6);
+    for (int k = 0; k <= 100; ++k)
+      EXPECT_GT(surface->DN(k / 100., v, 1, 0).X(), 0.);
+  }
+}
+
+TEST(BRepSkinExt, GuidedSkinPreservesCurvatureBetweenGuideNodes)
+{
+  std::vector<uint32_t> profiles;
+  for (double y : {0., 12.})
+    profiles.push_back(BRepExt::store(
+      session(),
+      bezierEdge({{0, y, 0}, {4, y, 0}, {8, y, -6}, {12, y, 6}, {16, y, 0}, {20, y, 0}})));
+  const auto  guide = storeLine({0, 0, 0}, {0, 12, 0});
+  const auto  made  = BRepExt::skinGuided(session(), profiles, {guide}, 1.e-5);
+  const auto& face  = BRepExt::get(session(), made.resultId);
+  // A translated quintic. Its midpoint and both end tangents lie in z = 0.
+  for (double t : {.15, .35, .65, .85})
+  {
+    const double               z = 60 * t * t * (1 - t) * (1 - t) * (2 * t - 1);
+    BRepExtrema_DistShapeShape distance(BRepBuilderAPI_MakeVertex({20 * t, 4, z}).Vertex(), face);
+    ASSERT_TRUE(distance.IsDone());
+    EXPECT_LT(distance.Value(), 1.e-5);
+  }
 }
 
 TEST(BRepSkinExt, SmoothTranslatedSectionsFollowTheChordLengthNaturalCubic)

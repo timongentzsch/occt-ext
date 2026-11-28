@@ -11,6 +11,7 @@
 #include <NCollection_HArray1.hxx>
 #include <GeomAPI_Interpolate.hxx>
 #include <GeomAdaptor_Curve.hxx>
+#include <GeomLProp_CLProps.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
 #include <GCPnts_UniformAbscissa.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
@@ -345,17 +346,22 @@ void certify(const Handle(Geom_BSplineSurface)&            surface,
   }
 }
 
-//! A rising map through rising points: the cubic spline through them, smooth to the second
-//! derivative and as steep at its ends as the first and last stretches, where that rises
-//! everywhere; otherwise the monotone cubic of Fritsch and Carlson, smooth to the first only.
+//! A rising cubic map through ordered knots.
 struct Monotone
 {
+  enum class Slopes
+  {
+    Smooth,
+    GeometricMean
+  };
   std::vector<double> x, y, m;
+  Slopes              slopes;
 
-  Monotone(std::vector<double> xs, std::vector<double> ys)
+  Monotone(std::vector<double> xs, std::vector<double> ys, Slopes theSlopes = Slopes::Smooth)
       : x(std::move(xs)),
         y(std::move(ys)),
-        m(x.size())
+        m(x.size()),
+        slopes(theSlopes)
   {
     const size_t        n = x.size();
     std::vector<double> d(n - 1), h(n - 1);
@@ -363,6 +369,19 @@ struct Monotone
     {
       h[k] = x[k + 1] - x[k];
       d[k] = (y[k + 1] - y[k]) / h[k];
+    }
+    if (slopes == Slopes::GeometricMean)
+    {
+      m.front() = d.front();
+      m.back()  = d.back();
+      for (size_t k = 1; k + 1 < n; ++k)
+      {
+        const double a = d[k - 1], b = d[k];
+        // The geometric mean reciprocates when the coordinates exchange roles.
+        // The cap keeps the middle derivative control 3*d - m0 - m1 nonnegative.
+        m[k] = std::min(std::sqrt(a * b), 1.5 * std::min(a, b));
+      }
+      return;
     }
     // The spline's slopes: m0 = d0, h_k m_{k-1} + 2 (h_{k-1} + h_k) m_k + h_{k-1} m_{k+1} =
     // 3 (h_k d_{k-1} + h_{k-1} d_k), m_{n-1} = d_{n-2}.
@@ -424,66 +443,37 @@ struct Monotone
   }
 };
 
-//! A curve between two of its parameters made again as a spline whose parameter is `to(s)`, s the
-//! share of its length up to the point, or of its own parameter where `byLength` is false: the
-//! spline through points of the curve, the given parameters of the curve among them, more of them
-//! until the spline is within a quarter of the tolerance of the curve between them too.
-Handle(Geom_BSplineCurve) refit(const Handle(Geom_BSplineCurve)& c,
-                                double                           a,
-                                double                           b,
-                                const Monotone&                  to,
-                                const std::vector<double>&       through,
-                                bool                             byLength,
-                                double                           tolerance)
+//! Refit a guide through its profile stations, checking the intervals against the original.
+Handle(Geom_BSplineCurve) refitGuide(const Handle(Geom_BSplineCurve)& c,
+                                     const Monotone&                  to,
+                                     const std::vector<double>&       through,
+                                     double                           tolerance)
 {
-  GeomAdaptor_Curve along(c, a, b);
-  auto              lengthOf = [&](double from, double to) {
-    return byLength ? GCPnts_AbscissaPoint::Length(along, from, to, 1e-12) : to - from;
-  };
-  if (!(lengthOf(a, b) > tolerance))
-    fail(op, invalid_input, "a profile or guide has no length between its crossings");
+  const double a = through.front(), b = through.back();
+  const auto   parameter = [&](double t) { return to((t - a) / (b - a)); };
   for (int n = 16 * std::max(1, c->NbKnots() - 1);; n *= 2)
   {
     if (n > 4096)
-      fail(op,
-           no_solution,
-           "a profile or guide could not be made again with the guides at one parameter");
+      fail(op, no_solution, "the guide could not be fitted at the profile stations");
     checkCancelled(op);
     // Even places, and the given ones among them in place of any even one within a quarter
     // of a step: points closer than that would only unsettle the spline.
-    std::vector<double> ts;
-    for (const double t : through)
-      if (t > a && t < b)
-        ts.push_back(t);
-    const size_t given = ts.size();
-    for (int k = 0; k <= n; ++k)
+    std::vector<double> ts = through;
+    for (int k = 1; k < n; ++k)
     {
       const double t = a + (b - a) * k / n;
-      if (std::none_of(ts.begin(), ts.begin() + std::ptrdiff_t(given), [&](double g) {
+      if (std::none_of(through.begin(), through.end(), [&](double g) {
             return std::abs(g - t) < (b - a) / (4.0 * n);
           }))
         ts.push_back(t);
     }
     std::sort(ts.begin(), ts.end());
-    // The share of the length at each, and halfway to the next, of one sum of the pieces.
-    std::vector<double> shares{0.0}, halves;
-    for (size_t k = 1; k < ts.size(); ++k)
-    {
-      const double middle = (ts[k - 1] + ts[k]) / 2;
-      halves.push_back(shares.back() + lengthOf(ts[k - 1], middle));
-      shares.push_back(halves.back() + lengthOf(middle, ts[k]));
-    }
-    const double length = shares.back();
-    for (double& x : shares)
-      x /= length;
-    for (double& x : halves)
-      x /= length;
     Handle(NCollection_HArray1<gp_Pnt>) points = new NCollection_HArray1<gp_Pnt>(1, int(ts.size()));
     Handle(NCollection_HArray1<double>) params = new NCollection_HArray1<double>(1, int(ts.size()));
     for (size_t k = 0; k < ts.size(); ++k)
     {
       points->SetValue(int(k) + 1, c->Value(ts[k]));
-      params->SetValue(int(k) + 1, to(shares[k]));
+      params->SetValue(int(k) + 1, parameter(ts[k]));
     }
     GeomAPI_Interpolate fit(points, params, false, Precision::Confusion());
     fit.Perform();
@@ -491,9 +481,11 @@ Handle(Geom_BSplineCurve) refit(const Handle(Geom_BSplineCurve)& c,
       continue;
     const Handle(Geom_BSplineCurve) made  = fit.Curve();
     double                          worst = 0;
-    for (size_t k = 0; k + 1 < ts.size(); ++k)
-      worst =
-        std::max(worst, made->Value(to(halves[k])).Distance(c->Value((ts[k] + ts[k + 1]) / 2)));
+    for (size_t k = 1; k < ts.size(); ++k)
+    {
+      const double mid = (ts[k - 1] + ts[k]) / 2;
+      worst            = std::max(worst, made->Value(parameter(mid)).Distance(c->Value(mid)));
+    }
     if (worst <= tolerance / 4)
       return made;
   }
@@ -520,63 +512,65 @@ bool runAlike(const Handle(Geom_BSplineCurve)& a, const Handle(Geom_BSplineCurve
 
 //! Curves made again as cubics on one grid of parameters from 0 to 1, each parameter at the share
 //! of its curve's length that `shares[i]` gives, closed ones periodic: same knots, no weights, the
-//! parameters `given` among the grid's. Each is within 1e-8 of its length of its curve; the grid
-//! is refined for all together. Curves that are not made periodic keep their directions at their
-//! ends. Empty where 4096 points do not bring one there (a corner along it). The accuracy is set by
-//! the closed forms of rings on a cone or a cylinder. A grid found too coarse is doubled and every
-//! placement made again, so the cost is about twice that of the grid that is accepted.
+//! parameters `given` among the grid's. Refine together until the midpoint errors meet the
+//! requested tolerance (by default 1e-8 of each curve's length). An open fit keeps the end
+//! tangents and the section law's prescribed crossing speeds.
 std::vector<Handle(Geom_BSplineCurve)> onOneGrid(
   const std::vector<Handle(Geom_BSplineCurve)>& curves,
   const std::vector<Monotone>&                  shares,
   const std::vector<double>&                    given,
-  bool                                          periodic)
+  bool                                          periodic,
+  std::optional<double>                         maxError = {})
 {
   std::vector<GeomAdaptor_Curve> along;
   std::vector<double>            whole, within;
+  int                            firstGrid = periodic ? 4 : 1;
   for (const auto& c : curves)
   {
     along.emplace_back(c);
-    whole.push_back(
-      GCPnts_AbscissaPoint::Length(along.back(), c->FirstParameter(), c->LastParameter()));
-    within.push_back(tolerance::resolved(1e-8, whole.back(), c->StartPoint().XYZ().Modulus()));
+    within.push_back(maxError ? *maxError
+                              : tolerance::resolved(1e-8,
+                                                    GCPnts_AbscissaPoint::Length(along.back()),
+                                                    c->StartPoint().XYZ().Modulus()));
+    whole.push_back(GCPnts_AbscissaPoint::Length(along.back(), within.back() / 16));
+    // A single midpoint can miss both lobes of a curved profile.
+    firstGrid = std::max(firstGrid, std::min(c->NbPoles() - 1, 4096));
   }
-  // The points of a curve at rising parameters, each found on from the one before.
-  const auto pointsAt = [&](size_t i, const std::vector<double>& rising) {
-    std::vector<gp_Pnt> points;
+  // Advance along the source curve by the mapped arc length.
+  const auto parametersAt = [&](size_t i, const std::vector<double>& rising) {
+    std::vector<double> parameters;
     double              from = curves[i]->FirstParameter(), reached = 0;
     for (const double t : rising)
     {
       const double length = std::clamp(shares[i](t), 0.0, 1.0) * whole[i];
-      // Each step to its share of the tolerance: the errors of the steps add up along the curve.
-      GCPnts_AbscissaPoint place(along[i],
-                                 length - reached,
-                                 from,
-                                 within[i] / (16 * double(rising.size())));
-      if (place.IsDone())
+      if (length == whole[i])
+        from = curves[i]->LastParameter();
+      else if (length != reached)
       {
-        from    = place.Parameter();
-        reached = length;
+        GCPnts_AbscissaPoint place(within[i] / (16 * double(rising.size())),
+                                   along[i],
+                                   length - reached,
+                                   from);
+        if (!place.IsDone())
+          return std::vector<double>{};
+        from = place.Parameter();
       }
-      points.push_back(curves[i]->Value(from));
+      reached = length;
+      parameters.push_back(from);
     }
-    return points;
+    return parameters;
   };
-  const auto endTangent = [&](size_t i, bool last) {
-    const double u = last ? curves[i]->LastParameter() : curves[i]->FirstParameter();
-    return tangentAt(curves[i], u).Normalized() * (whole[i] * shares[i].slope(last ? 1.0 : 0.0));
-  };
-  for (int n = periodic ? 4 : 1; n <= 4096; n *= 2)
+  for (int n = firstGrid; n <= 4096; n *= 2)
   {
     checkCancelled(op);
-    std::vector<double> grid;
+    std::vector<double> grid{0., 1.};
     for (const double g : given)
       if (g > 0 && g < 1)
         grid.push_back(g);
-    const size_t kept = grid.size();
-    for (int k = 0; k <= n; ++k)
+    for (int k = 1; k < n; ++k)
     {
       const double t = double(k) / n;
-      if (std::none_of(grid.begin(), grid.begin() + std::ptrdiff_t(kept), [&](double g) {
+      if (std::none_of(given.begin(), given.end(), [&](double g) {
             return std::abs(g - t) < 0.25 / n;
           }))
         grid.push_back(t);
@@ -597,19 +591,42 @@ std::vector<Handle(Geom_BSplineCurve)> onOneGrid(
     bool                                   close = true;
     for (size_t i = 0; i < curves.size() && close; ++i)
     {
-      const std::vector<gp_Pnt>           points  = pointsAt(i, rising);
+      const auto raw = parametersAt(i, rising);
+      if (raw.empty())
+        return {};
       Handle(NCollection_HArray1<gp_Pnt>) through = new NCollection_HArray1<gp_Pnt>(1, count);
+      NCollection_Array1<gp_Vec>          tangents(1, count);
+      Handle(NCollection_HArray1<bool>)   fixed = new NCollection_HArray1<bool>(1, count, false);
       for (int k = 0; k < count; ++k)
-        through->SetValue(k + 1, points[size_t(2 * k)]);
-      GeomAPI_Interpolate fit(through, params, periodic, within[i]);
+      {
+        const double t = raw[size_t(2 * k)], u = grid[size_t(k)];
+        through->SetValue(k + 1, curves[i]->Value(t));
+        if (!periodic
+            && (k == 0 || k + 1 == count
+                || (shares[i].slopes == Monotone::Slopes::GeometricMean
+                    && std::binary_search(given.begin(), given.end(), u))))
+        {
+          GeomLProp_CLProps props(curves[i], t, 1, gp::Resolution());
+          if (!props.IsTangentDefined())
+            return {};
+          gp_Dir direction;
+          props.Tangent(direction);
+          tangents(k + 1) = gp_Vec(direction) * (whole[i] * shares[i].slope(u));
+          fixed->SetValue(k + 1, true);
+        }
+      }
+      GeomAPI_Interpolate fit(through,
+                              params,
+                              periodic,
+                              std::min(Precision::Confusion(), within[i]));
       if (!periodic)
-        fit.Load(endTangent(i, false), endTangent(i, true), false);
+        fit.Load(tangents, fixed, false);
       fit.Perform();
       if (!fit.IsDone())
         return {};
       const Handle(Geom_BSplineCurve) curve = fit.Curve();
       for (size_t k = 1; k < rising.size() && close; k += 2)
-        close = curve->Value(rising[k]).Distance(points[k]) <= within[i];
+        close = curve->Value(rising[k]).Distance(curves[i]->Value(raw[k])) <= within[i];
       made.push_back(curve);
     }
     if (close)
@@ -1293,13 +1310,6 @@ void meetAll(const std::vector<Handle(Geom_BSplineCurve)>& profiles,
     }
 }
 
-//! The length of `c` up to `u`.
-double lengthTo(const Handle(Geom_BSplineCurve)& c, double u)
-{
-  GeomAdaptor_Curve along(c);
-  return GCPnts_AbscissaPoint::Length(along, c->FirstParameter(), u);
-}
-
 //! Where each guide crosses each profile, as a share of the profile's length; the guides in
 //! the order they cross the first (`order`), which has to be the order they cross every other.
 //! Return the index of the first guide in the common knot vector.
@@ -1308,17 +1318,21 @@ size_t guideNodes(const std::vector<Handle(Geom_BSplineCurve)>& profiles,
                   double                                        tolerance,
                   std::vector<size_t>&                          order,
                   std::vector<double>&                          nodes,
-                  std::vector<std::vector<double>>&             on)
+                  std::vector<Monotone>&                        profileShares)
 {
   const size_t                     np = profiles.size(), ng = at.front().size();
   std::vector<std::vector<double>> share(np, std::vector<double>(ng));
   for (size_t i = 0; i < np; ++i)
   {
-    const double whole = lengthTo(profiles[i], profiles[i]->LastParameter());
+    GeomAdaptor_Curve along(profiles[i]);
+    const auto        lengthTo = [&](double u) {
+      return GCPnts_AbscissaPoint::Length(along, along.FirstParameter(), u, tolerance / 16);
+    };
+    const double whole = lengthTo(along.LastParameter());
     if (!(whole > 0))
       fail(op, invalid_input, "a profile has zero length");
     for (size_t j = 0; j < ng; ++j)
-      share[i][j] = lengthTo(profiles[i], at[i][j].onFirst) / whole;
+      share[i][j] = lengthTo(at[i][j].onFirst) / whole;
   }
   order.resize(ng);
   std::iota(order.begin(), order.end(), size_t(0));
@@ -1339,7 +1353,7 @@ size_t guideNodes(const std::vector<Handle(Geom_BSplineCurve)>& profiles,
   const size_t firstGuide = atEnd(order.front(), false) ? 0 : 1;
   const bool   lastAtEnd  = atEnd(order.back(), true);
   nodes.assign(firstGuide, 0.);
-  on.assign(np, nodes);
+  std::vector<std::vector<double>> on(np, nodes);
   for (size_t k = 0; k < ng; ++k)
   {
     const bool start = k == 0 && firstGuide == 0;
@@ -1366,34 +1380,9 @@ size_t guideNodes(const std::vector<Handle(Geom_BSplineCurve)>& profiles,
              "no surface through the profiles and guides: the guides meet a profile at one point, "
              "or in "
              "another order than they meet the first");
+    profileShares.emplace_back(nodes, std::move(on[i]), Monotone::Slopes::GeometricMean);
   }
   return firstGuide;
-}
-
-//! The profiles again, each guide at its own parameter.
-std::vector<Handle(Geom_BSplineCurve)> sectionsOf(
-  const std::vector<Handle(Geom_BSplineCurve)>& profiles,
-  const std::vector<std::vector<Crossing>>&     at,
-  const std::vector<std::vector<double>>&       on,
-  const std::vector<double>&                    nodes,
-  double                                        tolerance)
-{
-  const size_t                           np = profiles.size(), ng = at[0].size();
-  std::vector<Handle(Geom_BSplineCurve)> sections(np);
-  for (size_t i = 0; i < np; ++i)
-  {
-    std::vector<double> crossings;
-    for (size_t j = 0; j < ng; ++j)
-      crossings.push_back(at[i][j].onFirst);
-    sections[i] = refit(profiles[i],
-                        profiles[i]->FirstParameter(),
-                        profiles[i]->LastParameter(),
-                        Monotone(on[i], nodes),
-                        crossings,
-                        true,
-                        tolerance);
-  }
-  return sections;
 }
 
 //! The profiles' places across: by how far apart they are on the average.
@@ -1487,17 +1476,19 @@ std::vector<Handle(Geom_BSplineCurve)> guideOffsets(
     const size_t        j     = order[k];
     const auto&         g     = guides[j];
     const double        first = at[0][j].onSecond, last = at[np - 1][j].onSecond;
-    std::vector<double> from;
-    for (size_t i = 0; i < np; ++i)
-      from.push_back((at[i][j].onSecond - first) / (last - first));
+    if (!(last - first > tolerance))
+      fail(op, invalid_input, "a guide has no length between its crossings");
+    std::vector<double> crossings, from;
+    for (const auto& row : at)
+    {
+      crossings.push_back(row[j].onSecond);
+      from.push_back((row[j].onSecond - first) / (last - first));
+    }
     for (size_t i = 1; i < np; ++i)
       if (from[i] - from[i - 1] <= BRepExt::tolerance::parameter)
         fail(op, no_solution, "a guide does not run from profile to profile in their order");
-    std::vector<double> crossings;
-    for (size_t i = 0; i < np; ++i)
-      crossings.push_back(at[i][j].onSecond);
     std::vector<Handle(Geom_BSplineCurve)> pair{
-      refit(g, first, last, Monotone(from, across), crossings, false, tolerance),
+      refitGuide(g, Monotone(std::move(from), across), crossings, tolerance),
       Handle(Geom_BSplineCurve)::DownCast(skin->UIso(nodes[firstGuide + k]))};
     GeomAlgoExt::unify(pair);
     Handle(Geom_BSplineCurve) off = Handle(Geom_BSplineCurve)::DownCast(pair[0]->Copy());
@@ -1570,12 +1561,7 @@ void addMove(const Handle(Geom_BSplineSurface)& skin, const Handle(Geom_BSplineS
 
 } // namespace
 
-// A skin through open profiles along guides that cross them anywhere. Each guide is put at one
-// parameter across the profiles, the mean of the shares of their lengths at which it crosses them;
-// the profiles are made again with that parameter (a monotone smooth map from their length to it),
-// and skinned. Each guide then moves the skin by how far it is off it, blended across to the next
-// guide or to the profiles' ends by the cubic that is one at the guide and nothing at the next,
-// with no slope at either.
+// Skin corresponding arc-length positions, then blend guide offsets between neighbouring nodes.
 EvolutionData skinGuided(OcctKernel&                  kernel,
                          const std::vector<uint32_t>& profileIds,
                          const std::vector<uint32_t>& guideIds,
@@ -1610,11 +1596,12 @@ EvolutionData skinGuided(OcctKernel&                  kernel,
 
   std::vector<size_t>              order;
   std::vector<double>              nodes;
-  std::vector<std::vector<double>> on;
-  const size_t firstGuide = guideNodes(profiles, at, tolerance, order, nodes, on);
-  std::vector<Handle(Geom_BSplineCurve)> sections = sectionsOf(profiles, at, on, nodes, tolerance);
+  std::vector<Monotone>            profileShares;
+  const size_t firstGuide = guideNodes(profiles, at, tolerance, order, nodes, profileShares);
+  const auto   sections   = onOneGrid(profiles, profileShares, nodes, false, tolerance / 4);
+  if (sections.empty())
+    fail(op, no_solution, "the profiles could not be placed at their common guide parameters");
   const std::vector<double>              across   = placesAcross(sections, tolerance);
-  GeomAlgoExt::unify(sections);
   const Handle(Geom_BSplineSurface)            skin = profileSkin(sections, across);
   const std::vector<Handle(Geom_BSplineCurve)> offsets =
     guideOffsets(skin, guides, at, order, nodes, firstGuide, across, tolerance);

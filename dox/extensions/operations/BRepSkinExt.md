@@ -16,6 +16,16 @@ For `skinGuided`, give the profiles in order and supply open guides crossing eve
 profile in the same sequence. Each guide occupies the mean of its normalized
 arc-length positions across the profiles. This minimizes their squared changes
 of parameter. A guide on every profile's endpoint occupies that endpoint.
+
+Map the common parameter to normalized arc length on each profile. On each
+interval use a cubic Hermite interpolant through the two crossings. The two
+outer endpoints use their adjacent secant slopes. At an interior crossing,
+the geometric mean of the adjacent slopes gives equal weight to both and
+reciprocates when the coordinates exchange roles. Limit it to 1.5 times the
+smaller slope so the profile always advances. For a span of slope `d` and end
+speeds `p,q`, the derivative's Bézier controls are `p, 3d − p − q, q`.
+Evaluate the profile at the resulting arc length, then skin corresponding points.
+
 The guide offset between successive nodes uses cubic Bézier controls A,A,B,B.
 This keeps both nodal offsets and gives the correction zero transverse slope
 there. An unconstrained outer edge has zero offset.
