@@ -2,11 +2,10 @@
 
 # Extend Sheet
 
-The selected-edge overload of `BRepExt::extendSheet` grows a planar face from one straight outer edge.
+`BRepExt::extendSheetEdge` grows a planar face from one straight outer edge.
 Its remaining boundary may be curved or concave and may enclose holes. The command describes selection
 of outside edges and an outward distance or target. One edge and one finite planar target give an
-unambiguous construction. The older UV-side overload retains its rectangular input and continuity
-contract. [Extend Sheet manual](https://doc.plasticity.xyz/solid/extend-sheet)
+unambiguous construction. `BRepExt::extendSheet` takes a UV side of a rectangular sheet and a continuity order. [Extend Sheet manual](https://doc.plasticity.xyz/solid/extend-sheet)
 
 On the forward face, let **t** follow the selected edge and **n** be the parameter normal.
 The outward unit vector is **d** = unit(**t** × **n**). At a specified positive distance L,
@@ -22,7 +21,7 @@ zero distance suffices and a supplied nonnegative distance is ignored. Without a
 must exceed tolerance. Invalid selection or arguments raise `invalid_input`. An unsupported support
 or boundary raises `unsupported_geometry`. A parallel, rearward or partial target, overlap with the
 original face or an invalid result raises `no_solution`. The operation stores only a complete result.
-The manual leaves side-rail behavior on an oblique trim unspecified. This overload extends perpendicular
+The manual leaves side-rail behavior on an oblique trim unspecified. The operation extends perpendicular
 to the selected edge within the plane. A same-input export on a trapezoid would discriminate between
 this construction and continuation of its adjacent edges.
 
@@ -45,7 +44,7 @@ documented curve law, applied to translated sections. Curve-only Arc, a seam, an
 section, a partial side of a curved face, or a curved sheet extended to a target is refused.
 [Extend Sheet manual](https://doc.plasticity.xyz/solid/extend-sheet)
 
-The fork defaults to Linear and Modify on for the selected-edge overload. With Modify the result
+The fork defaults to Linear and Modify on for `extendSheetEdge`. With Modify the result
 is a single connected sheet: one face where the strip continues the support, otherwise a shell of
 the face and the strip. Without it the returned face is the new strip and the caller owns
 document retention. This is an explicit output convention. Strip and sheet keep the side of the

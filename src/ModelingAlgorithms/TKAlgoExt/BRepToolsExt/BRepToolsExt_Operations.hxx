@@ -418,11 +418,11 @@ struct SheetExtension
 
 //! Extend a straight outer edge of a trimmed plane to a distance or full-span target, or a
 //! complete side of a rectangular cylinder or normal linear extrusion by a section arc length.
-Standard_EXPORT EvolutionData extendSheet(OcctKernel&           kernel,
-                                          uint32_t              face,
-                                          uint32_t              edge,
-                                          const SheetExtension& extent,
-                                          double                tolerance);
+Standard_EXPORT EvolutionData extendSheetEdge(OcctKernel&           kernel,
+                                              uint32_t              face,
+                                              uint32_t              edge,
+                                              const SheetExtension& extent,
+                                              double                tolerance);
 
 //! An open wire extended at one end by `distance`, or up to `target` where one is given (0:
 //! none). Fails on a closed wire.

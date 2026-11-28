@@ -37,7 +37,7 @@ namespace BRepExt
 {
 namespace
 {
-constexpr const char* op = "extendSheet";
+constexpr const char* op = "extendSheetEdge";
 
 struct Depths
 {
@@ -221,7 +221,7 @@ TopoDS_Face extrusionStrip(OcctKernel&           kernel,
 }
 } // namespace
 
-EvolutionData extendSheet(OcctKernel&           kernel,
+EvolutionData extendSheetEdge(OcctKernel&           kernel,
                           uint32_t              faceId,
                           uint32_t              edgeId,
                           const SheetExtension& extent,
