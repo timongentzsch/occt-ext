@@ -71,13 +71,20 @@ namespace
 const char* op = "skinGordon";
 
 // One curve for an edge or for a wire of edges that run on from each other.
-Handle(Geom_BSplineCurve) curveOf(const TopoDS_Shape& shape, double tolerance)
+Handle(Geom_BSplineCurve) curveOf(const TopoDS_Shape& shape, double tolerance, bool fullRing = false)
 {
   auto of = [&](const TopoDS_Edge& edge) -> Handle(Geom_BSplineCurve) {
     double     a, b;
     const auto curve = BRep_Tool::Curve(edge, a, b);
     if (curve.IsNull())
       fail(op, invalid_input, "a profile or guide has an edge without a curve");
+    if (fullRing && curve->IsPeriodic())
+    {
+      // A rounded trim on a complete ring must keep the periodic seam tangent.
+      const double period = curve->Period();
+      if (std::abs((b - a) - period) <= GeomAdaptor_Curve(curve).Resolution(BRep_Tool::Tolerance(edge)))
+        b = a + period;
+    }
     Handle(Geom_TrimmedCurve) trimmed = new Geom_TrimmedCurve(curve, a, b);
     if (edge.Orientation() == TopAbs_REVERSED)
       trimmed->Reverse();
@@ -1608,7 +1615,7 @@ std::optional<RingSections> matchedRings(const std::vector<TopoDS_Wire>& wires)
     const auto edge = soleEdge(wire);
     if (edge.IsNull())
       return {};
-    profiles.push_back(curveOf(edge, Precision::Confusion()));
+    profiles.push_back(curveOf(edge, Precision::Confusion(), true));
   }
   if (std::none_of(profiles.begin(), profiles.end(), [](const auto& c) { return c->IsRational(); })
       || std::all_of(profiles.begin() + 1, profiles.end(), [&](const auto& c) {
