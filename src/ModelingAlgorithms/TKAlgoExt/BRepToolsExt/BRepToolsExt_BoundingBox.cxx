@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
 
 #include <BRepToolsExt_Operations.hxx>
-#include <GeomAlgoExt_SurfaceBounds.hxx>
 #include <GeomAlgoExt_Bernstein.hxx>
 #include <BRepAlgoExt_TrimDomain.hxx>
 #include <GeomAlgoExt_ParameterRectangle.hxx>
@@ -82,102 +81,6 @@ Limits limits(const Bnd_Box& b)
   return out;
 }
 
-// Positive-weight rational Bezier patches lie inside their pole hull, and their corner poles
-// are on them. Each of the six extremes is its own best-first search: the patch whose hull
-// reaches furthest is halved, until no hull reaches beyond the furthest point found by more
-// than the requested error. Returned bounds are hulls, never just the points found: a search
-// that runs out of halvings keeps the hull of what is left, wider than the error but enclosing.
-bool splineBox(const Handle(Geom_BSplineSurface)& surface,
-               double                             u0,
-               double                             u1,
-               double                             v0,
-               double                             v1,
-               Bnd_Box&                           result)
-{
-  const auto patches = GeomAlgoExt::surfacePatches(surface, u0, u1, v0, v1);
-  Bnd_Box    sampled;
-  for (const auto& p : patches)
-    for (double u : {0.0, .5, 1.0})
-      for (double v : {0.0, .5, 1.0})
-        sampled.Add(p->Value(u, v));
-  if (sampled.IsVoid())
-    return false;
-  const auto initial = limits(sampled);
-
-  struct Cell
-  {
-    Handle(Geom_BezierSurface) patch;
-    double                     reach;
-    int                        depth;
-  };
-
-  const auto nearer = [](const Cell& a, const Cell& b) { return a.reach < b.reach; };
-  Limits     bounds;
-  for (int axis = 1; axis <= 3; ++axis)
-    for (double sign : {-1.0, 1.0})
-    {
-      // Signed so that every search is for a maximum.
-      const int    slot      = sign > 0 ? axis + 2 : axis - 1;
-      const double tolerance = std::max(1e-9, (initial[axis + 2] - initial[axis - 1]) * 1e-8);
-      double       found     = sign * initial[slot];
-      const auto   reach     = [&](const Handle(Geom_BezierSurface)& p) {
-        double out = -std::numeric_limits<double>::infinity();
-        for (int i = 1; i <= p->NbUPoles(); ++i)
-          for (int j = 1; j <= p->NbVPoles(); ++j)
-            out = std::max(out, sign * p->Pole(i, j).Coord(axis));
-        return out;
-      };
-      std::priority_queue<Cell, std::vector<Cell>, decltype(nearer)> open(nearer);
-      for (const auto& p : patches)
-        open.push({p, reach(p), 0});
-      for (size_t visits = 0;
-           !open.empty() && open.top().reach > found + tolerance && visits < 20000;
-           ++visits)
-      {
-        const auto cell = open.top();
-        open.pop();
-        if (cell.depth >= 48)
-        {
-          found = std::max(found, cell.reach);
-          continue;
-        }
-        // Halve across the way this coordinate of the poles bends most: along a way it is
-        // linear in, halving brings the hull no nearer.
-        const auto& p     = cell.patch;
-        double      uBend = 0, vBend = 0;
-        for (int i = 1; i <= p->NbUPoles(); ++i)
-          for (int j = 1; j <= p->NbVPoles(); ++j)
-          {
-            const double c = 2 * p->Pole(i, j).Coord(axis);
-            if (i > 1 && i < p->NbUPoles())
-              uBend = std::max(
-                uBend,
-                std::abs(p->Pole(i - 1, j).Coord(axis) + p->Pole(i + 1, j).Coord(axis) - c));
-            if (j > 1 && j < p->NbVPoles())
-              vBend = std::max(
-                vBend,
-                std::abs(p->Pole(i, j - 1).Coord(axis) + p->Pole(i, j + 1).Coord(axis) - c));
-          }
-        for (int half = 0; half < 2; ++half)
-        {
-          auto child = Handle(Geom_BezierSurface)::DownCast(p->Copy());
-          if (uBend >= vBend)
-            child->Segment(half * .5, (half + 1) * .5, 0, 1);
-          else
-            child->Segment(0, 1, half * .5, (half + 1) * .5);
-          for (int i : {1, child->NbUPoles()})
-            for (int j : {1, child->NbVPoles()})
-              found = std::max(found, sign * child->Pole(i, j).Coord(axis));
-          open.push({child, reach(child), cell.depth + 1});
-        }
-      }
-      bounds[slot] = sign * (open.empty() ? found : std::max(found, open.top().reach));
-    }
-  result.Update(bounds[0], bounds[1], bounds[2], bounds[3], bounds[4], bounds[5]);
-  result.Enlarge(1e-10);
-  return true;
-}
-
 // Whether a patch's coordinate is monotone along u or along v across it: its extremes over
 // any region of the patch are then on that region's boundary. With positive weights the
 // derivative has the sign of X'W-XW', itself a tensor Bernstein polynomial.
@@ -218,49 +121,25 @@ bool isMonotone(const Handle(Geom_BezierSurface)& patch, int axis)
   }
   return false;
 }
-// A spline face trimmed to less than its parameter rectangle: its edges and the surface along
-// their pcurves bound it wherever its extremes are on its boundary, and pole hulls of Bezier
-// cells inside the trim find the extremes inside it. As for an untrimmed face, each of the six
-// extremes is its own best-first search: the cell whose hull reaches furthest is halved across
-// the way its poles bend most in that coordinate, its corners inside the trim raising what is
-// found, and a cell in which the coordinate is monotone is settled by the exact extremes of its
-// side curves inside the trim, its others being on the rim. Cells outside the trim are dropped,
-// so nothing of the support beyond the trim is enclosed.
-bool trimmedSplineBox(const TopoDS_Face&                 face,
-                      const Handle(Geom_BSplineSurface)& surface,
-                      double                             u0,
-                      double                             u1,
-                      double                             v0,
-                      double                             v1,
-                      Bnd_Box&                           result)
-try
-{
-  Bnd_Box edges;
-  for (TopExp_Explorer it(face, TopAbs_EDGE); it.More(); it.Next())
-  {
-    const auto edge = TopoDS::Edge(it.Current());
-    if (BRep_Tool::Degenerated(edge))
-      continue;
-    if (!BRep_Tool::IsGeometric(edge))
-      return false;
-    // The edge, and the surface along its pcurve, which is within the edge's tolerance of it.
-    BRepAdaptor_Curve curve(edge), along(edge, face);
-    BndLib_Add3dCurve::AddOptimal(curve, 0, edges);
-    BndLib_Add3dCurve::AddOptimal(along, 0, edges);
-  }
-  if (edges.IsVoid())
-    return false;
-  const TrimDomain domain(face);
-  const auto       rows = domain.bands({});
-  const auto       rim  = limits(edges);
 
+// Positive weights keep every patch inside its pole hull. The furthest remaining hull
+// bounds each extreme even at the work limit. A trimmed face supplies its rim bounds.
+Bnd_Box splineBox(const Handle(Geom_BSplineSurface)& surface,
+                  double                             u0,
+                  double                             u1,
+                  double                             v0,
+                  double                             v1,
+                  Bnd_Box                            seed = {},
+                  const TrimDomain*                  domain = nullptr)
+{
+  const auto rows = domain ? domain->bands({}) : std::vector<TrimDomain::Band>{};
   struct Cell
   {
     Handle(Geom_BezierSurface) patch;
     double                     a, b, c, d;
-    int                        depth;
-    bool                       crossed;
-    double                     reach;
+    int                        depth   = 0;
+    bool                       crossed = false;
+    double                     reach   = 0;
   };
 
   std::vector<Cell> cells;
@@ -273,58 +152,58 @@ try
   NCollection_Array1<double> uk(1, convert.NbUPatches() + 1), vk(1, convert.NbVPatches() + 1);
   convert.UKnots(uk);
   convert.VKnots(vk);
-  // A cell of the trim, or none: one the boundary does not cross is all inside or all out.
-  const auto keep = [&](const Handle(Geom_BezierSurface)& patch,
-                        double                            a,
-                        double                            b,
-                        double                            c,
-                        double                            d,
-                        int                               depth,
-                        std::vector<Cell>&                into) {
-    const bool crossed = domain.boundaryIntersects(a, b, c, d);
-    if (!crossed && !domain.inside(rows, (a + b) / 2, (c + d) / 2))
-      return;
-    into.push_back({patch, a, b, c, d, depth, crossed, 0});
+  const auto keep = [&](Cell& cell) {
+    if (!domain)
+      return true;
+    cell.crossed = domain->boundaryIntersects(cell.a, cell.b, cell.c, cell.d);
+    return cell.crossed || domain->inside(rows, (cell.a + cell.b) / 2, (cell.c + cell.d) / 2);
   };
   for (int i = 1; i <= convert.NbUPatches(); ++i)
     for (int j = 1; j <= convert.NbVPatches(); ++j)
-      keep(convert.Patch(i, j), uk(i), uk(i + 1), vk(j), vk(j + 1), 0, cells);
-  Limits bounds;
+    {
+      Cell cell{convert.Patch(i, j), uk(i), uk(i + 1), vk(j), vk(j + 1)};
+      if (!keep(cell))
+        continue;
+      if (!domain)
+        for (double u : {0.0, .5, 1.0})
+          for (double v : {0.0, .5, 1.0})
+            seed.Add(cell.patch->Value(u, v));
+      cells.push_back(cell);
+    }
+  if (seed.IsVoid())
+    return {};
+  const auto initial = limits(seed);
+  Limits     bounds;
   for (int axis = 1; axis <= 3; ++axis)
     for (double sign : {-1.0, 1.0})
     {
-      // Signed so that every search is for a maximum; the rim's box bounds the boundary.
+      // Sign the coordinate so every search is for a maximum.
       const int    slot      = sign > 0 ? axis + 2 : axis - 1;
-      const double tolerance = std::max(1e-9, (rim[axis + 2] - rim[axis - 1]) * 1e-8);
-      double       found     = sign * rim[slot];
-      const auto   reach     = [&](const Handle(Geom_BezierSurface)& p) {
-        double out = -std::numeric_limits<double>::infinity();
-        for (int i = 1; i <= p->NbUPoles(); ++i)
-          for (int j = 1; j <= p->NbVPoles(); ++j)
-            out = std::max(out, sign * p->Pole(i, j).Coord(axis));
-        return out;
-      };
-      // Its corner poles are on the surface: they count where they are in the trim.
-      const auto corners = [&](const Cell& cell) {
-        const auto& p = cell.patch;
-        for (int i : {0, 1})
-          for (int j : {0, 1})
-          {
-            if (cell.crossed && !domain.inside(rows, i ? cell.b : cell.a, j ? cell.d : cell.c))
-              continue;
-            found =
-              std::max(found,
-                       sign * p->Pole(i ? p->NbUPoles() : 1, j ? p->NbVPoles() : 1).Coord(axis));
-          }
-      };
-      const auto nearer = [](const Cell& a, const Cell& b) { return a.reach < b.reach; };
+      const double tolerance = std::max(1e-9, (initial[axis + 2] - initial[axis - 1]) * 1e-8);
+      double       found     = sign * initial[slot];
+      const auto   nearer    = [](const Cell& a, const Cell& b) { return a.reach < b.reach; };
       std::priority_queue<Cell, std::vector<Cell>, decltype(nearer)> open(nearer);
-      for (auto cell : cells)
-      {
-        corners(cell);
-        cell.reach = reach(cell.patch);
+      const auto enqueue = [&](Cell cell) {
+        const auto& patch = cell.patch;
+        cell.reach        = -std::numeric_limits<double>::infinity();
+        for (int i = 1; i <= patch->NbUPoles(); ++i)
+          for (int j = 1; j <= patch->NbVPoles(); ++j)
+            cell.reach = std::max(cell.reach, sign * patch->Pole(i, j).Coord(axis));
+        // The untrimmed root corners are already in the sampled seed.
+        if (domain || cell.depth != 0)
+          for (int i : {0, 1})
+            for (int j : {0, 1})
+            {
+              if (cell.crossed && !domain->inside(rows, i ? cell.b : cell.a, j ? cell.d : cell.c))
+                continue;
+              const auto& corner =
+                patch->Pole(i ? patch->NbUPoles() : 1, j ? patch->NbVPoles() : 1);
+              found = std::max(found, sign * corner.Coord(axis));
+            }
         open.push(cell);
-      }
+      };
+      for (const auto& cell : cells)
+        enqueue(cell);
       for (size_t visits = 0;
            !open.empty() && open.top().reach > found + tolerance && visits < 20000;
            ++visits)
@@ -336,7 +215,7 @@ try
           found = std::max(found, cell.reach);
           continue;
         }
-        if (isMonotone(cell.patch, axis))
+        if (domain && isMonotone(cell.patch, axis))
         {
           // Its extremes are on its sides: those inside the trim, read exactly from the
           // side curves; those on the rim, in the rim's box.
@@ -355,7 +234,7 @@ try
               {
                 const double u = cell.a + (alongU ? end : t) * (cell.b - cell.a);
                 const double v = cell.c + (alongU ? t : end) * (cell.d - cell.c);
-                if (domain.inside(rows, u, v))
+                if (domain->inside(rows, u, v))
                   found = std::max(found, sign * curve->Value(t).Coord(axis));
               }
             }
@@ -378,55 +257,70 @@ try
                 vBend,
                 std::abs(p->Pole(i, j - 1).Coord(axis) + p->Pole(i, j + 1).Coord(axis) - c));
           }
-        std::vector<Cell> children;
         for (int half = 0; half < 2; ++half)
         {
-          auto child = Handle(Geom_BezierSurface)::DownCast(p->Copy());
+          Cell child = cell;
+          ++child.depth;
+          child.patch = Handle(Geom_BezierSurface)::DownCast(p->Copy());
           if (uBend >= vBend)
           {
-            child->Segment(half * .5, (half + 1) * .5, 0, 1);
+            child.patch->Segment(half * .5, (half + 1) * .5, 0, 1);
             const double h = (cell.b - cell.a) / 2;
-            keep(child,
-                 cell.a + half * h,
-                 cell.a + (half + 1) * h,
-                 cell.c,
-                 cell.d,
-                 cell.depth + 1,
-                 children);
+            child.a = cell.a + half * h;
+            child.b = cell.a + (half + 1) * h;
           }
           else
           {
-            child->Segment(0, 1, half * .5, (half + 1) * .5);
+            child.patch->Segment(0, 1, half * .5, (half + 1) * .5);
             const double h = (cell.d - cell.c) / 2;
-            keep(child,
-                 cell.a,
-                 cell.b,
-                 cell.c + half * h,
-                 cell.c + (half + 1) * h,
-                 cell.depth + 1,
-                 children);
+            child.c = cell.c + half * h;
+            child.d = cell.c + (half + 1) * h;
           }
-        }
-        for (auto& child : children)
-        {
-          corners(child);
-          child.reach = reach(child.patch);
-          open.push(child);
+          if (keep(child))
+            enqueue(child);
         }
       }
       bounds[slot] = sign * (open.empty() ? found : std::max(found, open.top().reach));
     }
+  Bnd_Box result;
   result.Update(bounds[0], bounds[1], bounds[2], bounds[3], bounds[4], bounds[5]);
   result.Enlarge(1e-10);
-  return true;
+  return result;
+}
+
+Bnd_Box trimmedSplineBox(const TopoDS_Face&                 face,
+                         const Handle(Geom_BSplineSurface)& surface,
+                         double                             u0,
+                         double                             u1,
+                         double                             v0,
+                         double                             v1)
+try
+{
+  Bnd_Box edges;
+  for (TopExp_Explorer it(face, TopAbs_EDGE); it.More(); it.Next())
+  {
+    const auto edge = TopoDS::Edge(it.Current());
+    if (BRep_Tool::Degenerated(edge))
+      continue;
+    if (!BRep_Tool::IsGeometric(edge))
+      return {};
+    // The edge, and the surface along its pcurve, which is within the edge's tolerance of it.
+    BRepAdaptor_Curve curve(edge), along(edge, face);
+    BndLib_Add3dCurve::AddOptimal(curve, 0, edges);
+    BndLib_Add3dCurve::AddOptimal(along, 0, edges);
+  }
+  if (edges.IsVoid())
+    return {};
+  const TrimDomain domain(face);
+  return splineBox(surface, u0, u1, v0, v1, edges, &domain);
 }
 catch (const Failure&)
 {
-  return false;
+  return {};
 }
 catch (const Standard_Failure&)
 {
-  return false;
+  return {};
 }
 } // namespace
 
@@ -459,25 +353,22 @@ std::vector<double> boundingBox(OcctKernel& kernel, uint32_t id)
     }
     double u0, u1, v0, v1;
     BRepTools::UVBounds(face, u0, u1, v0, v1);
-    if (GeomAlgoExt::parameterRectangle(face, u0, u1, v0, v1))
+    const bool rectangle = GeomAlgoExt::parameterRectangle(face, u0, u1, v0, v1);
+    if (type == GeomAbs_BSplineSurface || type == GeomAbs_BezierSurface)
     {
-      Bnd_Box local;
-      if (type == GeomAbs_BSplineSurface && splineBox(surface.BSpline(), u0, u1, v0, v1, local))
+      const auto spline = type == GeomAbs_BSplineSurface
+                            ? surface.BSpline()
+                            : GeomConvert::SurfaceToBSplineSurface(surface.Bezier());
+      const auto local = rectangle ? splineBox(spline, u0, u1, v0, v1)
+                                   : trimmedSplineBox(face, spline, u0, u1, v0, v1);
+      if (!local.IsVoid())
       {
         box.Add(local);
         continue;
       }
-      if (type == GeomAbs_BezierSurface
-          && splineBox(GeomConvert::SurfaceToBSplineSurface(surface.Bezier()),
-                       u0,
-                       u1,
-                       v0,
-                       v1,
-                       local))
-      {
-        box.Add(local);
-        continue;
-      }
+    }
+    else if (rectangle)
+    {
       if (type == GeomAbs_SurfaceOfRevolution)
       {
         // Convert in world coordinates. Rotating a box computed in the
@@ -485,7 +376,8 @@ std::vector<double> boundingBox(OcctKernel& kernel, uint32_t id)
         Handle(Geom_RectangularTrimmedSurface) trim =
           new Geom_RectangularTrimmedSurface(BRep_Tool::Surface(face), u0, u1, v0, v1);
         const auto spline = GeomConvert::SurfaceToBSplineSurface(trim);
-        if (splineBox(spline, u0, u1, v0, v1, local))
+        const auto local  = splineBox(spline, u0, u1, v0, v1);
+        if (!local.IsVoid())
         {
           box.Add(local);
           continue;
@@ -499,18 +391,6 @@ std::vector<double> boundingBox(OcctKernel& kernel, uint32_t id)
       if (type <= GeomAbs_Torus)
       {
         BndLib_AddSurface::AddOptimal(surface, u0, u1, v0, v1, 0, box);
-        continue;
-      }
-    }
-    else if (type == GeomAbs_BSplineSurface || type == GeomAbs_BezierSurface)
-    {
-      Bnd_Box    local;
-      const auto spline = type == GeomAbs_BSplineSurface
-                            ? surface.BSpline()
-                            : GeomConvert::SurfaceToBSplineSurface(surface.Bezier());
-      if (trimmedSplineBox(face, spline, u0, u1, v0, v1, local))
-      {
-        box.Add(local);
         continue;
       }
     }
