@@ -12,7 +12,6 @@ set(OCCT_TKAlgoExt_GTests_FILES
   BRepOffsetExt_Test.cxx
   BRepPatchExt_Test.cxx
   BRepSkinExt_Test.cxx
-  BRepSkinExt_SweepTranslation_Test.cxx
   BRepSurfaceExt_Test.cxx
   BRepToolsExt_Checks_Test.cxx
   BRepToolsExt_Operations_Test.cxx

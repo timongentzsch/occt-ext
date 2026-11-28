@@ -9,17 +9,8 @@
 #include <gp_Vec.hxx>
 #include <vector>
 
-class BRepAdaptor_Surface;
-class gp_Dir;
-
 namespace BRepExt
 {
-//! Whether the carrier of a plane, cylinder or linear extrusion is invariant under translation
-//! along the direction, within the given angular tolerance.
-Standard_EXPORT bool isPrismWall(const BRepAdaptor_Surface& surface,
-                                 const gp_Dir&              direction,
-                                 double                     angularTolerance);
-
 // A sufficient, conservative cap-collapse test for a right prism. Only used
 // after native construction failed; it cannot change a successful native blend.
 Standard_EXPORT bool blendConsumesPrismCap(const TopoDS_Shape&,

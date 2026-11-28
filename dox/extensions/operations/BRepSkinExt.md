@@ -7,7 +7,6 @@ Part of the [operations reference](../operations.md). Each entry gives the const
 ## Contents
 
 - [Skins and sweeps](#skins-and-sweeps)
-- [Solid translation](#solid-translation)
 - [Drafted extrusion](#drafted-extrusion)
 - [Unproven choices](#unproven-choices)
 
@@ -52,36 +51,6 @@ Draft of walls that `BRepOffsetAPI_DraftAngle` does not take (it handles planes,
 cones) uses the ruled isocline surface over the wall's neutral curve, whose every tangent plane makes the draft
 angle with the pull direction.
 
-#### Solid translation
-
-`BRepExt::sweepTranslation` constructs the volume occupied by one closed solid along a
-straight displacement. Every occupied interval on a line parallel to the motion extends
-from its forward endpoint. The operation therefore unites the original solid with prisms
-of the boundary regions whose outward normal has a positive dot product with the motion.
-Boolean union resolves overlapping intervals on nonconvex bodies. If the union cannot
-produce a valid solid at full travel, the operation also tries to unite the half-travel
-sweep with a translated copy of itself. Both constructions occupy the same intervals.
-
-A straight prism translated along its extrusion direction can be built from its back cap
-in one extrusion. The kernel checks for two parallel planar caps and requires every other
-face to lie on a carrier invariant under that translation. Each line through the cap then
-occupies one interval between the cap planes. Extending the interval preserves curved
-outlines and through holes, including on skew prisms. A blind pocket adds a third cap and
-uses the general construction.
-
-Planes have a constant normal. On spheres, circular cylinders and cones, the directional
-derivative of the implicit quadratic equation is affine, so a half-space clips the forward
-part of each trimmed face. B-spline and Bézier carriers can also supply a planar face when
-their entire control net lies in its tangent plane to roundoff. For a transverse ring torus,
-the sign of the normal flux factors into two cosines. The resulting forward patches have
-exact circular boundaries at constant surface parameters. For axial motion the torus
-equator divides it into two parts. A wall extruded parallel to the motion contributes no
-forward area. The construction respects inner wires and reversed boundary orientations.
-Other carriers and oblique toroidal motion report an unsupported geometry error. The zero
-vector returns the original solid. Positive travel must exceed OCCT's prism construction tolerance.
-[Public C++ declaration](../../../src/ModelingAlgorithms/TKAlgoExt/BRepSkinExt/BRepSkinExt_SweepTranslation.hxx) ·
-[Sweep contact condition, Adsul, Machchhar and Sohoni](https://arxiv.org/abs/1305.7351)
-
 #### Drafted extrusion
 
 `BRepExt::draftExtrude` takes a planar face with one closed wire, a pull vector perpendicular
@@ -90,17 +59,6 @@ The vector length sets the axial distance between the caps. The orientation of t
 face determines which way the walls taper. On success the operation returns a solid and
 provides the cap and wall correspondences in a `BRepTools_History`.
 [Public C++ declaration](../../../src/ModelingAlgorithms/TKAlgoExt/BRepSkinExt/BRepSkinExt_DraftExtrude.hxx)
-
-#### Guided loft to a point
-
-A simple planar polygon can close to an apex along polynomial corner guides. Each side
-is ruled between two adjacent guides. After orienting and matching the guides to the
-corners, the kernel puts them in one B-spline basis. A row of guide poles must describe
-a translated, uniformly scaled copy of the base polygon within the requested tolerance.
-The height poles must increase strictly toward the apex, with positive scale poles before
-the final zero. Nonnegative basis functions then keep sections simple in distinct parallel
-planes. The apex is the only collapsed section. The maximum change to a guide pole bounds
-the change to its entire curve. Concave bases and lateral motion of the sections are supported.
 
 #### Gordon network
 

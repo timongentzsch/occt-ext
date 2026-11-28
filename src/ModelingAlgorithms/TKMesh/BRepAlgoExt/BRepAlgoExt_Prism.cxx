@@ -18,8 +18,9 @@
 
 namespace BRepExt
 {
-bool isPrismWall(const BRepAdaptor_Surface& surface, const gp_Dir& direction, double tolerance)
+static bool isPrismWall(const BRepAdaptor_Surface& surface, const gp_Dir& direction)
 {
+  constexpr double tolerance = BRepExt::tolerance::fineAngle;
   switch (surface.GetType())
   {
     case GeomAbs_Plane:
@@ -66,7 +67,7 @@ bool blendConsumesPrismCap(const TopoDS_Shape&              shape,
           && std::abs(normal.Dot(wall.Plane().Axis().Direction()))
                > 1 - BRepExt::tolerance::fineAngle)
         ++caps;
-      else if (!isPrismWall(wall, normal, BRepExt::tolerance::fineAngle))
+      else if (!isPrismWall(wall, normal))
         prism = false;
     }
     if (!prism || caps != 2)

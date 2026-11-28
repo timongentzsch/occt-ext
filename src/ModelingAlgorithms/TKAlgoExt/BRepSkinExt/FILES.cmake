@@ -6,13 +6,9 @@ set(OCCT_BRepSkinExt_FILES
   BRepSkinExt_DraftIsocline.cxx
   BRepSkinExt_DraftIsocline.hxx
   BRepSkinExt_Gordon.cxx
-  BRepSkinExt_GuidedApex.cxx
-  BRepSkinExt_GuidedApex.hxx
   BRepSkinExt_Guides.cxx
   BRepSkinExt_RingSections.cxx
   BRepSkinExt_RingSections.hxx
   BRepSkinExt_SweepFramed.cxx
   BRepSkinExt_SweepParallel.cxx
-  BRepSkinExt_SweepTranslation.cxx
-  BRepSkinExt_SweepTranslation.hxx
 )

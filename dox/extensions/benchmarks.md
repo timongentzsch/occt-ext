@@ -135,32 +135,6 @@ and measured ten calls per shape. The comparison uses the same driver for the tw
 | Sphere | 0.155 | 0.129 |
 | Intersection of two spheres | 1.824 | 0.715 |
 
-## Native solid translation
-
-`adm/scripts/extensions/operation-benchmark.sh build/native translation` sweeps a prebuilt solid
-by a fixed vector. Each result must pass `BRepCheck_Analyzer` and agree with an independent
-closed-form volume to a relative tolerance of 1e-6. For these convex inputs, the volume gain
-equals the area projected perpendicular to the motion times the distance travelled.
-
-The table compares the full Boolean construction in `6aecb960c1` with direct extension of
-eligible prisms in `9fea7d5480`. Three process pairs alternated execution order on the same
-Intel Core i7-8700 logical CPU, GCC 16.2.1, Release, TBB off. Each process discarded one
-warm-up and timed ten calls per input. Values are process CPU milliseconds, taking the middle
-of the three per-process upper medians. All 300 measured calls passed. Shape construction and
-the independent checks are outside the timer.
-
-| Solid and displacement | Before | After |
-| --- | ---: | ---: |
-| Box, oblique | 6.504 | 6.615 |
-| Cylinder, axial | 1.273 | 0.434 |
-| Cylinder, transverse | 10.004 | 10.492 |
-| Cylinder, oblique | 118.353 | 118.587 |
-| Sphere, oblique | 6.968 | 7.005 |
-
-The axial cylinder ran 2.93 times faster. Its three process medians were 1.273, 1.284 and
-1.258 ms before the change, and 0.417, 0.434 and 0.538 ms after it. The transverse cylinder
-median increased by 0.49 ms, and the other control medians changed by less than 2%.
-
 ## Native face replacement
 
 `adm/scripts/extensions/operation-benchmark.sh build/native support` replaces the top of a

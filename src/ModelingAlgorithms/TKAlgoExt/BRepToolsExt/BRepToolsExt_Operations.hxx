@@ -755,8 +755,7 @@ Standard_EXPORT EvolutionData skinThrough(OcctKernel&                  kernel,
                                           bool                         ruled);
 //! A skin through two or more profiles along two or more guides, each an edge or a wire, as a
 //! Gordon surface; with `solid`, closed flat end profiles are capped. See BRepSkinExt_Gordon.cxx.
-//! One polygonal base and an apex vertex may be connected by polynomial corner guides that
-//! bound translated and positively scaled copies of the base in successively higher planes.
+//! A vertex profile is unsupported for guided lofts.
 Standard_EXPORT EvolutionData skinGordon(OcctKernel&                  kernel,
                                          const std::vector<uint32_t>& profiles,
                                          const std::vector<uint32_t>& guides,

@@ -743,93 +743,29 @@ TEST(BRepSkinExt, LoopOfTranslatedSectionsClosesWithTwoDerivatives)
 // plane's, and at G2 its bend across is the plane's, nothing. The bug: through more than two
 // profiles G2 was a plate filling that missed the bend limit, or the boundary, on nearly all of
 // these.
-TEST(BRepSkinExt, GuidedApexPreservesTranslatedConcaveSectionsAndTheirVolume)
+TEST(BRepSkinExt, GuidedLoftRefusesPointProfiles)
 {
-  const std::vector<std::vector<gp_Pnt>> polygons = {
-    {{0, 0, 0}, {4.2, 1.1, 0}, {-1.8, 3.5, 0}},
-    {{-2, -1, 0}, {4, -1, 0}, {4, 3, 0}, {.1, .2, 0}, {-2, 2, 0}}};
-  gp_Trsf pose;
-  pose.SetRotation(gp_Ax1(gp_Pnt(), gp_Dir(1, -2, 3)), .71);
-  pose.SetTranslationPart(gp_Vec(-13, 5, 8));
-  const double height = 5.7, scales[] = {1., 1.6, .6, 0.};
-  const gp_Vec lateral[] = {{0, 0, 0}, {.3, -.7, 0}, {-.6, -.1, 0}, {1., 2., 0}};
-  for (const auto& polygon : polygons)
-  {
-    BRepBuilderAPI_MakePolygon base;
-    std::vector<uint32_t>      rails;
-    double                     twiceArea = 0.;
-    for (size_t i = 0; i < polygon.size(); ++i)
+  const gp_Pnt tip(1, 2, 3), a(-2, 0, 0), b(3, 0, 0), c(0, 4, 0);
+  const auto   point = BRepExt::store(session(), BRepBuilderAPI_MakeVertex(tip).Vertex());
+  const auto   ring  = BRepExt::store(session(), BRepBuilderAPI_MakePolygon(a, b, c, true).Wire());
+  const std::vector<uint32_t> guides = {storeLine(a, tip), storeLine(b, tip), storeLine(c, tip)};
+  for (const std::vector<uint32_t>& profiles : {std::vector<uint32_t>{ring, point}, {point, ring}})
+    for (bool gordon : {false, true})
     {
-      const auto p = polygon[i], q = polygon[(i + 1) % polygon.size()];
-      twiceArea += p.X() * q.Y() - q.X() * p.Y();
-      base.Add(p.Transformed(pose));
-      std::vector<gp_Pnt> poles;
-      for (int j = 0; j < 4; ++j)
-        poles.push_back(gp_Pnt(p.X() * scales[j] + lateral[j].X(),
-                               p.Y() * scales[j] + lateral[j].Y(),
-                               height * j / 3.)
-                          .Transformed(pose));
-      auto rail = bezier(poles);
-      if (i == 0)
-        rail->InsertKnot(.37, 1);
-      if (i == 1)
-        rail->IncreaseDegree(4);
-      auto edge = BRepBuilderAPI_MakeEdge(rail).Edge();
-      if (i % 2)
-        edge.Reverse();
-      rails.push_back(BRepExt::store(session(), edge));
-    }
-    base.Close();
-    std::reverse(rails.begin(), rails.end());
-    const auto ring = BRepExt::store(session(), base.Wire());
-    const auto tip =
-      BRepExt::store(session(),
-                     BRepBuilderAPI_MakeVertex(gp_Pnt(1., 2., height).Transformed(pose)).Vertex());
-    // At height h*t the area is the base area times (1 + 1.8t - 4.8t² + 2t³)².
-    const double coefficients[] = {1., 1.8, -4.8, 2.};
-    double       integral       = 0.;
-    for (int i = 0; i < 4; ++i)
-      for (int j = 0; j < 4; ++j)
-        integral += coefficients[i] * coefficients[j] / (i + j + 1.);
-    for (bool solid : {false, true})
-    {
-      const std::vector<uint32_t> profiles =
-        solid ? std::vector<uint32_t>{tip, ring} : std::vector<uint32_t>{ring, tip};
-      const auto made =
-        BRepExt::get(session(),
-                     BRepExt::skinGordon(session(), profiles, rails, solid, 1.e-7).resultId);
-      EXPECT_TRUE(BRepCheck_Analyzer(made).IsValid());
-      EXPECT_EQ(made.ShapeType(), solid ? TopAbs_SOLID : TopAbs_SHELL);
-      if (solid)
+      try
       {
-        EXPECT_NEAR(volume(made), .5 * std::abs(twiceArea) * height * integral, 2.e-6);
+        if (gordon)
+          BRepExt::skinGordon(session(), profiles, guides, true, 1.e-7);
+        else
+          BRepExt::skinGuided(session(), profiles, {guides.front()}, 1.e-7);
+        FAIL() << "Accepted a guided loft to a point";
+      }
+      catch (const BRepExt::Failure& failure)
+      {
+        EXPECT_EQ(failure.reason, BRepExt::unsupported_geometry);
+        EXPECT_EQ(failure.message, "lofting to a point with guides is unsupported");
       }
     }
-  }
-}
-
-TEST(BRepSkinExt, GuidedApexRefusesAnInteriorCrossingAndAnUnmatchedRidge)
-{
-  const gp_Pnt corners[] = {{-1, -1, 0}, {2, -1, 0}, {0, 2, 0}};
-  const gp_Pnt apex(.5, 0, 3.);
-  const auto   ring =
-    BRepExt::store(session(),
-                   BRepBuilderAPI_MakePolygon(corners[0], corners[1], corners[2], true).Wire());
-  const auto tip = BRepExt::store(session(), BRepBuilderAPI_MakeVertex(apex).Vertex());
-  for (bool crossing : {false, true})
-  {
-    std::vector<uint32_t> guides;
-    for (size_t i = 0; i < 3; ++i)
-    {
-      const auto   p     = corners[i];
-      const double scale = crossing ? -1. : .8;
-      const gp_Pnt middle(scale * p.X(), scale * p.Y(), 1.5);
-      const auto   start = !crossing && i == 0 ? corners[1] : p;
-      guides.push_back(BRepExt::store(session(), bezierEdge({start, middle, apex})));
-    }
-    EXPECT_THROW(BRepExt::skinGordon(session(), {ring, tip}, guides, true, 1.e-7),
-                 BRepExt::Failure);
-  }
 }
 
 TEST(BRepSkinExt, GuidedSkinThroughSeveralProfilesMeetsPlanarSupports)
