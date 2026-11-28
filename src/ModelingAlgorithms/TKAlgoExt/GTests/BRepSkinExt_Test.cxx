@@ -7,6 +7,7 @@
 #include "BRepExtTest_Support.hxx"
 
 #include <BRepSkinExt_DraftExtrude.hxx>
+#include <BRepSkinExt_DraftIsocline.hxx>
 #include <BRepToolsExt_Checks.hxx>
 #include <BRepToolsExt_Operations.hxx>
 #include <GeomAlgoExt_Failure.hxx>
@@ -35,10 +36,13 @@
 #include <BRepCheck_Analyzer.hxx>
 #include <BRep_Tool.hxx>
 #include <BRepOffsetAPI_MakeFilling.hxx>
+#include <BRepPrimAPI_MakeCylinder.hxx>
+#include <ShapeUpgrade_ShapeDivideClosedEdges.hxx>
 #include <ShapeAnalysis_Surface.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopLoc_Location.hxx>
 #include <TopoDS.hxx>
+#include <gp_Pln.hxx>
 #include <gp_Trsf.hxx>
 
 #include <gtest/gtest.h>
@@ -116,6 +120,42 @@ TEST(BRepSkinExt, DraftOfARectangleIsIndependentOfItsPlaneParameterization)
     EXPECT_THROW(BRepExt::draftExtrude(profile, gp_Vec(0., 0., 0.), angle, history),
                  BRepExt::Failure);
     EXPECT_EQ(history, sentinel);
+  }
+}
+
+TEST(BRepSkinExt, DraftOfASplitCircularWallJoinsBothRimArcs)
+{
+  constexpr double                    radius = 8., height = 6., angle = .08;
+  ShapeUpgrade_ShapeDivideClosedEdges split(BRepPrimAPI_MakeCylinder(radius, height).Shape());
+  ASSERT_TRUE(split.Perform());
+  const TopoDS_Shape& solid = split.Result();
+  TopoDS_Face         wall;
+  for (TopExp_Explorer faces(solid, TopAbs_FACE); faces.More(); faces.Next())
+    if (BRepAdaptor_Surface(TopoDS::Face(faces.Current())).GetType() == GeomAbs_Cylinder)
+      wall = TopoDS::Face(faces.Current());
+  ASSERT_FALSE(wall.IsNull());
+  int lowerArcs = 0;
+  for (TopExp_Explorer edges(wall, TopAbs_EDGE); edges.More(); edges.Next())
+  {
+    const BRepAdaptor_Curve curve(TopoDS::Edge(edges.Current()));
+    if (curve.GetType() == GeomAbs_Circle && std::abs(curve.Circle().Location().Z()) < 1e-7)
+      ++lowerArcs;
+  }
+  ASSERT_EQ(lowerArcs, 2);
+  for (const double neutral : {0., height / 2})
+  {
+    BRepExt::Lineage lineage(solid);
+    const auto       drafted = BRepExt::draftWalls(solid,
+                                                   {wall},
+                                                   angle,
+                                                   gp::DZ(),
+                                                   gp_Pln(gp_Pnt(0, 0, neutral), gp::DZ()),
+                                                   1e-6,
+                                                   lineage);
+    const double     r0      = radius + neutral * std::tan(angle);
+    const double     r1      = radius - (height - neutral) * std::tan(angle);
+    EXPECT_NEAR(volume(drafted), frustum(height, r0, r1), 1e-3);
+    EXPECT_TRUE(BRepCheck_Analyzer(drafted).IsValid());
   }
 }
 

@@ -57,30 +57,23 @@ TopoDS_Wire profileWire(const TopoDS_Shape& profile)
 //! circles and polynomial curves that are straight are drafted here.
 void checkLinesAndCircles(const TopoDS_Shape& profile)
 {
+  const auto straight = [](const NCollection_Array1<gp_Pnt>& poles) {
+    if (poles.First().Distance(poles.Last()) <= Precision::Confusion())
+      return false;
+    const gp_Lin chord(poles.First(), gp_Dir(gp_Vec(poles.First(), poles.Last())));
+    return std::none_of(poles.begin(), poles.end(), [&](const gp_Pnt& p) {
+      return chord.Distance(p) > Precision::Confusion();
+    });
+  };
   for (TopExp_Explorer it(profile, TopAbs_EDGE); it.More(); it.Next())
   {
     const BRepAdaptor_Curve curve(TopoDS::Edge(it.Current()));
-    if (curve.GetType() == GeomAbs_Line || curve.GetType() == GeomAbs_Circle)
+    const GeomAbs_CurveType type = curve.GetType();
+    if (type == GeomAbs_Line || type == GeomAbs_Circle
+        || (type == GeomAbs_BezierCurve && straight(curve.Bezier()->Poles()))
+        || (type == GeomAbs_BSplineCurve && straight(curve.BSpline()->Poles())))
       continue;
-    std::vector<gp_Pnt> poles;
-    if (curve.GetType() == GeomAbs_BezierCurve)
-    {
-      const auto bezier = curve.Bezier();
-      for (int i = 1; i <= bezier->NbPoles(); ++i)
-        poles.push_back(bezier->Pole(i));
-    }
-    else if (curve.GetType() == GeomAbs_BSplineCurve)
-    {
-      const auto spline = curve.BSpline();
-      for (int i = 1; i <= spline->NbPoles(); ++i)
-        poles.push_back(spline->Pole(i));
-    }
-    if (poles.size() < 2 || poles.front().Distance(poles.back()) <= Precision::Confusion())
-      fail(op, unsupported_geometry, "Direct draft requires line or circle profile edges");
-    const gp_Lin line(poles.front(), gp_Dir(gp_Vec(poles.front(), poles.back())));
-    for (const auto& p : poles)
-      if (line.Distance(p) > Precision::Confusion())
-        fail(op, unsupported_geometry, "Direct draft requires line or circle profile edges");
+    fail(op, unsupported_geometry, "Direct draft requires line or circle profile edges");
   }
 }
 

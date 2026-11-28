@@ -345,18 +345,15 @@ EvolutionData draftFaces(OcctKernel&                  kernel,
       return tangentChainDraft(kernel, shape, faces, face, which, angle, pull, neutral, history);
   }
   maker.Build();
-  if ((!maker.IsDone() || !BRepCheck_Analyzer(maker.Shape()).IsValid()) && faces.size() == 1)
-    if (const auto recut =
-          conicalRecut(kernel, shape, TopoDS::Face(faces[0]), angle, pull, neutral, history))
-      return *recut;
-  if (!maker.IsDone())
+  // Draft_Modification can report success when a taper runs out of its neighbours.
+  if (!maker.IsDone() || !BRepCheck_Analyzer(maker.Shape()).IsValid())
   {
-    fail(op, no_solution, "the drafted faces could not be re-intersected with their neighbours");
-  }
-  // Draft_Modification reports "done" for a taper that runs out of its neighbours.
-  const TopoDS_Shape& result = maker.Shape();
-  if (!BRepCheck_Analyzer(result).IsValid())
-  {
+    if (faces.size() == 1)
+      if (const auto recut =
+            conicalRecut(kernel, shape, TopoDS::Face(faces.front()), angle, pull, neutral, history))
+        return *recut;
+    if (!maker.IsDone())
+      fail(op, no_solution, "the drafted faces could not be re-intersected with their neighbours");
     fail(op, no_solution, "the taper runs out of the neighbouring faces; reduce the angle");
   }
   // The maker files a drafted face's successor under Generated and a re-trimmed neighbour's
@@ -371,7 +368,7 @@ EvolutionData draftFaces(OcctKernel&                  kernel,
       successors.Append(successor);
     history.modified(face, successors);
   }
-  return history.finish(store(kernel, result));
+  return history.finish(store(kernel, maker.Shape()));
 }
 
 } // namespace BRepExt

@@ -26,8 +26,7 @@
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
-#include <BRepAlgoAPI_Cut.hxx>
-#include <BRepAlgoAPI_Fuse.hxx>
+#include <BRepAlgoAPI_BooleanOperation.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
@@ -448,36 +447,30 @@ TopoDS_Shape takeThenJoin(const TopoDS_Shape&                   solid,
                           Lineage&                              lineage,
                           Lineage&                              swept)
 {
-  TopoDS_Shape                   result = solid;
-  NCollection_List<TopoDS_Shape> body;
-  body.Append(result);
-  if (!taken.IsEmpty())
+  TopoDS_Shape result = solid;
+  for (const auto operation : {BOPAlgo_CUT, BOPAlgo_FUSE})
   {
-    BRepAlgoAPI_Cut cut;
-    cut.SetArguments(body);
-    cut.SetTools(taken);
-    cut.SetNonDestructive(true);
-    cut.Build();
-    if (!cut.IsDone() || cut.HasErrors() || singleSolid(cut.Shape()).IsNull())
-      fail(op, no_solution, "what the taper removes could not be taken from the body", faces);
-    lineage.through(cut);
-    swept.through(cut);
-    result = cut.Shape();
-  }
-  if (!joined.IsEmpty())
-  {
-    body.Clear();
+    const bool  cutting = operation == BOPAlgo_CUT;
+    const auto& tools   = cutting ? taken : joined;
+    if (tools.IsEmpty())
+      continue;
+    NCollection_List<TopoDS_Shape> body;
     body.Append(result);
-    BRepAlgoAPI_Fuse fuse;
-    fuse.SetArguments(body);
-    fuse.SetTools(joined);
-    fuse.SetNonDestructive(true);
-    fuse.Build();
-    if (!fuse.IsDone() || fuse.HasErrors() || singleSolid(fuse.Shape()).IsNull())
-      fail(op, no_solution, "what the taper adds could not be joined to the body", faces);
-    lineage.through(fuse);
-    swept.through(fuse);
-    result = fuse.Shape();
+    BRepAlgoAPI_BooleanOperation maker;
+    maker.SetOperation(operation);
+    maker.SetArguments(body);
+    maker.SetTools(tools);
+    maker.SetNonDestructive(true);
+    maker.Build();
+    if (!maker.IsDone() || maker.HasErrors() || singleSolid(maker.Shape()).IsNull())
+      fail(op,
+           no_solution,
+           cutting ? "what the taper removes could not be taken from the body"
+                   : "what the taper adds could not be joined to the body",
+           faces);
+    lineage.through(maker);
+    swept.through(maker);
+    result = maker.Shape();
   }
   return result;
 }
