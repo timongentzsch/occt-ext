@@ -14,6 +14,7 @@ set(OCCT_BRepOffsetExt_FILES
   BRepOffsetExt_Parts.cxx
   BRepOffsetExt_Parts.hxx
   BRepOffsetExt_PushFace.cxx
+  BRepOffsetExt_PushFaceOptions.cxx
   BRepOffsetExt_Reconstruct.cxx
   BRepOffsetExt_Reconstruct.hxx
   BRepOffsetExt_SewHistory.cxx

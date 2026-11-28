@@ -571,6 +571,36 @@ Standard_EXPORT EvolutionData extrudeAlongNormals(OcctKernel&                  k
                                                   double                       distance,
                                                   const ExtrudeControls&       controls = {},
                                                   const Vec3* neutralPoint              = nullptr);
+//! Adjacent draft about a plane parallel to the original moving face. Lengths use model units.
+//! Positive angle (radians) removes material on the outward side of the neutral plane.
+struct PushFaceOptions
+{
+  FaceGrow grow          = FaceGrow::None;
+  double   adjacentAngle = 0.;
+  double   neutralOffset = 0.; //!< signed distance from the original face to the neutral plane
+};
+
+//! Push one face by a signed normal distance. A nonzero adjacent angle drafts the planar,
+//! cylindrical or conical neighbours of a planar face on a solid. Zero distance permits draft alone.
+Standard_EXPORT EvolutionData pushFace(OcctKernel&             kernel,
+                                       uint32_t                body,
+                                       uint32_t                moving,
+                                       double                  distance,
+                                       double                  tolerance,
+                                       const std::vector<int>& hashes,
+                                       int                     bound,
+                                       PushFaceOptions         options = {});
+
+//! Push to a reference support at a constant normal distance: parallel planes, coaxial cylinders
+//! or concentric spheres. The reference trim does not limit the moving face. Other pairs fail.
+Standard_EXPORT EvolutionData pushFaceTo(OcctKernel&             kernel,
+                                         uint32_t                body,
+                                         uint32_t                moving,
+                                         uint32_t                reference,
+                                         double                  tolerance,
+                                         const std::vector<int>& hashes,
+                                         int                     bound,
+                                         PushFaceOptions         options = {});
 
 //! Taper `faces` by `angle` (radians) about their intersection with the
 //! neutral plane
