@@ -36,6 +36,7 @@
 
 #include <gp_Circ.hxx>
 #include <BRepSurfaceExt_Polyspline.hxx>
+#include <BRepBuilderAPI_Sewing.hxx>
 #include <gtest/gtest.h>
 #include <algorithm>
 
@@ -1050,4 +1051,55 @@ TEST(BRepSurfaceExt, BodyRebuildKeepsBothSidesOfACylindricalSeam)
       }
   }
   EXPECT_EQ(fittedFaces, 1);
+}
+
+TEST(BRepSurfaceExt, SharedSplineChartsProveACreaseAndRejectOverlappingFaces)
+{
+  const auto panel = [](bool second, bool overlap, bool swap, bool weighted) {
+    NCollection_Array2<gp_Pnt> poles(1, 2, 1, 2);
+    for (int i = 0; i <= 1; ++i)
+      for (int j = 0; j <= 1; ++j)
+        poles(i + 1, j + 1) = second ? gp_Pnt(4 - (overlap ? 3 * i : 0), 6 * j, overlap ? 0 : 3 * i)
+                                     : gp_Pnt(4 * i, 6 * j, 0);
+    NCollection_Array1<double> knots(1, 2);
+    NCollection_Array1<int>    mults(1, 2);
+    knots(1) = 0.;
+    knots(2) = 1.;
+    mults.Init(2);
+    NCollection_Array2<double> weights(1, 2, 1, 2);
+    for (int j = 1; j <= 2; ++j)
+    {
+      weights(1, j) = 1.;
+      weights(2, j) = weighted ? 1.05 : 1.;
+    }
+    Handle(Geom_BSplineSurface) s =
+      new Geom_BSplineSurface(poles, weights, knots, knots, mults, mults, 1, 1);
+    for (double k : {.17, .46, .83})
+      s->InsertUKnot(k, 1, 1e-12);
+    for (double k : {.21, .81})
+      s->InsertVKnot(k, 1, 1e-12);
+    s->InsertVKnot(second ? .68 : .31, 1, 1e-12);
+    if (second && swap)
+    {
+      s->ExchangeUV();
+      s->UReverse();
+    }
+    return BRepBuilderAPI_MakeFace(s, 1e-7).Face();
+  };
+  for (bool overlap : {false, true})
+    for (bool swap : {false, true})
+      for (bool weighted : {false, true})
+      {
+        BRepBuilderAPI_Sewing sew(1e-7);
+        sew.Add(panel(false, overlap, swap, weighted));
+        sew.Add(panel(true, overlap, swap, weighted));
+        sew.Perform();
+        BRepExt::SeparationCount count;
+        BRepExt::unprovenParts(sew.SewedShape(), &count);
+        const std::array<int, 2> pair{0, 1};
+        const bool proven = std::find(count.provenPairs.begin(), count.provenPairs.end(), pair)
+                            != count.provenPairs.end();
+        EXPECT_EQ(proven, !overlap)
+          << "overlap=" << overlap << " swap=" << swap << " weighted=" << weighted;
+      }
 }

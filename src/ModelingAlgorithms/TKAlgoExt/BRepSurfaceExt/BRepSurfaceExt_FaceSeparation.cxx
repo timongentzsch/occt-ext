@@ -174,35 +174,47 @@ Patch flipped(const Patch& a, bool alongU)
   return p;
 }
 
-// De Casteljau on homogeneous poles, at `t` along u or v: the two parts, exactly sharing the cut.
-std::pair<Patch, Patch> split(const Patch& a, bool alongU, double t)
+// A tensor Bernstein polynomial of degrees (n, m) cut at t along u or v by de Casteljau.
+template <class T>
+std::pair<std::vector<T>, std::vector<T>> splitCoefficients(const std::vector<T>& a,
+                                                            int                   n,
+                                                            int                   m,
+                                                            bool                  alongU,
+                                                            double                t)
 {
-  const int           count = alongU ? a.n : a.m, other = alongU ? a.m : a.n;
-  Patch               lo = a, hi = a;
-  std::vector<gp_XYZ> h(count + 1);
-  std::vector<double> w(count + 1);
+  const int      count = alongU ? n : m, other = alongU ? m : n;
+  std::vector<T> lo(a.size()), hi(a.size()), h(count + 1);
   for (int k = 0; k <= other; ++k)
   {
-    const auto at = [&](int i) { return alongU ? i * (a.m + 1) + k : k * (a.m + 1) + i; };
+    const auto at = [&](int i) { return alongU ? i * (m + 1) + k : k * (m + 1) + i; };
     for (int i = 0; i <= count; ++i)
-    {
-      w[i] = a.weights[at(i)];
-      h[i] = a.poles[at(i)] * w[i];
-    }
+      h[i] = a[at(i)];
     for (int level = 0; level <= count; ++level)
     {
-      lo.weights[at(level)]         = w[0];
-      lo.poles[at(level)]           = h[0] / w[0];
-      hi.weights[at(count - level)] = w[count - level];
-      hi.poles[at(count - level)]   = h[count - level] / w[count - level];
+      lo[at(level)]         = h[0];
+      hi[at(count - level)] = h[count - level];
       for (int i = 0; i < count - level; ++i)
-      {
         h[i] = h[i] * (1 - t) + h[i + 1] * t;
-        w[i] = w[i] * (1 - t) + w[i + 1] * t;
-      }
     }
   }
-  return {lo, hi};
+  return {std::move(lo), std::move(hi)};
+}
+
+// Subdivide numerator and weight in the same Bernstein basis, then recover Cartesian poles.
+std::pair<Patch, Patch> split(const Patch& a, bool alongU, double t)
+{
+  std::vector<gp_XYZ> homogeneous(a.poles.size());
+  for (size_t i = 0; i < homogeneous.size(); ++i)
+    homogeneous[i] = a.poles[i] * a.weights[i];
+  auto [lo, hi] = splitCoefficients(homogeneous, a.n, a.m, alongU, t);
+  auto [wl, wh] = splitCoefficients(a.weights, a.n, a.m, alongU, t);
+  for (size_t i = 0; i < lo.size(); ++i)
+  {
+    lo[i] /= wl[i];
+    hi[i] /= wh[i];
+  }
+  return {Patch{a.n, a.m, std::move(lo), std::move(wl)},
+          Patch{a.n, a.m, std::move(hi), std::move(wh)}};
 }
 
 // The part of a chart row over [from, to] along v.
@@ -359,32 +371,6 @@ Derivatives derivatives(const Patch& p, long& work)
   d.wMax              = *hi;
   work -= long(n * m) * long(n * m) * 8 + long(d.u.size()) * 2;
   return d;
-}
-
-// A tensor Bernstein polynomial of degrees (n, m) cut at t along u or v by de Casteljau.
-template <class T>
-std::pair<std::vector<T>, std::vector<T>> splitCoefficients(const std::vector<T>& a,
-                                                            int                   n,
-                                                            int                   m,
-                                                            bool                  alongU,
-                                                            double                t)
-{
-  const int      count = alongU ? n : m, other = alongU ? m : n;
-  std::vector<T> lo(a.size()), hi(a.size()), h(count + 1);
-  for (int k = 0; k <= other; ++k)
-  {
-    const auto at = [&](int i) { return alongU ? i * (m + 1) + k : k * (m + 1) + i; };
-    for (int i = 0; i <= count; ++i)
-      h[i] = a[at(i)];
-    for (int level = 0; level <= count; ++level)
-    {
-      lo[at(level)]         = h[0];
-      hi[at(count - level)] = h[count - level];
-      for (int i = 0; i < count - level; ++i)
-        h[i] = h[i] * (1 - t) + h[i + 1] * t;
-    }
-  }
-  return {lo, hi};
 }
 
 // The derivatives of the two halves of a patch at the middle, from its own: the numerators
