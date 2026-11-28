@@ -25,6 +25,29 @@ The ordered profiles and end tensions of 1 come from the trial. The manual
 specifies selection order and leaves closed-profile correspondence open.
 [Loft manual](https://doc.plasticity.xyz/solid/loft)
 
+The correspondence between the three landmarks runs in each ring's own
+parameter. For a conic edge that is the conic's angle, taken from the conic
+itself. A spline made of a conic has another parameter (up to 0.039 rad
+from the angle on a full ellipse of three arcs), so a ring that comes as a
+spline edge is matched in that spline's parameter. Between landmarks the
+common parameter maps to the own parameter by the existing cyclic cubic.
+
+The rule is measured on the trial's export (ellipses centred at (0,0,0),
+(4,0,7) and (1,0,17) mm, semiaxes (12,5), (9,6) and (11,4) mm, major axes
+along (1,0), (3,1) and (1,1); 1,048 mesh vertices). The largest distance
+from a vertex to the sheet was 0.502 mm with the rounded period, 0.0826 mm
+with the correspondence in the spline parameter and is 0.0370 mm with it in
+the angle. The top row of the mesh has vertices at the three projected
+landmarks, to 0.00002 of a 128th of a turn.
+
+What is left is the place of the middle section along the loft. The mesh
+rows lie at 28 heights that a natural cubic through 0, 7 and 17 mm
+reproduces to 0.0000045 mm when the middle section sits at 0.413724 of the
+way, taking the rows at 32nds of the parameter. The shortest landmark chord
+puts it at 0.408735. No rule tried gives the measured place, so the existing
+one stays. It can be read from row heights alone: export the same loft with
+the middle ellipse at other heights and other centres.
+
 ## End support and tension
 
 `skinBetween` takes two `LoftEnd` selections in flow order and a positive

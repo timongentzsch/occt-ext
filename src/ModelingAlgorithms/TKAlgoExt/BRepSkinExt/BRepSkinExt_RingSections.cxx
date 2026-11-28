@@ -9,6 +9,7 @@
 #include <GeomAPI_ProjectPointOnCurve.hxx>
 #include <GeomAdaptor_Curve.hxx>
 #include <GeomAlgoExt_Cancel.hxx>
+#include <GeomConvert.hxx>
 #include <GeomConvert_CurveToAnaCurve.hxx>
 #include <Precision.hxx>
 #include <Standard_Failure.hxx>
@@ -33,10 +34,10 @@ double wrap(double t)
 
 struct Ring
 {
-  occ::handle<Geom_BSplineCurve> curve;
-  gp_Dir                         normal;
-  Stations                       at{};
-  double                         first, span, length;
+  occ::handle<Geom_Curve> curve;
+  gp_Dir                  normal;
+  Stations                at{};
+  double                  first, span, length;
 
   double parameter(double t) const { return first + span * wrap(t); }
 
@@ -66,10 +67,17 @@ struct Ring
 };
 
 //! A planar G1 ring with a regular seam, including clamped splines that close geometrically.
-std::optional<Ring> planarRing(const Handle(Geom_BSplineCurve)& curve, double tolerance)
+//! A spline of the ring judges its shape. The ring keeps the curve given, whose parameter the
+//! correspondence runs in: a conic's angle is not the parameter of its spline.
+std::optional<Ring> planarRing(const Handle(Geom_Curve)& given, double tolerance)
 {
+  auto curve = occ::down_cast<Geom_BSplineCurve>(given);
+  if (curve.IsNull())
+    curve = GeomConvert::CurveToBSplineCurve(given);
   const double first = curve->FirstParameter(), last = curve->LastParameter(), span = last - first;
-  if (!curve->IsClosed() || !(span > 0) || !curve->IsG1(first, last, Precision::Angular()))
+  if (!curve->IsClosed() || !(span > 0) || !curve->IsG1(first, last, Precision::Angular())
+      || std::abs(given->FirstParameter() - first) > Precision::PConfusion()
+      || std::abs(given->LastParameter() - last) > Precision::PConfusion())
     return {};
   const gp_Vec left = curve->DN(last, 1), right = curve->DN(first, 1);
   if (left.SquareMagnitude() <= gp::Resolution() || right.SquareMagnitude() <= gp::Resolution()
@@ -85,7 +93,7 @@ std::optional<Ring> planarRing(const Handle(Geom_BSplineCurve)& curve, double to
   for (int j = 1; j <= curve->NbPoles(); ++j)
     if (std::abs(gp_Vec(origin, curve->Pole(j)).Dot(normal)) > tolerance)
       return {};
-  return Ring{curve, gp_Dir(normal), {}, first, span, length};
+  return Ring{given, gp_Dir(normal), {}, first, span, length};
 }
 
 //! Lift the projected parameters into order around the seam. Each section contributes equally
@@ -152,13 +160,16 @@ struct RingLaw
                       : ring.curve->DN(raw, 1).XYZ() * (slope * ring.span);
   }
 
-  // Split also at the inverse images of the source knots. Each map is monotone.
+  // Split also at the inverse images of a source spline's knots. Each map is monotone.
   void appendKnots(std::vector<double>& cuts) const
   {
+    const auto spline = occ::down_cast<Geom_BSplineCurve>(ring.curve);
+    if (spline.IsNull())
+      return;
     const bool forward = ring.at[3] > ring.at[0];
-    for (int k = ring.curve->FirstUKnotIndex(); k < ring.curve->LastUKnotIndex(); ++k)
+    for (int k = spline->FirstUKnotIndex(); k < spline->LastUKnotIndex(); ++k)
     {
-      const double raw = (ring.curve->Knot(k) - ring.first) / ring.span;
+      const double raw = (spline->Knot(k) - ring.first) / ring.span;
       const double t   = ring.at[0] + (forward ? wrap(raw - ring.at[0]) : -wrap(ring.at[0] - raw));
       double       lo = 0, hi = 1;
       for (int j = 0; j < 52; ++j)
@@ -257,10 +268,9 @@ struct Profiles final : AdvApprox_EvaluatorFunction
 };
 } // namespace
 
-std::optional<RingSections> matchRingSections(
-  const std::vector<occ::handle<Geom_BSplineCurve>>& curves,
-  const std::vector<gp_XYZ>&                         centres,
-  double                                             tolerance)
+std::optional<RingSections> matchRingSections(const std::vector<occ::handle<Geom_Curve>>& curves,
+                                              const std::vector<gp_XYZ>&                  centres,
+                                              double                                      tolerance)
 {
   if (curves.size() < 3 || curves.size() != centres.size())
     return {};

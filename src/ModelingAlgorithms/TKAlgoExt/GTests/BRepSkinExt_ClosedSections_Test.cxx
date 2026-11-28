@@ -59,3 +59,105 @@ TEST(BRepSkinExt, ClosedLoftIgnoresSubToleranceRoundingOfOnePeriod)
     }
   }
 }
+
+namespace
+{
+struct Section
+{
+  gp_Pnt centre;
+  double major, minor, turn, seam;
+};
+
+// The three ellipses of the archived closed-section trial.
+const std::vector<Section> trial{{gp_Pnt(0, 0, 0), 12, 5, 0, 0},
+                                 {gp_Pnt(4, 0, 7), 9, 6, std::atan2(1., 3.), 0},
+                                 {gp_Pnt(1, 0, 17), 11, 4, M_PI / 4, 0}};
+
+TopoDS_Shape sheetThrough(const std::vector<Section>&             family,
+                          std::vector<occ::handle<Geom_Ellipse>>& ellipses)
+{
+  std::vector<uint32_t> profiles;
+  for (const auto& s : family)
+  {
+    const gp_Ax2 axes(s.centre, gp::DZ(), gp_Dir(std::cos(s.turn), std::sin(s.turn), 0));
+    const auto&  ellipse = ellipses.emplace_back(new Geom_Ellipse(axes, s.major, s.minor));
+    const auto   edge    = BRepBuilderAPI_MakeEdge(ellipse, s.seam, s.seam + 2 * M_PI).Edge();
+    profiles.push_back(BRepExt::store(session(), BRepBuilderAPI_MakeWire(edge).Wire()));
+  }
+  return BRepExt::get(session(),
+                      BRepExt::skinThrough(session(), profiles, 0, 0, false, false).resultId);
+}
+} // namespace
+
+TEST(BRepSkinExt, UnlikeEllipsesCorrespondByCubicsOfTheirOwnAngle)
+{
+  for (const auto& family : {trial,
+                             std::vector<Section>{{gp_Pnt(0, 0, 0), 8, 3, 0, .9},
+                                                  {gp_Pnt(2, -1, 5), 9, 3.2, .4, .9},
+                                                  {gp_Pnt(4, -2, 10), 10, 3.4, .8, .9}}})
+  {
+    std::vector<occ::handle<Geom_Ellipse>> ellipses;
+    const auto                             shape   = sheetThrough(family, ellipses);
+    const auto                             surface = occ::down_cast<Geom_BSplineSurface>(
+      BRep_Tool::Surface(TopoDS::Face(TopExp_Explorer(shape, TopAbs_FACE).Current())));
+    ASSERT_FALSE(surface.IsNull());
+    ASSERT_EQ(surface->NbVKnots(), 3);
+    // How far round section `i` the surface is at `u`, as the ellipse's own angle from its seam,
+    // taken next to `near`.
+    const auto angle = [&](int i, double u, double near) {
+      const gp_Vec from(ellipses[i]->Location(), surface->Value(u, surface->VKnot(i + 1)));
+      const double a =
+        std::atan2(from.Dot(ellipses[i]->YAxis().Direction()) / ellipses[i]->MinorRadius(),
+                   from.Dot(ellipses[i]->XAxis().Direction()) / ellipses[i]->MajorRadius())
+        - family[i].seam;
+      return a + 2 * M_PI * std::round((near - a) / (2 * M_PI));
+    };
+    // The landmarks are a third of the first section's angle apart.
+    double nodes[4] = {0, 0, 0, 1};
+    for (int k = 1; k < 3; ++k)
+    {
+      double lo = 0, hi = 1;
+      for (int n = 0; n < 60; ++n)
+      {
+        const double mid                                   = (lo + hi) / 2;
+        (angle(0, mid, M_PI) < 2 * M_PI * k / 3 ? lo : hi) = mid;
+      }
+      nodes[k] = (lo + hi) / 2;
+    }
+    for (int i = 0; i < 3; ++i)
+    {
+      double slopes[3][2];
+      double near = angle(i, 1e-9, 0);
+      for (int k = 0; k < 3; ++k)
+      {
+        const double step = (nodes[k + 1] - nodes[k]) / 6;
+        double       at[7];
+        for (int j = 0; j < 7; ++j)
+          at[j] = near = angle(i, std::clamp(nodes[k] + j * step, 1e-9, 1 - 1e-9), near);
+        // A cubic has no fourth difference; the angle of a conic's spline parameter has.
+        for (int j = 0; j < 3; ++j)
+          EXPECT_NEAR(at[j] - 4 * at[j + 1] + 6 * at[j + 2] - 4 * at[j + 3] + at[j + 4], 0., 2e-5);
+        slopes[k][0] = (-11 * at[0] + 18 * at[1] - 9 * at[2] + 2 * at[3]) / (6 * step);
+        slopes[k][1] = (11 * at[6] - 18 * at[5] + 9 * at[4] - 2 * at[3]) / (6 * step);
+      }
+      // The pieces join with one speed, round the seam as well.
+      for (int k = 0; k < 3; ++k)
+        EXPECT_NEAR(slopes[k][1] / slopes[(k + 1) % 3][0], 1., 1e-4);
+    }
+  }
+}
+
+// Vertices of the mesh the application exported for the trial, in millimetres. The first was
+// 0.0826 from the sheet while the correspondence ran in the parameter of each ellipse's spline.
+// What is left comes with the place of the middle section along the loft.
+TEST(BRepSkinExt, UnlikeEllipsesFollowTheExportedClosedSectionTrial)
+{
+  std::vector<occ::handle<Geom_Ellipse>> ellipses;
+  const auto                             sheet = sheetThrough(trial, ellipses);
+  for (const auto& p : {gp_Pnt(-2.2339, -7.40074, 13.26124),
+                        gp_Pnt(-3.8684, -1.66266, 11.66073),
+                        gp_Pnt(-4.13275, -5.24678, 12.72756),
+                        gp_Pnt(9.2817, -3.81353, 7.93473)})
+    EXPECT_LT(BRepExtrema_DistShapeShape(BRepBuilderAPI_MakeVertex(p).Vertex(), sheet).Value(),
+              0.04);
+}
