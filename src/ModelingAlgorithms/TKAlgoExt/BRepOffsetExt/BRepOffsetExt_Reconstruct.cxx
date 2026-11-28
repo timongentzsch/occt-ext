@@ -18,16 +18,9 @@
 #include <BOPDS_FaceInfo.hxx>
 #include <BOPDS_PaveBlock.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
-#include <BRepAlgoAPI_Fuse.hxx>
-#include <BRepBndLib.hxx>
-#include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepCheck_Analyzer.hxx>
-#include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
-#include <BRepPrimAPI_MakeHalfSpace.hxx>
-#include <BRepPrimAPI_MakePrism.hxx>
 #include <BRep_Tool.hxx>
-#include <Bnd_Box.hxx>
 #include <ShapeUpgrade_UnifySameDomain.hxx>
 #include <TopExp.hxx>
 #include <TopoDS.hxx>
@@ -39,22 +32,6 @@ namespace BRepExt
 {
 namespace
 {
-gp_Pln outwardPlane(const TopoDS_Face& f)
-{
-  BRepAdaptor_Surface surface(f);
-  gp_Pnt              at;
-  gp_Vec              du, dv;
-  surface.D1((surface.FirstUParameter() + surface.LastUParameter()) / 2,
-             (surface.FirstVParameter() + surface.LastVParameter()) / 2,
-             at,
-             du,
-             dv);
-  gp_Dir normal(du.Crossed(dv));
-  if (f.Orientation() == TopAbs_REVERSED)
-    normal.Reverse();
-  return gp_Pln(at, normal);
-}
-
 TopoDS_Shape simplify(const TopoDS_Shape& shape, Lineage& lineage)
 {
   ShapeUpgrade_UnifySameDomain unify(shape, true, true, false);
@@ -244,109 +221,51 @@ TopoDS_Shape reconstructOffset(const TopoDS_Shape&              solid,
   }
   if (surface.GetType() == GeomAbs_Plane)
   {
-    const auto          plane  = outwardPlane(moved);
-    bool                convex = true;
-    std::vector<gp_Pln> planes;
-    std::vector<TopoDS_Shape> sources;
+    const gp_Dir normal = orientedPlaneNormal(surface.Plane(), moved.Orientation());
+    bool convex = true;
+    ShapeSet vertices;
+    TopExp::MapShapes(solid, TopAbs_VERTEX, vertices);
     for (TopExp_Explorer it(solid, TopAbs_FACE); it.More() && convex; it.Next())
     {
-      const auto f = TopoDS::Face(it.Current());
-      if (BRepAdaptor_Surface(f).GetType() != GeomAbs_Plane)
+      const auto face = TopoDS::Face(it.Current());
+      const BRepAdaptor_Surface support(face);
+      if (support.GetType() != GeomAbs_Plane)
       {
         convex = false;
         break;
       }
-      auto p = outwardPlane(f);
-      for (TopExp_Explorer v(solid, TopAbs_VERTEX); v.More(); v.Next())
-        if (gp_Vec(p.Location(), BRep_Tool::Pnt(TopoDS::Vertex(v.Current())))
-              .Dot(gp_Vec(p.Axis().Direction()))
-            > tolerance * 10)
+      const auto plane = support.Plane();
+      const gp_Pln outward(plane.Location(), orientedPlaneNormal(plane, face.Orientation()));
+      for (const auto& vertex : vertices)
+        if (outward.SignedDistance(BRep_Tool::Pnt(TopoDS::Vertex(vertex))) > tolerance * 10)
+        {
           convex = false;
-      if (f.IsSame(moved))
-        p.Translate(gp_Vec(p.Axis().Direction()) * distance);
-      planes.push_back(p);
-      sources.push_back(f);
+          break;
+        }
     }
     if (convex)
     {
-      Bnd_Box b;
-      BRepBndLib::Add(solid, b);
-      double x0, y0, z0, x1, y1, z1;
-      b.Get(x0, y0, z0, x1, y1, z1);
-      const double margin = std::abs(distance) + std::sqrt(b.SquareExtent()) + 1;
-      result              = BRepPrimAPI_MakeBox(gp_Pnt(x0 - margin, y0 - margin, z0 - margin),
-                                   gp_Pnt(x1 + margin, y1 + margin, z1 + margin))
-                 .Shape();
-      Handle(BRepTools_History) contacts = new BRepTools_History;
-      for (size_t i = 0; i < planes.size(); ++i)
-      {
-        const auto& p = planes[i];
-        auto boundary = BRepBuilderAPI_MakeFace(p).Face();
-        auto half =
-          BRepPrimAPI_MakeHalfSpace(boundary,
-                                    p.Location().Translated(-gp_Vec(p.Axis().Direction())))
-            .Solid();
-        BRepAlgoAPI_Common common(result, half);
-        if (!common.IsDone())
-          return {};
-        faces.set(sources[i], {boundary});
-        contacts->AddModified(sources[i], boundary);
-        recordSupportContacts(common, sources, faces, contacts);
-        faces.through(common);
-        result = common.Shape();
-      }
-      supportIntersections(solid, result, faces, contacts);
-      result = simplify(result, faces);
+      FaceSet selectedPlane;
+      selectedPlane.Add(moved);
+      result = planarNeighbours(solid, selectedPlane, gp_Vec(normal) * distance, faces);
+      if (!result.IsNull())
+        result = simplify(result, faces);
     }
     else if (distance > 0)
     {
-      // Extruding a planar face is exactly a face offset only when all
-      // its adjacent supports are perpendicular planes. This allows a
-      // concave step to disappear; it is not used across angled supports.
-      bool perpendicular = true;
+      // A prism extends the original neighbours only when they are perpendicular planes.
       for (TopExp_Explorer e(moved, TopAbs_EDGE); e.More(); e.Next())
-        for (const auto& f : adjacency.FindFromKey(e.Current()))
-          if (!f.IsSame(moved))
+        for (const auto& face : adjacency.FindFromKey(e.Current()))
+          if (!face.IsSame(moved))
           {
-            BRepAdaptor_Surface s(TopoDS::Face(f));
-            if (s.GetType() != GeomAbs_Plane
-                || std::abs(s.Plane().Axis().Direction().Dot(plane.Axis().Direction()))
-                     > BRepExt::tolerance::angle)
-              perpendicular = false;
+            const BRepAdaptor_Surface neighbour(TopoDS::Face(face));
+            if (neighbour.GetType() != GeomAbs_Plane
+                || std::abs(neighbour.Plane().Axis().Direction().Dot(normal)) > BRepExt::tolerance::angle)
+              return {};
           }
-      if (perpendicular)
-      {
-        BRepPrimAPI_MakePrism prism(moved, gp_Vec(plane.Axis().Direction()) * distance);
-        const auto tool = prism.Shape();
-        Untouched<BRepAlgoAPI_Fuse> fuse(solid, tool);
-        if (fuse.IsDone())
-        {
-          faces.through(fuse);
-          Lineage cap(tool);
-          cap.through(fuse);
-          ShapeUpgrade_UnifySameDomain unify(fuse.Shape(), true, true, false);
-          unify.Build();
-          result = unify.Shape();
-          faces.throughHistory(unify.History());
-          cap.throughHistory(unify.History());
-          cap.within(result);
-          NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> sources;
-          for (const auto type : {TopAbs_FACE, TopAbs_EDGE, TopAbs_VERTEX})
-            TopExp::MapShapes(moved, type, sources);
-          for (const auto& source : sources)
-          {
-            auto images = source.ShapeType() == TopAbs_FACE ? std::vector<TopoDS_Shape>{}
-                                                          : faces.of(source);
-            const auto end = prism.LastShape(source);
-            if (!end.IsNull())
-            {
-              const auto& products = cap.of(end);
-              images.insert(images.end(), products.begin(), products.end());
-            }
-            faces.set(source, std::move(images));
-          }
-        }
-      }
+      std::string why;
+      std::vector<TopoDS_Shape> at;
+      result = sweepFaces(solid, selected, distance, tolerance, faces, why, at);
     }
   }
   if (!usable(result))

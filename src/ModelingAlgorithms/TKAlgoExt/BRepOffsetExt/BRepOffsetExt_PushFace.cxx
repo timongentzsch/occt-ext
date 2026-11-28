@@ -35,7 +35,10 @@
 #include <GeomAlgoExt_Cancel.hxx>
 #include <gp_Pln.hxx>
 #include <NCollection_IndexedMap.hxx>
-#include <limits>
+#include <BRepBndLib.hxx>
+#include <BRepFilletExt_Untouched.hxx>
+#include <IntAna_Int3Pln.hxx>
+#include <algorithm>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRepCheck_Analyzer.hxx>
@@ -101,70 +104,64 @@ std::pair<double, double> leanOf(const TopoDS_Face& face, const gp_Dir& directio
   return {low, high};
 }
 
+} // namespace
+
 // Derived convex specialisation of the neighbour-bounded construction (dox/extensions/operations/BRepOffsetExt.md).
 // Reconstructing the original first is essential: halfspaces cannot represent a concavity.
 TopoDS_Shape planarNeighbours(const TopoDS_Shape& body, const FaceSet& moved,
                              const gp_Vec& move, Lineage& lineage)
 {
-  struct Support { TopoDS_Shape face; gp_Vec normal; double constant; bool moving; };
-  std::vector<Support> supports;
+  std::vector<TopoDS_Shape> sources;
+  std::vector<gp_Pln> supports;
   for (TopExp_Explorer f(body, TopAbs_FACE); f.More(); f.Next())
   {
     const auto face = TopoDS::Face(f.Current());
-    BRepAdaptor_Surface surface(face);
-    if (surface.GetType() != GeomAbs_Plane) return {};
-    gp_Vec normal(surface.Plane().Axis().Direction());
-    if (face.Orientation() == TopAbs_REVERSED) normal.Reverse();
-    supports.push_back({face, normal, normal.Dot(gp_Vec(surface.Plane().Location().XYZ())),
-                        moved.Contains(face)});
+    const BRepAdaptor_Surface surface(face);
+    if (surface.GetType() != GeomAbs_Plane)
+      return {};
+    const auto plane = surface.Plane();
+    supports.emplace_back(plane.Location(), orientedPlaneNormal(plane, face.Orientation()));
+    sources.push_back(face);
   }
   Handle(BRepTools_History) contacts;
   const auto construct = [&](double fraction, Lineage& facets) {
     contacts = new BRepTools_History;
-    std::vector<TopoDS_Shape> sources;
-    for (const auto& support : supports) sources.push_back(support.face);
-    const double inf = std::numeric_limits<double>::infinity();
-    gp_XYZ lo(inf,inf,inf), hi(-inf,-inf,-inf);
-    std::vector<double> constants;
-    for (const auto& support : supports)
-      constants.push_back(support.constant + (support.moving ? fraction*support.normal.Dot(move) : 0));
-    // Every vertex of a bounded polyhedron is an intersection of three independent
-    // supporting planes. Including extra intersections only enlarges this temporary box.
-    for (size_t i=0; i<supports.size(); ++i)
-      for (size_t j=i+1; j<supports.size(); ++j)
-        for (size_t k=j+1; k<supports.size(); ++k)
+    auto planes = supports;
+    for (size_t i = 0; i < planes.size(); ++i)
+      if (moved.Contains(sources[i]))
+        planes[i].Translate(move * fraction);
+    // Every vertex lies on three independent supports. Ignore their intersections
+    // outside the polyhedron, which can be arbitrarily far away for nearly parallel planes.
+    Bnd_Box bounds;
+    BRepBndLib::Add(body, bounds);
+    for (size_t i = 0; i < planes.size(); ++i)
+      for (size_t j = i + 1; j < planes.size(); ++j)
+        for (size_t k = j + 1; k < planes.size(); ++k)
         {
-          const auto& a=supports[i].normal; const auto& b=supports[j].normal;
-          const auto& c=supports[k].normal;
-          const double determinant=a.Dot(b.Crossed(c));
-          if (determinant==0) continue;
-          const gp_XYZ p=((b.Crossed(c)*constants[i]+c.Crossed(a)*constants[j]
-                           +a.Crossed(b)*constants[k])/determinant).XYZ();
-          for (int axis=1; axis<=3; ++axis)
-          {
-            if (!std::isfinite(p.Coord(axis))) return TopoDS_Shape();
-            lo.SetCoord(axis,std::min(lo.Coord(axis),p.Coord(axis)));
-            hi.SetCoord(axis,std::max(hi.Coord(axis),p.Coord(axis)));
-          }
+          IntAna_Int3Pln intersection(planes[i], planes[j], planes[k]);
+          if (intersection.IsEmpty())
+            continue;
+          const auto& point = intersection.Value();
+          if (std::none_of(planes.begin(), planes.end(), [&](const gp_Pln& plane) {
+                return plane.SignedDistance(point) > Precision::Confusion();
+              }))
+            bounds.Add(point);
         }
-    const double margin=(hi-lo).Modulus();
-    if (!(margin>0) || !std::isfinite(margin)) return TopoDS_Shape();
-    TopoDS_Shape result=BRepPrimAPI_MakeBox(gp_Pnt(lo-gp_XYZ(margin,margin,margin)),
-                                           gp_Pnt(hi+gp_XYZ(margin,margin,margin))).Shape();
-    for (size_t i=0; i<supports.size(); ++i)
+    const double margin = std::sqrt(bounds.SquareExtent());
+    bounds.Enlarge(margin);
+    TopoDS_Shape result = BRepPrimAPI_MakeBox(bounds.CornerMin(), bounds.CornerMax()).Shape();
+    for (size_t i = 0; i < planes.size(); ++i)
     {
       checkCancelled("pushFace");
-      const gp_Vec& n=supports[i].normal;
-      const gp_Pnt point((n*constants[i]).XYZ());
-      const auto boundary=BRepBuilderAPI_MakeFace(gp_Pln(point,gp_Dir(n))).Face();
-      const auto halfspace=BRepPrimAPI_MakeHalfSpace(boundary,point.Translated(-n*margin)).Solid();
-      BRepAlgoAPI_Common common;
-      common.SetArguments({result});
-      common.SetTools({halfspace});
-      common.SetNonDestructive(true); common.Build();
-      if (!common.IsDone() || common.HasErrors()) return TopoDS_Shape();
-      facets.set(supports[i].face, {boundary});
-      contacts->AddModified(supports[i].face, boundary);
+      const auto& plane = planes[i];
+      const auto boundary = BRepBuilderAPI_MakeFace(plane).Face();
+      const auto inside = plane.Location().Translated(-margin * gp_Vec(plane.Axis().Direction()));
+      const auto halfspace = BRepPrimAPI_MakeHalfSpace(boundary, inside).Solid();
+      Untouched<BRepAlgoAPI_Common> common(result, halfspace);
+      if (!common.IsDone() || common.HasErrors())
+        return TopoDS_Shape();
+      facets.set(sources[i], {boundary});
+      contacts->AddModified(sources[i], boundary);
       recordSupportContacts(common, sources, facets, contacts);
       facets.through(common);
       result=common.Shape();
@@ -197,19 +194,22 @@ TopoDS_Shape planarNeighbours(const TopoDS_Shape& body, const FaceSet& moved,
     if (result.IsNull() || !TopExp_Explorer(result,TopAbs_SOLID).More()) return {};
     result=singleSolid(result);
     if (result.IsNull() || !(estimatedVolume(result)>0)) return {};
-    double signedDistance=0;
-    for (const auto& support : supports) if (support.moving) { signedDistance=support.normal.Dot(move); break; }
-    if ((estimatedVolume(result)-estimatedVolume(body))*signedDistance<=0) return {};
-    for (const auto& support : supports)
-      lineage.set(support.face, movedFaces.of(support.face));
+    for (size_t i = 0; i < sources.size(); ++i)
+      if (moved.Contains(sources[i]))
+      {
+        const double signedDistance = move.Dot(gp_Vec(supports[i].Axis().Direction()));
+        if ((estimatedVolume(result) - estimatedVolume(body)) * signedDistance <= 0)
+          return {};
+        break;
+      }
+    for (const auto& source : sources)
+      lineage.set(source, movedFaces.of(source));
     supportIntersections(body, result, lineage, contacts);
     lineage.within(result);
     return result;
   }
   catch (const Standard_Failure&) { return {}; }
 }
-
-} // namespace
 
 TopoDS_Shape sweepFaces(const TopoDS_Shape&              solid,
                         const std::vector<TopoDS_Shape>& moved,

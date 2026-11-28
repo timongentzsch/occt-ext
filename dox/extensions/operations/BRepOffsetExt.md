@@ -459,9 +459,8 @@ bounded whenever the target is nonempty.
 Triples of independent support planes contain every vertex, giving the temporary box; no artificial box face may
 survive, and each surviving face is tracked through Boolean history to its defining support. Both Boolean
 differences between the original body and its reconstructed support intersection must contain no solid (this
-rejects nonconvex input), and the final topology must pass the validity check. The construction is attempted
-only after the sweep rejects a slanted neighbour. Curved supports and nonconvex neighbour-bounded volumes are
-open.
+rejects nonconvex input), and the final topology must pass the validity check. The single-plane reconstruction and the sweep of coplanar faces with slanted neighbours share this
+construction. A nonconvex prism can extend a planar cap when every adjacent support is perpendicular.
 
 ### Face-offset endpoint certificate limits
 

@@ -1894,6 +1894,28 @@ TEST(BRepOffsetExt, RebuiltAndSweptCapsRetainConstructorBoundaries)
         }
 }
 
+TEST(BRepOffsetExt, ReconstructingANonconvexPrismKeepsItsCapAndVolume)
+{
+  BRepBuilderAPI_MakePolygon outline;
+  for (const auto& point : {gp_Pnt(0, 0, 0), gp_Pnt(7, 0, 0), gp_Pnt(7, 2, 0),
+                            gp_Pnt(3, 2, 0), gp_Pnt(3, 5, 0), gp_Pnt(0, 5, 0)})
+    outline.Add(point);
+  outline.Close();
+  BRepPrimAPI_MakePrism prism(BRepBuilderAPI_MakeFace(outline.Wire()).Face(), gp_Vec(0, 0, 4));
+  const auto body = prism.Shape(), cap = prism.LastShape();
+  for (const double rise : {0.75, 3.0})
+  {
+    BRepExt::Lineage lineage(body);
+    const auto result = BRepExt::reconstructOffset(body, {cap}, rise, 1e-7, lineage);
+    ASSERT_FALSE(result.IsNull());
+    EXPECT_TRUE(BRepCheck_Analyzer(result).IsValid());
+    EXPECT_NEAR(volume(result), (7 * 2 + 3 * 3) * (4 + rise), 1e-7);
+    ASSERT_EQ(lineage.of(cap).size(), 1u);
+    for (TopExp_Explorer it(lineage.of(cap).front(), TopAbs_VERTEX); it.More(); it.Next())
+      EXPECT_NEAR(BRep_Tool::Pnt(TopoDS::Vertex(it.Current())).Z(), 4 + rise, 1e-7);
+  }
+}
+
 TEST(BRepOffsetExt, RecutCylinderRetainsPrimitiveBoundaryRoles)
 {
   for (const double scale : {0.1, 1.0, 10.0})

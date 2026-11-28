@@ -14,6 +14,11 @@ namespace BRepExt
 {
 using FaceSet = NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>;
 
+//! Intersect the supporting halfspaces after moving the selected planes by a common vector.
+//! Both Boolean differences must confirm that the original halfspaces enclosed this body.
+TopoDS_Shape planarNeighbours(const TopoDS_Shape& body, const FaceSet& moved,
+                              const gp_Vec& move, Lineage& lineage);
+
 //! Boundary cells of a convex halfspace intersection, from its recorded support images.
 //! A ridge is the meet of two distinct facets; a corner is the meet of at least
 //! three. Coplanar subdivisions that disappear have no such boundary cell.
