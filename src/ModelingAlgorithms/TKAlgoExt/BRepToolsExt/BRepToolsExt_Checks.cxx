@@ -106,15 +106,8 @@ std::string invalidity(const TopoDS_Shape& shape, const TopoDS_Shape& earlier)
   TopExp::MapShapes(shape, TopAbs_FACE, faces);
   std::string what;
   for (int i = 1; i <= faces.Extent(); ++i)
-  {
-    if (known.Contains(faces(i)))
-      continue;
-    const BRepCheck_Analyzer check(faces(i));
-    if (check.IsValid())
-      continue;
-    const std::string found = describe(check, faces(i));
-    what += found.empty() ? " unknown" : found;
-  }
+    if (!known.Contains(faces(i)))
+      what += invalidity(faces(i));
   for (TopExp_Explorer solids(shape, TopAbs_SOLID); solids.More(); solids.Next())
   {
     const TopoDS_Solid solid = TopoDS::Solid(solids.Current());

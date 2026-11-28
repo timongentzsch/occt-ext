@@ -6,12 +6,11 @@
 #include <GeomAlgoExt_ModelTolerance.hxx>
 #include <BRepToolsExt_Operations.hxx>
 #include <BRepAdaptor_Surface.hxx>
-#include <BRepGProp.hxx>
+#include <BRepAlgoExt_Properties.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakeSphere.hxx>
 #include <BRep_Tool.hxx>
-#include <GProp_GProps.hxx>
 #include <NCollection_IndexedMap.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
@@ -35,6 +34,18 @@ struct Primitive
   double a = 0, b = 0, c = 0;
 };
 
+Primitive cylinderDimensions(const gp_Cylinder& cylinder, double first, double last)
+{
+  const auto axis = cylinder.Axis().Direction();
+  return {PrimitiveKind::Cylinder,
+          cylinder.Location().Translated(gp_Vec(axis) * first),
+          cylinder.XAxis().Direction(),
+          cylinder.YAxis().Direction(),
+          axis,
+          2 * cylinder.Radius(),
+          last - first};
+}
+
 Primitive recognize(const TopoDS_Shape& shape, double tolerance)
 {
   Primitive                                                     p;
@@ -44,9 +55,7 @@ Primitive recognize(const TopoDS_Shape& shape, double tolerance)
   TopExp::MapShapes(shape, TopAbs_VERTEX, vertices);
   if (solids.Extent() != 1)
     return p;
-  GProp_GProps props;
-  BRepGProp::VolumeProperties(shape, props);
-  const double volume  = std::abs(props.Mass());
+  const double volume  = std::abs(estimatedVolume(shape));
   auto         matches = [&](double expected) {
     return std::abs(volume - expected)
            <= std::max(tolerance * tolerance * tolerance, expected * 1e-8);
@@ -69,7 +78,7 @@ Primitive recognize(const TopoDS_Shape& shape, double tolerance)
   }
   if (faces.Extent() == 3)
   {
-    int                 cylinders = 0, planes = 0;
+    int                 cylinders = 0;
     gp_Cylinder         cylinder;
     std::vector<gp_Pln> caps;
     for (int i = 1; i <= faces.Extent(); ++i)
@@ -81,12 +90,9 @@ Primitive recognize(const TopoDS_Shape& shape, double tolerance)
         ++cylinders;
       }
       else if (s.GetType() == GeomAbs_Plane)
-      {
         caps.push_back(s.Plane());
-        ++planes;
-      }
     }
-    if (cylinders == 1 && planes == 2)
+    if (cylinders == 1 && caps.size() == 2)
     {
       const auto axis = cylinder.Axis();
       const auto dir  = axis.Direction();
@@ -98,16 +104,7 @@ Primitive recognize(const TopoDS_Shape& shape, double tolerance)
       if (a > b)
         std::swap(a, b);
       if (matches(M_PI * cylinder.Radius() * cylinder.Radius() * (b - a)))
-      {
-        p.kind   = PrimitiveKind::Cylinder;
-        p.origin = axis.Location().Translated(gp_Vec(dir) * a);
-        p.z      = dir;
-        p.x      = cylinder.XAxis().Direction();
-        p.y      = cylinder.YAxis().Direction();
-        p.a      = 2 * cylinder.Radius();
-        p.b      = b - a;
-        return p;
-      }
+        return cylinderDimensions(cylinder, a, b);
     }
   }
   if (faces.Extent() != 6 || vertices.Extent() != 8)
@@ -180,6 +177,7 @@ Primitive recognize(const TopoDS_Shape& shape, double tolerance)
 std::vector<double> primitiveDimensions(OcctKernel& kernel, uint32_t shape, double tolerance)
 {
   const auto& input = get(kernel, shape);
+  Primitive   p;
   if (input.ShapeType() == TopAbs_FACE)
   {
     BRepAdaptor_Surface surface(TopoDS::Face(input));
@@ -187,28 +185,10 @@ std::vector<double> primitiveDimensions(OcctKernel& kernel, uint32_t shape, doub
         || std::abs(surface.LastUParameter() - surface.FirstUParameter() - 2 * M_PI)
              > BRepExt::tolerance::angle)
       return {};
-    const auto c = surface.Cylinder();
-    const auto origin =
-      c.Location().Translated(gp_Vec(c.Axis().Direction()) * surface.FirstVParameter());
-    const auto x = c.XAxis().Direction(), y = c.YAxis().Direction(), z = c.Axis().Direction();
-    return {2,
-            origin.X(),
-            origin.Y(),
-            origin.Z(),
-            x.X(),
-            x.Y(),
-            x.Z(),
-            y.X(),
-            y.Y(),
-            y.Z(),
-            z.X(),
-            z.Y(),
-            z.Z(),
-            2 * c.Radius(),
-            surface.LastVParameter() - surface.FirstVParameter(),
-            0};
+    p = cylinderDimensions(surface.Cylinder(), surface.FirstVParameter(), surface.LastVParameter());
   }
-  const auto p = recognize(input, tolerance);
+  else
+    p = recognize(input, tolerance);
   if (p.kind == PrimitiveKind::None)
     return {};
   return {double(static_cast<int>(p.kind)),

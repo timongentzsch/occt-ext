@@ -18,13 +18,16 @@
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepLib.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
+#include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRep_Builder.hxx>
 #include <GCE2d_MakeSegment.hxx>
 #include <Geom_BezierSurface.hxx>
 #include <TopoDS_Shell.hxx>
 #include <TopoDS_Solid.hxx>
+#include <gp_Cylinder.hxx>
 
 #include <gtest/gtest.h>
+#include <iterator>
 
 using namespace BRepExtTest;
 
@@ -107,5 +110,37 @@ TEST(BRepToolsExtBounds, FullAndTrimmedQuadraticPatch)
     const double expected[] = {0, 0, 0, side, side, side * (1 - side / 2)};
     for (int axis = 0; axis < 6; ++axis)
       EXPECT_NEAR(bounds[axis], expected[axis], 3 * Precision::Confusion());
+  }
+}
+
+TEST(BRepToolsExtDimensions, CylinderWallAndSolidReportTheSameFrame)
+{
+  const gp_Ax3 frame(gp_Pnt(2, -5, 7), gp_Dir(1, -3, 2));
+  for (double scale : {.2, 4.})
+  {
+    const double radius = 2 * scale, first = -3 * scale, last = 5 * scale;
+    const gp_Pnt base = frame.Location().Translated(gp_Vec(frame.Direction()) * first);
+    const gp_Ax2 axes(base, frame.Direction(), frame.XDirection());
+    const gp_Cylinder cylinder(frame, radius);
+    const auto wall = BRepBuilderAPI_MakeFace(cylinder, 0., 2 * M_PI, first, last).Face();
+    const auto solid = BRepPrimAPI_MakeCylinder(axes, radius, last - first).Shape();
+    const double expected[] = {2., base.X(), base.Y(), base.Z(),
+                               axes.XDirection().X(), axes.XDirection().Y(), axes.XDirection().Z(),
+                               axes.YDirection().X(), axes.YDirection().Y(), axes.YDirection().Z(),
+                               axes.Direction().X(), axes.Direction().Y(), axes.Direction().Z(),
+                               2 * radius, last - first, 0.};
+    for (const TopoDS_Shape& shape : {TopoDS_Shape(wall), solid})
+    {
+      const auto id = BRepExt::store(session(), shape);
+      const auto dimensions = BRepExt::primitiveDimensions(session(), id, Precision::Confusion());
+      BRepExt::release(session(), id);
+      ASSERT_EQ(dimensions.size(), std::size(expected));
+      for (size_t i = 0; i < dimensions.size(); ++i)
+        EXPECT_NEAR(dimensions[i], expected[i], Precision::Confusion());
+    }
+    const auto partial = BRepBuilderAPI_MakeFace(cylinder, 0., M_PI, first, last).Face();
+    const auto id = BRepExt::store(session(), partial);
+    EXPECT_TRUE(BRepExt::primitiveDimensions(session(), id, Precision::Confusion()).empty());
+    BRepExt::release(session(), id);
   }
 }
