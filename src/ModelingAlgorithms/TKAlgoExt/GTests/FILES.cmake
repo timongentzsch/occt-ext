@@ -9,6 +9,7 @@ set(OCCT_TKAlgoExt_GTests_FILES
   BRepExtTest_Support.cxx
   BRepExtTest_Support.hxx
   BRepFilletExt_Test.cxx
+  BRepFilletExt_ChamferSettings_Test.cxx
   BRepOffsetExt_Test.cxx
   BRepOffsetExt_HollowByOffset_Test.cxx
   BRepOffsetExt_MatchFace_Test.cxx
