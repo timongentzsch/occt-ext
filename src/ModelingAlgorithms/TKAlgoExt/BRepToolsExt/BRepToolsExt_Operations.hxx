@@ -602,6 +602,19 @@ Standard_EXPORT EvolutionData pushFaceTo(OcctKernel&             kernel,
                                          int                     bound,
                                          PushFaceOptions         options = {});
 
+//! Give `moving` the support of `reference`. At a constant normal distance this is pushFaceTo
+//! with `grow`. Otherwise a planar reference's whole plane, or a spline reference's surface,
+//! replaces the support as replaceFaceSupport does, without a change of topology. Other
+//! references fail.
+Standard_EXPORT EvolutionData matchFace(OcctKernel&             kernel,
+                                        uint32_t                body,
+                                        uint32_t                moving,
+                                        uint32_t                reference,
+                                        double                  tolerance,
+                                        const std::vector<int>& hashes,
+                                        int                     bound,
+                                        FaceGrow                grow = FaceGrow::None);
+
 //! Taper `faces` by `angle` (radians) about their intersection with the
 //! neutral plane
 //! (`planeOrigin`, `planeNormal`). Material is removed on the `pullDirection`

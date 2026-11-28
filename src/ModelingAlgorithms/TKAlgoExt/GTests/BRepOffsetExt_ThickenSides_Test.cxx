@@ -19,7 +19,8 @@ TEST(BRepOffsetExt, ThickenSidesPlacesBothSkinsRelativeToTheOrientedFace)
   ASSERT_EQ(lid.size(), 1u);
   for (const bool reversed : {false, true})
   {
-    const auto face = store(session(), lid[0].Oriented(reversed ? TopAbs_REVERSED : TopAbs_FORWARD));
+    const auto face =
+      store(session(), lid[0].Oriented(reversed ? TopAbs_REVERSED : TopAbs_FORWARD));
     for (const auto extents : {std::pair{2.5, 1.25}, std::pair{0., 1.25}, std::pair{2.5, 0.}})
     {
       const auto [front, back] = extents;
