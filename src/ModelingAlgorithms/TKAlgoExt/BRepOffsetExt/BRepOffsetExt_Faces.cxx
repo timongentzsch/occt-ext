@@ -332,7 +332,7 @@ Moved moveFaces(const TopoDS_Shape&              body,
   const TopoDS_Shape swept = sweepFaces(body, moved, distance, tolerance, faces, refused, at);
   if (!swept.IsNull())
     return {swept, faces};
-  if (solid && every)
+  if (every)
   {
     const auto recover = [&](OffsetRecovery mode) -> std::optional<Moved> {
       try
@@ -485,7 +485,6 @@ EvolutionData offsetFaces(OcctKernel&                  kernel,
         BRepAlgoAPI_Defeaturing remove;
         remove.SetShape(body);
         remove.AddFaceToRemove(blend);
-        remove.SetToFillHistory(true);
         remove.Build(progress(true)->Start());
         checkCancelled(op);
         const TopoDS_Shape sharp =

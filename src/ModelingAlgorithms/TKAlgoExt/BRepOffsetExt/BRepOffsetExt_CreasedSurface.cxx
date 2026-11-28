@@ -8,7 +8,6 @@
 #include <GeomConvert_ApproxSurface.hxx>
 #include <Geom_OffsetSurface.hxx>
 #include <Geom_RectangularTrimmedSurface.hxx>
-#include <Precision.hxx>
 
 #include <algorithm>
 #include <cmath>

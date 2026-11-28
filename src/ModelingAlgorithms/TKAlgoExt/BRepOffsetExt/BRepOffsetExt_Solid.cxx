@@ -187,7 +187,6 @@ TopoDS_Shape withoutVanishing(const char*         op,
   remove.SetShape(solid);
   for (const TopoDS_Shape& face : fate.vanish)
     remove.AddFaceToRemove(face);
-  remove.SetToFillHistory(true);
   remove.Build(progress(true)->Start());
   checkCancelled(op);
   std::vector<TopoDS_Shape> left;

@@ -344,7 +344,6 @@ EvolutionData defeature(OcctKernel&                  kernel,
   maker.SetShape(input);
   for (const TopoDS_Shape& face : rest)
     maker.AddFaceToRemove(sewn(face));
-  maker.SetToFillHistory(true);
   // Cancellable: defeaturing is where a Delete Face can take long.
   maker.Build(progress(true)->Start());
   checkCancelled(op);

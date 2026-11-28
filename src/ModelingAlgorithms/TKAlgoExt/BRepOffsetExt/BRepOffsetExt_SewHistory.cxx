@@ -3,15 +3,12 @@
 
 #include <BRepOffsetExt_SewHistory.hxx>
 #include <BRepAlgoExt_Geometry.hxx>
-#include <BRepBooleanExt_Accept.hxx>
+#include <BRepAlgoExt_Properties.hxx>
 #include <BRepToolsExt_Checks.hxx>
 #include <BRepBuilderAPI_MakeSolid.hxx>
-#include <BRepCheck_Analyzer.hxx>
 #include <BRepLib.hxx>
 #include <TopExp.hxx>
-#include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
-#include <cmath>
 
 namespace BRepExt
 {

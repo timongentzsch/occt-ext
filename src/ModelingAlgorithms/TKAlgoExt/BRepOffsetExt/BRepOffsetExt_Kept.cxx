@@ -536,14 +536,13 @@ Handle(Curve) joined(const std::vector<Handle(Curve)>& pieces)
 //! curves are further than `bound` from the exact point there: `at(t, point, uvs)` is the exact
 //! point and its parameters on each face, false where there is none; `lift(f, uv)` the point of
 //! face f at uv. Interpolated apart between `breaks`, where the curve is less smooth than a cubic
-//! spline, and joined there. The curve and, with `faceCurves`, the curves on the faces.
+//! spline, and joined there. Fit one pcurve for each requested face.
 bool interpolate(double                                                        first,
                  double                                                        last,
                  const std::vector<double>&                                    breaks,
                  const std::function<bool(double, gp_Pnt&, std::vector<gp_Pnt2d>&)>& at,
                  const std::function<gp_Pnt(size_t, const gp_Pnt2d&)>&         lift,
                  size_t                                                        faces,
-                 bool                                                          faceCurves,
                  double                                                        bound,
                  Handle(Geom_Curve)&                                           curve,
                  std::vector<Handle(Geom2d_Curve)>&                            onFaces,
@@ -563,7 +562,7 @@ bool interpolate(double                                                        f
       ends.push_back(b);
   ends.push_back(last);
   std::vector<Handle(Geom_BSplineCurve)>                pieces;
-  std::vector<std::vector<Handle(Geom2d_BSplineCurve)>> pieces2(faceCurves ? faces : 0);
+  std::vector<std::vector<Handle(Geom2d_BSplineCurve)>> pieces2(faces);
   error = 0.0;
   for (size_t piece = 0; piece + 1 < ends.size(); ++piece)
   {
@@ -1738,7 +1737,6 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape&           body,
           },
           [&](size_t, const gp_Pnt2d& uv) { return a.surface->Value(uv.X(), uv.Y()); },
           2,
-          true,
           0.1 * tolerance,
           made.curve,
           curves,
@@ -1816,8 +1814,7 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape&           body,
         [&](size_t f, const gp_Pnt2d& uv) {
           return plan->faces.Find(f == 0 ? one : other).surface->Value(uv.X(), uv.Y());
         },
-        2,
-        refit,
+        refit ? 2 : 0,
         0.1 * tolerance,
         made.curve,
         curves,
@@ -2013,7 +2010,6 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape&           body,
           return (f == 0 ? a : b).surface->Value(uv.X(), uv.Y());
         },
         2,
-        true,
         0.1 * tolerance,
         made.curve,
         curves,
@@ -2150,7 +2146,6 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape&           body,
                 return plan->faces.Find(split.sides[k]).surface->Value(uv.X(), uv.Y());
               },
               1,
-              true,
               0.1 * tolerance,
               curve,
               pcs,

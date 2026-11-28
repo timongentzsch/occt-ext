@@ -26,7 +26,6 @@
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakeHalfSpace.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
-#include <BRepTools.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
 #include <ShapeUpgrade_UnifySameDomain.hxx>
@@ -34,7 +33,6 @@
 #include <TopoDS.hxx>
 #include <cmath>
 #include <gp_Cylinder.hxx>
-#include <gp_Lin.hxx>
 #include <gp_Pln.hxx>
 
 namespace BRepExt
@@ -144,7 +142,6 @@ void supportIntersections(const TopoDS_Shape& input, const TopoDS_Shape& result,
           for (const auto* cells : {&contacts->Modified(source), &contacts->Generated(source)})
             for (const auto& carrier : *cells)
             {
-              if (carrier.IsSame(product)) witnessed = true;
               for (TopExp_Explorer cell(carrier, type); cell.More(); cell.Next())
                 witnessed = witnessed || cell.Current().IsSame(product);
             }
