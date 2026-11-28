@@ -841,6 +841,23 @@ Standard_EXPORT EvolutionData skinBetween(OcctKernel& kernel,
                                           LoftEnd     last,
                                           double      tolerance);
 
+//! Continuity and arc-length derivatives, scaled by chord length, at a bridge vertex.
+struct LoftVertex
+{
+  uint32_t vertex;
+  uint32_t edge         = 0;
+  int      order        = 0;
+  double   speed        = 1.;
+  double   acceleration = 0.;
+  double   jerk         = 0.;
+};
+
+//! An edge joining two vertices, continuing their incident edges to G0, G1, G2 or G3.
+Standard_EXPORT EvolutionData skinBridgeVertices(OcctKernel& kernel,
+                                                 LoftVertex  first,
+                                                 LoftVertex  last,
+                                                 double      tolerance);
+
 //! A skin through two or more profiles along two or more guides, each an edge or a wire, as a
 //! Gordon surface; with `solid`, closed flat end profiles are capped. See BRepSkinExt_Gordon.cxx.
 //! A vertex profile is unsupported for guided lofts.
