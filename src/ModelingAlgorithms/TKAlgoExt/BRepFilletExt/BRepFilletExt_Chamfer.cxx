@@ -3,7 +3,6 @@
 
 #include <BRepToolsExt_Checks.hxx>
 #include <GeomAlgoExt_ModelTolerance.hxx>
-#include <BRepAlgoExt_Tolerance.hxx>
 #include <BRepToolsExt_GeomUtil.hxx>
 #include <BRepAlgoExt_Prism.hxx>
 #include <BRepAlgoExt_FaceBlend.hxx>
@@ -26,7 +25,6 @@
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <gp_Cylinder.hxx>
-#include <BRepCheck_Analyzer.hxx>
 #include <BRepFilletAPI_MakeChamfer.hxx>
 #include <BRepPrimAPI_MakeHalfSpace.hxx>
 #include <BRep_Tool.hxx>

@@ -6,6 +6,7 @@
 
 #include "BRepExtTest_Support.hxx"
 
+#include <BRepAlgoExt_FaceBlend.hxx>
 #include <BRepToolsExt_Checks.hxx>
 #include <BRepToolsExt_Operations.hxx>
 #include <GeomAlgoExt_Failure.hxx>
@@ -52,6 +53,26 @@ TopoDS_Edge uprightAtFarCorner(const TopoDS_Shape& box, double a, double b)
 }
 
 } // namespace
+
+TEST(BRepFilletExt, FaceBevelSharesEndSectionsAroundTheCap)
+{
+  const double radius = 4, width = 7, length = 9, height = 6, d = .75;
+  for (bool circular : {false, true})
+  {
+    const auto body = circular ? BRepPrimAPI_MakeCylinder(radius, height).Shape()
+                               : BRepPrimAPI_MakeBox(width, length, height).Shape();
+    const auto rim = subShapesWhere(body, TopAbs_EDGE, [&](const double* b) {
+      return near(b[2], height) && near(b[5], height);
+    });
+    ASSERT_EQ(rim.size(), circular ? 1u : 4u);
+    const auto made = BRepExt::faceBlend("faceBlend", body, rim, d, true).shape;
+    // Integrate the disk or rectangle shrinking by the bevel setback through the top layer.
+    const double removed = circular ? M_PI * d * d * (radius - d / 3)
+                                    : d * d * (width + length - 4 * d / 3);
+    EXPECT_TRUE(BRepExt::invalidity(made).empty());
+    EXPECT_NEAR(volume(body) - volume(made), removed, 1e-5 * removed);
+  }
+}
 
 TEST(BRepFilletExt, LimitedBlendCarriesContactsAndSharpStops)
 {

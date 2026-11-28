@@ -3,7 +3,6 @@
 
 #include <BRepToolsExt_Checks.hxx>
 #include <GeomAlgoExt_ModelTolerance.hxx>
-#include <BRepAlgoExt_Tolerance.hxx>
 #include <BRepToolsExt_History.hxx>
 #include <BRepAlgoExt_Cells.hxx>
 #include <BRepFilletExt_Untouched.hxx>
@@ -13,7 +12,6 @@
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
-#include <BRepCheck_Analyzer.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepPrimAPI_MakeHalfSpace.hxx>
 #include <BRep_Tool.hxx>

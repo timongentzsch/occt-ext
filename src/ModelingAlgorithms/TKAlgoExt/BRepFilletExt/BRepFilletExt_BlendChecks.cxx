@@ -4,8 +4,6 @@
 #include <BRepFilletExt_BlendChecks.hxx>
 #include <GeomAlgoExt_SurfaceJet.hxx>
 #include <GeomAlgoExt_ModelTolerance.hxx>
-#include <BRepAlgoExt_Tolerance.hxx>
-#include <Geom_BSplineSurface.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRep_Tool.hxx>

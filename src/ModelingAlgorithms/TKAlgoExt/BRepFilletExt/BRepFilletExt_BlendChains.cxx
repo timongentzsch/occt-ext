@@ -14,7 +14,6 @@
 #include <Geom_TrimmedCurve.hxx>
 #include <GC_MakeCircle.hxx>
 #include <TopExp.hxx>
-#include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 #include <algorithm>
 #include <cmath>
@@ -26,12 +25,11 @@ namespace
 {
 struct Side
 {
-  TopoDS_Edge edge;
-  int         neighbour;
-  int         axis;
-  double      at;
-  bool        tangent;
-  bool        g2;
+  int    neighbour;
+  int    axis;
+  double at;
+  bool   tangent;
+  bool   g2;
 };
 
 struct Face
@@ -176,7 +174,7 @@ std::vector<double> blendTopology(OcctKernel& kernel, uint32_t id, double tolera
         axis = 1;
       const auto joint = contact(edge, face, TopoDS::Face(faces(neighbour)), tolerance);
       entry.sides.push_back(
-        {edge, neighbour, axis, axis == 0 ? mid.X() : mid.Y(), joint.tangent, joint.g2});
+        {neighbour, axis, axis == 0 ? mid.X() : mid.Y(), joint.tangent, joint.g2});
     }
     // Two opposed longitudinal boundaries leave the two supports tangentially.
     // The remaining boundaries are the strip's cross edges, even when sharp.

@@ -13,7 +13,6 @@
 #include <BRepToolsExt_Checks.hxx>
 #include <BRepFilletExt_BlendChecks.hxx>
 #include <GeomAlgoExt_ModelTolerance.hxx>
-#include <BRepAlgoExt_Tolerance.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <BRep_Tool.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
@@ -32,7 +31,6 @@
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <NCollection_Array1.hxx>
-#include <NCollection_Map.hxx>
 #include <TopoDS.hxx>
 #include <gp_Pnt2d.hxx>
 
@@ -190,17 +188,14 @@ EvolutionData filletVariable(OcctKernel&                  kernel,
   if (lawSizes.size() != edges.size())
     fail(op, invalid_input, "one law per edge is required");
 
-  BRepFilletAPI_MakeFillet                               maker(shape);
-  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> seen;
-  size_t                                                 at = 0;
-  std::vector<bool>                                      reversed;
+  BRepFilletAPI_MakeFillet maker(shape);
+  size_t                   at = 0;
+  std::vector<bool>        reversed;
   for (size_t i = 0; i < edges.size(); i++)
   {
     const TopoDS_Edge& edge = TopoDS::Edge(edges[i]);
     const std::string  which =
       "edge " + std::to_string(i + 1) + " of " + std::to_string(edges.size());
-    if (!seen.Add(edge))
-      fail(op, invalid_input, which + " is given twice");
     const int size = lawSizes[i];
     if (size < 2 || at + 2 * static_cast<size_t>(size) > laws.size())
     {

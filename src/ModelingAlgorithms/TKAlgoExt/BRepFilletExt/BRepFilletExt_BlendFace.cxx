@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
 
 #include <GeomAlgoExt_ModelTolerance.hxx>
-#include <BRepAlgoExt_Tolerance.hxx>
 // The blend of the whole outline of a flat face against walls that stand square on it. See
 // BRepFilletExt_BlendFace.cxx for the surface that is built.
 //
@@ -31,7 +30,6 @@
 #include <BRepAlgoExt_Prism.hxx>
 #include <BRepToolsExt_Checks.hxx>
 #include <BRepToolsExt_GeomUtil.hxx>
-#include <BRepOffsetExt_Solid.hxx>
 #include <GeomAlgoExt_SurfaceJet.hxx>
 
 #include <BRepAdaptor_Curve.hxx>
@@ -64,11 +62,10 @@
 #include <Geom_CylindricalSurface.hxx>
 #include <Geom_Line.hxx>
 #include <Geom_Plane.hxx>
-#include <Geom_TrimmedCurve.hxx>
 #include <NCollection_Array1.hxx>
 #include <NCollection_Array2.hxx>
 #include <NCollection_HArray1.hxx>
-#include <NCollection_IndexedDataMap.hxx>
+#include <NCollection_DataMap.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
@@ -537,15 +534,7 @@ struct Maker : Blend
 
   std::map<std::tuple<int, int, int, int>, Shared> creases;
 
-  struct Rise
-  {
-    TopoDS_Edge edge;
-    int         top = -1;
-    double      d   = 0;
-  };
-
-  NCollection_IndexedDataMap<TopoDS_Shape, int, TopTools_ShapeMapHasher> riseOf;
-  std::vector<Rise>                                                      rises;
+  NCollection_DataMap<TopoDS_Shape, TopoDS_Edge, TopTools_ShapeMapHasher> rises;
 
   struct CapEdge
   {
@@ -567,7 +556,6 @@ struct Maker : Blend
   // ---- Step 2: the outline ----
   void addElements(const TopoDS_Face& face)
   {
-    const Handle(Geom_Surface)       surface = BRep_Tool::Surface(face);
     std::vector<std::pair<int, int>> loops; // first element and count of each wire
     for (TopExp_Explorer wires(face, TopAbs_WIRE); wires.More(); wires.Next())
     {
@@ -1246,58 +1234,46 @@ struct Maker : Blend
 
   //! The section at an end of an edge, from the foot up to where the edge's face ends
   //! there; shared with the edge that goes on from that end.
-  int riseAt(int own, bool last)
+  TopoDS_Edge riseAt(int own, bool last)
   {
     const Element& e = elements[own];
     const double   t = last ? e.b : e.a;
     TopoDS_Vertex  first, second;
     TopExp::Vertices(e.edge, first, second);
     const TopoDS_Vertex base = last ? second : first;
-    if (riseOf.Contains(base))
-      return riseOf.FindFromKey(base);
-    Rise      rise;
-    const Hit hit = atEnd(own, last);
-    rise.d        = hit.d;
+    if (const auto* existing = rises.Seek(base))
+      return *existing;
+    auto&     rise = *rises.Bound(base, TopoDS_Edge());
+    const Hit hit  = atEnd(own, last);
     if (hit.d < 1e-9 * scale)
+      return rise;
+    const int          top    = corners.add(at(e, t, hit.d));
+    const Frame        f      = e.frame(t);
+    const gp_Vec       inward = X * f.n.X() + Y * f.n.Y();
+    Handle(Geom_Curve) curve;
+    double             end;
+    if (bevel)
     {
-      rise.top = corners.add(base);
+      curve = new Geom_Line(lift(f.p, r), gp_Dir(inward - w));
+      end   = hit.d * M_SQRT2;
     }
     else
     {
-      rise.top                  = corners.add(at(e, t, hit.d));
-      const Frame        f      = e.frame(t);
-      const gp_Vec       inward = X * f.n.X() + Y * f.n.Y();
-      Handle(Geom_Curve) curve;
-      double             end;
-      if (bevel)
-      {
-        curve = new Geom_Line(lift(f.p, r), gp_Dir(inward - w));
-        end   = hit.d * M_SQRT2;
-      }
-      else
-      {
-        curve = new Geom_Circle(
-          gp_Ax2(lift(f.p.Translated(f.n * r), r), gp_Dir(inward.Crossed(w)), gp_Dir(-inward)),
-          r);
-        end = angle(hit.d);
-      }
-      rise.edge = joined(curve,
-                         base,
-                         corners.all[rise.top].v,
-                         0,
-                         end,
-                         "a section of the blend could not be made");
+      curve = new Geom_Circle(
+        gp_Ax2(lift(f.p.Translated(f.n * r), r), gp_Dir(inward.Crossed(w)), gp_Dir(-inward)),
+        r);
+      end = angle(hit.d);
     }
-    rises.push_back(rise);
-    riseOf.Add(base, int(rises.size()) - 1);
-    return int(rises.size()) - 1;
+    rise =
+      joined(curve, base, corners.all[top].v, 0, end, "a section of the blend could not be made");
+    return rise;
   }
 
   //! The curve of a section in an edge's face.
-  Handle(Geom2d_Curve) riseIn(const Element& e, double t, const Rise& rise) const
+  Handle(Geom2d_Curve) riseIn(const Element& e, double t, const TopoDS_Edge& rise) const
   {
     double a, b;
-    BRep_Tool::Range(rise.edge, a, b);
+    BRep_Tool::Range(rise, a, b);
     if (e.straight)
     {
       if (bevel)
@@ -1497,9 +1473,9 @@ struct Maker : Blend
           && chain[k + 1].kind == Piece::Crease && chain[k + 1].with == own
           && chain[k].cornerTo == chain[k + 1].cornerFrom && chain[k].withTo == chain[k].to)
         cuts.push_back(k + 1);
-    const int    riseA = riseAt(own, false), riseB = riseAt(own, true);
+    const auto   riseA = riseAt(own, false), riseB = riseAt(own, true);
     const size_t count = cuts.size() + 1;
-    const bool   seam  = count == 1 && riseA == riseB && !rises[riseA].edge.IsNull();
+    const bool   seam  = count == 1 && !riseA.IsNull() && riseA.IsSame(riseB);
 
     struct Cut
     {
@@ -1586,14 +1562,14 @@ struct Maker : Blend
         if (seam)
         {
           // One edge closed on itself: the section at its one corner is the face's seam.
-          const auto atB = riseIn(e, e.b, rises[riseA]), atA = riseIn(e, e.a, rises[riseA]);
-          builder.UpdateEdge(rises[riseA].edge, atB, atA, face, BRepExt::tolerance::length);
-          fitTolerance(rises[riseA].edge, atB, surface);
-          fitTolerance(rises[riseA].edge, atA, surface);
-          builder.Add(wire, rises[riseA].edge.Oriented(TopAbs_FORWARD));
+          const auto atB = riseIn(e, e.b, riseA), atA = riseIn(e, e.a, riseA);
+          builder.UpdateEdge(riseA, atB, atA, face, BRepExt::tolerance::length);
+          fitTolerance(riseA, atB, surface);
+          fitTolerance(riseA, atA, surface);
+          builder.Add(wire, riseA.Oriented(TopAbs_FORWARD));
         }
-        else if (!rises[riseB].edge.IsNull())
-          put(rises[riseB].edge, riseIn(e, e.b, rises[riseB]), true);
+        else if (!riseB.IsNull())
+          put(riseB, riseIn(e, e.b, riseB), true);
       }
       else
       {
@@ -1664,9 +1640,9 @@ struct Maker : Blend
       if (part == 0)
       {
         if (seam)
-          builder.Add(wire, rises[riseA].edge.Oriented(TopAbs_REVERSED));
-        else if (!rises[riseA].edge.IsNull())
-          put(rises[riseA].edge, riseIn(e, e.a, rises[riseA]), false);
+          builder.Add(wire, riseA.Oriented(TopAbs_REVERSED));
+        else if (!riseA.IsNull())
+          put(riseA, riseIn(e, e.a, riseA), false);
       }
       else
       {

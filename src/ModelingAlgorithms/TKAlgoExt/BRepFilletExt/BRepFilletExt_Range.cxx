@@ -3,10 +3,8 @@
 
 #include <BRepToolsExt_Checks.hxx>
 #include <GeomAlgoExt_ModelTolerance.hxx>
-#include <BRepAlgoExt_Tolerance.hxx>
 #include <BRepToolsExt_History.hxx>
 #include <BRepFilletExt_Untouched.hxx>
-#include <BRepFilletExt_Blend.hxx>
 #include <Standard_Failure.hxx>
 #include <BRepToolsExt_Operations.hxx>
 #include <BRepAdaptor_Curve.hxx>

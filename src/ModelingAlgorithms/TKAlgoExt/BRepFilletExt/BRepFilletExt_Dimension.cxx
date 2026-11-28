@@ -3,7 +3,6 @@
 
 #include <GeomAlgoExt_Cancel.hxx>
 #include <GeomAlgoExt_ModelTolerance.hxx>
-#include <BRepAlgoExt_Tolerance.hxx>
 #include <BRepToolsExt_GeomUtil.hxx>
 #include <BRepToolsExt_History.hxx>
 #include <BRepToolsExt_Operations.hxx>
@@ -22,7 +21,6 @@
 #include <gp_Torus.hxx>
 #include <BRep_Tool.hxx>
 #include <GeomAPI_ProjectPointOnSurf.hxx>
-#include <gp_Pln.hxx>
 
 namespace BRepExt
 {
