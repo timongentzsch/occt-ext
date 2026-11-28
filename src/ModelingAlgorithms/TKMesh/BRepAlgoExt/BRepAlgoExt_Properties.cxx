@@ -13,7 +13,6 @@
 #include <GProp_GProps.hxx>
 #include <BRepBndLib.hxx>
 #include <Standard_Failure.hxx>
-#include <BRepBuilderAPI_Transform.hxx>
 #include <Bnd_Box.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRep_Tool.hxx>
@@ -61,8 +60,6 @@ int polynomialDegree(const BRepAdaptor_Curve2d& c)
 
 int polynomialExtrusion(const TopoDS_Face& face, const BRepAdaptor_Surface& s)
 {
-  if (s.GetType() != GeomAbs_SurfaceOfExtrusion)
-    return 0;
   const int p = polynomialDegree(s.BasisCurve());
   if (!p)
     return 0;

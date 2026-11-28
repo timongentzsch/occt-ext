@@ -3,13 +3,6 @@
 
 #include <GeomAlgoExt_Phase.hxx>
 #include <GeomAlgoExt_PatchRim.hxx>
-#include <GeomAlgoExt_Band.hxx>
-
-namespace BRepExt
-{
-using GeomAlgoExt::Band;
-}
-
 #include <GeomAlgoExt_Cancel.hxx>
 
 #include <NCollection_Array1.hxx>
@@ -17,7 +10,6 @@ using GeomAlgoExt::Band;
 #include <algorithm>
 #include <cmath>
 #include <functional>
-#include <cstdio>
 
 namespace BRepExt
 {

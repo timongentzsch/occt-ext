@@ -90,11 +90,8 @@ bool blendConsumesPrismCap(const TopoDS_Shape&              shape,
 }
 } // namespace BRepExt
 
-#include <BRepTools_WireExplorer.hxx>
 #include <BRepAdaptor_Curve2d.hxx>
 #include <BRepClass_FaceClassifier.hxx>
-#include <BRep_Tool.hxx>
-#include <GeomLib_IsPlanarSurface.hxx>
 #include <TopExp.hxx>
 #include <NCollection_IndexedDataMap.hxx>
 

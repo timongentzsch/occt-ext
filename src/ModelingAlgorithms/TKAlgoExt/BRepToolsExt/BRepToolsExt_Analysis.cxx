@@ -5,10 +5,7 @@
 #include <BRepToolsExt_Operations.hxx>
 #include <GeomAlgoExt_SurfaceJet.hxx>
 #include <BRepAdaptor_Curve.hxx>
-#include <BRepAdaptor_Surface.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
-#include <BRep_Tool.hxx>
-#include <Geom2d_Curve.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>

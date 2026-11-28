@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
 
 #include <GeomAlgoExt_ModelTolerance.hxx>
-#include <BRepAlgoExt_Tolerance.hxx>
 #include <BRepToolsExt_HiddenLine.hxx>
 #include <BRepToolsExt_Checks.hxx>
 #include <BRepAdaptor_Curve.hxx>
@@ -22,7 +21,6 @@
 #include <BRep_Builder.hxx>
 #include <Bnd_Box.hxx>
 #include <GCPnts_TangentialDeflection.hxx>
-#include <Geom_Plane.hxx>
 #include <HLRBRep_Algo.hxx>
 #include <HLRBRep_HLRToShape.hxx>
 #include <HLRAlgo_Projector.hxx>
@@ -46,8 +44,6 @@ void hatchPlane(const TopoDS_Shape& shape,
                 BRep_Builder&       builder,
                 TopoDS_Compound&    hatch)
 {
-  if (spacing <= 0)
-    return;
   Bnd_Box box;
   BRepBndLib::Add(shape, box, false);
   double a, b, c, d, e, f;

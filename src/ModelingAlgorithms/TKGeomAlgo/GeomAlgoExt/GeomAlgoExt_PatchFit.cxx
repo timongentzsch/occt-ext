@@ -3,13 +3,6 @@
 
 #include <GeomAlgoExt_Phase.hxx>
 #include <GeomAlgoExt_PatchFit.hxx>
-#include <GeomAlgoExt_Band.hxx>
-
-namespace BRepExt
-{
-using GeomAlgoExt::Band;
-}
-
 #include <GeomAlgoExt_Failure.hxx>
 
 #include <BSplCLib.hxx>

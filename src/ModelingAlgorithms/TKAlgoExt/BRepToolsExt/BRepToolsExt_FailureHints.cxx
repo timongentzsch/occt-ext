@@ -49,8 +49,6 @@ EvolutionData openSections(OcctKernel& kernel, uint32_t a, uint32_t b, double to
   if (!std::isfinite(tolerance) || tolerance <= 0)
     fail(op, invalid_input, "tolerance must be positive");
   BRepAlgoAPI_Section section(get(kernel, a), get(kernel, b), false);
-  section.ComputePCurveOn1(false);
-  section.ComputePCurveOn2(false);
   section.Build();
   if (!section.IsDone())
     fail(op, no_solution, "the two bodies could not be intersected");

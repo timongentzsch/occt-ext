@@ -13,7 +13,6 @@
 #include <Standard_Failure.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAdaptor_Curve.hxx>
-#include <BRepAdaptor_Curve2d.hxx>
 #include <BRepTools.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
@@ -25,7 +24,6 @@
 #include <GeomConvert.hxx>
 #include <Geom_RectangularTrimmedSurface.hxx>
 #include <NCollection_IndexedMap.hxx>
-#include <TopExp.hxx>
 #include <TopoDS.hxx>
 #include <algorithm>
 #include <array>
@@ -183,7 +181,7 @@ bool splineBox(const Handle(Geom_BSplineSurface)& surface,
 // Whether a patch's coordinate is monotone along u or along v across it: its extremes over
 // any region of the patch are then on that region's boundary. With positive weights the
 // derivative has the sign of X'W-XW', itself a tensor Bernstein polynomial.
-unsigned monotoneDirections(const Handle(Geom_BezierSurface)& patch, int axis)
+bool isMonotone(const Handle(Geom_BezierSurface)& patch, int axis)
 {
   const int           n = patch->NbUPoles() - 1, m = patch->NbVPoles() - 1;
   const double        origin = patch->Pole(1, 1).Coord(axis);
@@ -203,14 +201,8 @@ unsigned monotoneDirections(const Handle(Geom_BezierSurface)& patch, int axis)
                             : c[i * (m + 1) + j + 1] - c[i * (m + 1) + j]);
     return out;
   };
-  unsigned directions = 0;
   for (bool along : {true, false})
   {
-    if ((along ? n : m) == 0)
-    {
-      directions |= along ? 3u : 12u;
-      continue;
-    }
     auto sign = difference(x, along);
     if (rational)
     {
@@ -221,12 +213,10 @@ unsigned monotoneDirections(const Handle(Geom_BezierSurface)& patch, int axis)
         sign[i] -= other[i];
     }
     const auto [lo, hi] = std::minmax_element(sign.begin(), sign.end());
-    if (*lo >= 0)
-      directions |= along ? 1u : 4u;
-    if (*hi <= 0)
-      directions |= along ? 2u : 8u;
+    if (*lo >= 0 || *hi <= 0)
+      return true;
   }
-  return directions;
+  return false;
 }
 // A spline face trimmed to less than its parameter rectangle: its edges and the surface along
 // their pcurves bound it wherever its extremes are on its boundary, and pole hulls of Bezier
@@ -346,7 +336,7 @@ try
           found = std::max(found, cell.reach);
           continue;
         }
-        if (monotoneDirections(cell.patch, axis))
+        if (isMonotone(cell.patch, axis))
         {
           // Its extremes are on its sides: those inside the trim, read exactly from the
           // side curves; those on the rim, in the rim's box.

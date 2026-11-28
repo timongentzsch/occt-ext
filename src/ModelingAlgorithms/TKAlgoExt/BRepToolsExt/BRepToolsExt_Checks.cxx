@@ -16,7 +16,6 @@
 #include <TopoDS_Shell.hxx>
 #include <TopoDS_Solid.hxx>
 
-#include <stdexcept>
 #include <unordered_set>
 
 namespace BRepExt

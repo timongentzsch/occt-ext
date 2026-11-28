@@ -18,12 +18,12 @@
 #include <GeomLProp_SLProps.hxx>
 #include <Geom_Surface.hxx>
 #include <NCollection_IncAllocator.hxx>
-#include <TopoDS.hxx>
 #include <TopoDS_Wire.hxx>
 
 #include <algorithm>
 #include <cmath>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 namespace BRepExt
@@ -196,13 +196,13 @@ void layFlat(ConformalChart& chart)
   const int n = static_cast<int>(chart.source.size());
 
   // The boundary: the edges that one triangle has and no other, in turn.
-  std::unordered_map<long long, int> directed;
+  std::unordered_set<long long> directed;
   for (const auto& t : chart.triangles)
     for (int k = 0; k < 3; ++k)
-      directed[static_cast<long long>(t[k]) * n + t[(k + 1) % 3]] = t[(k + 2) % 3];
+      directed.insert(static_cast<long long>(t[k]) * n + t[(k + 1) % 3]);
   std::vector<int> next(n, -1);
   int              edges = 0;
-  for (const auto& [key, opposite] : directed)
+  for (const auto key : directed)
   {
     const int a = static_cast<int>(key / n), b = static_cast<int>(key % n);
     if (directed.count(static_cast<long long>(b) * n + a))

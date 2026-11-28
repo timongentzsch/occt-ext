@@ -8,12 +8,19 @@
 #include "BRepExtTest_Support.hxx"
 
 #include <BRepToolsExt_Checks.hxx>
+#include <BRepToolsExt_Operations.hxx>
 
+#include <BRepBuilderAPI_MakeEdge.hxx>
+#include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeSolid.hxx>
+#include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
+#include <BRepLib.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRep_Builder.hxx>
+#include <GCE2d_MakeSegment.hxx>
+#include <Geom_BezierSurface.hxx>
 #include <TopoDS_Shell.hxx>
 #include <TopoDS_Solid.hxx>
 
@@ -67,4 +74,38 @@ TEST(BRepToolsExtChecks, IncrementalCheckLooksAtWhatTheOperationMade)
   const TopoDS_Shape filleted = maker.Shape();
   EXPECT_TRUE(BRepCheck_Analyzer(filleted).IsValid());
   EXPECT_TRUE(BRepExt::invalidity(filleted, box).empty());
+}
+
+TEST(BRepToolsExtBounds, FullAndTrimmedQuadraticPatch)
+{
+  // z = u(1-u) + v(1-v). The maximum moves from the interior to the diagonal trim.
+  NCollection_Array2<gp_Pnt> poles(1, 3, 1, 3);
+  for (int i = 0; i < 3; ++i)
+    for (int j = 0; j < 3; ++j)
+      poles(i + 1, j + 1) = gp_Pnt(i * .5, j * .5, (i == 1 ? .5 : 0) + (j == 1 ? .5 : 0));
+  const Handle(Geom_BezierSurface) surface = new Geom_BezierSurface(poles);
+  for (double side : {1., .6, .8})
+  {
+    SCOPED_TRACE(side);
+    TopoDS_Face face;
+    if (side == 1)
+      face = BRepBuilderAPI_MakeFace(surface, Precision::Confusion()).Face();
+    else
+    {
+      const gp_Pnt2d          points[] = {{0, 0}, {side, 0}, {0, side}};
+      BRepBuilderAPI_MakeWire wire;
+      for (int i = 0; i < 3; ++i)
+        wire.Add(BRepBuilderAPI_MakeEdge(GCE2d_MakeSegment(points[i], points[(i + 1) % 3]).Value(),
+                                         surface));
+      face = BRepBuilderAPI_MakeFace(surface, wire.Wire()).Face();
+      ASSERT_TRUE(BRepLib::BuildCurves3d(face));
+    }
+    const auto id = BRepExt::store(session(), face);
+    const auto bounds = BRepExt::boundingBox(session(), id);
+    BRepExt::release(session(), id);
+    ASSERT_EQ(bounds.size(), 6u);
+    const double expected[] = {0, 0, 0, side, side, side * (1 - side / 2)};
+    for (int axis = 0; axis < 6; ++axis)
+      EXPECT_NEAR(bounds[axis], expected[axis], 3 * Precision::Confusion());
+  }
 }
