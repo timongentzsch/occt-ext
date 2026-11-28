@@ -54,30 +54,13 @@
 #include <gp_Trsf.hxx>
 #include <vector>
 
-// A sweep with frames of our own. OpenCascade's pipe twists a profile only where the path
-// starts square to it and the profile sits on the path, and has no guide that scales.
+// Wang, Juettler, Zheng and Liu, "Computation of rotation minimizing frames" (ACM TOG
+// 27(1), 2008). Double reflection transports the profile frame from its input station.
 //
-// The frames along the path are rotation-minimising ones, by the double reflection method
-// (W. Wang, B. Juettler, D. Zheng, Y. Liu: Computation of rotation minimizing frames, ACM
-// Transactions on Graphics 27 (1), 2008): from one station to the next the frame is mirrored
-// in the plane between the two points and then in the plane that takes the mirrored tangent
-// to the next tangent. Its error is of the fourth order in the step.
-//
-// Carry the section both ways from its input station. Twist and scale vary with path
-// length. With guides, the section map follows their contacts over their shared reach.
-//
-// The result is not skinned through copies of the profile. What carries the profile to a place
-// of the path is a map x -> A x + b, and a map that is a cubic spline in the path's parameter
-// carries a spline curve to a spline surface exactly: the surface's control points are the
-// map's control maps applied to the profile's. So the only thing approximated is the map, as a
-// piecewise cubic through its values and slopes at stations, and it is checked where it is
-// worst, between the stations: there the spline map may move no corner of the box of the
-// profile's control points further than the tolerance from where the true map puts it.
-// Stations are doubled until that holds, and until the frames and the path's length have
-// stopped changing. The path is taken in pieces over which it has a continuous curvature
-// (each gets surfaces of its own, since the map has a kink between them), and each piece in
-// stretches between the places where its curvature has a kink (the knots of a cubic spline):
-// the slopes at the stations are taken from one stretch only.
+// A cubic affine map applied to the profile poles gives an exact tensor-product surface.
+// Only the map needs fitting. Its error at the corners of the control hull's bounding box
+// bounds its error everywhere in the profile at each sampled station. Curvature breaks split
+// the path so the map's one-sided derivatives come from the appropriate smooth stretch.
 
 namespace BRepExt
 {
@@ -350,9 +333,6 @@ gp_Vec applied(const Map& m, const gp_XYZ& x)
   return m[3] + m[0] * x.X() + m[1] * x.Y() + m[2] * x.Z();
 }
 
-//! A sweep of a profile along a smooth open path with frames of its own: carried by double
-//! reflection, twisted and scaled, or set by up to three guides. The frames are read at nodes
-//! made twice as many until the cubic through them meets the tolerance and they stop changing.
 class FramedSweep
 {
 public:
@@ -397,16 +377,14 @@ public:
       fail(op, no_solution, "the guides have no shared interval on the path");
     firstStretch.push_back(stretches.size());
     checkSmoothPath();
-    twistWeight = std::abs(twist) * reach; // how far a share of the twist moves a point
+    twistWeight = std::abs(twist) * reach;
   }
 
-  //! The faces: the nodes made twice as many until the sweep meets the tolerance.
   void build();
 
   //! Flat ends added where the profile is closed and a solid is asked; whether they were.
   bool capFaces(bool solid);
 
-  //! The faces sewn, and closed into a solid where `capped`.
   TopoDS_Shape sewn(bool capped);
 
 private:
@@ -429,14 +407,12 @@ private:
   //! from the first by double reflection.
   void carryNodes();
 
-  //! The profile's frame, carried from the node before its station.
   void frameAtStation();
 
   gp_XYZ local(const gp_Pnt& p) const;
 
   double sizeAt(double along) const;
 
-  //! The profile's control points in its frame, and their box.
   void profileInFrame();
 
   //! Follow the same guide intersections outward from the profile station.
@@ -1040,7 +1016,6 @@ void FramedSweep::build()
     count = size_t(fine) + 1;
     nodes = std::vector<Node>(stretches.size() * count);
     carryNodes();
-    // Have the frames and the length stopped changing? (The first normal is the same each time.)
     const gp_Vec endNormal = nodes.back().r;
     const bool   settled =
       lengthBefore >= 0

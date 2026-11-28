@@ -2,24 +2,9 @@
 // SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
 
 #include <GeomAlgoExt_ModelTolerance.hxx>
-// Draft of walls that OpenCascade's draft does not take (BRepOffsetAPI_DraftAngle inclines
-// planes, cylinders and cones only): a wall along a spline, or along any curve.
-//
-// The drafted wall is the ruled isocline surface over the wall's neutral curve: at the height
-// z above the neutral plane it is the curve moved sideways, along its own normal in that
-// plane, by -z tan(angle). Every tangent plane of it makes the angle with the pull direction.
-// The wall is replaced by that surface the way BRepOffsetExt_Faces.cxx moves a face: what lies
-// between the two is a solid of its own, taken from the body where the new surface lies inside it
-// and joined to it where it lies outside.
-//
-// What is taken stands a little out of the body, past the wall and past its upper and lower
-// ends, and what is joined stands a little into it, so that no face of either lies in the wall
-// itself. Their ends along the wall, and the end of a joined one at the wall's upper or lower
-// edge, do lie in the neighbouring faces if those are flat and square to the wall there; the
-// next wall of the same curve, tangent to this one, shares that end. Where an end does not
-// lie in a neighbour it would be left as a step in the result, and the draft is refused.
-//
-// For walls along the pull direction between two levels: the side faces of an extrusion.
+// At height z above the neutral plane, the wall curve's normal offset is -z tan(angle).
+// Ruling between these offsets gives the required tangent-plane angle. Material tools overlap
+// the body to avoid coincident Boolean faces. Ends that miss a neighbouring face leave a step.
 
 #include <BRepSkinExt_DraftIsocline.hxx>
 #include <BRepOffsetExt_Solid.hxx>

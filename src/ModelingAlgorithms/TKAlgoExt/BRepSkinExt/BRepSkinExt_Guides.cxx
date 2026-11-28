@@ -409,20 +409,8 @@ TopoDS_Face guidedSum(OcctKernel&                  kernel,
   return face;
 }
 
-//! A guided skin through three or more profiles with G1 or G2 asked at an end: the skin of the net
-//! (skinGordon), plus a correction across each such end. At the end the correction turns the way
-//! the skin leaves the profile into the support's tangent plane (a move along the support's normal
-//! only) and, at G2, sets its bend across to the support's in that direction (again along the
-//! normal), which is all that G1 and G2 ask of a surface that already has the profile as its edge.
-//! Across, the correction is the quintic that has that way and bend at the end and is nothing, to
-//! the second derivative, at the next profile, so every other profile is kept and the skin stays
-//! C2 there. Along the profile it is the move less its straight interpolation between the guides,
-//! so each guide is kept as well; where a guide leaves the end profile out of the support's plane
-//! (or, at G2, with another bend), the surface follows the guide there, as between two profiles.
-//! Null where the net's skin has weights other than one, to which a correction without weights
-//! does not add; weights off one by rounding only are dropped.
-//! The net's skin (skinGordon) as a B-spline surface without weights; null where it has none or
-//! has weights other than one beyond rounding.
+//! The end correction adds unweighted poles. A rational net can take it when its weights
+//! differ from one only by roundoff.
 Handle(Geom_BSplineSurface) gordonSurface(OcctKernel&                  kernel,
                                           const std::vector<uint32_t>& edges,
                                           size_t                       last,
@@ -524,9 +512,9 @@ double reachAcross(OcctKernel&                        kernel,
   return fromStart ? bound : 1 - bound;
 }
 
-//! The correction across the end at `atStart` (v = 0, else v = 1) to `width`: the quintic that
-//! turns the way out into the support's tangent plane and, at G2, sets the bend, and is nothing
-//! to the second derivative at `width`. Null where it is not C2 there.
+//! The profile fixes the along-edge derivatives. Correct the transverse tangent and curvature
+//! along the support normal. The quintic and its first two derivatives vanish at the next
+//! profile. Subtracting the linear move between guide ends keeps both guides fixed.
 Handle(Geom_BSplineSurface) endCorrection(OcctKernel&                        kernel,
                                           const Handle(Geom_BSplineSurface)& surface,
                                           uint32_t                           edgeId,
@@ -735,11 +723,7 @@ EvolutionData skinGuides(OcctKernel&                  kernel,
     else
       fill.Add(edge, GeomAbs_C0, i == 0 || i >= last);
   }
-  // Coplanar inputs admit the zero-bending plate solution. Keep its existing
-  // carrier and trims: a network's unit rectangle is a different representation
-  // of the same plane. This construction also retains every interior profile.
-  // The plane search uses the requested model tolerance; the plate retains all
-  // its original physical acceptance checks below.
+  // A coplanar plate has zero bending energy. Keep its accepted carrier and trims.
   TopoDS_Compound planeInputs;
   BRep_Builder    planeBuilder;
   planeBuilder.MakeCompound(planeInputs);
@@ -768,8 +752,7 @@ EvolutionData skinGuides(OcctKernel&                  kernel,
     }
     return {};
   };
-  // Curved compatible networks avoid the dense plate solve. Coplanar networks
-  // retain the plate and its existing recovery; each construction runs at most once.
+  // A compatible curved network avoids the dense plate solve.
   if (edges.size() > 4 && !planar)
   {
     const TopoDS_Face face = network();

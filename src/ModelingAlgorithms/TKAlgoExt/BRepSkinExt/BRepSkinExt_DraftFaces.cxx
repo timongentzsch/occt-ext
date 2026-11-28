@@ -3,11 +3,6 @@
 
 #include <GeomAlgoExt_ModelTolerance.hxx>
 #include <BRepToolsExt_GeomUtil.hxx>
-// draftFaces: taper faces for mould release.
-//
-// BRepOffsetAPI_DraftAngle is OCCT's only taper algorithm. It inclines planar, cylindrical and
-// conical faces about their intersection with a neutral plane and re-intersects the neighbours.
-// One maker takes any number of faces, each validated on its own by AddDone.
 
 #include <BRepSkinExt_DraftIsocline.hxx>
 #include <BRepToolsExt_History.hxx>
@@ -58,10 +53,7 @@ gp_Dir direction(Vec3 v, const char* name)
   return gp_Dir(vec);
 }
 
-//! The faces to draft split into those OpenCascade's draft takes (`taken`: planes, cylinders and
-//! cones) and the walls of any other kind, drafted first by the ruled isocline surface. A flat or
-//! round wall that goes over smoothly into such a wall is drafted with it, the same way: the two
-//! share the line they meet in, before and after.
+//! Draft a tangent analytic wall with its curved neighbour so they keep a common edge.
 void splitWalls(const TopoDS_Shape&              shape,
                 const std::vector<TopoDS_Shape>& faces,
                 std::vector<TopoDS_Shape>&       walls,
@@ -73,8 +65,6 @@ void splitWalls(const TopoDS_Shape&              shape,
     (type == GeomAbs_Plane || type == GeomAbs_Cylinder || type == GeomAbs_Cone ? taken : walls)
       .push_back(face);
   }
-  // A flat or round wall that goes over smoothly into such a wall is drafted with it, the
-  // same way: the two share the line they meet in, before and after.
   if (!walls.empty())
   {
     NCollection_IndexedDataMap<TopoDS_Shape,
@@ -328,8 +318,7 @@ EvolutionData draftFaces(OcctKernel&                  kernel,
   FaceHistory history(op, inputFaceHashes, hashUpperBound);
 
   const std::vector<TopoDS_Shape> faces = subShapes(kernel, op, shape, faceIds, TopAbs_FACE);
-  // OpenCascade's draft takes planes, cylinders and cones, and ignores other faces without
-  // reporting it. Walls of any other kind are drafted first, by the ruled isocline surface.
+  // Stock draft can silently skip faces other than planes, cylinders and cones.
   std::vector<TopoDS_Shape> walls, taken;
   splitWalls(shape, faces, walls, taken);
   if (!walls.empty())

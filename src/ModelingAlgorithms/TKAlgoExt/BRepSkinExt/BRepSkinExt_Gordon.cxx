@@ -60,24 +60,9 @@
 #include <string>
 #include <vector>
 
-// A skin through profiles along any number of guides (two or more), as a Gordon surface: the
-// surface through a network of curves that is the skin of the profiles plus the skin of the
-// guides minus the surface through their crossings. OpenCascade 8 has it as GeomFill_Gordon
-// (after TiGL's method), which is used here; nothing was ported.
-//
-// The net is put in order here first, since GeomFill_Gordon takes closed profiles only in one
-// of two forms and returns a surface through its own axis for others: where every guide meets
-// every profile is found (and said where one does not); closed profiles are turned to run the
-// same way round and given their seams in the same place between the same two guides, away
-// from every guide; what an open profile or guide has beyond the outer curves of the net is
-// left out, since the surface ends at them. Closed profiles that do not run alike, whose weights
-// differ at the crossings, are beyond GeomFill_Gordon: ringsNet builds their surface instead.
-//
-// What comes back is checked apart from GeomFill_Gordon's own report: every profile and guide,
-// at eight places to each of its spans, has to lie on the surface to the tolerance; the
-// normals are sampled in every actual knot span for rejection witnesses. Interval
-// derivatives establish local regularity separately. At each crossing the normal must
-// agree with the crossing curves. Closed flat profiles are capped for a solid.
+// Trim open curves to the outer crossings, where the network ends. Align closed seams between
+// the same two guides to keep GeomFill_Gordon's TiGL construction from crossing the tube axis.
+// Unlike rational rings can have incompatible weights at a crossing and need a sum of skins.
 
 namespace BRepExt
 {
@@ -887,11 +872,8 @@ Handle(Geom_BSplineSurface) summed(const Handle(Geom_BSplineSurface)& ringSkin,
   return ringSkin;
 }
 
-//! The surface through closed rings and guides, as the sum of the skin of the rings and the skin of
-//! the guides less the skin of their crossings. All of them are made again on one grid each, every
-//! guide at one parameter of the rings, the mean of the shares of their lengths at which it crosses
-//! them, and every ring at one of the guides likewise. Null where a curve cannot be made again or a
-//! guide does not run from ring to ring in their order, for GeomFill_Gordon to say what it finds.
+//! Each crossing uses the mean arc-length fraction along its curve family. A common basis
+//! then lets us add the two skins and subtract their shared crossing interpolant.
 Handle(Geom_BSplineSurface) ringsNet(std::vector<Handle(Geom_BSplineCurve)>&       rings,
                                      const std::vector<Handle(Geom_BSplineCurve)>& guidesGiven,
                                      std::vector<std::vector<Crossing>>&           at,
@@ -965,11 +947,8 @@ public:
     trimGuides();
   }
 
-  //! The surface through the net: the sum of skins for rings that do not run alike, else
-  //! GeomFill_Gordon's; fails where neither is found or it is only approximate.
   Handle(Geom_BSplineSurface) netSurface();
 
-  //! The surface checked against every curve of the net.
   void certifyNet(const Handle(Geom_BSplineSurface)& surface) const
   {
     certify(surface, profiles, guides, at, profileWay, guideWay, tolerance);
@@ -987,10 +966,8 @@ private:
   //! stretch of it between two neighbours: the seams go into that stretch.
   void alignRings();
 
-  //! What a profile has beyond the outer guides is left out.
   void trimProfiles();
 
-  //! And what a guide has beyond the outer profiles.
   void trimGuides();
 
   const double                           tolerance;
@@ -1225,9 +1202,7 @@ EvolutionData skinGordon(OcctKernel&                  kernel,
     BRepLib::OrientClosedSolid(body);
     result = body;
   }
-  // The zero-distance normal-sweep certificate proves a nonsingular first
-  // fundamental form on every knot rectangle using outward-rounded intervals.
-  // Unknown is not a regular verdict. This is a local immersion certificate.
+  // Interval derivatives establish local immersion between the sampled normals.
   if (focalSweep(face.Face(), 0) != FocalSweep::Regular)
     fail(op, no_solution, "regularity of the network surface could not be established");
   if (!BRepCheck_Analyzer(result).IsValid())
