@@ -13,5 +13,6 @@ TopoDS_Shape throughWires(const std::vector<TopoDS_Wire>& wires,
                           const TopoDS_Vertex&            startVertex,
                           const TopoDS_Vertex&            endVertex,
                           bool                            solid,
-                          bool                            ruled);
+                          bool                            ruled,
+                          bool                            requireLoop = false);
 } // namespace BRepExt

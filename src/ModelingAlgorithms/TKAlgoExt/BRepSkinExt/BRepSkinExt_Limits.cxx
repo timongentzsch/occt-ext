@@ -11,6 +11,7 @@
 #include <BRepTools_WireExplorer.hxx>
 #include <BRep_Tool.hxx>
 #include <ShapeAnalysis_Curve.hxx>
+#include <Precision.hxx>
 #include <TopoDS.hxx>
 
 #include <algorithm>
@@ -128,14 +129,27 @@ EvolutionData skinSections(OcctKernel&                   kernel,
 {
   if (sections.size() < 2 || !std::isfinite(tolerance) || tolerance <= 0.)
     fail(op, invalid_input, "two or more profiles and positive finite tolerance required");
+  if (options.loop && (sections.size() < 3 || options.solid || options.ruled))
+    fail(op, invalid_input, "a loop needs at least three profiles and a smooth sheet");
   std::vector<TopoDS_Wire> wires;
   for (const auto& section : sections)
   {
     auto wire = crop(kernel, section, tolerance);
     if (options.solid && !BRep_Tool::IsClosed(wire))
       fail(op, invalid_input, "a solid loft requires closed sections after trimming");
+    if (options.loop && !wires.empty()
+        && BRep_Tool::IsClosed(wire) != BRep_Tool::IsClosed(wires.front()))
+      fail(op, invalid_input, "loop sections must be all open or all closed");
     wires.push_back(wire);
   }
-  return stored(kernel, throughWires(wires, {}, {}, options.solid, options.ruled));
+  if (options.loop)
+  {
+    for (size_t i = 0; i < sections.size(); ++i)
+      for (size_t j = 0; j < i; ++j)
+        if (get(kernel, sections[i].profile).IsSame(get(kernel, sections[j].profile)))
+          fail(op, invalid_input, "give each loop section once");
+    wires.push_back(wires.front());
+  }
+  return stored(kernel, throughWires(wires, {}, {}, options.solid, options.ruled, options.loop));
 }
 } // namespace BRepExt

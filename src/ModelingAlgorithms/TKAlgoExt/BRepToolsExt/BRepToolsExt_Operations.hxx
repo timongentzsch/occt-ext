@@ -817,6 +817,7 @@ struct LoftOptions
 {
   bool solid = false;
   bool ruled = false;
+  bool loop  = false; //!< C2 loop sheet through three or more distinct sections
 };
 
 //! Crop each ordered section to its picked points, then loft the retained edges.

@@ -1948,7 +1948,8 @@ TopoDS_Shape assembleSkin(const SectionCurves&       curves,
 TopoDS_Shape skin(const std::vector<TopoDS_Wire>& given,
                   const gp_Pnt*                   start,
                   const gp_Pnt*                   end,
-                  bool                            solid)
+                  bool                            solid,
+                  bool                            requireLoop)
 {
   if (!start && !end && given.size() >= 3 && !given.front().IsSame(given.back()))
   {
@@ -1964,6 +1965,8 @@ TopoDS_Shape skin(const std::vector<TopoDS_Wire>& given,
   size_t        rings = 0;
   if (!matchedCurves(ringsInLine(given), curves, loops, rings))
     return {};
+  if (requireLoop && !loops)
+    fail(skinOp, no_solution, "the matched sections lost their loop closure");
   return assembleSkin(curves,
                       sectionPlaces(curves, rings, start, end, loops),
                       start,
@@ -1978,7 +1981,8 @@ TopoDS_Shape throughWires(const std::vector<TopoDS_Wire>& wires,
                           const TopoDS_Vertex&            startVertex,
                           const TopoDS_Vertex&            endVertex,
                           bool                            solid,
-                          bool                            ruled)
+                          bool                            ruled,
+                          bool                            requireLoop)
 {
   if (!ruled && wires.size() + int(!startVertex.IsNull()) + int(!endVertex.IsNull()) >= 3)
   {
@@ -1988,10 +1992,12 @@ TopoDS_Shape throughWires(const std::vector<TopoDS_Wire>& wires,
     if (!endVertex.IsNull())
       end = BRep_Tool::Pnt(endVertex);
     const TopoDS_Shape skinned =
-      skin(wires, startVertex.IsNull() ? nullptr : &start, endVertex.IsNull() ? nullptr : &end, solid);
+      skin(wires, startVertex.IsNull() ? nullptr : &start, endVertex.IsNull() ? nullptr : &end, solid, requireLoop);
     if (!skinned.IsNull())
       return skinned;
   }
+  if (requireLoop)
+    fail(skinOp, no_solution, "the sections do not admit periodic interpolation");
   BRepOffsetAPI_ThruSections maker(solid, ruled);
   if (!startVertex.IsNull())
     maker.AddVertex(startVertex);
