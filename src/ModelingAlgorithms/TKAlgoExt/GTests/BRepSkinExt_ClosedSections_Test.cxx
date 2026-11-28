@@ -66,6 +66,7 @@ struct Section
 {
   gp_Pnt centre;
   double major, minor, turn, seam;
+  bool   reversed = false;
 };
 
 // The three ellipses of the archived closed-section trial.
@@ -82,7 +83,10 @@ TopoDS_Shape sheetThrough(const std::vector<Section>&             family,
     const gp_Ax2 axes(s.centre, gp::DZ(), gp_Dir(std::cos(s.turn), std::sin(s.turn), 0));
     const auto&  ellipse = ellipses.emplace_back(new Geom_Ellipse(axes, s.major, s.minor));
     const auto   edge    = BRepBuilderAPI_MakeEdge(ellipse, s.seam, s.seam + 2 * M_PI).Edge();
-    profiles.push_back(BRepExt::store(session(), BRepBuilderAPI_MakeWire(edge).Wire()));
+    TopoDS_Wire  wire    = BRepBuilderAPI_MakeWire(edge).Wire();
+    if (s.reversed)
+      wire.Reverse();
+    profiles.push_back(BRepExt::store(session(), wire));
   }
   return BRepExt::get(session(),
                       BRepExt::skinThrough(session(), profiles, 0, 0, false, false).resultId);
@@ -91,10 +95,12 @@ TopoDS_Shape sheetThrough(const std::vector<Section>&             family,
 
 TEST(BRepSkinExt, UnlikeEllipsesCorrespondByCubicsOfTheirOwnAngle)
 {
-  for (const auto& family : {trial,
-                             std::vector<Section>{{gp_Pnt(0, 0, 0), 8, 3, 0, .9},
-                                                  {gp_Pnt(2, -1, 5), 9, 3.2, .4, .9},
-                                                  {gp_Pnt(4, -2, 10), 10, 3.4, .8, .9}}})
+  const std::vector<Section> control{{gp_Pnt(0, 0, 0), 8, 3, 0, .9},
+                                     {gp_Pnt(2, -1, 5), 9, 3.2, .4, .9},
+                                     {gp_Pnt(4, -2, 10), 10, 3.4, .8, .9}};
+  auto                       reversed = control;
+  reversed[1].reversed                = true;
+  for (const auto& family : {trial, control, reversed})
   {
     std::vector<occ::handle<Geom_Ellipse>> ellipses;
     const auto                             shape   = sheetThrough(family, ellipses);

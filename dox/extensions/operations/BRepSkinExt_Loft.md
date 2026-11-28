@@ -40,13 +40,15 @@ with the correspondence in the spline parameter and is 0.0370 mm with it in
 the angle. The top row of the mesh has vertices at the three projected
 landmarks, to 0.00002 of a 128th of a turn.
 
-What is left is the place of the middle section along the loft. The mesh
-rows lie at 28 heights that a natural cubic through 0, 7 and 17 mm
-reproduces to 0.0000045 mm when the middle section sits at 0.413724 of the
-way, taking the rows at 32nds of the parameter. The shortest landmark chord
-puts it at 0.408735. No rule tried gives the measured place, so the existing
-one stays. It can be read from row heights alone: export the same loft with
-the middle ellipse at other heights and other centres.
+Most of the remaining distance on this input is explained by the longitudinal
+position of the middle section. Assuming the mesh rows occur at multiples
+of 1/32 in that parameter, a natural cubic through heights 0, 7 and 17 mm
+fits all 28 row heights within 0.0000046 mm at a middle station of 0.413724.
+The fork's shortest-landmark-chord rule gives 0.408735. Substituting the
+fitted station in an experimental build reduced the maximum vertex distance
+to 0.000801 mm. The worst vertex lies on the top mesh row and is already
+that far from the input ellipse. Deriving a station rule requires exports
+with independently varied heights and lateral offsets of the middle ring.
 
 ## End support and tension
 
