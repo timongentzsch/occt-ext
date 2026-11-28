@@ -2,135 +2,214 @@
 // SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
 
 #include <BRepOffsetExt_Solid.hxx>
-#include <BRepAdaptor_Curve.hxx>
+#include <BRepFilletExt_Untouched.hxx>
+#include <BRepAlgoExt_FillHoles.hxx>
+#include <GeomAlgoExt_Cancel.hxx>
+#include <GeomAlgoExt_ModelTolerance.hxx>
 #include <BRepAdaptor_Surface.hxx>
+#include <BRepAlgoAPI_Common.hxx>
+#include <BRepAlgoAPI_Cut.hxx>
+#include <BRepAlgoAPI_Fuse.hxx>
+#include <BRepBndLib.hxx>
 #include <BRepCheck_Analyzer.hxx>
+#include <BRepOffset_Analyse.hxx>
 #include <BRepPrimAPI_MakeCone.hxx>
-#include <TopExp_Explorer.hxx>
+#include <TopExp.hxx>
 #include <TopoDS.hxx>
-#include <gp_Lin.hxx>
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 
 namespace BRepExt
 {
-namespace
-{
-struct End
-{
-  TopoDS_Face cap;
-  gp_Pnt      centre;
-  double      radius = 0;
-  bool        open   = false;
-};
+bool joinsClose(const TopoDS_Shape&, const BRepOffset_Analyse&, double, const ShapeSet&);
 
-// A single complete circle bounds a disk. An annulus, a sector or a trimmed side
-// with another boundary does not enclose the meridian used below.
-bool diskEnd(End& end, const gp_Lin& axis)
+std::optional<TopoDS_Shape> clipConicalWalls(const TopoDS_Shape&              solid,
+                                              const std::vector<TopoDS_Shape>& openings,
+                                              double                           wall,
+                                              double                           tolerance,
+                                              OffsetJoin                       join,
+                                              Lineage&                         walls,
+                                              ShapeSet&                        sealed)
 {
-  TopExp_Explorer edge(end.cap, TopAbs_EDGE);
-  if (!edge.More())
-    return false;
-  const BRepAdaptor_Curve rim(TopoDS::Edge(edge.Current()));
-  edge.Next();
-  if (edge.More() || rim.GetType() != GeomAbs_Circle
-      || std::abs(rim.LastParameter() - rim.FirstParameter() - 2 * M_PI) > Precision::Angular())
-    return false;
-  const gp_Circ circle = rim.Circle();
-  if (!circle.Axis().Direction().IsParallel(axis.Direction(), Precision::Angular())
-      || axis.Distance(circle.Location()) > Precision::Confusion())
-    return false;
-  end.centre = circle.Location();
-  end.radius = circle.Radius();
-  return true;
+  struct Constraint
+  {
+    TopoDS_Face  source, side;
+    TopoDS_Shape original, interior;
+    gp_Ax3       frame;
+  };
+  const auto contained = [](const TopoDS_Shape& shape, const TopoDS_Shape& domain) {
+    Untouched<BRepAlgoAPI_Cut> outside(shape, domain);
+    checkCancelled("shell");
+    if (!outside.IsDone() || outside.HasErrors())
+      fail("shell", no_solution, "could not establish containment for the clipped wall");
+    return !TopExp_Explorer(outside.Shape(), TopAbs_SOLID).More();
+  };
+  std::vector<Constraint> cones;
+  ShapeSet faces, fixed;
+  TopExp::MapShapes(solid, TopAbs_FACE, faces);
+  for (const auto& opening : openings)
+    fixed.Add(opening);
+  Bnd_Box bounds;
+  for (const auto& shape : faces)
+  {
+    const auto face = TopoDS::Face(shape);
+    const BRepAdaptor_Surface surface(face);
+    if (fixed.Contains(face) || surface.GetType() != GeomAbs_Cone)
+      continue;
+    const auto cone = surface.Cone();
+    if (cone.Direct() == (face.Orientation() == TopAbs_REVERSED))
+      continue;
+    const double angle = cone.SemiAngle(), sine = std::sin(angle);
+    const double r0 = cone.RefRadius() + surface.FirstVParameter() * sine;
+    const double r1 = cone.RefRadius() + surface.LastVParameter() * sine;
+    const double nearest = std::min(std::abs(r0), std::abs(r1));
+    if (r0 * r1 > 0 && nearest * std::cos(angle) > wall)
+      continue;
+    if (r0 * r1 < 0 && nearest > Precision::Confusion())
+      fail("shell", no_solution, "a retained face crosses both nappes of its cone", {face});
+
+    auto axis = cone.Axis().Direction();
+    if ((angle < 0) != (r0 + r1 < 0))
+      axis.Reverse();
+    if (bounds.IsVoid())
+    {
+      if (!BRepCheck_Analyzer(solid).IsValid())
+        fail("shell", invalid_input, "clipping a singular offset requires a valid input solid");
+      BRepBndLib::Add(solid, bounds);
+    }
+    const auto apex = cone.Apex();
+    const double height = apex.Distance(bounds.CornerMin()) + 2 * std::sqrt(bounds.SquareExtent());
+    // The parallel meridian has radius R - k*z - t*sqrt(1+k*k). Its positive
+    // branch starts t/abs(sin(angle)) farther along the axis (fork dc0596466b).
+    const auto interior = [&](double t) {
+      const gp_Ax2 frame(apex.Translated(gp_Vec(axis) * (t / std::abs(sine))), axis,
+                         cone.Position().XDirection());
+      return BRepPrimAPI_MakeCone(frame, 0, height * std::abs(std::tan(angle)), height);
+    };
+    auto support = interior(0);
+    auto inset = interior(wall);
+    if (DistanceTo(inset.Shape()).from(solid).value_or(0.0) > Precision::Confusion()
+        && contained(solid, support.Shape()))
+      return TopoDS_Shape();
+    fixed.Add(face);
+    cones.push_back({face, inset.Cone().LateralFace(), support.Shape(), inset.Shape(),
+                     inset.Cone().Axes()});
+  }
+  if (cones.empty())
+    return std::nullopt;
+  TopoDS_Shape work = solid;
+  if (fixed.Extent() < faces.Extent())
+  {
+    for (const auto& face : faces)
+      if (!fixed.Contains(face))
+      {
+        const auto fate = classifyForOffset(face, -wall);
+        if (!fate.vanish.empty() || !fate.partial.empty())
+          fail("shell", no_solution, "another retained face also reaches its focal radius", {face});
+      }
+    if (join != OffsetJoin::Intersection && faces.Extent() - fixed.Extent() > 1)
+    {
+      BRepOffset_Analyse analysis;
+      analysis.Perform(solid, Precision::Angular(), progress(true)->Start());
+      checkCancelled("shell");
+      if (!joinsClose(solid, analysis, -wall, fixed))
+        return std::nullopt;
+    }
+    work = offsetBody(solid, -wall, tolerance, join, {fixed.begin(), fixed.end()}, 0, walls);
+    if (work.IsNull())
+      fail("shell", no_solution, "the other retained faces could not form a valid inset");
+  }
+  for (const auto& cone : cones)
+  {
+    auto domain = cone.interior;
+    if (!contained(work, cone.original))
+    {
+      // Around a protruding face, the material behind its attachment is also
+      // inside the body. Closing the actual attachment loops supplies that region.
+      if (join != OffsetJoin::Intersection)
+        fail("shell", no_solution, "the requested join cannot close this conical attachment", {cone.source});
+      const auto feature = featuresOf(work, walls.of(cone.source));
+      const auto base = fillHoles(work, feature);
+      if (feature.empty() || !base.rest.empty()
+          || base.shape.IsNull() || base.shape.IsSame(work) || !contained(base.shape, work))
+        fail("shell", no_solution, "the surfaces adjoining the conical wall cannot close its local inset",
+             {cone.source});
+      Untouched<BRepAlgoAPI_Fuse> before(base.shape, cone.original);
+      if (!before.IsDone() || before.HasErrors() || !contained(work, before.Shape()))
+        fail("shell", no_solution, "the conical support does not bound the attached material",
+             {cone.source});
+      Untouched<BRepAlgoAPI_Fuse> after(base.shape, cone.interior);
+      if (!after.IsDone() || after.HasErrors())
+        fail("shell", no_solution, "the neighbouring inset walls could not meet the cone", {cone.source});
+
+      Lineage boundary(walls);
+      boundary.throughHistory(base.history);
+      boundary.within(base.shape);
+      boundary.set(cone.source, {cone.side});
+      boundary.through(after);
+      domain = after.Shape();
+      for (const auto& face : faces)
+      {
+        ShapeSet images;
+        if (!face.IsSame(cone.source))
+          for (const auto& image : walls.of(face))
+            images.Add(image);
+        for (const auto& image : boundary.of(face))
+          images.Add(image);
+        walls.set(face, {images.begin(), images.end()});
+      }
+    }
+    else
+      walls.set(cone.source, {cone.side});
+    DistanceTo distance(domain);
+    for (const auto& opening : openings)
+      if (distance.from(opening).value_or(0.0) > Precision::Confusion())
+        sealed.Add(opening);
+
+    Untouched<BRepAlgoAPI_Common> inside(work, domain);
+    checkCancelled("shell");
+    if (!inside.IsDone() || inside.HasErrors())
+      fail("shell", no_solution, "the inset could not be clipped to its conical support", {cone.source});
+    const auto next = singleSolid(inside.Shape());
+    if (next.IsNull())
+    {
+      if (!TopExp_Explorer(inside.Shape(), TopAbs_SOLID).More())
+      {
+        gp_Trsf toAxis;
+        toAxis.SetTransformation(cone.frame);
+        Bnd_Box axial;
+        BRepBndLib::AddOptimal(work.Moved(TopLoc_Location(toAxis)), axial, false, false);
+        const double magnitude = bounds.CornerMin().XYZ().Modulus() + std::sqrt(bounds.SquareExtent());
+        const double contact = std::min(Precision::Confusion(), BRepExt::tolerance::rounding(magnitude));
+        if ((domain.IsSame(cone.interior) && axial.CornerMax().Z() <= contact)
+            || distance.from(work).value_or(0.0) > Precision::Confusion())
+          return TopoDS_Shape();
+      }
+      fail("shell", no_solution, "the clipped cavity is disconnected or below resolution", {cone.source});
+    }
+    if (TopExp_Explorer(inside.Shape(), TopAbs_FACE, TopAbs_SOLID).More())
+      fail("shell", no_solution, "the clipped inset contains a face outside its solid", {cone.source});
+    walls.through(inside);
+    walls.within(next);
+    work = next;
+  }
+  return work;
 }
-} // namespace
 
-std::optional<ConeCavity> clippedConeCavity(const TopoDS_Shape&              solid,
+std::optional<ConeCavity> clippedConeCavity(const TopoDS_Shape& solid,
                                             const std::vector<TopoDS_Shape>& openings,
-                                            double                           wall,
-                                            Lineage&                         walls)
+                                            double wall, Lineage& walls)
 {
   if (openings.empty())
     return std::nullopt;
-  TopoDS_Face        side;
-  std::array<End, 2> ends;
-  size_t             caps = 0;
-  for (TopExp_Explorer faces(solid, TopAbs_FACE); faces.More(); faces.Next())
-  {
-    const TopoDS_Face face = TopoDS::Face(faces.Current());
-    const auto        type = BRepAdaptor_Surface(face, false).GetType();
-    if (type == GeomAbs_Cone && side.IsNull())
-      side = face;
-    else if (type == GeomAbs_Plane && caps < ends.size())
-      ends[caps++].cap = face;
-    else
-      return std::nullopt;
-  }
-  if (side.IsNull() || caps == 0)
+  Lineage staged(walls);
+  ShapeSet sealed;
+  const auto tool = clipConicalWalls(solid, openings, wall, Precision::Confusion(),
+                                     OffsetJoin::Intersection, staged, sealed);
+  if (!tool || sealed.Extent() > 1)
     return std::nullopt;
-  const BRepAdaptor_Surface surface(side);
-  if (std::abs(surface.LastUParameter() - surface.FirstUParameter() - 2 * M_PI)
-      > Precision::Angular())
-    return std::nullopt;
-  const gp_Cone cone = surface.Cone();
-  for (size_t i = 0; i < caps; ++i)
-  {
-    if (!diskEnd(ends[i], gp_Lin(cone.Axis())))
-      return std::nullopt;
-    ends[i].open = std::any_of(openings.begin(), openings.end(), [&](const TopoDS_Shape& f) {
-      return f.IsSame(ends[i].cap);
-    });
-  }
-  if (std::any_of(openings.begin(), openings.end(), [&](const TopoDS_Shape& f) {
-        return f.IsSame(side);
-      }))
-    return std::nullopt;
-  if (caps == 1)
-    ends[1].centre = cone.Apex();
-  else if (ends[0].radius < ends[1].radius)
-    std::swap(ends[0], ends[1]);
-  const auto&  wide   = ends[0];
-  const auto&  narrow = ends[1];
-  const gp_Vec toApex(wide.centre, cone.Apex());
-  const double length = toApex.Magnitude();
-  if (length <= Precision::Confusion())
-    return std::nullopt;
-  const gp_Dir axis(toApex);
-  const double height = gp_Vec(wide.centre, narrow.centre).Dot(axis);
-  const double slope  = wide.radius / length;
-  if (height <= 0
-      || std::abs(wide.radius - slope * height - narrow.radius) > Precision::Confusion())
-    return std::nullopt;
-
-  // Fork dc0596466b translated the meridian by its unit normal: the inner radius
-  // is R - slope*z - wall*sqrt(1 + slope^2) and its positive branch ends at zero.
-  const double apex = (wide.radius - wall * std::hypot(1.0, slope)) / slope;
-  const double top  = height - (!narrow.cap.IsNull() && !narrow.open ? wall : 0);
-  if (apex > top || !BRepCheck_Analyzer(solid).IsValid())
-    return std::nullopt;
-  const double bottom = wide.open ? 0 : wall;
-  ConeCavity   cavity;
-  if (narrow.open)
-    cavity.sealedOpening = narrow.cap;
-  if (apex <= bottom)
-    return cavity; // The retained surfaces enclose no positive volume.
-
-  const double innerHeight = apex - bottom, innerRadius = slope * innerHeight;
-  if (std::min(innerHeight, innerRadius) <= Precision::Confusion())
-    fail("shell", no_solution, "the conical cavity is below the geometric resolution", {side});
-  BRepPrimAPI_MakeCone inner(gp_Ax2(wide.centre.Translated(bottom * gp_Vec(axis)), axis),
-                             innerRadius,
-                             0,
-                             innerHeight);
-  cavity.tool = inner.Shape();
-  walls.set(side, {inner.Cone().LateralFace()});
-  walls.set(wide.cap, {inner.Cone().BottomFace()});
-  if (!narrow.cap.IsNull())
-    walls.set(narrow.cap, {});
-  walls.within(cavity.tool);
-  return cavity;
+  walls = std::move(staged);
+  return ConeCavity{*tool, sealed.IsEmpty() ? TopoDS_Face() : TopoDS::Face(sealed(1))};
 }
 } // namespace BRepExt

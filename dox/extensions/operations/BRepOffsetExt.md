@@ -24,16 +24,22 @@ Part of the [operations reference](../operations.md). Each entry gives the const
 
 ### Offsets and shells
 
-For a complete cone or frustum with axial disk ends, the inside of an inward wall ends at
-the new apex when the parallel side closes before the opening. In a meridian measured from
-the wider disk, the outer radius is `R − k z`. A plane section of the unit normal gives
-the inner radius `R − k z − t √(1 + k²)` at wall thickness `t`. A retained disk moves
-inward by `t`. An opening plane stays in place. The cavity ends where the inner radius
-reaches zero. A narrow opening beyond that point keeps its outer disk intact. When the
-wide end also lies beyond the new apex, the original solid fills the entire wall.
-The construction uses the Boolean cut, face history and minimum-clearance check shared
-with other shells. Native tests cover open cones, sealed frusta, two selected ends
-and an empty cavity across different slopes and placements.
+An inward parallel of a conical side ends at its shifted apex. In a meridian measured
+from a wider section the radius changes from `R − k z` to `R − k z − t √(1 + k²)`.
+Equivalently, the positive cone translates by `t / |sin(alpha)|` along its growing axis.
+The shell intersects this cone with the inset of the other retained faces. Selected
+openings stay in place. If the inset extends outside the original cone, the intersection
+join can preserve the body behind a protrusion. Filling its attachment loops supplies
+that body. Two Boolean containments verify that it lies inside the working body and
+that its union with the original cone covers the working body. The inward cone replaces
+the original in that union. An unresolved attachment or join refuses the shell.
+The temporary cone's far cap lies beyond the input bounds.
+
+Each clipped wall keeps its construction history. A selected face separated from the
+positive cone can remain closed. If the positive cone and the other walls enclose no
+volume, the original solid fills the wall. The ordinary shell cut and trimmed-clearance
+check validate a surviving cavity. Tests cover a cone on a cylindrical base and sectors
+bounded by radial opening planes, a conical boss on a wider plate, and complete cones and frusta.
 
 Sheet thickening accepts an arc join or an intersection join through `thickenWithJoin`.
 The original `thicken` entry point keeps the arc join. Both operate on the connected

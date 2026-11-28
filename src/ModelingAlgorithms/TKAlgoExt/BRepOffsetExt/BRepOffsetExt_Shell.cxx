@@ -29,6 +29,9 @@
 namespace BRepExt
 {
 
+std::optional<TopoDS_Shape> clipConicalWalls(const TopoDS_Shape&, const std::vector<TopoDS_Shape>&,
+                                             double, double, OffsetJoin, Lineage&, ShapeSet&);
+
 namespace
 {
 
@@ -177,7 +180,7 @@ EvolutionData shell(OcctKernel&                  kernel,
   // Subtracting it from the original preserves material behind the excluded faces.
   TopoDS_Shape              closed = source;
   std::vector<TopoDS_Shape> alone, openedInClosed = removed;
-  const auto finish = [&](const TopoDS_Shape& tool, Lineage& walls, const TopoDS_Shape& sealed) {
+  const auto finish = [&](const TopoDS_Shape& tool, Lineage& walls, const ShapeSet& sealed) {
     Untouched<BRepAlgoAPI_Cut> cut(source, tool);
     const TopoDS_Shape         result =
       cut.IsDone() && !cut.HasErrors() ? singleSolid(cut.Shape()) : TopoDS_Shape();
@@ -188,9 +191,9 @@ EvolutionData shell(OcctKernel&                  kernel,
     outer.within(result);
     walls.through(cut);
     walls.within(result);
-    // An unchanged opening is allowed only where the inner cone closes before it.
+    // A clipped support must establish that an unchanged opening is unreachable.
     for (const TopoDS_Shape& face : removed)
-      if (!face.IsSame(sealed) && outer.of(face).size() == 1 && outer.of(face)[0].IsSame(face))
+      if (!sealed.Contains(face) && outer.of(face).size() == 1 && outer.of(face)[0].IsSame(face))
         fail(op, no_solution, "the inside does not reach a face that is to be opened", {face});
     // Apart from the kernel's own word: the wall is nowhere thinner than asked. With Local, the
     // wall is that of the faces round the openings: what lies behind the faces left alone is
@@ -231,9 +234,9 @@ EvolutionData shell(OcctKernel&                  kernel,
 
   if (!local && thickness > 0)
   {
-    if (const auto cavity = clippedConeCavity(source, removed, thickness, inner))
-      return cavity->tool.IsNull() ? history.finish(store(kernel, given))
-                                   : finish(cavity->tool, inner, cavity->sealedOpening);
+    ShapeSet sealed;
+    if (const auto tool = clipConicalWalls(source, removed, thickness, tolerance, join, inner, sealed))
+      return tool->IsNull() ? history.finish(store(kernel, given)) : finish(*tool, inner, sealed);
   }
   if (local)
   {

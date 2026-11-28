@@ -264,14 +264,31 @@ TopoDS_Shape buildOffset(BRepOffset_MakeOffset&           maker,
   }
 }
 
-bool joinsClose(const TopoDS_Shape& split, const BRepOffset_Analyse& analysis, double distance)
+} // namespace
+
+bool joinsClose(const TopoDS_Shape& split, const BRepOffset_Analyse& analysis, double distance,
+                const ShapeSet& fixed)
 {
   if (!analysis.IsDone())
     return false;
   const auto closing = distance < 0 ? ChFiDS_Convex : ChFiDS_Concave;
   for (TopExp_Explorer edges(split, TopAbs_EDGE); edges.More(); edges.Next())
   {
-    const auto& intervals = analysis.Type(TopoDS::Edge(edges.Current()));
+    const auto edge = TopoDS::Edge(edges.Current());
+    if (!fixed.IsEmpty())
+    {
+      if (BRep_Tool::Degenerated(edge))
+        continue;
+      if (!analysis.HasAncestor(edge))
+        return false;
+      const auto& sides = analysis.Ancestors(edge);
+      if (sides.IsEmpty() || sides.Size() > 2)
+        return false;
+      if (sides.First().IsSame(sides.Last()) || fixed.Contains(sides.First())
+          || fixed.Contains(sides.Last()))
+        continue;
+    }
+    const auto& intervals = analysis.Type(edge);
     if (intervals.IsEmpty())
       return false;
     for (const auto& interval : intervals)
@@ -280,7 +297,6 @@ bool joinsClose(const TopoDS_Shape& split, const BRepOffset_Analyse& analysis, d
   }
   return true;
 }
-} // namespace
 
 TopoDS_Shape offsetBody(const TopoDS_Shape&              work,
                         double                           distance,
@@ -312,7 +328,7 @@ TopoDS_Shape uniformOffset(const char*         op,
   try
   {
     if (join != OffsetJoin::Intersection
-        && (join != OffsetJoin::Arc || !joinsClose(split, maker.GetAnalyse(), distance)))
+        && (join != OffsetJoin::Arc || !joinsClose(split, maker.GetAnalyse(), distance, {})))
       return {};
     FaceSet all;
     for (TopExp_Explorer it(source, TopAbs_FACE); it.More(); it.Next())

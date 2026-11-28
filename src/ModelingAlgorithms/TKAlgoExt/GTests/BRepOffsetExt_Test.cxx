@@ -387,6 +387,173 @@ TEST(BRepOffsetExt, ConicalCavityEndsAtTheAxisWhenTheNarrowOpeningIsUnreachable)
   }
 }
 
+TEST(BRepOffsetExt, ClippedConeAndCylindricalBaseShareTheInwardWall)
+{
+  const gp_Ax2 frame(gp_Pnt(39, -26, 13), gp_Dir(-3, 2, 1));
+  const double radius = 8, narrow = 1.5, baseHeight = 12;
+  for (double height : {6.0, 11.0})
+  {
+    BRepPrimAPI_MakeCone cone(frame, radius, narrow, height);
+    BRepPrimAPI_MakeCylinder base(gp_Ax2(frame.Location(), frame.Direction().Reversed(),
+                                        frame.XDirection()), radius, baseHeight);
+    BRepAlgoAPI_Fuse fuse(cone.Shape(), base.Shape());
+    const auto solid = BRepExt::singleSolid(fuse.Shape());
+    ASSERT_FALSE(solid.IsNull());
+    const double slope = (radius - narrow) / height;
+    for (bool openBase : {false, true})
+      for (double wall : {1.8, 4.0})
+      {
+        std::vector<uint32_t> openings{keep(cone.Cone().TopFace())};
+        if (openBase)
+          openings.push_back(keep(base.Cylinder().TopFace()));
+        const auto result = BRepExt::shell(session(), keep(solid), openings, wall, 1e-7,
+                                           BRepExt::OffsetJoin::Intersection, {},
+                                           BRepExt::failureHashBound, false);
+        const auto& made = BRepExt::get(session(), result.resultId);
+        // Where the two independently translated meridian lines meet.
+        const double inner = radius - wall;
+        const double joinZ = wall * (1 - std::hypot(1.0, slope)) / slope;
+        const double bottom = -baseHeight + (openBase ? 0 : wall);
+        const double cavity = M_PI * inner * inner * (joinZ - bottom + inner / (3 * slope));
+        EXPECT_TRUE(BRepCheck_Analyzer(made).IsValid());
+        EXPECT_NEAR(volume(solid) - volume(made), cavity, 1e-7 * cavity);
+      }
+  }
+}
+
+TEST(BRepOffsetExt, RadialOpeningPlanesTrimTheClippedConicalWall)
+{
+  const gp_Ax2 frame(gp_Pnt(-17, 9, 4), gp_Dir(1, 3, -2));
+  const double radius = 7, height = 10;
+  for (double angle : {M_PI / 3, 0.8 * M_PI})
+  {
+    BRepPrimAPI_MakeCone sector(frame, radius, 0, height, angle);
+    const auto body = sector.Shape();
+    std::vector<uint32_t> openings;
+    for (TopExp_Explorer faces(body, TopAbs_FACE); faces.More(); faces.Next())
+      if (BRepAdaptor_Surface(TopoDS::Face(faces.Current())).GetType() == GeomAbs_Plane)
+        openings.push_back(keep(faces.Current()));
+    ASSERT_EQ(openings.size(), 3u);
+    for (double wall : {0.6, 2.4})
+    {
+      const auto result = BRepExt::shell(session(), keep(body), openings, wall, 1e-7,
+                                         BRepExt::OffsetJoin::Arc, {},
+                                         BRepExt::failureHashBound, false);
+      const auto& made = BRepExt::get(session(), result.resultId);
+      const double inner = radius - wall * std::hypot(1.0, radius / height);
+      const double cavity = angle * inner * inner * inner * height / (6 * radius);
+      EXPECT_TRUE(BRepCheck_Analyzer(made).IsValid());
+      EXPECT_NEAR(volume(body) - volume(made), cavity, 1e-7 * cavity);
+    }
+  }
+}
+
+TEST(BRepOffsetExt, ClippingAConicalBossPreservesTheWiderPlateBehindIt)
+{
+  const double radius = 5, height = 6, wall = 1.6;
+  const auto plate = BRepPrimAPI_MakeBox(gp_Pnt(-12, -13, -8), gp_Pnt(11, 13, 0)).Shape();
+  for (double narrow : {0.6, 1.1})
+  {
+    BRepPrimAPI_MakeCone cone(radius, narrow, height);
+    const auto solid = BRepExt::singleSolid(BRepAlgoAPI_Fuse(plate, cone.Shape()).Shape());
+    ASSERT_FALSE(solid.IsNull());
+    const auto top = facesWhere(solid, [=](const double* b) { return near(b[2], height); });
+    ASSERT_EQ(top.size(), 1u);
+    const auto hash = [](const TopoDS_Shape& shape) {
+      return static_cast<int>(TopTools_ShapeMapHasher{}(shape) % BRepExt::failureHashBound);
+    };
+    TopoDS_Shape conicalFace;
+    for (TopExp_Explorer f(solid, TopAbs_FACE); f.More(); f.Next())
+      if (BRepAdaptor_Surface(TopoDS::Face(f.Current())).GetType() == GeomAbs_Cone)
+        conicalFace = f.Current();
+    ASSERT_FALSE(conicalFace.IsNull());
+    const int side = hash(conicalFace);
+    const auto result = BRepExt::shell(session(), keep(solid), keep(top), wall, 1e-7,
+                                       BRepExt::OffsetJoin::Intersection, {side},
+                                       BRepExt::failureHashBound, false);
+    const auto& made = BRepExt::get(session(), result.resultId);
+    const double slope = (radius - narrow) / height;
+    const double innerAtPlate = radius + slope * wall - wall * std::hypot(1.0, slope);
+    const double insetPlate = (23 - 2 * wall) * (26 - 2 * wall) * (8 - 2 * wall);
+    const double insetBoss = M_PI * std::pow(innerAtPlate, 3) / (3 * slope);
+    EXPECT_TRUE(BRepCheck_Analyzer(made).IsValid());
+    EXPECT_NEAR(volume(solid) - volume(made), insetPlate + insetBoss, 1e-6);
+    ASSERT_EQ(result.generated.size(), 3u);
+    EXPECT_EQ(result.generated[0], side);
+    EXPECT_EQ(result.generated[1], 1);
+    bool found = false;
+    for (TopExp_Explorer f(made, TopAbs_FACE); f.More(); f.Next())
+      if (hash(f.Current()) == result.generated[2])
+      {
+        EXPECT_EQ(BRepAdaptor_Surface(TopoDS::Face(f.Current())).GetType(), GeomAbs_Cone);
+        found = true;
+      }
+    EXPECT_TRUE(found);
+    try
+    {
+      BRepExt::shell(session(), keep(solid), keep(top), wall, 1e-7, BRepExt::OffsetJoin::Arc,
+                     {}, BRepExt::failureHashBound, false);
+      FAIL() << "the reentrant attachment needs a rounded connecting wall";
+    }
+    catch (const BRepExt::Failure& failure)
+    {
+      EXPECT_EQ(failure.reason, BRepExt::no_solution);
+      ASSERT_EQ(failure.shapes.size(), 1u);
+      EXPECT_TRUE(failure.shapes.front().IsSame(conicalFace));
+    }
+  }
+}
+
+TEST(BRepOffsetExt, TwoConicalBossesKeepBothUnreachableOpenings)
+{
+  const auto plate = BRepPrimAPI_MakeBox(gp_Pnt(-18, -10, -8), gp_Pnt(18, 10, 0)).Shape();
+  TopoDS_Shape body = plate;
+  const double height = 7, narrow = 0.8, wall = 1.7;
+  double inset = (36 - 2 * wall) * (20 - 2 * wall) * (8 - 2 * wall);
+  for (double x : {-8.0, 8.0})
+  {
+    const double radius = x < 0 ? 4 : 5;
+    BRepPrimAPI_MakeCone boss(gp_Ax2(gp_Pnt(x, 0, 0), gp::DZ()), radius, narrow, height);
+    body = BRepExt::singleSolid(BRepAlgoAPI_Fuse(body, boss.Shape()).Shape());
+    ASSERT_FALSE(body.IsNull());
+    const double slope = (radius - narrow) / height;
+    const double inner = radius + slope * wall - wall * std::hypot(1.0, slope);
+    inset += M_PI * std::pow(inner, 3) / (3 * slope);
+  }
+  const auto caps = facesWhere(body, [=](const double* b) { return near(b[2], height); });
+  ASSERT_EQ(caps.size(), 2u);
+  const auto result = BRepExt::shell(session(), keep(body), keep(caps), wall, 1e-7,
+                                     BRepExt::OffsetJoin::Intersection, {},
+                                     BRepExt::failureHashBound, false);
+  const auto& made = BRepExt::get(session(), result.resultId);
+  EXPECT_TRUE(BRepCheck_Analyzer(made).IsValid());
+  EXPECT_NEAR(volume(body) - volume(made), inset, 1e-6);
+  BRepExt::ShapeSet faces;
+  TopExp::MapShapes(made, TopAbs_FACE, faces);
+  for (const auto& cap : caps)
+    EXPECT_TRUE(faces.Contains(cap));
+}
+
+TEST(BRepOffsetExt, ConicalFirstContactDistinguishesAnEmptyCavityFromAnUnresolvedOne)
+{
+  for (const auto& frame : {gp::XOY(), gp_Ax2(gp_Pnt(24, -13, 7), gp_Dir(2, -1, 3))})
+  {
+    BRepPrimAPI_MakeCone cone(frame, 3, 0, 4);
+    const auto body = cone.Shape();
+    const auto cap = keep(cone.Cone().BottomFace());
+    const auto shellAt = [&](double wall) {
+      const auto result = BRepExt::shell(session(), keep(body), {cap}, wall, 1e-7,
+                                         BRepExt::OffsetJoin::Intersection, {},
+                                         BRepExt::failureHashBound, false);
+      return BRepExt::get(session(), result.resultId);
+    };
+    EXPECT_FALSE(shellAt(2.4 - 1e-4).IsSame(body));
+    EXPECT_THROW(shellAt(2.4 - 1e-9), BRepExt::Failure);
+    EXPECT_TRUE(shellAt(2.4).IsSame(body));
+    EXPECT_TRUE(shellAt(2.4 + 1e-4).IsSame(body));
+  }
+}
+
 TEST(BRepOffsetExt, ThickenNamesTheOriginalCylinderRimsAtAndBeyondTheAxis)
 {
   BRepPrimAPI_MakeCylinder cylinder(gp_Ax2(gp_Pnt(17, -9, 5), gp_Dir(3, 1, -2)), 4, 9);
