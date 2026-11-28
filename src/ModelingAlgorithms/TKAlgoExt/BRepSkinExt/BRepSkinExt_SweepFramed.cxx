@@ -467,10 +467,6 @@ private:
   //! points of the map's cubic applied to the edge's control points.
   void makeFaces(int stations);
 
-  //! Where the ends are, for the caps: the maps there, taken from the profile's frame to the
-  //! world's.
-  void endMaps();
-
   const TopoDS_Wire&           profileWire;
   const double                 twist, scale;
   const GuideMethod            method;
@@ -488,7 +484,6 @@ private:
   std::vector<double>                                 crossings;
   double                   twistWeight = 0; // how far a share of the twist moves a point
   std::vector<TopoDS_Face> faces;
-  std::array<std::pair<gp_Mat, gp_XYZ>, 2> ends; // the map x -> A x + b of each end
   gp_Vec                                   endNormalBefore;
   double                                   lengthBefore = -1;
   // The round in progress.
@@ -1031,22 +1026,6 @@ void FramedSweep::makeFaces(int stations)
   }
 }
 
-void FramedSweep::endMaps()
-{
-  for (const bool last : {false, true})
-  {
-    const Map& map = last ? maps.back() : maps.front();
-    gp_Mat     linear;
-    for (int i = 1; i <= 3; ++i)
-      for (int j = 1; j <= 3; ++j)
-        linear.SetValue(i,
-                        j,
-                        map[0].Coord(i) * normal.Coord(j) + map[1].Coord(i) * side.Coord(j)
-                          + map[2].Coord(i) * heading.Coord(j));
-    ends[last] = {linear, map[3].XYZ() - origin.XYZ().Multiplied(linear)};
-  }
-}
-
 void FramedSweep::build()
 {
   for (int stations = 4;; stations *= 2)
@@ -1091,63 +1070,61 @@ void FramedSweep::build()
       continue;
 
     makeFaces(stations);
-    endMaps();
     break;
   }
 }
 
 bool FramedSweep::capFaces(bool solid)
 {
-  // Flat ends close a closed profile into a solid.
-  bool capped = false;
-  if (solid && BRep_Tool::IsClosed(profileWire))
+  if (!solid || !BRep_Tool::IsClosed(profileWire))
+    return false;
+  const gp_Mat             toProfile = gp_Mat(normal.XYZ(), side.XYZ(), heading.XYZ()).Transposed();
+  std::vector<TopoDS_Face> caps;
+  for (const bool last : {false, true})
   {
-    std::vector<TopoDS_Face> caps;
-    for (const auto& [linear, shift] : ends)
+    const Map&   map    = last ? maps.back() : maps.front();
+    const gp_Mat linear = gp_Mat(map[0].XYZ(), map[1].XYZ(), map[2].XYZ()) * toProfile;
+    const gp_XYZ shift  = map[3].XYZ() - origin.XYZ().Multiplied(linear);
+    // A copy first: a profile that is carried nowhere would be put into the cap as it
+    // is, which marks the caller's own wire as part of something.
+    const TopoDS_Shape copy = BRepBuilderAPI_Copy(profileWire).Shape();
+    // Turned and scaled alike in every direction, the profile's curves keep their kind;
+    // three guides may stretch it more one way than another.
+    const gp_Mat square  = linear.Transposed() * linear;
+    const double size    = square.Value(1, 1);
+    bool         similar = true;
+    for (int i = 1; i <= 3; ++i)
+      for (int j = 1; j <= 3; ++j)
+        if (std::abs(square.Value(i, j) - (i == j ? size : 0)) > 1e-12 * size)
+          similar = false;
+    TopoDS_Shape placed;
+    if (similar)
     {
-      // A copy first: a profile that is carried nowhere would be put into the cap as it
-      // is, which marks the caller's own wire as part of something.
-      const TopoDS_Shape copy = BRepBuilderAPI_Copy(profileWire).Shape();
-      // Turned and scaled alike in every direction, the profile's curves keep their kind;
-      // three guides may stretch it more one way than another.
-      const gp_Mat square  = linear.Transposed() * linear;
-      const double size    = square.Value(1, 1);
-      bool         similar = true;
-      for (int i = 1; i <= 3; ++i)
-        for (int j = 1; j <= 3; ++j)
-          if (std::abs(square.Value(i, j) - (i == j ? size : 0)) > 1e-12 * size)
-            similar = false;
-      TopoDS_Shape placed;
-      if (similar)
-      {
-        gp_Trsf place;
-        place.SetValues(linear(1, 1),
-                        linear(1, 2),
-                        linear(1, 3),
-                        shift.X(),
-                        linear(2, 1),
-                        linear(2, 2),
-                        linear(2, 3),
-                        shift.Y(),
-                        linear(3, 1),
-                        linear(3, 2),
-                        linear(3, 3),
-                        shift.Z());
-        placed = BRepBuilderAPI_Transform(copy, place, false).Shape();
-      }
-      else
-        placed = BRepBuilderAPI_GTransform(copy, gp_GTrsf(linear, shift), false).Shape();
-      BRepBuilderAPI_MakeFace cap(TopoDS::Wire(placed), true);
-      if (cap.IsDone())
-        caps.push_back(cap.Face());
+      gp_Trsf place;
+      place.SetValues(linear(1, 1),
+                      linear(1, 2),
+                      linear(1, 3),
+                      shift.X(),
+                      linear(2, 1),
+                      linear(2, 2),
+                      linear(2, 3),
+                      shift.Y(),
+                      linear(3, 1),
+                      linear(3, 2),
+                      linear(3, 3),
+                      shift.Z());
+      placed = BRepBuilderAPI_Transform(copy, place, false).Shape();
     }
-    if (caps.size() == 2)
-    {
-      faces.insert(faces.end(), caps.begin(), caps.end());
-      capped = true;
-    }
+    else
+      placed = BRepBuilderAPI_GTransform(copy, gp_GTrsf(linear, shift), false).Shape();
+    BRepBuilderAPI_MakeFace cap(TopoDS::Wire(placed), true);
+    if (cap.IsDone())
+      caps.push_back(cap.Face());
   }
-  return capped;
+  if (caps.size() != 2)
+    return false;
+  faces.insert(faces.end(), caps.begin(), caps.end());
+  return true;
 }
 
 TopoDS_Shape FramedSweep::sewn(bool capped)
