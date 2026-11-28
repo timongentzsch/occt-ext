@@ -10,6 +10,8 @@ namespace BRepExt
 {
 //! The volume occupied by a bounded solid moving along the given vector, including both ends.
 //! Faces may lie on planes, circular cylinders, cones and spheres and may have inner wires.
+//! Planar spline carriers and ring tori moving along or perpendicular to their axis are supported.
 //! A zero displacement returns the input solid. Throws BRepExt::Failure on a failed construction.
-Standard_EXPORT TopoDS_Solid sweepTranslation(const TopoDS_Solid& solid, const gp_Vec& displacement);
+Standard_EXPORT TopoDS_Solid sweepTranslation(const TopoDS_Solid& solid,
+                                              const gp_Vec&       displacement);
 } // namespace BRepExt

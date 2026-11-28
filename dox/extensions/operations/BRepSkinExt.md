@@ -36,8 +36,12 @@ Boolean union resolves overlapping intervals on nonconvex bodies.
 
 Planes have a constant normal. On spheres, circular cylinders and cones, the directional
 derivative of the implicit quadratic equation is affine, so a half-space clips the forward
-part of each trimmed face. Inner wires and reversed boundary orientations participate in the
-same construction. Other carriers report an unsupported geometry error. The zero vector
+part of each trimmed face. B-spline and Bézier carriers can also supply a planar face when
+their entire control net lies in its tangent plane to roundoff. For a ring torus in transverse
+motion, the major-radius cylinder divides the surface into parts with opposite radial normals.
+For axial motion, the torus equator divides it into two parts. Inner wires and reversed
+boundary orientations participate in the same construction. Other carriers and oblique
+toroidal motion report an unsupported geometry error. The zero vector
 returns the original solid. Positive travel must exceed OCCT's prism construction tolerance.
 [Public C++ declaration](../../../src/ModelingAlgorithms/TKAlgoExt/BRepSkinExt/BRepSkinExt_SweepTranslation.hxx) ·
 [Sweep contact condition, Adsul, Machchhar and Sohoni](https://arxiv.org/abs/1305.7351)
