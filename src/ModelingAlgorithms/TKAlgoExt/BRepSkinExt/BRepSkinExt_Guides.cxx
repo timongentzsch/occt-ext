@@ -755,9 +755,7 @@ EvolutionData skinGuides(OcctKernel&                  kernel,
     planeBuilder.Add(planeInputs, face);
   }
   const bool planar = planarSupports && BRepBuilderAPI_FindPlane(planeInputs, tolerance).Found();
-  bool       attemptedNetwork = false;
-  const auto network          = [&]() -> TopoDS_Face {
-    attemptedNetwork = true;
+  const auto network = [&]() -> TopoDS_Face {
     try
     {
       return guidedNet(kernel, edges, firstFace, lastFace, firstOrder, lastOrder, tolerance);
@@ -791,7 +789,7 @@ EvolutionData skinGuides(OcctKernel&                  kernel,
   }
   catch (const Failure&)
   {
-    if (edges.size() > 4 && !attemptedNetwork && (firstOrder > 0 || lastOrder > 0))
+    if (edges.size() > 4 && planar && (firstOrder > 0 || lastOrder > 0))
     {
       const TopoDS_Face face = network();
       if (!face.IsNull())

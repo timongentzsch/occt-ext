@@ -168,30 +168,23 @@ Wall wallOf(const TopoDS_Face& face, const gp_Pln& neutral, const gp_Dir& pull, 
   for (size_t i = 0; i < across.size(); i++)
     if (std::abs(levels[i] - wall.low) <= tolerance)
       lower.push_back(across[i]);
-  // In the order they follow each other: an edge is added where it fits an end.
-  std::vector<bool> used(lower.size(), false);
-  for (size_t added = 0; added < lower.size(); added++)
-  {
-    bool fitted = false;
-    for (size_t i = 0; i < lower.size() && !fitted; i++)
-    {
-      if (used[i])
-        continue;
-      double                   from, to;
-      const Handle(Geom_Curve) piece = BRep_Tool::Curve(lower[i], from, to);
-      if (piece.IsNull())
-        continue;
-      const Handle(Geom_BSplineCurve) spline =
-        GeomConvert::CurveToBSplineCurve(new Geom_TrimmedCurve(piece, from, to));
-      fitted =
-        joined.Add(spline, 10 * tolerance, true) || joined.Add(spline, 10 * tolerance, false);
-      used[i] = fitted;
-    }
-    if (!fitted)
-      fail(op, unsupported_geometry, "the lower edge of a wall is not one curve", {face});
-  }
   if (lower.empty())
     fail(op, unsupported_geometry, "a wall has no edge at its lower level", {face});
+  while (!lower.empty())
+  {
+    auto edge = lower.begin();
+    for (; edge != lower.end(); ++edge)
+    {
+      double     from, to;
+      const auto curve = BRep_Tool::Curve(*edge, from, to);
+      if (!curve.IsNull()
+          && joined.Add(new Geom_TrimmedCurve(curve, from, to), 10 * tolerance, true))
+        break;
+    }
+    if (edge == lower.end())
+      fail(op, unsupported_geometry, "the lower edge of a wall is not one curve", {face});
+    lower.erase(edge);
+  }
   wall.curve  = joined.BSplineCurve();
   wall.closed = wall.curve->Value(wall.curve->FirstParameter())
                   .Distance(wall.curve->Value(wall.curve->LastParameter()))
