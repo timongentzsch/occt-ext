@@ -132,20 +132,15 @@ static std::optional<Far> farEdge(const Rail& rail, int side, Inside& inside)
   for (TopoDS_Iterator w(face); w.More(); w.Next(), ++wires)
     for (TopoDS_Iterator e(w.Value()); e.More(); e.Next())
       edges.push_back(TopoDS::Edge(e.Value()));
-  TopoDS_Vertex a, z, f0, f1;
-  TopExp::Vertices(rail.edge, a, z);
-  TopExp::Vertices(out.edge, f0, f1);
   out.whole = wires == 1 && edges.size() == 4;
   for (const auto& e : edges)
   {
     if (e.IsSame(rail.edge) || e.IsSame(out.edge))
       continue;
-    TopoDS_Vertex p, q;
-    TopExp::Vertices(e, p, q);
-    const bool atRail = p.IsSame(a) || p.IsSame(z) || q.IsSame(a) || q.IsSame(z);
-    const bool atFar  = p.IsSame(f0) || p.IsSame(f1) || q.IsSame(f0) || q.IsSame(f1);
+    TopoDS_Vertex shared;
+    const bool atRail = TopExp::CommonVertex(e, rail.edge, shared);
     out.whole         = out.whole && atRail;
-    out.ends          = out.ends || (atRail && atFar);
+    out.ends          = out.ends || (atRail && TopExp::CommonVertex(e, out.edge, shared));
   }
   return out;
 }
@@ -178,6 +173,22 @@ struct Blend
   {
     TopExp::MapShapesAndUniqueAncestors(body, TopAbs_EDGE, TopAbs_FACE, facesOfEdge);
     TopExp::MapShapesAndUniqueAncestors(body, TopAbs_VERTEX, TopAbs_EDGE, edgesOfVertex);
+  }
+
+  Rail& addRail(const TopoDS_Edge& edge)
+  {
+    Rail& rail      = pieces.emplace_back().rail;
+    rail.op         = op;
+    rail.boundedFit = request.fitWork == FitWork::Bounded;
+    rail.reads      = request.reads;
+    rail.law        = request.law;
+    rail.edge       = edge;
+    rail.curve.Initialize(edge);
+    rail.first      = rail.curve.FirstParameter();
+    rail.last       = rail.curve.LastParameter();
+    rail.magnitude  = magnitudeOf(edge);
+    rail.closed     = BRep_Tool::IsClosed(edge);
+    return rail;
   }
 
   //! The pieces: one per edge asked and per tangent edge added, with its supports, distances and
@@ -541,9 +552,7 @@ static void sizesOf(Rail& rail, const std::vector<std::pair<double, double>>& po
     rail.sizes.places.push_back(rail.first + (rail.last - rail.first) * place);
     rail.sizes.values.push_back(size / first);
   }
-  TopoDS_Vertex a, b;
-  TopExp::Vertices(rail.edge, a, b);
-  rail.sizes.periodic = !a.IsNull() && a.IsSame(b);
+  rail.sizes.periodic = rail.closed;
   if (rail.sizes.periodic
       && std::abs(points.front().second - points.back().second) > limit::equal * first)
     fail(op,
@@ -591,14 +600,7 @@ void Blend::rails()
       continue;
     if (!facesOfEdge.Contains(edge) || facesOfEdge.FindFromKey(edge).Extent() != 2)
       fail(op, invalid_input, "a blended edge must lie between two faces", {edge});
-    pieces.emplace_back();
-    Rail& rail = pieces.back().rail;
-    rail.op    = op;
-    rail.boundedFit = request.fitWork == FitWork::Bounded;
-    rail.reads      = request.reads;
-    rail.edge  = edge;
-    rail.curve.Initialize(edge);
-    rail.law = request.law;
+    Rail& rail = addRail(edge);
     rail.rho = request.law == Law::Chordal ? 0.5 : request.rho;
     int i    = 0;
     for (const auto& face : facesOfEdge.FindFromKey(edge))
@@ -615,9 +617,6 @@ void Blend::rails()
     rail.angle                 = request.angle;
     rail.reference             = firstOnSecond ? 1 : 0;
     rail.scale                 = std::max(rail.s[0].distance, rail.s[1].distance);
-    rail.magnitude             = magnitudeOf(edge);
-    rail.first                 = rail.curve.FirstParameter();
-    rail.last                  = rail.curve.LastParameter();
     for (size_t k = 0; k < asked.size() && k < request.radii.size(); ++k)
       if (asked[k].IsSame(edge) && !request.radii[k].empty())
         sizesOf(rail, request.radii[k], request.first);
@@ -630,12 +629,7 @@ void Blend::rails()
     }
     rail.sigma  = kind;
     rail.halves = turnsWide(rail);
-    TopoDS_Vertex start, end;
-    TopExp::Vertices(edge, start, end);
-    rail.closed   = !start.IsNull() && start.IsSame(end);
-    rail.byCentre = std::any_of(byCentre.begin(), byCentre.end(), [&](const TopoDS_Shape& e) {
-      return e.IsSame(edge);
-    });
+    rail.byCentre = centred(edge);
   }
 }
 
@@ -670,22 +664,9 @@ void Blend::fullRail(const std::vector<TopoDS_Shape>& asked)
   };
   edges = {rails[0]};
   pieces.reserve(8);
-  pieces.emplace_back();
-  Rail& rail = pieces.back().rail;
-  rail.op    = op;
-  rail.boundedFit = request.fitWork == FitWork::Bounded;
-  rail.reads      = request.reads;
-  rail.edge  = rails[0];
-  rail.curve.Initialize(rails[0]);
-  rail.law       = Law::Full;
-  rail.magnitude = magnitudeOf(rails[0]);
-  rail.s[0]      = sideOf(beside[0]);
+  Rail& rail = addRail(rails[0]);
+  rail.s[0] = sideOf(beside[0]);
   rail.s[1] = rail.middle = sideOf(between);
-  rail.first              = rail.curve.FirstParameter();
-  rail.last               = rail.curve.LastParameter();
-  TopoDS_Vertex start, end;
-  TopExp::Vertices(rails[0], start, end);
-  rail.closed    = !start.IsNull() && start.IsSame(end);
   Inside     onStrip(rail.s[1].face);
   const auto far = farEdge(rail, 1, onStrip);
   if (!far || !far->edge.IsSame(rails[1]) || !far->whole)

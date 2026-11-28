@@ -66,8 +66,7 @@ Blended blendStored(const OcctKernel&            kernel,
   request.operation = op;
   request.fitWork   = deferredFit ? FitWork::Deferred : FitWork::Bounded;
   request.body      = get(kernel, shape);
-  for (const auto& edge : subShapes(kernel, op, request.body, edges, TopAbs_EDGE))
-    request.edges.push_back(edge);
+  request.edges = subShapes(kernel, op, request.body, edges, TopAbs_EDGE);
   request.first  = first;
   request.second = second;
   request.law    = law;

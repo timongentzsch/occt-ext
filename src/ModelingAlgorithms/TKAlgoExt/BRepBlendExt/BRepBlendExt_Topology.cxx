@@ -229,10 +229,8 @@ std::vector<TopoDS_Face> rebuiltFaces(const TopoDS_Face&              face,
         for (size_t i = 0; i < left.size();)
         {
           const bool touches = std::any_of(part.begin(), part.end(), [&](const TopoDS_Edge& e) {
-            return TopExp::FirstVertex(e).IsSame(TopExp::FirstVertex(left[i]))
-                   || TopExp::FirstVertex(e).IsSame(TopExp::LastVertex(left[i]))
-                   || TopExp::LastVertex(e).IsSame(TopExp::FirstVertex(left[i]))
-                   || TopExp::LastVertex(e).IsSame(TopExp::LastVertex(left[i]));
+            TopoDS_Vertex shared;
+            return TopExp::CommonVertex(e, left[i], shared);
           });
           if (!touches)
           {
