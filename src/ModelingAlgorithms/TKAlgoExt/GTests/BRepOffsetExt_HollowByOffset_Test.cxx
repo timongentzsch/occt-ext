@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
 
 #include "BRepExtTest_Support.hxx"
+#include <BRepAlgoAPI_Cut.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepToolsExt_Checks.hxx>
@@ -54,6 +55,46 @@ TEST(BRepOffsetExt, ClosedHollowByOffsetUsesTheSignedCylinderRadiusAndHeight)
     const double outerMinusInner =
       (radius + d) * (radius + d) * (height + 2 * d) - radius * radius * height;
     EXPECT_NEAR(volume(get(session(), made.resultId)), M_PI * std::abs(outerMinusInner), 1e-7);
+  }
+}
+
+TEST(BRepOffsetExt, HollowByOffsetMitresAConcavePrismAndOpensACylinder)
+{
+  // An L: a 20 by 14 rectangle less a 12 by 8 corner. Sharp joins move its five convex corners
+  // out by a square of the distance each and its concave one in, so the section at distance d
+  // has the area A + P d + 4 d^2.
+  const double h = 9, area = 20 * 14 - 12 * 8, perimeter = 2 * (20 + 14);
+  const auto   ell = BRepAlgoAPI_Cut(BRepPrimAPI_MakeBox(20, 14, h).Shape(),
+                                     BRepPrimAPI_MakeBox(gp_Pnt(8, 6, -1), 12, 8, h + 2).Shape())
+                       .Shape();
+  const double r = 7, tall = 17;
+  const auto   cylinder = BRepPrimAPI_MakeCylinder(r, tall).Shape();
+  const auto   lidOf    = [](const TopoDS_Shape& solid, double z) {
+    const auto top =
+      facesWhere(solid, [z](const double* b) { return near(b[2], z) && near(b[5], z); });
+    EXPECT_EQ(top.size(), 1u);
+    return store(session(), top.front());
+  };
+  const uint32_t prism = store(session(), ell), prismLid = lidOf(ell, h);
+  const uint32_t round = store(session(), cylinder), roundLid = lidOf(cylinder, tall);
+  for (const double d : {-1., 1.5})
+  {
+    const double section = area + perimeter * d + 4 * d * d;
+    for (const bool open : {false, true})
+    {
+      SCOPED_TRACE(::testing::Message() << "d=" << d << ", open=" << open);
+      std::vector<uint32_t> openings;
+      if (open)
+        openings.push_back(prismLid);
+      const auto  made = hollowByOffset(session(), prism, openings, d, 1e-6, {}, failureHashBound);
+      const auto& wall = get(session(), made.resultId);
+      EXPECT_TRUE(invalidity(wall).empty());
+      EXPECT_NEAR(volume(wall), std::abs(section * (h + (open ? d : 2 * d)) - area * h), 1e-6);
+    }
+    const auto opened = hollowByOffset(session(), round, {roundLid}, d, 1e-6, {}, failureHashBound);
+    EXPECT_NEAR(volume(get(session(), opened.resultId)),
+                M_PI * std::abs((r + d) * (r + d) * (tall + d) - r * r * tall),
+                1e-6);
   }
 }
 
