@@ -5,6 +5,7 @@
 #include <BRepAlgoExt_Tolerance.hxx>
 #include <BRepToolsExt_Checks.hxx>
 #include <BRepToolsExt_Operations.hxx>
+#include <BRepSkinExt_GuidedApex.hxx>
 #include <GeomAlgoExt_Cancel.hxx>
 #include <GeomAlgoExt_CubicThrough.hxx>
 #include <NCollection_Array2.hxx>
@@ -83,6 +84,8 @@ namespace BRepExt
 namespace
 {
 const char* op = "skinGordon";
+
+TopoDS_Shape closedSkin(BRepBuilderAPI_Sewing& sewing, bool solid, const char* operation);
 
 // One curve for an edge or for a wire of edges that run on from each other.
 Handle(Geom_BSplineCurve) curveOf(const TopoDS_Shape& shape, double tolerance)
@@ -1214,6 +1217,26 @@ EvolutionData skinGordon(OcctKernel&                  kernel,
 {
   if (profileIds.size() < 2 || guideIds.size() < 2 || !std::isfinite(tolerance) || tolerance <= 0)
     fail(op, invalid_input, "two or more profiles and two or more guides are required");
+  const auto& start = get(kernel, profileIds.front());
+  const auto& end   = get(kernel, profileIds.back());
+  if (start.ShapeType() == TopAbs_VERTEX || end.ShapeType() == TopAbs_VERTEX)
+  {
+    const bool  tipFirst = start.ShapeType() == TopAbs_VERTEX;
+    const auto& base     = tipFirst ? end : start;
+    if (profileIds.size() != 2 || base.ShapeType() != TopAbs_WIRE)
+      fail(op, unsupported_geometry, "a guided apex requires one polygonal base and one vertex");
+    std::vector<Handle(Geom_BSplineCurve)> curves;
+    curves.reserve(guideIds.size());
+    for (const auto id : guideIds)
+      curves.push_back(curveOf(get(kernel, id), tolerance));
+    BRepBuilderAPI_Sewing sewing(tolerance);
+    const auto            apex = BRep_Tool::Pnt(TopoDS::Vertex(tipFirst ? start : end));
+    addGuidedApex(sewing, TopoDS::Wire(base), apex, curves, solid, tolerance);
+    auto result = closedSkin(sewing, solid, op);
+    if (!solid && !BRepCheck_Analyzer(result).IsValid())
+      fail(op, no_solution, "the ruled apex walls did not form a valid shell");
+    return stored(kernel, result);
+  }
   GordonNet                         net(kernel, profileIds, guideIds, tolerance);
   const Handle(Geom_BSplineSurface) surface = net.netSurface();
   net.certifyNet(surface);
@@ -2003,7 +2026,7 @@ void addCaps(const SectionCurves&   curves,
 }
 
 //! The sewn faces as one shell, and closed into a valid oriented solid where `solid`.
-TopoDS_Shape closedSkin(BRepBuilderAPI_Sewing& sewing, bool solid)
+TopoDS_Shape closedSkin(BRepBuilderAPI_Sewing& sewing, bool solid, const char* operation)
 {
   sewing.Perform();
   TopoDS_Shape    sewn = sewing.SewedShape();
@@ -2014,7 +2037,7 @@ TopoDS_Shape closedSkin(BRepBuilderAPI_Sewing& sewing, bool solid)
     shell = TopoDS::Shell(found.Current());
     found.Next();
     if (found.More())
-      fail(skinOp, no_solution, "the skin contains disconnected shells");
+      fail(operation, no_solution, "the skin contains disconnected shells");
   }
   else
   {
@@ -2026,13 +2049,13 @@ TopoDS_Shape closedSkin(BRepBuilderAPI_Sewing& sewing, bool solid)
   if (!solid)
     return shell;
   if (BRepCheck_Shell(shell).Closed() != BRepCheck_NoError)
-    fail(skinOp, no_solution, "the skin and its ends leave an open shell");
+    fail(operation, no_solution, "the skin and its ends leave an open shell");
   BRepBuilderAPI_MakeSolid made(shell);
   if (!made.IsDone())
-    fail(skinOp, no_solution, "the skin and its ends do not close into a solid");
+    fail(operation, no_solution, "the skin and its ends do not close into a solid");
   TopoDS_Solid body = made.Solid();
   if (!BRepLib::OrientClosedSolid(body) || !BRepCheck_Analyzer(body).IsValid())
-    fail(skinOp, no_solution, "the skin does not bound a valid oriented solid");
+    fail(operation, no_solution, "the skin does not bound a valid oriented solid");
   return body;
 }
 
@@ -2051,7 +2074,7 @@ TopoDS_Shape assembleSkin(const SectionCurves&       curves,
   sectionFaces(curves, across, start, end, loops, sewing);
   if (solid && !loops)
     addCaps(curves, curves.front().size(), start, end, sewing);
-  const TopoDS_Shape shape = closedSkin(sewing, solid);
+  const TopoDS_Shape shape = closedSkin(sewing, solid, skinOp);
   if (!solid && !BRepCheck_Analyzer(shape).IsValid())
     fail(skinOp, no_solution, "the skin is invalid");
   return shape;

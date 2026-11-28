@@ -65,6 +65,17 @@ face determines which way the walls taper. On success the operation returns a so
 provides the cap and wall correspondences in a `BRepTools_History`.
 [Public C++ declaration](../../../src/ModelingAlgorithms/TKAlgoExt/BRepSkinExt/BRepSkinExt_DraftExtrude.hxx)
 
+#### Guided loft to a point
+
+A simple planar polygon can close to an apex along polynomial corner guides. Each side
+is ruled between two adjacent guides. After orienting and matching the guides to the
+corners, the kernel puts them in one B-spline basis. A row of guide poles must describe
+a translated, uniformly scaled copy of the base polygon within the requested tolerance.
+The height poles must increase strictly toward the apex, with positive scale poles before
+the final zero. Nonnegative basis functions then keep sections simple in distinct parallel
+planes. The apex is the only collapsed section. The maximum change to a guide pole bounds
+the change to its entire curve. Concave bases and lateral motion of the sections are supported.
+
 #### Gordon network
 
 Gordon [Gordon71] as presented by [Siggel18 §3.2.1-3.2.3, (8)-(17)]: the profile skin plus the guide skin minus
