@@ -95,6 +95,7 @@ EvolutionData extendBy(OcctKernel&    kernel,
   Handle(Geom_Curve) extension;
   double             first = 0, last = 1;
   if (mode == CurveExtension::Linear
+      || (mode == CurveExtension::Natural && source->BasisCurve()->IsKind(STANDARD_TYPE(Geom_Line)))
       || ((mode == CurveExtension::Soft || mode == CurveExtension::Arc)
           && curvature.Magnitude() < 1e-14))
   {
@@ -141,22 +142,14 @@ EvolutionData extendBy(OcctKernel&    kernel,
     last      = reflected->LastParameter();
   }
   else if (mode == CurveExtension::Natural
-           && source->BasisCurve()->IsKind(STANDARD_TYPE(Geom_Line)))
-  {
-    extension = new Geom_Line(p, gp_Dir(tangent));
-    last      = distance;
-  }
-  else if (mode == CurveExtension::Natural
            && source->BasisCurve()->IsKind(STANDARD_TYPE(Geom_Circle)))
   {
     auto circle = Handle(Geom_Circle)::DownCast(source->BasisCurve());
+    const double taken         = length(source, source->FirstParameter(), end, tolerance);
+    const double circumference = 2 * M_PI * circle->Radius();
     if (reach)
-      distance = std::min(distance,
-                          0.999
-                            * (2 * M_PI * circle->Radius()
-                               - length(source, source->FirstParameter(), end, tolerance)));
-    if (distance + length(source, source->FirstParameter(), end, tolerance)
-        >= 2 * M_PI * circle->Radius() - tolerance)
+      distance = std::min(distance, 0.999 * (circumference - taken));
+    if (distance + taken >= circumference - tolerance)
       fail(op, invalid_input, "natural extension would close or overlap the circle");
     extension = circle;
     first     = end;
@@ -285,9 +278,9 @@ EvolutionData extendCurve(OcctKernel&    kernel,
   // naturally for many times its length runs wild, and a soft one bends by its length.)
   if (targetId == 0 || !std::isfinite(distance) || distance > tolerance || !(tolerance > 0))
     return extendBy(kernel, wireId, atStart, mode, distance, targetId, tolerance, false);
-  Bnd_Box own, box;
+  Bnd_Box own;
   BRepBndLib::Add(get(kernel, wireId), own);
-  BRepBndLib::Add(get(kernel, wireId), box);
+  Bnd_Box box = own;
   BRepBndLib::Add(get(kernel, targetId), box);
   const double size = std::sqrt(box.SquareExtent()) + 1;
   // No point of an extension is further from the curve than the extension is long: one

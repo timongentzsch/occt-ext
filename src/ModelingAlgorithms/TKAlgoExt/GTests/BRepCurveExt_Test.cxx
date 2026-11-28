@@ -705,3 +705,74 @@ TEST(BRepCurveExt, CurveCurtainHonoursOneAndTwoSidedSweepDirections)
     }
   }
 }
+
+TEST(BRepCurveExt, ExtensionKeepsOriginalEdgesAndUsesTheNearestForwardTarget)
+{
+  const TopoDS_Wire wire   = polyline({gp_Pnt(-2, 0, 0), gp_Pnt(0, 0, 0), gp_Pnt(1, 0, 0)}, false);
+  const auto        source = BRepExt::store(session(), wire);
+  constexpr double  tolerance = 1e-7;
+  // The nearer target rises one unit per three along the wire. Its normal tolerance projects
+  // onto the wire by 1 / sin(atan(1/3)).
+  const double alongTolerance = tolerance * std::sqrt(10.0);
+  for (bool atStart : {false, true})
+  {
+    const double    sign = atStart ? -1 : 1, end = atStart ? -2 : 1;
+    TopoDS_Compound targets;
+    BRep_Builder    builder;
+    builder.MakeCompound(targets);
+    for (double reach : {8., 3.})
+      builder.Add(
+        targets,
+        BRepBuilderAPI_MakeEdge(gp_Pnt(end, 1, 0), gp_Pnt(end + 2 * sign * reach, -1, 0)).Edge());
+    const auto target = BRepExt::store(session(), targets);
+    for (auto mode : {BRepExt::CurveExtension::Linear,
+                      BRepExt::CurveExtension::Natural,
+                      BRepExt::CurveExtension::Soft,
+                      BRepExt::CurveExtension::Arc})
+      for (double distance : {0., 10.})
+      {
+        const auto made =
+          BRepExt::extendCurve(session(), source, atStart, mode, distance, target, tolerance);
+        const auto& shape = BRepExt::get(session(), made.resultId);
+        EXPECT_NEAR(length(shape), 6, alongTolerance);
+        NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> edges;
+        TopExp::MapShapes(shape, TopAbs_EDGE, edges);
+        ASSERT_EQ(edges.Extent(), 3);
+        for (TopExp_Explorer it(wire, TopAbs_EDGE); it.More(); it.Next())
+          EXPECT_TRUE(edges.Contains(it.Current()));
+        BRepAdaptor_CompCurve curve(TopoDS::Wire(shape));
+        EXPECT_LT(curve.Value(atStart ? curve.FirstParameter() : curve.LastParameter())
+                    .Distance(gp_Pnt(end + sign * 3, 0, 0)),
+                  alongTolerance);
+      }
+  }
+}
+
+TEST(BRepCurveExt, ImplicitTargetReachReportsClosedAndSingularInputs)
+{
+  const auto target =
+    BRepExt::store(session(), BRepBuilderAPI_MakeEdge(gp_Pnt(3, -2, 0), gp_Pnt(3, 2, 0)).Edge());
+  NCollection_Array1<gp_Pnt> poles(1, 4);
+  poles(1) = gp_Pnt(-2, 0, 0);
+  poles(2) = gp_Pnt(-1, 1, 0);
+  poles(3) = poles(4) = gp_Pnt(0, 0, 0);
+  const auto cusp =
+    BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(new Geom_BezierCurve(poles)).Edge()).Wire();
+  for (const auto& [wire, reason] :
+       {std::pair{rectangle(-2, -1, 1, 1), "a closed curve has no endpoint to extend"},
+        std::pair{cusp, "endpoint tangent is singular"}})
+  {
+    const auto id = BRepExt::store(session(), wire);
+    try
+    {
+      BRepExt::extendCurve(session(), id, false, BRepExt::CurveExtension::Natural, 0, target, 1e-7);
+      FAIL() << "Expected invalid input";
+    }
+    catch (const BRepExt::Failure& e)
+    {
+      EXPECT_EQ(e.operation, "extendCurve");
+      EXPECT_EQ(e.reason, BRepExt::invalid_input);
+      EXPECT_EQ(e.message, reason);
+    }
+  }
+}
