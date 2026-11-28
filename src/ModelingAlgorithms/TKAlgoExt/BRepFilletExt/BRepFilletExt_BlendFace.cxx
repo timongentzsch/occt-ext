@@ -179,6 +179,19 @@ struct Element
     f.bend              = d2.Dot(f.n) / (length * length);
     return f;
   }
+
+  double peakBendParameter(double lo, double hi, int steps) const
+  {
+    for (int i = 0; i < steps; ++i)
+    {
+      const double x = lo + (hi - lo) * 0.381966, y = lo + (hi - lo) * 0.618034;
+      if (frame(x).bend < frame(y).bend)
+        lo = x;
+      else
+        hi = y;
+    }
+    return (lo + hi) / 2;
+  }
 };
 
 //! The matrix that takes values at the fitting nodes of [0, 1] to Bezier poles of kDegree.
@@ -672,16 +685,7 @@ struct Maker : Blend
       // Its own bend closes the edge's face where what stops it passes it by.
       if (a.by == own && b.by == own && a.t != ta && b.t != tb && a.t > ta && b.t < tb)
       {
-        double lo = ta, hi = tb;
-        for (int k = 0; k < 80; ++k)
-        {
-          const double x = lo + (hi - lo) * 0.381966, y = lo + (hi - lo) * 0.618034;
-          if (e.frame(x).bend < e.frame(y).bend)
-            lo = x;
-          else
-            hi = y;
-        }
-        const double t = (lo + hi) / 2, bend = e.frame(t).bend;
+        const double t = e.peakBendParameter(ta, tb, 80), bend = e.frame(t).bend;
         if (bend > 1e-14)
           events.push_back({t, {1 / bend, own, t}, {1 / bend, own, t}, true});
       }
@@ -739,16 +743,9 @@ struct Maker : Blend
       {
         if (bends[k] < bends[k - 1] || bends[k] < bends[k + 1])
           continue;
-        double lo = e.a + (e.b - e.a) * (k - 1) / fine, hi = e.a + (e.b - e.a) * (k + 1) / fine;
-        for (int step = 0; step < 60; ++step)
-        {
-          const double x = lo + (hi - lo) * 0.381966, y = lo + (hi - lo) * 0.618034;
-          if (e.frame(x).bend < e.frame(y).bend)
-            lo = x;
-          else
-            hi = y;
-        }
-        const double t = (lo + hi) / 2;
+        const double lo = e.a + (e.b - e.a) * (k - 1) / fine;
+        const double hi = e.a + (e.b - e.a) * (k + 1) / fine;
+        const double t = e.peakBendParameter(lo, hi, 60);
         if (e.frame(t).bend * r > 1 && t > e.a + inside && t < e.b - inside)
           ts.push_back(t);
       }
@@ -841,16 +838,8 @@ struct Maker : Blend
         const Hit    hit    = reach(own, middle);
         if (hit.by != own || hit.t == middle || hit.t <= at[k] || hit.t >= at[k + 1])
           continue;
-        double lo = std::min(middle, hit.t), hi = std::max(middle, hit.t);
-        for (int step = 0; step < 80; ++step)
-        {
-          const double x = lo + (hi - lo) * 0.381966, y = lo + (hi - lo) * 0.618034;
-          if (e.frame(x).bend < e.frame(y).bend)
-            lo = x;
-          else
-            hi = y;
-        }
-        const double t = (lo + hi) / 2, bend = e.frame(t).bend;
+        const auto [lo, hi] = std::minmax(middle, hit.t);
+        const double t = e.peakBendParameter(lo, hi, 80), bend = e.frame(t).bend;
         if (bend > 1e-14)
           leaves.push_back({t, {1 / bend, own, t}, {1 / bend, own, t}, true});
       }
