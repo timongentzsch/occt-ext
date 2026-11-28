@@ -36,6 +36,13 @@ Boolean union resolves overlapping intervals on nonconvex bodies. If the union c
 produce a valid solid at full travel, the operation also tries to unite the half-travel
 sweep with a translated copy of itself. Both constructions occupy the same intervals.
 
+A straight prism translated along its extrusion direction can be built from its back cap
+in one extrusion. The kernel checks for two parallel planar caps and requires every other
+face to lie on a carrier invariant under that translation. Each line through the cap then
+occupies one interval between the cap planes. Extending the interval preserves curved
+outlines and through holes, including on skew prisms. A blind pocket adds a third cap and
+uses the general construction.
+
 Planes have a constant normal. On spheres, circular cylinders and cones, the directional
 derivative of the implicit quadratic equation is affine, so a half-space clips the forward
 part of each trimmed face. B-spline and Bézier carriers can also supply a planar face when

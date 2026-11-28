@@ -18,6 +18,21 @@
 
 namespace BRepExt
 {
+bool isPrismWall(const BRepAdaptor_Surface& surface, const gp_Dir& direction, double tolerance)
+{
+  switch (surface.GetType())
+  {
+    case GeomAbs_Plane:
+      return std::abs(direction.Dot(surface.Plane().Axis().Direction())) <= tolerance;
+    case GeomAbs_Cylinder:
+      return direction.IsParallel(surface.Cylinder().Axis().Direction(), tolerance);
+    case GeomAbs_SurfaceOfExtrusion:
+      return direction.IsParallel(surface.Direction(), tolerance);
+    default:
+      return false;
+  }
+}
+
 bool blendConsumesPrismCap(const TopoDS_Shape&              shape,
                            const std::vector<TopoDS_Shape>& edges,
                            double                           radius)
@@ -47,26 +62,11 @@ bool blendConsumesPrismCap(const TopoDS_Shape&              shape,
     for (TopExp_Explorer it(shape, TopAbs_FACE); it.More(); it.Next())
     {
       BRepAdaptor_Surface wall(TopoDS::Face(it.Current()));
-      switch (wall.GetType())
-      {
-        case GeomAbs_Plane: {
-          const double dot = std::abs(normal.Dot(wall.Plane().Axis().Direction()));
-          if (dot > 1 - BRepExt::tolerance::fineAngle)
-            ++caps;
-          else if (dot > BRepExt::tolerance::fineAngle)
-            prism = false;
-          break;
-        }
-        case GeomAbs_SurfaceOfExtrusion:
-          prism &= normal.IsParallel(wall.Direction(), BRepExt::tolerance::fineAngle);
-          break;
-        case GeomAbs_Cylinder:
-          prism &=
-            normal.IsParallel(wall.Cylinder().Axis().Direction(), BRepExt::tolerance::fineAngle);
-          break;
-        default:
-          prism = false;
-      }
+      if (wall.GetType() == GeomAbs_Plane
+          && std::abs(normal.Dot(wall.Plane().Axis().Direction())) > 1 - BRepExt::tolerance::fineAngle)
+        ++caps;
+      else if (!isPrismWall(wall, normal, BRepExt::tolerance::fineAngle))
+        prism = false;
     }
     if (!prism || caps != 2)
       continue;

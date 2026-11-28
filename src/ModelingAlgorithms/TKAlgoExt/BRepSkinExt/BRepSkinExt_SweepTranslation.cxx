@@ -4,6 +4,7 @@
 #include <BRepSkinExt_SweepTranslation.hxx>
 
 #include <BRepAlgoExt_Geometry.hxx>
+#include <BRepAlgoExt_Prism.hxx>
 #include <BRepAlgoAPI_Common.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBooleanExt_Accept.hxx>
@@ -30,6 +31,59 @@ namespace BRepExt
 namespace
 {
 constexpr char operation[] = "sweepTranslation";
+
+TopoDS_Solid solidPrism(const TopoDS_Shape& face, const gp_Vec& displacement)
+{
+  BRepPrimAPI_MakePrism prism(face, displacement);
+  if (!prism.IsDone() || prism.Shape().ShapeType() != TopAbs_SOLID)
+    return {};
+  auto solid = TopoDS::Solid(prism.Shape());
+  return BRepLib::OrientClosedSolid(solid) ? solid : TopoDS_Solid();
+}
+
+//! A bounded solid with translation-invariant walls and exactly two parallel planar caps
+//! occupies the interval between those caps on each line through the back cap. Extending
+//! those intervals by the displacement preserves every wire, including holes in an oblique cap.
+TopoDS_Solid extendPrism(const TopoDS_Solid& solid, const gp_Dir& motion, double length)
+{
+  constexpr double alignment = 64. * std::numeric_limits<double>::epsilon();
+  TopoDS_Face      back, front;
+  for (TopExp_Explorer faces(solid, TopAbs_FACE); faces.More(); faces.Next())
+  {
+    checkCancelled(operation);
+    const auto&               face = TopoDS::Face(faces.Current());
+    const BRepAdaptor_Surface surface(face);
+    if (face.Orientation() != TopAbs_FORWARD && face.Orientation() != TopAbs_REVERSED)
+      return {};
+    if (isPrismWall(surface, motion, alignment))
+      continue;
+    if (surface.GetType() != GeomAbs_Plane)
+      return {};
+    auto& cap = orientedPlaneNormal(surface.Plane(), face.Orientation()).Dot(motion) > 0.
+                  ? front
+                  : back;
+    if (!cap.IsNull())
+      return {};
+    cap = face;
+  }
+  if (back.IsNull() || front.IsNull())
+    return {};
+  const auto normal = BRepAdaptor_Surface(front).Plane().Axis().Direction();
+  if (!normal.IsParallel(BRepAdaptor_Surface(back).Plane().Axis().Direction(), alignment))
+    return {};
+  const double incidence = normal.Dot(motion);
+  const TopExp_Explorer start(back, TopAbs_VERTEX), end(front, TopAbs_VERTEX);
+  if (std::abs(incidence) <= std::sqrt(std::numeric_limits<double>::epsilon())
+      || !start.More() || !end.More())
+    return {};
+  const gp_Vec across(BRep_Tool::Pnt(TopoDS::Vertex(start.Current())),
+                      BRep_Tool::Pnt(TopoDS::Vertex(end.Current())));
+  const double depth = across.Dot(gp_Vec(normal)) / incidence;
+  if (!(depth > Precision::Confusion()) || !std::isfinite(depth + length))
+    return {};
+  const auto result = solidPrism(back, gp_Vec(motion) * (depth + length));
+  return accepts(result, true) ? result : TopoDS_Solid();
+}
 
 TopoDS_Shape intersect(const TopoDS_Shape& shape, const TopoDS_Shape& tool)
 {
@@ -142,6 +196,10 @@ TopoDS_Shape forwardPart(const TopoDS_Face& face, const gp_Dir& motion)
       return planarPart(orientedPlaneNormal(surface.Plane(), face.Orientation()));
     case GeomAbs_Torus:
       return torusFront(face, surface.Torus(), motion);
+    case GeomAbs_SurfaceOfExtrusion:
+      if (isPrismWall(surface, motion, Precision::Angular()))
+        return {};
+      fail(operation, unsupported_geometry, "The extrusion has an oblique translational silhouette");
     case GeomAbs_BezierSurface:
     case GeomAbs_BSplineSurface: {
       gp_Dir     outward;
@@ -226,11 +284,8 @@ TopoDS_Solid sweepFront(const TopoDS_Solid&                   body,
   for (const auto& face : front)
   {
     checkCancelled(operation);
-    BRepPrimAPI_MakePrism prism(face, displacement);
-    if (!prism.IsDone() || prism.Shape().ShapeType() != TopAbs_SOLID)
-      return {};
-    auto piece = TopoDS::Solid(prism.Shape());
-    if (!BRepLib::OrientClosedSolid(piece))
+    const auto piece = solidPrism(face, displacement);
+    if (piece.IsNull())
       return {};
     prisms.Append(piece);
   }
@@ -253,7 +308,20 @@ TopoDS_Solid sweepTranslation(const TopoDS_Solid& solid, const gp_Vec& displacem
   auto body = TopoDS::Solid(BRepBuilderAPI_Copy(solid, false, false).Shape());
   if (!BRepLib::OrientClosedSolid(body))
     fail(operation, invalid_input, "The solid has no classifiable interior");
-  const gp_Dir                   motion(displacement);
+  const gp_Dir motion(displacement);
+  try
+  {
+    const auto prism = extendPrism(body, motion, length);
+    if (!prism.IsNull())
+    {
+      checkCancelled(operation);
+      return prism;
+    }
+  }
+  catch (const Standard_Failure&)
+  {
+    // An imported cap that cannot be extruded in one piece can still use the forward faces.
+  }
   NCollection_List<TopoDS_Shape> front;
   for (TopExp_Explorer faces(body, TopAbs_FACE); faces.More(); faces.Next())
   {

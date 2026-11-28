@@ -8,15 +8,20 @@
 
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Common.hxx>
+#include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepPrimAPI_MakeHalfSpace.hxx>
 #include <BRepBuilderAPI_NurbsConvert.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCone.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
+#include <BRepPrimAPI_MakePrism.hxx>
 #include <BRepPrimAPI_MakeSphere.hxx>
 #include <BRepPrimAPI_MakeTorus.hxx>
 #include <BRepCheck_Analyzer.hxx>
+#include <BRepClass3d_SolidClassifier.hxx>
+#include <Geom_BezierCurve.hxx>
 
 #include <gtest/gtest.h>
 #include <limits>
@@ -114,6 +119,50 @@ TEST(BRepSkinExt, AxialTranslationOfAPointedConeAddsTheProjectionOfItsBase)
       EXPECT_NEAR(volume(swept), M_PI * r * r * (h / 3. + std::abs(travel)), 1.e-6);
       EXPECT_TRUE(BRepCheck_Analyzer(swept).IsValid());
     }
+  }
+}
+
+TEST(BRepSkinExt, TranslationExtendsASkewExtrusionWithACurvedProfileInBothDirections)
+{
+  // x = 4u, y = 6u(1-u) encloses area 4 with the x axis.
+  NCollection_Array1<gp_Pnt> poles(1, 3);
+  poles(1) = gp_Pnt(0, 0, 0);
+  poles(2) = gp_Pnt(2, 3, 0);
+  poles(3) = gp_Pnt(4, 0, 0);
+  const auto arch = BRepBuilderAPI_MakeEdge(new Geom_BezierCurve(poles)).Edge();
+  const auto base = BRepBuilderAPI_MakeEdge(poles(3), poles(1)).Edge();
+  const auto cap  = BRepBuilderAPI_MakeFace(BRepBuilderAPI_MakeWire(arch, base).Wire()).Face();
+  const gp_Vec direction(1., -.7, 3.);
+  const auto body = TopoDS::Solid(BRepPrimAPI_MakePrism(cap, direction).Shape());
+  for (double travel : {-.6, 1.25})
+  {
+    const auto swept = BRepExt::sweepTranslation(body, direction * travel);
+    EXPECT_TRUE(BRepCheck_Analyzer(swept).IsValid());
+    EXPECT_NEAR(volume(swept), 12. * (1. + std::abs(travel)), 2.e-6);
+    // A point strictly inside the original solid belongs to the sweep at both endpoint poses.
+    for (double end : {0., travel})
+    {
+      const auto middle = gp_Pnt(2, .5, 0).Translated(direction * (end + .5));
+      EXPECT_EQ(BRepClass3d_SolidClassifier(swept, middle, 1.e-7).State(), TopAbs_IN);
+    }
+  }
+}
+
+TEST(BRepSkinExt, AxialTranslationPreservesThroughHolesAndTheDepthOfBlindPockets)
+{
+  const double outer = 4., hole = 1.5, height = 7., travel = 3.;
+  const auto   stock = BRepPrimAPI_MakeCylinder(outer, height).Solid();
+  for (double depth : {3., height})
+  {
+    const gp_Ax2 bore(gp_Pnt(0, 0, height - depth), gp_Dir(0, 0, 1));
+    BRepAlgoAPI_Cut cut(stock, BRepPrimAPI_MakeCylinder(bore, hole, depth + 1.).Solid());
+    const auto body = TopoDS::Solid(BRepExt::singleSolid(cut.Shape()));
+    const auto made = BRepExt::sweepTranslation(body, gp_Vec(0, 0, travel));
+    const double holeLength = depth == height ? height + travel : depth;
+    EXPECT_TRUE(BRepCheck_Analyzer(made).IsValid());
+    EXPECT_NEAR(volume(made),
+                M_PI * (outer * outer * (height + travel) - hole * hole * holeLength),
+                2.e-6);
   }
 }
 
