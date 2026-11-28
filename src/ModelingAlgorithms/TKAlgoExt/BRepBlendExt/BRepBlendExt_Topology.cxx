@@ -715,16 +715,17 @@ std::optional<Meeting> crossing(const Handle(Geom2d_Curve)& contact,
   const auto pcurve = BRep_Tool::CurveOnSurface(edge, support, f, l);
   if (pcurve.IsNull())
     return {};
-  const auto surface = BRep_Tool::Surface(support);
-  if (const auto found =
-        nearest(meetings(between(contact, from, to), between(pcurve, f, l), surface), near))
-    return found;
-  // The intersector can miss a crossing on a short trim of a contact that it finds on the whole.
-  std::vector<Meeting> within;
-  for (const auto& m : meetings(contact, between(pcurve, f, l), surface))
-    if (m.first >= from && m.first <= to)
-      within.push_back(m);
-  return nearest(within, near);
+  const auto surface  = BRep_Tool::Surface(support);
+  const auto boundary = between(pcurve, f, l);
+  const auto trim     = between(contact, from, to);
+  auto       found    = meetings(trim, boundary, surface);
+  // OCCT can miss a crossing on a short trim. At identical bounds its adaptor sees the same curve.
+  if (found.empty() && (trim->FirstParameter() != contact->FirstParameter()
+                        || trim->LastParameter() != contact->LastParameter()))
+    for (const auto& m : meetings(contact, boundary, surface))
+      if (m.first >= from && m.first <= to)
+        found.push_back(m);
+  return nearest(found, near);
 }
 
 //! How far from `vertex` the contact between `from` and `to` lies on its support, at most: a

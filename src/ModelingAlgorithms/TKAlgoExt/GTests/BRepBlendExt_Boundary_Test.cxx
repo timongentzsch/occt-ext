@@ -277,6 +277,48 @@ TEST(BRepBlendExt, BoundaryGraphPreservesOccurrencesAndSeparateSeamPorts)
   EXPECT_FALSE(graph.loops());
 }
 
+TEST(BRepBlendExt, ContactCrossingSelectsTheNearestRootInsideItsInterval)
+{
+  for (const auto& [scale, dip] : {std::pair{1., 1.}, std::pair{.001, .001}})
+  {
+    SCOPED_TRACE(testing::Message() << scale << " " << dip);
+    const TopoDS_Face face =
+      BRepBuilderAPI_MakeFace(gp_Pln(gp::XOY()), 0, 4 * scale, 0, 4 * scale);
+    TopoDS_Edge edge;
+    for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next())
+    {
+      double f, l;
+      const auto arc = BRep_Tool::CurveOnSurface(TopoDS::Edge(e.Current()), face, f, l);
+      if (std::abs(arc->Value((f + l) / 2).Y()) < 1e-12 * scale)
+        edge = TopoDS::Edge(e.Current());
+    }
+    ASSERT_FALSE(edge.IsNull());
+    NCollection_Array1<gp_Pnt2d> poles(1, 3);
+    poles(1) = gp_Pnt2d(scale, scale);
+    poles(2) = gp_Pnt2d(2 * scale, -(1 + dip) * scale);
+    poles(3) = gp_Pnt2d(3 * scale, scale);
+    const Handle(Geom2d_Curve) contact = new Geom2d_BezierCurve(poles);
+    // y(t) / scale = 1 - 2(2 + dip)t(1 - t).
+    const double first = .5 - .5 * std::sqrt(dip / (2 + dip)), last = 1 - first;
+    for (const double near : {0., 1.})
+    {
+      const auto hit = crossing(contact, 0, 1, near, edge, face);
+      ASSERT_TRUE(hit);
+      EXPECT_NEAR(hit->first, near == 0 ? first : last, 1e-9);
+    }
+    const auto later = crossing(contact, .5, 1, 0, edge, face);
+    ASSERT_TRUE(later);
+    EXPECT_NEAR(later->first, last, 1e-9);
+    const auto narrow = crossing(contact, first - 5e-8, first + 5e-8, first, edge, face);
+    ASSERT_TRUE(narrow);
+    EXPECT_NEAR(narrow->first, first, 1e-9);
+    const auto middle = between(contact, (first + .5) / 2, (.5 + last) / 2);
+    for (const auto& curve : {contact, middle})
+      EXPECT_FALSE(
+        crossing(curve, middle->FirstParameter(), middle->LastParameter(), .5, edge, face));
+  }
+}
+
 TEST(BRepBlendExt, CompleteCarrierRetainsContactChartsAtFiniteRestrictions)
 {
   for (double scale : {.001, 1., 1000.})
