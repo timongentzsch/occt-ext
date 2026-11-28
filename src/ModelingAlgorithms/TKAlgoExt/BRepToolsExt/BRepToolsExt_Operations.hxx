@@ -804,6 +804,27 @@ Standard_EXPORT EvolutionData skinThrough(OcctKernel&                  kernel,
                                           bool                         solid,
                                           bool                         ruled);
 
+//! A directed interval of an edge or wire. Zero point handles retain the oriented ends.
+struct LoftRange
+{
+  uint32_t profile;
+  uint32_t startPoint = 0;
+  uint32_t endPoint   = 0;
+  bool     reverse    = false;
+};
+
+struct LoftOptions
+{
+  bool solid = false;
+  bool ruled = false;
+};
+
+//! Crop each ordered section to its picked points, then loft the retained edges.
+Standard_EXPORT EvolutionData skinSections(OcctKernel&                   kernel,
+                                           const std::vector<LoftRange>& sections,
+                                           const LoftOptions&            options,
+                                           double                        tolerance);
+
 struct LoftEnd
 {
   uint32_t profile;

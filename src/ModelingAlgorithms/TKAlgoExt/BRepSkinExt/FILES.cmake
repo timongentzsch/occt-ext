@@ -12,6 +12,7 @@ set(OCCT_BRepSkinExt_FILES
   BRepSkinExt_Gordon.cxx
   BRepSkinExt_Guides.cxx
   BRepSkinExt_Pipe.cxx
+  BRepSkinExt_Limits.cxx
   BRepSkinExt_RingSections.cxx
   BRepSkinExt_RingSections.hxx
   BRepSkinExt_Sweep.cxx
