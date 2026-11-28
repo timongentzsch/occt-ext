@@ -563,6 +563,30 @@ Standard_EXPORT EvolutionData draftFaces(OcctKernel&                  kernel,
                                          const std::vector<int>&      hashes,
                                          int                          bound);
 
+//! `draftFaces` about the plane of the planar face `neutralFace`, moved by `neutralOffset` along
+//! its outer normal. The pull direction is that normal, or the outer normal of the planar face
+//! `pullFace` where one is given.
+Standard_EXPORT EvolutionData draftFacesFromReference(OcctKernel&                  kernel,
+                                                      uint32_t                     body,
+                                                      const std::vector<uint32_t>& faces,
+                                                      double                       angle,
+                                                      uint32_t                     neutralFace,
+                                                      const std::vector<int>&      hashes,
+                                                      int                          bound,
+                                                      double   neutralOffset = 0.,
+                                                      uint32_t pullFace      = 0);
+
+//! `draftFaces` about the plane across `pull` that holds the edge or wire `curve`, which stays
+//! where it is on a wall it lies on. Fails where the curve does not lie in one such plane.
+Standard_EXPORT EvolutionData draftFacesAboutCurve(OcctKernel&                  kernel,
+                                                   uint32_t                     body,
+                                                   const std::vector<uint32_t>& faces,
+                                                   double                       angle,
+                                                   uint32_t                     curve,
+                                                   Vec3                         pull,
+                                                   const std::vector<int>&      hashes,
+                                                   int                          bound);
+
 //! Remove `faces` from a solid and close the gap by extending their
 //! neighbours.
 Standard_EXPORT EvolutionData defeature(OcctKernel&                  kernel,

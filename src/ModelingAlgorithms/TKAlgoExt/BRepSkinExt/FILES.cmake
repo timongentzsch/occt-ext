@@ -6,6 +6,7 @@ set(OCCT_BRepSkinExt_FILES
   BRepSkinExt_DraftFaces.hxx
   BRepSkinExt_DraftIsocline.cxx
   BRepSkinExt_DraftIsocline.hxx
+  BRepSkinExt_DraftReference.cxx
   BRepSkinExt_Extrude.cxx
   BRepSkinExt_Gordon.cxx
   BRepSkinExt_Guides.cxx
