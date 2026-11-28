@@ -489,15 +489,14 @@ bool runAlike(const Handle(Geom_BSplineCurve)& a, const Handle(Geom_BSplineCurve
   return true;
 }
 
-//! Curves made again as cubics on one grid of parameters from 0 to 1, each parameter at the share
+//! Curves made again as cubics on one grid of common parameters, each parameter at the share
 //! of its curve's length that `shares[i]` gives, closed ones periodic: same knots, no weights, the
-//! parameters `given` among the grid's. Refine together until the midpoint errors meet the
+//! crossing parameters included. Refine together until the midpoint errors meet the
 //! requested tolerance (by default 1e-8 of each curve's length). An open fit keeps the end
 //! tangents and the section law's prescribed crossing speeds.
 std::vector<Handle(Geom_BSplineCurve)> onOneGrid(
   const std::vector<Handle(Geom_BSplineCurve)>& curves,
   const std::vector<Monotone>&                  shares,
-  const std::vector<double>&                    given,
   bool                                          periodic,
   std::optional<double>                         maxError = {})
 {
@@ -539,18 +538,19 @@ std::vector<Handle(Geom_BSplineCurve)> onOneGrid(
     }
     return parameters;
   };
+  // The map already includes both boundaries. A projected end crossing can differ from 0 or 1
+  // by roundoff; adding that endpoint again would give the interpolator coincident points.
+  const auto&  given = shares.front().x;
+  const double width = given.back() - given.front();
   for (int n = firstGrid; n <= 4096; n *= 2)
   {
     checkCancelled(op);
-    std::vector<double> grid{0., 1.};
-    for (const double g : given)
-      if (g > 0 && g < 1)
-        grid.push_back(g);
+    std::vector<double> grid = given;
     for (int k = 1; k < n; ++k)
     {
-      const double t = double(k) / n;
+      const double t = given.front() + width * k / n;
       if (std::none_of(given.begin(), given.end(), [&](double g) {
-            return std::abs(g - t) < 0.25 / n;
+            return std::abs(g - t) < 0.25 * width / n;
           }))
         grid.push_back(t);
     }
@@ -892,8 +892,8 @@ Handle(Geom_BSplineSurface) ringsNet(std::vector<Handle(Geom_BSplineCurve)>&    
   std::vector<Monotone>                  guideShares;
   if (!guideGrid(guidesGiven, at, order, np, tolerance, runs, places, guideShares))
     return nullptr;
-  const auto newRings  = onOneGrid(rings, ringShares, nodes, false);
-  const auto newGuides = onOneGrid(runs, guideShares, places, false);
+  const auto newRings  = onOneGrid(rings, ringShares, false);
+  const auto newGuides = onOneGrid(runs, guideShares, false);
   if (newRings.empty() || newGuides.empty())
     return nullptr;
   const GeomAlgoExt::CubicThrough   across(places);
@@ -1496,7 +1496,7 @@ EvolutionData skinGuided(OcctKernel&                  kernel,
   std::vector<double>              nodes;
   std::vector<Monotone>            profileShares;
   const size_t firstGuide = guideNodes(profiles, at, tolerance, order, nodes, profileShares);
-  const auto   sections   = onOneGrid(profiles, profileShares, nodes, false, tolerance / 4);
+  const auto   sections   = onOneGrid(profiles, profileShares, false, tolerance / 4);
   if (sections.empty())
     fail(op, no_solution, "the profiles could not be placed at their common guide parameters");
   const std::vector<double>              across   = placesAcross(sections, tolerance);
@@ -1534,7 +1534,7 @@ bool withoutUnlikeWeights(std::vector<Handle(Geom_BSplineCurve)>& curves, bool p
   for (const size_t i : weighted)
     those.push_back(curves[i]);
   const std::vector<Monotone> byLength(those.size(), Monotone({0.0, 1.0}, {0.0, 1.0}));
-  const auto                  made = onOneGrid(those, byLength, {}, periodic);
+  const auto                  made = onOneGrid(those, byLength, periodic);
   if (made.empty())
     return false;
   for (size_t k = 0; k < weighted.size(); ++k)
