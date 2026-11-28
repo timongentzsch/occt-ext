@@ -251,6 +251,17 @@ Standard_EXPORT EvolutionData thicken(OcctKernel&             kernel,
                                       double                  tolerance,
                                       const std::vector<int>& hashes,
                                       int                     bound);
+//! Thicken a face or connected sheet along and against its oriented normals by two
+//! nonnegative lengths, at least one positive. Returns the wall as a separate solid.
+//! A zero side uses the one-sided construction. Refuses folds or a union that is not one wall.
+Standard_EXPORT EvolutionData thickenSides(OcctKernel&             kernel,
+                                           uint32_t                sheet,
+                                           double                  front,
+                                           double                  back,
+                                           double                  tolerance,
+                                           const std::vector<int>& hashes,
+                                           int                     bound,
+                                           OffsetJoin              join = OffsetJoin::Arc);
 //! Thicken a sheet, rounding its creases (Arc) or intersecting the offset faces (Intersection).
 Standard_EXPORT EvolutionData thickenWithJoin(OcctKernel&             kernel,
                                               uint32_t                sheet,

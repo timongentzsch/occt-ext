@@ -4,7 +4,7 @@
 // Sheet thickening shares offset's C0 division and cancellation, including its
 // edge-tolerance loop. Dividing changes topology, not the support geometry.
 #include <BRepToolsExt_Operations.hxx>
-#include <BRepOffsetExt_Parts.hxx>
+#include <BRepOffsetExt_Thicken.hxx>
 #include <BRepOffsetExt_Focal.hxx>
 #include <TopoDS.hxx>
 #include <GeomAlgoExt_Cancel.hxx>
@@ -23,6 +23,7 @@
 #include <BRepOffset_MakeOffset.hxx>
 #include <BRepOffsetAPI_MakeThickSolid.hxx>
 #include <cmath>
+#include <utility>
 
 namespace BRepExt
 {
@@ -180,6 +181,20 @@ EvolutionData thickenWithJoin(OcctKernel&             kernel,
                               const std::vector<int>& hashes,
                               int                     bound)
 {
+  FaceHistory history("thicken", hashes, bound);
+  const auto side = thickenSide(kernel, id, thickness, tolerance, join);
+  side.retained.modified(history);
+  if (side.offset)
+    side.offset->generated(history);
+  return history.finish(store(kernel, side.shape));
+}
+
+ThickenedSide thickenSide(OcctKernel& kernel,
+                          uint32_t    id,
+                          double      thickness,
+                          double      tolerance,
+                          OffsetJoin  join)
+{
   const char*        op    = "thicken";
   const TopoDS_Shape given = get(kernel, id);
   if (!std::isfinite(thickness) || thickness == 0 || !std::isfinite(tolerance) || tolerance <= 0)
@@ -193,7 +208,6 @@ EvolutionData thickenWithJoin(OcctKernel&             kernel,
     for (TopExp_Explorer faces(given, TopAbs_FACE); faces.More(); faces.Next())
       checkSheetSweep(TopoDS::Face(faces.Current()), thickness,
                       given.ShapeType() == TopAbs_FACE || given.ShapeType() == TopAbs_SHELL);
-  FaceHistory         history(op, hashes, bound);
   BRepBuilderAPI_Copy copy(given, true, false);
   Lineage             divided(given);
   divided.through(copy);
@@ -207,18 +221,16 @@ EvolutionData thickenWithJoin(OcctKernel&             kernel,
     if (!maker.IsDone() || maker.Shape().IsNull())
       fail(op, no_solution, "the divided sheet could not be thickened");
     if (!solidWall(maker.Shape()))
-      return thickenFailure(kernel, id, thickness);
+      thickenFailure(kernel, id, thickness);
     Lineage changed(work), walls(work);
     changed.through(maker);
     walls.images(maker);
     changed.within(maker.Shape());
     walls.within(maker.Shape());
-    Lineage outer = divided, inner = divided;
-    outer.then(changed);
-    inner.then(walls);
-    outer.modified(history);
-    inner.generated(history);
-    return history.finish(store(kernel, maker.Shape()));
+    Lineage offset = divided;
+    offset.then(walls);
+    divided.then(changed);
+    return {maker.Shape(), std::move(divided), std::move(offset)};
   }
   NCollection_List<TopoDS_Shape> empty;
   BRepOffsetAPI_MakeThickSolid   maker;
@@ -236,12 +248,11 @@ EvolutionData thickenWithJoin(OcctKernel&             kernel,
   if (!maker.IsDone() || maker.Shape().IsNull())
     fail(op, no_solution, "the body could not be thickened");
   if (sheet && !solidWall(maker.Shape()))
-    return thickenFailure(kernel, id, thickness);
+    thickenFailure(kernel, id, thickness);
   Lineage changed(work);
   changed.throughBoth(maker);
   changed.within(maker.Shape());
   divided.then(changed);
-  divided.modified(history);
-  return history.finish(store(kernel, maker.Shape()));
+  return {maker.Shape(), std::move(divided), std::nullopt};
 }
 } // namespace BRepExt
