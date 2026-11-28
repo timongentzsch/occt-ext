@@ -876,9 +876,7 @@ bool TrimmedWitness::polynomialCover(const Handle(Geom_BSplineCurve)& part,
   else
   {
     const auto span = [](const std::vector<double>& k, double a, double b) {
-      const int i = std::clamp(int(std::upper_bound(k.begin(), k.end(), a) - k.begin()) - 1,
-                               0,
-                               int(k.size()) - 2);
+      const int i = spanIndex(k, a);
       return a >= k[i] && b <= k[i + 1] ? i : -1;
     };
     const int iu = span(us, u0, u1), iv = span(vs, v0, v1);

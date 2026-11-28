@@ -18,7 +18,7 @@
 #include <Geom2dAPI_Interpolate.hxx>
 #include <Geom2d_BSplineCurve.hxx>
 
-#include <array>
+#include <tuple>
 
 namespace BRepExt::patch_fill
 {
@@ -213,12 +213,7 @@ bool tooManyPoles(const ConformalChart& chart, const std::vector<double>& spacin
         spans += (to - from) / bins / one;
     return std::max(fewestSpans, static_cast<int>(std::ceil(spans)));
   };
-  gp_XY low = chart.flat.front(), high = low;
-  for (const gp_XY& at : chart.flat)
-  {
-    low.SetCoord(std::min(low.X(), at.X()), std::min(low.Y(), at.Y()));
-    high.SetCoord(std::max(high.X(), at.X()), std::max(high.Y(), at.Y()));
-  }
+  const auto [low, high] = boundsOf(chart.flat);
   const gp_XY margin = (high - low) * marginShare;
   const int   spansU = needed(1, low.X() - margin.X(), high.X() + margin.X()),
             spansV   = needed(2, low.Y() - margin.Y(), high.Y() + margin.Y());
@@ -271,28 +266,8 @@ public:
     for (const gp_Pnt& point : asked.points)
       pointPlaces.push_back(onDisc(point));
 
-    low  = loop.front();
-    high = low;
-    for (const gp_XY& at : chart.flat)
-    {
-      low.SetCoord(std::min(low.X(), at.X()), std::min(low.Y(), at.Y()));
-      high.SetCoord(std::max(high.X(), at.X()), std::max(high.Y(), at.Y()));
-    }
-    const double width = high.X() - low.X(), depth = high.Y() - low.Y(),
-                 larger = std::max(width, depth);
-    const gp_XY margin(marginShare * width, marginShare * depth);
-
-    // The net starts as the coarsest of the ladder over the chart and is made finer span by span
-    // where a place it is held to is missed, as the Adjacent fit is (see adjacentOver): the nose
-    // of a wing asks for spans far shorter than the rest of its chart does.
-    const auto even = [&](std::vector<double>& breaks, double from, double to, double extent) {
-      const int spans =
-        std::max(fewestSpans, static_cast<int>(std::lround(ladder[0] * extent / larger)));
-      for (int i = 0; i <= spans; ++i)
-        breaks.push_back(from + (to - from) * i / spans);
-    };
-    even(breaksU, low.X() - margin.X(), high.X() + margin.X(), width);
-    even(breaksV, low.Y() - margin.Y(), high.Y() + margin.Y(), depth);
+    std::tie(low, high) = boundsOf(chart.flat);
+    initialChartBreaks(low, high, breaksU, breaksV);
   }
 
   DiscFill(const DiscFill&)            = delete;
@@ -585,13 +560,7 @@ bool DiscFill::refine(const occ::handle<Geom_BSplineSurface>& surface,
   // between them: halved, up to the finest net of the ladder each way.
   std::vector<char> splitU(breaksU.size() - 1, split), splitV(breaksV.size() - 1, split);
   const auto        mark = [&](const gp_XY& uv) {
-    const auto span = [](const std::vector<double>& breaks, double at) {
-      return std::clamp(
-        static_cast<int>(std::upper_bound(breaks.begin(), breaks.end(), at) - breaks.begin()) - 1,
-        0,
-        static_cast<int>(breaks.size()) - 2);
-    };
-    splitU[span(breaksU, uv.X())] = splitV[span(breaksV, uv.Y())] = 1;
+    splitU[spanIndex(breaksU, uv.X())] = splitV[spanIndex(breaksV, uv.Y())] = 1;
   };
   for (size_t t = 0; !split && t < targets.size(); ++t)
   {
@@ -641,30 +610,13 @@ bool DiscFill::refine(const occ::handle<Geom_BSplineSurface>& surface,
     std::fill(splitU.begin(), splitU.end(), 1);
     std::fill(splitV.begin(), splitV.end(), 1);
   }
-  bool                               finer = false;
-  std::array<std::vector<double>, 2> next;
-  for (int way = 0; way < 2; ++way)
-  {
-    const auto& breaks = way ? breaksV : breaksU;
-    const auto& marked = way ? splitV : splitU;
-    next[way]          = {breaks.front()};
-    int spans          = static_cast<int>(breaks.size()) - 1;
-    for (size_t i = 0; i + 1 < breaks.size(); ++i)
-    {
-      if (marked[i] && spans < std::end(ladder)[-1])
-      {
-        next[way].push_back((breaks[i] + breaks[i + 1]) / 2);
-        ++spans;
-        finer = true;
-      }
-      next[way].push_back(breaks[i + 1]);
-    }
-  }
+  auto u = splitSpans(breaksU, splitU), v = splitSpans(breaksV, splitV);
   // A net free in space is let have no more poles than over the mean plane (see freePoles).
-  if ((next[0].size() + degree - 1) * (next[1].size() + degree - 1) > freePoles)
+  if ((u.size() + degree - 1) * (v.size() + degree - 1) > freePoles)
     return false;
-  breaksU = next[0];
-  breaksV = next[1];
+  const bool finer = u.size() != breaksU.size() || v.size() != breaksV.size();
+  breaksU = std::move(u);
+  breaksV = std::move(v);
   return finer;
 }
 

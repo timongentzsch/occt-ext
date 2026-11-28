@@ -15,6 +15,7 @@
 
 #include <BRepCheck_Analyzer.hxx>
 #include <BSplCLib.hxx>
+#include <Bnd_Box2d.hxx>
 #include <ShapeAnalysis_Surface.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
@@ -58,6 +59,55 @@ double smallestSpan(const std::vector<double>& breaksU, const std::vector<double
     for (size_t i = 1; i < breaks->size(); ++i)
       smallest = std::min(smallest, (*breaks)[i] - (*breaks)[i - 1]);
   return smallest;
+}
+
+std::pair<gp_XY, gp_XY> boundsOf(const std::vector<gp_XY>& points)
+{
+  Bnd_Box2d box;
+  for (const gp_XY& point : points)
+    box.Update(point.X(), point.Y());
+  const auto bounds = box.Get();
+  return {gp_XY(bounds.Xmin, bounds.Ymin), gp_XY(bounds.Xmax, bounds.Ymax)};
+}
+
+void initialChartBreaks(const gp_XY& low, const gp_XY& high,
+                        std::vector<double>& breaksU, std::vector<double>& breaksV)
+{
+  const double width = high.X() - low.X(), depth = high.Y() - low.Y(),
+               larger = std::max(width, depth);
+  const gp_XY margin(marginShare * width, marginShare * depth);
+  const auto even = [&](std::vector<double>& breaks, double from, double to, double extent) {
+    const int spans =
+      std::max(fewestSpans, static_cast<int>(std::lround(ladder[0] * extent / larger)));
+    for (int i = 0; i <= spans; ++i)
+      breaks.push_back(from + (to - from) * i / spans);
+  };
+  even(breaksU, low.X() - margin.X(), high.X() + margin.X(), width);
+  even(breaksV, low.Y() - margin.Y(), high.Y() + margin.Y(), depth);
+}
+
+int spanIndex(const std::vector<double>& breaks, double at)
+{
+  return std::clamp(
+    static_cast<int>(std::upper_bound(breaks.begin(), breaks.end(), at) - breaks.begin()) - 1,
+    0,
+    static_cast<int>(breaks.size()) - 2);
+}
+
+std::vector<double> splitSpans(const std::vector<double>& breaks, const std::vector<char>& marked)
+{
+  std::vector<double> next{breaks.front()};
+  int                 spans = static_cast<int>(breaks.size()) - 1;
+  for (size_t i = 0; i < marked.size(); ++i)
+  {
+    if (marked[i] && spans < std::end(ladder)[-1])
+    {
+      next.push_back((breaks[i] + breaks[i + 1]) / 2);
+      ++spans;
+    }
+    next.push_back(breaks[i + 1]);
+  }
+  return next;
 }
 
 namespace
@@ -133,29 +183,12 @@ public:
   {
     for (int b : chart.boundary)
       onBoundary[b] = 1;
-    gp_XY low = chart.flat.front(), high = low;
-    for (const gp_XY& at : chart.flat)
-    {
-      low.SetCoord(std::min(low.X(), at.X()), std::min(low.Y(), at.Y()));
-      high.SetCoord(std::max(high.X(), at.X()), std::max(high.Y(), at.Y()));
-    }
-    const double width = high.X() - low.X(), depth = high.Y() - low.Y(),
-                 larger = std::max(width, depth);
-    const gp_XY margin(marginShare * width, marginShare * depth);
+    const auto [low, high] = boundsOf(chart.flat);
     for (const Side& side : asked.sides)
       order = std::max(order, side.order);
     // As over the mean plane: degree 5 for tangency, cubic where edges are only met.
     degree = order > 0 ? 5 : 3;
-    // The net starts as the coarsest of the ladder and is made finer span by span where what
-    // it is held to is not met: the knots follow the loop's geometry and the tolerance.
-    const auto even = [&](std::vector<double>& breaks, double from, double to, double extent) {
-      const int spans =
-        std::max(fewestSpans, static_cast<int>(std::lround(ladder[0] * extent / larger)));
-      for (int i = 0; i <= spans; ++i)
-        breaks.push_back(from + (to - from) * i / spans);
-    };
-    even(breaksU, low.X() - margin.X(), high.X() + margin.X(), width);
-    even(breaksV, low.Y() - margin.Y(), high.Y() + margin.Y(), depth);
+    initialChartBreaks(low, high, breaksU, breaksV);
   }
 
   ChartFill(const ChartFill&)            = delete;
@@ -448,10 +481,7 @@ ChartFill::Checked ChartFill::certify(const occ::handle<Geom_BSplineSurface>& su
 void ChartFill::wishInterior(std::vector<Target>& targets) const
 {
   const auto part = [&](const std::vector<double>& breaks, double at) {
-    const int span = std::clamp(
-      static_cast<int>(std::upper_bound(breaks.begin(), breaks.end(), at) - breaks.begin()) - 1,
-      0,
-      static_cast<int>(breaks.size()) - 2);
+    const int span = spanIndex(breaks, at);
     const double share = (at - breaks[span]) / (breaks[span + 1] - breaks[span]);
     const int    sub   = std::clamp(static_cast<int>(share * placesPerSpan), 0, placesPerSpan - 1);
     return std::pair{span * placesPerSpan + sub,
@@ -625,13 +655,7 @@ bool ChartFill::refine(const occ::handle<Geom_BSplineSurface>& surface,
 {
   std::vector<char> splitU(breaksU.size() - 1, 0), splitV(breaksV.size() - 1, 0);
   const auto        mark = [&](const gp_XY& uv) {
-    const auto span = [](const std::vector<double>& breaks, double at) {
-      return std::clamp(
-        static_cast<int>(std::upper_bound(breaks.begin(), breaks.end(), at) - breaks.begin()) - 1,
-        0,
-        static_cast<int>(breaks.size()) - 2);
-    };
-    splitU[span(breaksU, uv.X())] = splitV[span(breaksV, uv.Y())] = 1;
+    splitU[spanIndex(breaksU, uv.X())] = splitV[spanIndex(breaksV, uv.Y())] = 1;
   };
   for (const Target& target : targets)
   {
@@ -685,23 +709,10 @@ bool ChartFill::refine(const occ::handle<Geom_BSplineSurface>& surface,
     std::fill(splitU.begin(), splitU.end(), 1);
     std::fill(splitV.begin(), splitV.end(), 1);
   }
-  bool finer = false;
-  for (auto [breaks, split] : {std::pair{&breaksU, &splitU}, std::pair{&breaksV, &splitV}})
-  {
-    std::vector<double> next{breaks->front()};
-    int                 spans = static_cast<int>(breaks->size()) - 1;
-    for (size_t i = 0; i + 1 < breaks->size(); ++i)
-    {
-      if ((*split)[i] && spans < std::end(ladder)[-1])
-      {
-        next.push_back(((*breaks)[i] + (*breaks)[i + 1]) / 2);
-        ++spans;
-        finer = true;
-      }
-      next.push_back((*breaks)[i + 1]);
-    }
-    *breaks = next;
-  }
+  auto u = splitSpans(breaksU, splitU), v = splitSpans(breaksV, splitV);
+  const bool finer = u.size() != breaksU.size() || v.size() != breaksV.size();
+  breaksU = std::move(u);
+  breaksV = std::move(v);
   return finer;
 }
 

@@ -607,13 +607,7 @@ std::optional<Built> PlaneFill::unguidedBase() const
 
 void PlaneFill::setUp()
 {
-  low  = loop.front();
-  high = loop.front();
-  for (const gp_XY& point : loop)
-  {
-    low.SetCoord(std::min(low.X(), point.X()), std::min(low.Y(), point.Y()));
-    high.SetCoord(std::max(high.X(), point.X()), std::max(high.Y(), point.Y()));
-  }
+  std::tie(low, high) = boundsOf(loop);
   width  = high.X() - low.X();
   depth  = high.Y() - low.Y();
   larger = std::max(width, depth);

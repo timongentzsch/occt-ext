@@ -431,6 +431,11 @@ SplineNet flatNet(const Frame&        frame,
                   std::vector<double> knotsU,
                   std::vector<double> knotsV);
 double smallestSpan(const std::vector<double>& breaksU, const std::vector<double>& breaksV);
+std::pair<gp_XY, gp_XY> boundsOf(const std::vector<gp_XY>& points);
+void initialChartBreaks(const gp_XY& low, const gp_XY& high,
+                        std::vector<double>& breaksU, std::vector<double>& breaksV);
+int spanIndex(const std::vector<double>& breaks, double at);
+std::vector<double> splitSpans(const std::vector<double>& breaks, const std::vector<char>& marked);
 
 //! A convex cyclic polygon with parabolic sides of common lift. The chart is
 //! perpendicular to the common direction of lift, including for nonlevel vertices.
