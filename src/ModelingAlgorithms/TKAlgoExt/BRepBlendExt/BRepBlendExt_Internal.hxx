@@ -72,7 +72,6 @@
 #include <Geom_CylindricalSurface.hxx>
 #include <Geom_Line.hxx>
 #include <Geom_Plane.hxx>
-#include <Geom_RectangularTrimmedSurface.hxx>
 #include <Geom_SphericalSurface.hxx>
 #include <ElSLib.hxx>
 #include <gp_Sphere.hxx>
@@ -105,9 +104,6 @@
 #include <gce_MakeCirc.hxx>
 #include <gp_Ax3.hxx>
 #include <gp_Circ.hxx>
-#include <math_Gauss.hxx>
-#include <math_Matrix.hxx>
-#include <math_Vector.hxx>
 #include <algorithm>
 #include <functional>
 #include <array>

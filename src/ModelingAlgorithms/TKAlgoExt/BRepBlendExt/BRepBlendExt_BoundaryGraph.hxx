@@ -37,8 +37,6 @@ struct BoundaryGraph
       if (arcs[i].edge.IsNull() || !outgoing.emplace(arcs[i].from, i).second
           || !incoming.emplace(arcs[i].to, i).second)
         return {};
-    if (outgoing.size() != incoming.size())
-      return {};
     for (const auto& [port, edge] : outgoing)
       if (incoming.find(port) == incoming.end())
         return {};

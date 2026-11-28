@@ -320,7 +320,7 @@ void Attach::cornerPatch(size_t c)
            "where more than three G2, conic or chamfer blends meet, the corner is blended with "
            "them, which the blend does not do yet",
            {first.rail.edge});
-    patches[c] = lawCorner(at, c);
+    patches[c] = lawCorner(at);
     return;
   }
   // The ball resting on all the faces, from the corner's vertex.
@@ -427,7 +427,7 @@ std::pair<TopoDS_Vertex, double> Attach::contactsCross(const Corner& at, int i, 
   return {Q, gap};
 }
 
-TopoDS_Face Attach::lawCorner(const Corner& at, size_t c)
+TopoDS_Face Attach::lawCorner(const Corner& at)
 {
   const Piece& first = pieces[at.ends[0].first];
   const gp_Pnt V     = BRep_Tool::Pnt(at.vertex);
@@ -469,7 +469,7 @@ TopoDS_Face Attach::lawCorner(const Corner& at, size_t c)
   // otherwise use the carried sheets and the already solved crossings. The
   // allowance is the same positional bound used by the tensor construction.
   if (!planarContacts)
-    return tracedCorner(at, c, Q, crossingGap);
+    return tracedCorner(at, Q, crossingGap);
   // The law: its coordinate along a side and its weights, and the step.
   std::vector<double> x, w, h, knots;
   std::vector<int>    mults;
@@ -656,15 +656,13 @@ TopoDS_Face Attach::lawCorner(const Corner& at, size_t c)
   patchSurface->D1(0.5, 0.5, middle, du, dv);
   if (du.Crossed(dv).Dot(outward) < 0)
     face.Reverse();
-  (void)c;
   return face;
 }
 
 
 //! A corner bounded by the carried sheets' actual end traces. The supports are
 //! retained as the first- and second-order boundary data of the constrained fill.
-TopoDS_Face Attach::tracedCorner(const Corner& at, size_t c,
-                               const TopoDS_Vertex (&Q)[3][3], double crossingGap)
+TopoDS_Face Attach::tracedCorner(const Corner& at, const TopoDS_Vertex (&Q)[3][3], double crossingGap)
 {
   const Piece& first = pieces[at.ends[0].first];
   // Each end trace connects the two independently solved contacts in the carried
@@ -740,7 +738,6 @@ TopoDS_Face Attach::tracedCorner(const Corner& at, size_t c,
   surface->D1((uf + ul) / 2, (vf + vl) / 2, point, du, dv);
   if (du.Crossed(dv).Dot(outward) < 0)
     result.Reverse();
-  (void)c;
   return result;
 }
 

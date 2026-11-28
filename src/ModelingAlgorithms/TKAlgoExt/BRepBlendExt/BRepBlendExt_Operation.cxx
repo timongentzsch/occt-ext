@@ -11,8 +11,6 @@
 #include <GeomAlgoExt_SurfaceJet.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepToolsExt_Checks.hxx>
-#include <BRepToolsExt_History.hxx>
-#include <BRepToolsExt_Operations.hxx>
 #include <BRep_Tool.hxx>
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_List.hxx>

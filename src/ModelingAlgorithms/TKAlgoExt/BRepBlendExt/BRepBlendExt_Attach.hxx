@@ -20,7 +20,6 @@
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepLib.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
-#include <GeomAPI_PointsToBSplineSurface.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepClass_FaceClassifier.hxx>
 #include <BndLib_AddSurface.hxx>
@@ -140,7 +139,7 @@ struct Attach
   std::optional<TopoDS_Face>  ballFace(Folded&                            f,
                                        const Handle(Geom_BSplineSurface)& surface,
                                        int                                nv);
-  TopoDS_Face                 lawCorner(const Corner& at, size_t c);
+  TopoDS_Face                 lawCorner(const Corner& at);
   std::pair<TopoDS_Vertex, double> contactsCross(const Corner& at, int i, int j);
   void                             splitCorner(const Corner& at, size_t c);
   //! The central split's construction (defined beside splitCorner).
@@ -161,7 +160,6 @@ struct Attach
                                                const CentralSplit& cs,
                                                const gp_XYZ&       centrePoint);
   TopoDS_Face                 tracedCorner(const Corner& at,
-                                           size_t        c,
                                            const TopoDS_Vertex (&Q)[3][3],
                                            double crossingGap);
   bool                        notch(int a, int ea, int b, int eb);

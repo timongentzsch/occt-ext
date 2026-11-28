@@ -7,7 +7,6 @@
 
 #include <GeomAlgoExt_Cancel.hxx>
 #include <BRepBlendExt_Stages.hxx>
-#include <BRepBlendExt_Internal.hxx>
 #include <BRepAlgoExt_Cells.hxx>
 #include <BRepAlgoExt_FaceBlend.hxx>
 #include <BRepAlgoExt_Prism.hxx>
@@ -17,12 +16,8 @@
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepGProp.hxx>
 #include <GProp_GProps.hxx>
-#include <BRepAlgoAPI_Splitter.hxx>
-#include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <ShapeUpgrade_UnifySameDomain.hxx>
-#include <ElCLib.hxx>
-#include <Extrema_ExtPC.hxx>
 
 namespace BRepExt::blending
 {

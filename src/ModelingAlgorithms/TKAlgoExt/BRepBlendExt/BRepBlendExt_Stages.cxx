@@ -6,20 +6,9 @@
 
 #include <GeomAlgoExt_Cancel.hxx>
 #include <BRepBlendExt_Stages.hxx>
-#include <BRepBlendExt_Internal.hxx>
-#include <BRepAlgoExt_Cells.hxx>
-#include <BRepAlgoExt_FaceBlend.hxx>
-#include <BRepAlgoExt_Prism.hxx>
 #include <BRepAlgoExt_FillHoles.hxx>
-#include <BRepAlgoExt_RoundFace.hxx>
-#include <BRepAlgoAPI_Defeaturing.hxx>
-#include <BRepCheck_Analyzer.hxx>
-#include <BRepGProp.hxx>
-#include <GProp_GProps.hxx>
 #include <BRepAlgoAPI_Splitter.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
-#include <BRepPrimAPI_MakePrism.hxx>
-#include <ShapeUpgrade_UnifySameDomain.hxx>
 #include <ElCLib.hxx>
 #include <Extrema_ExtPC.hxx>
 
@@ -248,7 +237,6 @@ struct Blend
   void prepareRail(Piece& piece, Stations& stations);
   //! The sheet fitted (or exact); false where the chain is found through its centres instead.
   bool fitSheet(int                                         k,
-                int                                         attempt,
                 Stations&                                   stations,
                 SheetFit&                                   out,
                 std::vector<std::shared_ptr<const Crease>>& creases);
@@ -1543,7 +1531,6 @@ void Blend::prepareRail(Piece& piece, Stations& stations)
 }
 
 bool Blend::fitSheet(int                                         k,
-                     int                                         attempt,
                      Stations&                                   stations,
                      SheetFit&                                   out,
                      std::vector<std::shared_ptr<const Crease>>& creases)
@@ -1572,7 +1559,7 @@ bool Blend::fitSheet(int                                         k,
   // so fitting a curvature-dependent section across it before splitting cannot converge.
   // The circular pilot uses the same balls and contact parameters. It is always replaced
   // by the requested G2 section after crossing discovery, and never reaches attachment.
-  out.contactPilot = !contacts && attempt == 0 && piece.rail.law == Law::G2
+  out.contactPilot = !contacts && piece.rail.law == Law::G2
                      && !piece.rail.s[0].cliffCurve && !piece.rail.s[1].cliffCurve
                      && piece.rail.s[0].trim.IsNull() && piece.rail.s[1].trim.IsNull();
   if (contacts)
@@ -1697,26 +1684,21 @@ Blend::Next Blend::offFace(int k, Stations& stations, double u0, double u1)
     // A part of a split, wholly past the place its contact leaves the face: that is seen
     // along the whole edge, which came first.
     if (piece.rail.parameterSupports)
-      off = 0;
-    else if ((piece.joint[0].meets == Meets::Stop) != (piece.joint[1].meets == Meets::Stop)
-             && piece.joint[piece.joint[0].meets == Meets::Stop ? 1 : 0].meets == Meets::Joint)
+      return Next::Go;
+    if ((piece.joint[0].meets == Meets::Stop) != (piece.joint[1].meets == Meets::Stop)
+        && piece.joint[piece.joint[0].meets == Meets::Stop ? 1 : 0].meets == Meets::Joint)
     {
       ending.push_back(TopoDS::Edge(piece.rail.edge));
       again = true;
       return Next::Stop;
     }
-    else
-    {
-      if (continueWholeSupport(k, offSide, stations))
-      {
-        return Next::Retry;
-      }
-      fail(op,
-           unsupported_geometry,
-           "the blend's contact runs off the face beside the edge, onto faces the blend does "
-           "not roll it over yet",
-           {piece.rail.edge});
-    }
+    if (continueWholeSupport(k, offSide, stations))
+      return Next::Retry;
+    fail(op,
+         unsupported_geometry,
+         "the blend's contact runs off the face beside the edge, onto faces the blend does "
+         "not roll it over yet",
+         {piece.rail.edge});
   }
   return Next::Go;
 }
@@ -2169,7 +2151,7 @@ bool Blend::sheetOf(int k, Folds& folds, Creases& creased)
     request.reads->spines.push_back([rail = piece.rail]() mutable {
       return intersectSpine(rail) && !(rail.spineArc && stationsFold(rail) != true);
     });
-  for (int attempt = 0; attempt < 2; ++attempt)
+  for (;;)
   {
     creased.resize(pieces.size());
     creased[k].clear();
@@ -2190,25 +2172,18 @@ bool Blend::sheetOf(int k, Folds& folds, Creases& creased)
     }
     prepareRail(piece, stations);
     SheetFit fitting;
-    if (!fitSheet(k, attempt, stations, fitting, creased[k]))
+    if (!fitSheet(k, stations, fitting, creased[k]))
       return false;
     const bool onCliff = piece.rail.s[0].cliffCurve || piece.rail.s[1].cliffCurve
                          || !piece.rail.s[0].trim.IsNull() || !piece.rail.s[1].trim.IsNull();
-    if (attempt == 1 || onCliff)
-    {
-      if (!fitting.contacts && !settleFolds(k, folds, onCliff))
-        return false;
-      break;
-    }
+    if (onCliff)
+      return fitting.contacts || settleFolds(k, folds, true);
     // The first place where a contact changes between inside its face and outside, and the edge
     // of that face it crosses there: leaving it, or entering it from the face it started on.
     const double u0 = piece.uAt(0), u1 = piece.uAt(1);
     const Next   off = offFace(k, stations, u0, u1);
     if (off == Next::Retry)
-    {
-      --attempt;
       continue;
-    }
     if (off == Next::Stop)
       return false;
     Crossing crossed;
@@ -2228,17 +2203,13 @@ bool Blend::sheetOf(int k, Folds& folds, Creases& creased)
         piece.sheet  = fitting.exact ? *fitting.exact : Sheet{piece.fitted.blend};
       }
       // An exact sheet's contacts are lines or circles at constant speed: they cannot fold.
-      if (!fitting.contacts && !settleFolds(k, folds, false))
-        return false;
-      break;
+      return fitting.contacts || settleFolds(k, folds, false);
     }
     splitAt(k, stations, crossed);
     // The first part is looked at again, as the second will be: its other contact may cross
     // an edge too (the other face's seam just before a joint at a cone's, an edge of the
     // other support just after a joint of crossed extrusions).
-    attempt = -1;
   }
-  return true;
 }
 
 void Blend::creaseFolds(Folds& folds, Creases& creased)
