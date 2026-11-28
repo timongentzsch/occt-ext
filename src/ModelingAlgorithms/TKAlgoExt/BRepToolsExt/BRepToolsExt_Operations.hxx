@@ -868,6 +868,15 @@ Standard_EXPORT EvolutionData skinGordon(OcctKernel&                  kernel,
                                          bool                         solid,
                                          double                       tolerance);
 
+//! A sheet through ordered open profiles and guides. Trim each flagged family at
+//! the outer crossings. A family whose flag is off is kept at its full length.
+Standard_EXPORT EvolutionData skinTrimmed(OcctKernel&                  kernel,
+                                          const std::vector<uint32_t>& profiles,
+                                          const std::vector<uint32_t>& guides,
+                                          double                       tolerance,
+                                          bool                         trimGuides   = true,
+                                          bool                         trimProfiles = true);
+
 //! Interpolate open profiles and guides crossing them in the same order.
 //! Each guide uses its mean profile arc fraction. Between guides, interpolate offsets
 //! with zero slope at each end.

@@ -11,9 +11,11 @@ set(OCCT_BRepSkinExt_FILES
   BRepSkinExt_BridgeVertices.cxx
   BRepSkinExt_Ends.cxx
   BRepSkinExt_Gordon.cxx
+  BRepSkinExt_Guided.hxx
   BRepSkinExt_Guides.cxx
   BRepSkinExt_Pipe.cxx
   BRepSkinExt_Limits.cxx
+  BRepSkinExt_Overlap.cxx
   BRepSkinExt_RingSections.cxx
   BRepSkinExt_RingSections.hxx
   BRepSkinExt_Sweep.cxx

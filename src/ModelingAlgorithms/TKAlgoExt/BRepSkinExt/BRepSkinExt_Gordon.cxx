@@ -40,6 +40,7 @@
 #include <GeomConvert.hxx>
 #include <GeomConvert_CompCurveToBSplineCurve.hxx>
 #include <GeomFill_Gordon.hxx>
+#include <BRepSkinExt_Guided.hxx>
 #include <BRepSkinExt_RingSections.hxx>
 #include <BRepSkinExt_ThroughSections.hxx>
 #include <Geom_BSplineCurve.hxx>
@@ -930,6 +931,22 @@ Handle(Geom_BSplineSurface) ringsNet(std::vector<Handle(Geom_BSplineCurve)>&    
 namespace
 {
 
+//! Trim an open curve to its outer crossings. Report whether its bounds changed.
+bool trimToCrossings(const Handle(Geom_BSplineCurve)& c,
+                     double                           low,
+                     double                           high,
+                     double                           tolerance,
+                     const char*                      inOnePoint)
+{
+  if (c->Value(low).Distance(c->StartPoint()) <= tolerance
+      && c->Value(high).Distance(c->EndPoint()) <= tolerance)
+    return false;
+  if (high - low <= BRepExt::tolerance::parameter * (c->LastParameter() - c->FirstParameter()))
+    fail(op, no_solution, inOnePoint);
+  c->Segment(low, high);
+  return true;
+}
+
 //! The net of a Gordon surface: the profiles and guides, where every guide meets every profile
 //! and which way each runs against the first of its kind. Closed profiles are begun between the
 //! same two guides and run the same way round; what open curves have beyond the outer curves of
@@ -1102,15 +1119,12 @@ void GordonNet::trimProfiles()
       low  = std::min(low, at[i][j].onFirst);
       high = std::max(high, at[i][j].onFirst);
     }
-    const auto& c = profiles[i];
-    if (c->Value(low).Distance(c->StartPoint()) > tolerance
-        || c->Value(high).Distance(c->EndPoint()) > tolerance)
-    {
-      if (high - low <= BRepExt::tolerance::parameter * (c->LastParameter() - c->FirstParameter()))
-        fail(op, no_solution, "the guides all meet a profile in one point");
-      profiles[i]->Segment(low, high);
+    if (trimToCrossings(profiles[i],
+                        low,
+                        high,
+                        tolerance,
+                        "the guides all meet a profile in one point"))
       meet(i);
-    }
   }
 }
 
@@ -1126,16 +1140,13 @@ void GordonNet::trimGuides()
       low  = std::min(low, at[i][j].onSecond);
       high = std::max(high, at[i][j].onSecond);
     }
-    const auto& c = guides[j];
-    if (c->Value(low).Distance(c->StartPoint()) > tolerance
-        || c->Value(high).Distance(c->EndPoint()) > tolerance)
-    {
-      if (high - low <= BRepExt::tolerance::parameter * (c->LastParameter() - c->FirstParameter()))
-        fail(op, no_solution, "the profiles all meet a guide in one point");
-      guides[j]->Segment(low, high);
+    if (trimToCrossings(guides[j],
+                        low,
+                        high,
+                        tolerance,
+                        "the profiles all meet a guide in one point"))
       for (size_t i = 0; i < np; ++i)
         at[i][j] = crossingOf(profiles[i], guides[j]);
-    }
   }
 }
 
@@ -1469,10 +1480,11 @@ void addMove(const Handle(Geom_BSplineSurface)& skin, const Handle(Geom_BSplineS
 } // namespace
 
 // Skin corresponding arc-length positions, then blend guide offsets between neighbouring nodes.
-EvolutionData skinGuided(OcctKernel&                  kernel,
-                         const std::vector<uint32_t>& profileIds,
-                         const std::vector<uint32_t>& guideIds,
-                         double                       tolerance)
+TopoDS_Face guidedFace(OcctKernel&                  kernel,
+                       const std::vector<uint32_t>& profileIds,
+                       const std::vector<uint32_t>& guideIds,
+                       double                       tolerance,
+                       bool                         trimGuides)
 {
   if (profileIds.size() < 2 || guideIds.empty() || !std::isfinite(tolerance) || tolerance <= 0)
     fail(op, invalid_input, "two or more profiles and one or more guides are required");
@@ -1499,16 +1511,23 @@ EvolutionData skinGuided(OcctKernel&                  kernel,
       for (size_t j = 0; j < ng; ++j)
         meet(i, j);
     }
-  std::vector<size_t> reversed;
   for (size_t j = 0; j < ng; ++j)
+  {
     if (at[0][j].onSecond > at[np - 1][j].onSecond)
     {
       guides[j]->Reverse();
-      reversed.push_back(j);
+      for (size_t i = 0; i < np; ++i)
+        meet(i, j);
     }
-  for (size_t i = 0; i < np; ++i)
-    for (const size_t j : reversed)
-      meet(i, j);
+    if (trimGuides
+        && trimToCrossings(guides[j],
+                           at[0][j].onSecond,
+                           at[np - 1][j].onSecond,
+                           tolerance,
+                           "the profiles all meet a guide in one point"))
+      for (size_t i = 0; i < np; ++i)
+        meet(i, j);
+  }
 
   std::vector<size_t>              order;
   std::vector<double>              nodes;
@@ -1530,7 +1549,15 @@ EvolutionData skinGuided(OcctKernel&                  kernel,
     fail(op, no_solution, "the surface through the net could not be made a face");
   if (!BRepCheck_Analyzer(face.Face()).IsValid())
     fail(op, no_solution, "the skin through the net is not a valid body");
-  return stored(kernel, face.Face());
+  return face.Face();
+}
+
+EvolutionData skinGuided(OcctKernel&                  kernel,
+                         const std::vector<uint32_t>& profileIds,
+                         const std::vector<uint32_t>& guideIds,
+                         double                       tolerance)
+{
+  return stored(kernel, guidedFace(kernel, profileIds, guideIds, tolerance, false));
 }
 
 namespace

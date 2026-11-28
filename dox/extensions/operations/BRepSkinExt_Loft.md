@@ -137,6 +137,39 @@ it. With the far section given, the four boundaries are a `skinGordon`
 network of two profiles and two guides.
 [Continuous lofting](https://doc.plasticity.xyz/solid/loft)
 
+## Overlap of profiles and guides
+
+`skinTrimmed` takes two or more ordered open profiles, one or more ordered
+open guides crossing each profile once, and a positive finite tolerance in
+model units. Profiles and guides may be edges or connected wires. It returns
+a sheet. Both trimming flags default to true, as shown in the Loft dialog.
+The manual distinguishes trimming the profile and guide sides. Its video
+shows profile tails appearing when **Trim profiles** is switched off.
+[Loft with a guide](https://doc.plasticity.xyz/solid/loft)
+
+* Trimming guides permits clipping them at the first and last profiles.
+  Trimming profiles permits clipping them at the first and last guides.
+  One guide supplies one crossing and cannot bound a profile interval.
+* When both families are bounded, the existing Gordon network interpolates
+  the shared grid. When one family extends past the other and must be kept,
+  the existing open guided-skin construction keeps that family whole and
+  ends at the outer curves of the other family, leaving out what those have
+  beyond, as the Gordon network does.
+  Exchanging the roles of the two families exchanges the parameter axes.
+  Reversing the resulting face restores the original orientation convention.
+* Turning a flag off retains the entire corresponding family. With both
+  off, a complete rectangular grid, or a grid with just one family extending
+  beyond it, is determined by the same constructions. If both families extend
+  beyond the intersections, the four exterior corners and the continuation
+  there have no definition in the manual. The operation raises
+  `unsupported_geometry` for that request.
+
+A closed or malformed selection, missing sections or nonpositive tolerance
+is refused. Missing crossings and inconsistent nets produce the existing
+typed construction failures. These rules follow bounded curve intersections
+and the two existing interpolants. Curved overhanging grids still need
+paired application exports for each setting.
+
 ## Bridge between vertices
 
 `skinBridgeVertices` takes two distinct vertex handles, each optionally
