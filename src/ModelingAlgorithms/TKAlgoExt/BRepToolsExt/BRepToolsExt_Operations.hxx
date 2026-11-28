@@ -815,9 +815,10 @@ struct LoftRange
 
 struct LoftOptions
 {
-  bool solid = false;
-  bool ruled = false;
-  bool loop  = false; //!< C2 loop sheet through three or more distinct sections
+  bool solid    = false;
+  bool ruled    = false;
+  bool loop     = false; //!< C2 loop sheet through three or more distinct sections
+  bool simplify = false; //!< flat faces become trimmed planes; same-plane neighbours merge
 };
 
 //! Crop each ordered section to its picked points, then loft the retained edges.

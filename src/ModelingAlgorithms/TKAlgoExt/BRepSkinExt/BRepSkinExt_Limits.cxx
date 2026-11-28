@@ -8,10 +8,18 @@
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
+#include <BRepCheck_Analyzer.hxx>
+#include <BRepTools.hxx>
 #include <BRepTools_WireExplorer.hxx>
+#include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
+#include <GeomLib_IsPlanarSurface.hxx>
+#include <Geom_BSplineSurface.hxx>
+#include <Geom_Plane.hxx>
 #include <ShapeAnalysis_Curve.hxx>
+#include <ShapeUpgrade_UnifySameDomain.hxx>
 #include <Precision.hxx>
+#include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 
 #include <algorithm>
@@ -120,6 +128,51 @@ TopoDS_Wire crop(OcctKernel& kernel, const LoftRange& range, double tolerance)
     wire.Reverse();
   return wire;
 }
+
+// A flat face takes its plane as surface, on the side its surface faced, and keeps its edges.
+// Faces left in one plane then merge, as do edges left in one line.
+TopoDS_Shape simplified(const TopoDS_Shape& shape, double tolerance)
+{
+  for (TopExp_Explorer it(shape, TopAbs_FACE); it.More(); it.Next())
+  {
+    const auto      face = TopoDS::Face(it.Current());
+    TopLoc_Location place;
+    const auto      surface = BRep_Tool::Surface(face, place);
+    if (surface->IsKind(STANDARD_TYPE(Geom_Plane)))
+      continue;
+    double u0, u1, v0, v1;
+    BRepTools::UVBounds(face, u0, u1, v0, v1);
+    // Neighbouring faces can share one spline surface: judge the part under this face.
+    occ::handle<Geom_Surface> part = surface;
+    if (surface->IsKind(STANDARD_TYPE(Geom_BSplineSurface)))
+    {
+      const auto piece = occ::down_cast<Geom_BSplineSurface>(surface->Copy());
+      piece->Segment(u0, u1, v0, v1);
+      part = piece;
+    }
+    const GeomLib_IsPlanarSurface flat(part, tolerance);
+    if (!flat.IsPlanar())
+      continue;
+    gp_Pnt p;
+    gp_Vec du, dv;
+    surface->D1((u0 + u1) / 2, (v0 + v1) / 2, p, du, dv);
+    gp_Dir       normal = flat.Plan().Axis().Direction();
+    const double facing = du.Crossed(dv).Dot(normal);
+    if (facing == 0.)
+      continue;
+    if (facing < 0.)
+      normal.Reverse();
+    BRep_Builder().UpdateFace(face,
+                              new Geom_Plane(flat.Plan().Location(), normal),
+                              place,
+                              BRep_Tool::Tolerance(face));
+  }
+  ShapeUpgrade_UnifySameDomain merge(shape, true, true, false);
+  merge.Build();
+  if (merge.Shape().IsNull() || !BRepCheck_Analyzer(merge.Shape()).IsValid())
+    fail(op, no_solution, "simplifying the loft left an invalid shape");
+  return merge.Shape();
+}
 } // namespace
 
 EvolutionData skinSections(OcctKernel&                   kernel,
@@ -150,6 +203,7 @@ EvolutionData skinSections(OcctKernel&                   kernel,
           fail(op, invalid_input, "give each loop section once");
     wires.push_back(wires.front());
   }
-  return stored(kernel, throughWires(wires, {}, {}, options.solid, options.ruled, options.loop));
+  const auto made = throughWires(wires, {}, {}, options.solid, options.ruled, options.loop);
+  return stored(kernel, options.simplify ? simplified(made, tolerance) : made);
 }
 } // namespace BRepExt

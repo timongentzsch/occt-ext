@@ -56,3 +56,21 @@ Degenerate or unbuildable fits report the underlying construction failure.
 The mapping of the application's tension to a derivative requires a
 non-unit-tension export with actual side supports.
 [Loft manual](https://doc.plasticity.xyz/solid/loft)
+
+## Simplify
+
+`LoftOptions::simplify` on `skinSections` is off by default, which keeps the
+loft's own faces: one spline or ruled face for each pair of matched edges.
+The Loft manual gives the setting as a choice between trimmed planar sections
+and uniform geometry, on by default in the application.
+[Loft manual](https://doc.plasticity.xyz/solid/loft)
+
+With it on, every face whose surface lies in a plane within the modelling
+tolerance takes that plane as its surface. The plane faces the way the
+surface did and the face keeps its edges, so it covers the same region.
+Faces that then share a plane merge into one, and edges that share a line
+merge, by stock `ShapeUpgrade_UnifySameDomain`. Curved faces stay as built.
+The manual names the planar result; merging neighbours in one plane is the
+fork's reading of it and needs an export of a loft between two coplanar
+polylines with the setting on and off. An invalid result raises
+`no_solution`.

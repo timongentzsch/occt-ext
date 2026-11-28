@@ -19,6 +19,7 @@ set(OCCT_TKAlgoExt_GTests_FILES
   BRepSkinExt_Ends_Test.cxx
   BRepSkinExt_Limits_Test.cxx
   BRepSkinExt_Loop_Test.cxx
+  BRepSkinExt_Simplify_Test.cxx
   BRepSkinExt_Test.cxx
   BRepSkinExt_ConeNet_Test.cxx
   BRepSkinExt_DraftReference_Test.cxx
