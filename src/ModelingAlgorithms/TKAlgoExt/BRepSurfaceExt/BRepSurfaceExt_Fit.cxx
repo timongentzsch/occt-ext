@@ -10,7 +10,6 @@
 #include <BRepOffsetAPI_MakeFilling.hxx>
 #include <BRep_Tool.hxx>
 #include <GeomAPI_PointsToBSplineSurface.hxx>
-#include <GeomAPI_ProjectPointOnSurf.hxx>
 #include <Geom_BSplineSurface.hxx>
 #include <NCollection_Array2.hxx>
 #include <TopExp_Explorer.hxx>

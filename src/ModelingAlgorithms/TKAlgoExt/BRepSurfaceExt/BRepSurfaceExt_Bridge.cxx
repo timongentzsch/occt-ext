@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
 
 #include <GeomAlgoExt_ModelTolerance.hxx>
-#include <BRepAlgoExt_Tolerance.hxx>
 #include <BRepToolsExt_Checks.hxx>
 #include <BRepSurfaceExt_Tools.hxx>
 #include <GeomAPI_Interpolate.hxx>
@@ -105,7 +104,7 @@ EvolutionData bridgeSurface(OcctKernel& k,
       < a.point(0).Distance(b.point(0)) + a.point(1).Distance(b.point(1)))
     std::swap(b.first, b.last);
   const int degree = 2 * std::max(orderA, orderB) + 3;
-  for (int samples = 17; samples <= 257; samples = 2 * samples - 1)
+  for (int samples = 17;; samples = 2 * samples - 1)
   {
     std::vector<occ::handle<Geom_BSplineCurve>> curves;
     for (int row = 0; row <= degree; ++row)
@@ -153,10 +152,10 @@ EvolutionData bridgeSurface(OcctKernel& k,
       for (int j = 0; j <= degree; ++j)
         gap = std::max(gap, curves[j]->Value(f).Distance(exact[j]));
     }
-    if (gap > tolerance * .1 && samples < 257)
-      continue;
     if (gap > tolerance * .1)
     {
+      if (samples < 257)
+        continue;
       char text[180];
       std::snprintf(text,
                     sizeof text,
@@ -173,6 +172,5 @@ EvolutionData bridgeSurface(OcctKernel& k,
     surfacing::measure(op, made, targets, tolerance);
     return stored(k, made);
   }
-  fail(op, no_solution, "Hermite refinement exhausted");
 }
 } // namespace BRepExt

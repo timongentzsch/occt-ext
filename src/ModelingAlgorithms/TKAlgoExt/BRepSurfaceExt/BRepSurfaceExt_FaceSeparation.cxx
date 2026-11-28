@@ -9,7 +9,6 @@
 #include <BRepToolsExt_GeomUtil.hxx>
 #include <BRepOffsetExt_Parts.hxx>
 #include <BRepToolsExt_Operations.hxx>
-#include <GeomAlgoExt_ModelTolerance.hxx>
 #include <BRepAlgoExt_Tolerance.hxx>
 #include <BOPAlgo_ArgumentAnalyzer.hxx>
 #include <BOPAlgo_CheckResult.hxx>

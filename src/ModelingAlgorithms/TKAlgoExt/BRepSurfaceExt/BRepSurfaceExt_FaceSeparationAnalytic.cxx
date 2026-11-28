@@ -16,7 +16,6 @@
 
 #include <BRepSurfaceExt_FaceSeparationAnalytic.hxx>
 
-#include <GeomAlgoExt_ModelTolerance.hxx>
 #include <BRepAlgoExt_Tolerance.hxx>
 
 #include <BRepAdaptor_Curve.hxx>

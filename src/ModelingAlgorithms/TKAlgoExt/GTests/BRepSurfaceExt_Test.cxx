@@ -34,6 +34,7 @@
 #include <NCollection_Array2.hxx>
 #include <BRepPrimAPI_MakeSphere.hxx>
 
+#include <gp_Circ.hxx>
 #include <gtest/gtest.h>
 #include <algorithm>
 
@@ -835,5 +836,33 @@ TEST(BRepSurfaceExt, ExtensionStoresOnlyTheReturnedShape)
     const auto result = BRepExt::extendSheet(session(), id, side, 1, 1, 1e-6);
     EXPECT_EQ(storedShapeCount(), before + 1);
     EXPECT_GT(area(BRepExt::get(session(), result.resultId)), area(face));
+  }
+}
+
+TEST(BRepSurfaceExt, ChamferBridgeFollowsSeparatedCircularArcs)
+{
+  constexpr double radius = 17., angle = 2.3, height = 6., tolerance = 1e-6;
+  const auto rim = [&](double z) {
+    const gp_Ax2 axes(gp_Pnt(0, 0, z), gp::DZ());
+    const gp_Circ circle(axes, radius);
+    const auto arc = BRepBuilderAPI_MakeEdge(circle, 0., angle).Edge();
+    const gp_Pnt start(radius, 0, z), end(radius * std::cos(angle), radius * std::sin(angle), z);
+    BRepBuilderAPI_MakeWire wire(arc, BRepBuilderAPI_MakeEdge(end, axes.Location()).Edge(),
+                                 BRepBuilderAPI_MakeEdge(axes.Location(), start).Edge());
+    const auto face = BRepBuilderAPI_MakeFace(wire.Wire()).Face();
+    return std::pair{BRepExt::store(session(), arc), BRepExt::store(session(), face)};
+  };
+  const auto [a, f] = rim(0.);
+  const auto [b, g] = rim(height);
+  const auto made = BRepExt::bridgeSurface(session(), a, f, b, g, 0, 0, 1., 1., tolerance,
+                                           BRepExt::BridgeShape::Chamfer);
+  const auto surface = BRep_Tool::Surface(TopoDS::Face(BRepExt::get(session(), made.resultId)));
+  for (int i = 0; i < 43; ++i)
+  {
+    const double u = (i + .37) / 43;
+    for (double v : {0., .38, 1.})
+      EXPECT_LT(surface->Value(u, v).Distance(gp_Pnt(radius * std::cos(u * angle),
+                                                     radius * std::sin(u * angle), height * v)),
+                tolerance);
   }
 }

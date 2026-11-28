@@ -3,8 +3,7 @@
 
 #include <GeomAlgoExt_ModelTolerance.hxx>
 #include <GeomAlgoExt_ParameterRectangle.hxx>
-#include <BRepAlgoExt_Tolerance.hxx>
-#include <BRepToolsExt_History.hxx>
+#include <BRepToolsExt_Checks.hxx>
 #include <BRepFilletExt_Untouched.hxx>
 #include <BRepToolsExt_Operations.hxx>
 #include <BRepAdaptor_Curve.hxx>
@@ -28,8 +27,8 @@
 #include <Geom_BoundedSurface.hxx>
 #include <Geom_RectangularTrimmedSurface.hxx>
 #include <NCollection_IndexedDataMap.hxx>
-#include <ShapeUpgrade_UnifySameDomain.hxx>
 #include <TopExp.hxx>
+#include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 #include <cmath>

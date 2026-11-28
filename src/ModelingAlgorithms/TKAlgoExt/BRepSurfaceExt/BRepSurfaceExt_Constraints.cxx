@@ -1,8 +1,7 @@
 // Copyright (c) 2026 Timon Gentzsch
 // SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
 
-#include <GeomAlgoExt_ModelTolerance.hxx>
-#include <BRepAlgoExt_Tolerance.hxx>
+#include <GeomAlgoExt_Resolution.hxx>
 #include <BRepToolsExt_Checks.hxx>
 #include <BRepPatchExt_Inside.hxx>
 #include <BRepSurfaceExt_Tools.hxx>
@@ -168,8 +167,6 @@ void appendJetConditions(std::vector<FitCondition>& out,
                          const SurfaceJet&          current,
                          int                        order)
 {
-  if (order == 0)
-    return;
   const auto n = j.n.XYZ();
   for (const auto [du, dv] : {std::pair{1, 0}, std::pair{0, 1}})
     out.push_back({uv.X(),
@@ -217,8 +214,6 @@ std::vector<FitCondition> conditions(const char*                             op,
                                      bool                                    normalFlow)
 {
   std::vector<FitCondition> out;
-  double                    a, b, c, d;
-  s->Bounds(a, b, c, d);
   for (const auto& target : constraints)
   {
     const int count = std::max(129, 8 * std::max(s->NbUPoles(), s->NbVPoles()));

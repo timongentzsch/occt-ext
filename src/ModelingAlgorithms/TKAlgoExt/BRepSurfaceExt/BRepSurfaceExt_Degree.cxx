@@ -3,7 +3,6 @@
 
 #include <BRepToolsExt_Checks.hxx>
 #include <BRepSurfaceExt_Tools.hxx>
-#include <algorithm>
 #include <cmath>
 
 namespace BRepExt
