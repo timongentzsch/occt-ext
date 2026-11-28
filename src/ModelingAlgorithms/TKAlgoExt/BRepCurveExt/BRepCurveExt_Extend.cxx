@@ -295,9 +295,9 @@ EvolutionData extendCurve(OcctKernel&    kernel,
     {
       return extendBy(kernel, wireId, atStart, mode, reach, targetId, tolerance, true);
     }
-    catch (const Failure&)
+    catch (const Failure& refusal)
     {
-      if (reach >= 2 * size)
+      if (refusal.reason != no_solution || reach >= 2 * size)
         throw;
     }
   }
