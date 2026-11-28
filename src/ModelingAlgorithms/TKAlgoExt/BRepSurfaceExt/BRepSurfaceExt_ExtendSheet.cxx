@@ -19,6 +19,7 @@
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
+#include <TopoDS_Wire.hxx>
 #include <gp_Pln.hxx>
 
 #include <cmath>
@@ -93,7 +94,10 @@ EvolutionData extendSheet(OcctKernel&           kernel,
   TopExp_Explorer faces(join.Shape(), TopAbs_FACE);
   if (!faces.More())
     fail(op, no_solution, "extension produced no face");
-  const auto result = faces.Current().Oriented(input.Orientation());
+  // The union keeps the side of the forward face it was given.
+  auto result = faces.Current();
+  if (input.Orientation() == TopAbs_REVERSED)
+    result.Reverse();
   faces.Next();
   if (faces.More() || !BRepCheck_Analyzer(result).IsValid())
     fail(op, no_solution, "extension did not produce one valid face");

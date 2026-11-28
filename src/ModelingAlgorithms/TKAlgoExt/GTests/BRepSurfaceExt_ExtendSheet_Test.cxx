@@ -39,6 +39,24 @@ double pointGap(const TopoDS_Shape& shape, const gp_Pnt& p)
 {
   return BRepExtrema_DistShapeShape(BRepBuilderAPI_MakeVertex(p).Vertex(), shape).Value();
 }
+
+// The unit normal of the side of `shape` at `p`, a point inside one of its faces.
+gp_Dir normalAt(const TopoDS_Shape& shape, const gp_Pnt& p)
+{
+  for (TopExp_Explorer it(shape, TopAbs_FACE); it.More(); it.Next())
+  {
+    const auto                 face = TopoDS::Face(it.Current());
+    BRepExtrema_DistShapeShape hit(BRepBuilderAPI_MakeVertex(p).Vertex(), face);
+    if (hit.Value() > 1e-7 || hit.SupportTypeShape2(1) != BRepExtrema_IsInFace)
+      continue;
+    double u, v;
+    hit.ParOnFaceS2(1, u, v);
+    BRepLProp_SLProps at(BRepAdaptor_Surface(face), u, v, 1, 1e-9);
+    return face.Orientation() == TopAbs_REVERSED ? at.Normal().Reversed() : at.Normal();
+  }
+  ADD_FAILURE() << "no face holds the point";
+  return gp::DX();
+}
 } // namespace
 
 TEST(BRepSurfaceExt_ExtendSheet, OutwardStripPreservesHoleAndTrapezoid)
@@ -54,7 +72,8 @@ TEST(BRepSurfaceExt_ExtendSheet, OutwardStripPreservesHoleAndTrapezoid)
     const auto& result =
       BRepExt::get(session(), BRepExt::extendSheet(session(), id, edge, {length}, 1e-6).resultId);
     EXPECT_EQ(storedShapeCount(), before + 1);
-    EXPECT_EQ(result.Orientation(), face.Orientation());
+    for (const gp_Pnt inside : {gp_Pnt(1.5, .5, 0), gp_Pnt(12 + length / 2, height / 2, 0)})
+      EXPECT_NEAR(normalAt(result, inside).Z(), height > 5 ? -1 : 1, 1e-12);
     EXPECT_TRUE(BRepExt::invalidity(result).empty());
     EXPECT_NEAR(area(result), (11 + length) * height - M_PI * radius * radius, 1e-7);
     EXPECT_NEAR(pointGap(result, {6, height / 2, 0}), radius, 1e-7);
