@@ -7,6 +7,7 @@ Part of the [operations reference](../operations.md). Each entry gives the const
 ## Contents
 
 - [Skins and sweeps](#skins-and-sweeps)
+- [Solid translation](#solid-translation)
 - [Drafted extrusion](#drafted-extrusion)
 - [Unproven choices](#unproven-choices)
 
@@ -24,6 +25,22 @@ maximised over start shifts and orientation [Dogan25] (the rotation proof by Kab
 fixes rotation). Draft of walls that `BRepOffsetAPI_DraftAngle` does not take (it handles planes, cylinders and
 cones) uses the ruled isocline surface over the wall's neutral curve, whose every tangent plane makes the draft
 angle with the pull direction.
+
+#### Solid translation
+
+`BRepExt::sweepTranslation` constructs the volume occupied by one closed solid along a
+straight displacement. Every occupied interval on a line parallel to the motion extends
+from its forward endpoint. The operation therefore unites the original solid with prisms
+of the boundary regions whose outward normal has a positive dot product with the motion.
+Boolean union resolves overlapping intervals on nonconvex bodies.
+
+Planes have a constant normal. On spheres, circular cylinders and cones, the directional
+derivative of the implicit quadratic equation is affine, so a half-space clips the forward
+part of each trimmed face. Inner wires and reversed boundary orientations participate in the
+same construction. Other carriers report an unsupported geometry error. The zero vector
+returns the original solid. Positive travel must exceed OCCT's prism construction tolerance.
+[Public C++ declaration](../../../src/ModelingAlgorithms/TKAlgoExt/BRepSkinExt/BRepSkinExt_SweepTranslation.hxx) ·
+[Sweep contact condition, Adsul, Machchhar and Sohoni](https://arxiv.org/abs/1305.7351)
 
 #### Drafted extrusion
 

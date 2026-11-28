@@ -11,4 +11,6 @@ set(OCCT_BRepSkinExt_FILES
   BRepSkinExt_RingSections.hxx
   BRepSkinExt_SweepFramed.cxx
   BRepSkinExt_SweepParallel.cxx
+  BRepSkinExt_SweepTranslation.cxx
+  BRepSkinExt_SweepTranslation.hxx
 )

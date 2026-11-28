@@ -1,0 +1,107 @@
+// Copyright (c) 2026 Timon Gentzsch
+// SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+#include "BRepExtTest_Support.hxx"
+#include <BRepAlgoExt_Geometry.hxx>
+#include <BRepSkinExt_SweepTranslation.hxx>
+#include <GeomAlgoExt_Failure.hxx>
+
+#include <BRepAlgoAPI_Cut.hxx>
+#include <BRepPrimAPI_MakeCone.hxx>
+#include <BRepPrimAPI_MakeCylinder.hxx>
+#include <BRepPrimAPI_MakeSphere.hxx>
+#include <BRepPrimAPI_MakeTorus.hxx>
+#include <BRepCheck_Analyzer.hxx>
+
+#include <gtest/gtest.h>
+#include <limits>
+
+using namespace BRepExtTest;
+
+TEST(BRepSkinExt, TranslationOfAnInclinedCylinderAddsItsProjectedAreaTimesTravel)
+{
+  const gp_Ax2 frame(gp_Pnt(-9, 13, 4), gp_Dir(1, 2, -3));
+  for (double r : {0.4, 2.3})
+  {
+    const double h = 3.7 * r;
+    const auto   cylinder = BRepPrimAPI_MakeCylinder(frame, r, h).Solid();
+    const double before   = M_PI * r * r * h;
+    for (const gp_Vec& d : {gp_Vec(frame.Direction()) * -r, gp_Vec(frame.XDirection()) * r,
+                            gp_Vec(-1.3, 2.4, 4.1) * r})
+    {
+      const auto   swept = BRepExt::sweepTranslation(cylinder, d);
+      const gp_Vec axis(frame.Direction());
+      const double expected = before + M_PI * r * r * std::abs(d.Dot(axis))
+                              + 2. * r * h * d.Crossed(axis).Magnitude();
+      EXPECT_TRUE(BRepCheck_Analyzer(swept).IsValid());
+      EXPECT_NEAR(volume(swept), expected, 1e-6 * expected);
+    }
+    EXPECT_NEAR(volume(cylinder), before, 1e-9 * before);
+  }
+}
+
+TEST(BRepSkinExt, TranslationOfASphereHasCapsuleAreaAndVolume)
+{
+  const double r = 2.5;
+  const auto body = BRepPrimAPI_MakeSphere(gp_Pnt(8, -15, 4), r).Solid();
+  const gp_Vec d(-2, 3.5, 4);
+  for (const auto& solid : {body, TopoDS::Solid(body.Reversed())})
+  {
+    const auto swept = BRepExt::sweepTranslation(solid, d);
+    EXPECT_TRUE(BRepCheck_Analyzer(swept).IsValid());
+    EXPECT_NEAR(volume(swept), M_PI * r * r * (4. * r / 3. + d.Magnitude()), 3e-5);
+    EXPECT_NEAR(area(swept), 2. * M_PI * r * (2. * r + d.Magnitude()), 3e-4);
+  }
+}
+
+TEST(BRepSkinExt, TranslationOfATaperedCylinderMatchesItsProjectedCapsAndSide)
+{
+  const double h = 7., x = 3.4;
+  for (double r0 : {1., 4.})
+  {
+    const double r1   = 5. - r0;
+    const auto   cone = BRepPrimAPI_MakeCone(r0, r1, h).Solid();
+    for (double z : {-12., 2.1})
+    {
+      const auto   swept = BRepExt::sweepTranslation(cone, gp_Vec(x, 0, z));
+      // Half the unsigned normal flux on a convex boundary is its projected area times travel.
+      // On the side, integrate |x cos(u) - z (r1-r0)/h| over u and r(v) over the height.
+      const double b = std::abs(z * (r1 - r0) / h);
+      const double sides = b >= x ? 2. * M_PI * b
+                                  : 4. * (std::sqrt(x * x - b * b) + b * std::asin(b / x));
+      const double expected = M_PI * h * (r0 * r0 + r0 * r1 + r1 * r1) / 3.
+                              + M_PI * (r0 * r0 + r1 * r1) * std::abs(z) / 2.
+                              + h * (r0 + r1) * sides / 4.;
+      EXPECT_TRUE(BRepCheck_Analyzer(swept).IsValid());
+      EXPECT_NEAR(volume(swept), expected, 1e-6 * expected);
+    }
+  }
+}
+
+TEST(BRepSkinExt, TranslationOfAnAnnularPrismPreservesTheIntersectionOfItsMovingHoles)
+{
+  const double r = 2., outer = 4., h = 3.;
+  BRepAlgoAPI_Cut bore(BRepPrimAPI_MakeCylinder(outer, h).Solid(),
+                       BRepPrimAPI_MakeCylinder(r, h).Solid());
+  const auto tube = TopoDS::Solid(BRepExt::singleSolid(bore.Shape()));
+  for (double travel : {1.3, 4.8})
+  {
+    const auto swept = BRepExt::sweepTranslation(tube, gp_Vec(travel, 0, 0));
+    const double lens =
+      travel < 2. * r ? 2. * r * r * std::acos(travel / (2. * r))
+                          - travel * std::sqrt(4. * r * r - travel * travel) / 2.
+                      : 0.;
+    EXPECT_NEAR(volume(swept), h * (M_PI * outer * outer + 2. * outer * travel - lens), 3e-5);
+    EXPECT_TRUE(BRepCheck_Analyzer(swept).IsValid());
+  }
+}
+
+TEST(BRepSkinExt, TranslationChecksItsDomainAndKeepsStationarySolids)
+{
+  const auto ring = BRepPrimAPI_MakeTorus(5, 1).Solid();
+  EXPECT_TRUE(BRepExt::sweepTranslation(ring, gp_Vec(0, 0, 0)).IsSame(ring));
+  EXPECT_THROW(BRepExt::sweepTranslation({}, gp_Vec(1, 0, 0)), BRepExt::Failure);
+  EXPECT_THROW(BRepExt::sweepTranslation(ring, gp_Vec(1, std::numeric_limits<double>::infinity(), 0)),
+               BRepExt::Failure);
+  EXPECT_THROW(BRepExt::sweepTranslation(ring, gp_Vec(1, 0, 0)), BRepExt::Failure);
+}
