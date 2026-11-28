@@ -199,11 +199,8 @@ std::vector<Row> rimRows(const char*                  op,
   return rows;
 }
 
-//! The least movement of the poles that meets the rows as nearly as the net can, by
-//! least squares. Damped: each pole's own movement counts as a row of its own, so
-//! that a pole that hardly reaches the curve stays where it is, and the span is made
-//! finer instead. Solved exactly, by the normal equations over the poles the rows
-//! touch, a band along the curve in the order of the net: the other poles stay.
+// The damped least-squares objective gives (A^T A + damping^2 I)x = A^T b.
+// A pole outside every row has a zero column in A, so its minimizing displacement is zero.
 void moveOnto(const char* op, SplineNet& net, const std::vector<Row>& rows, const gp_XYZ& up)
 {
   const int        size = net.countU() * net.countV();
@@ -243,12 +240,11 @@ void moveOnto(const char* op, SplineNet& net, const std::vector<Row>& rows, cons
   if (!normal.factor())
     fail(op, no_solution, "the movement onto the curves cannot be solved: a place is not a number");
   normal.solve(right);
-  std::vector<double> x(size, 0);
-  for (int i = 0; i < size; ++i)
-    if (unknown[i] >= 0)
-      x[i] = right[unknown[i]];
   for (size_t p = 0; p < net.poles.size(); ++p)
-    net.poles[p] += up * x[p];
+  {
+    const int index = unknown[p];
+    net.poles[p] += up * (index >= 0 ? right[index] : 0.);
+  }
 }
 
 //! What is left is what this net cannot follow: halve the spans it is left in. False where
