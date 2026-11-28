@@ -474,7 +474,7 @@ Built DiscFill::certify(const occ::handle<Geom_BSplineSurface>& surface) const
     if (!side.free)
       built.spatialBoundary.push_back(
         {side.input, rims[s].onSurface, side.from, side.to, side.originalReversed});
-    if (hasGaps(asked))
+    if (asked.controls.open)
       built.gaps.push_back(side.free ? rims[s].onSurface : occ::handle<Geom2d_Curve>());
   }
   measureSpatialBoundary(built, asked, false);
@@ -554,7 +554,7 @@ void DiscFill::placeTargets(std::vector<Target>& targets,
       const Side& near = asked.sides[other % count];
       return near.free || near.support.IsSame(side.support);
     };
-    const bool lone       = hasGaps(asked);
+    const bool lone       = asked.controls.open;
     const bool quietStart = lone && quiet(s + count - 1), quietEnd = lone && quiet(s + 1);
     const auto add = [&](double f, bool end, bool watch) {
       if (end && ((f == 0 && quietStart) || (f == 1 && quietEnd)))

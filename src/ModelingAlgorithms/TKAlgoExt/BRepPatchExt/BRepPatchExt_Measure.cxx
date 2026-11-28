@@ -379,13 +379,6 @@ std::string agreeAtCorners(std::vector<Side>& sides,
   return eased;
 }
 
-bool hasGaps(const Asked& asked)
-{
-  return std::any_of(asked.sides.begin(), asked.sides.end(), [](const Side& side) {
-    return side.free;
-  });
-}
-
 std::optional<std::string> guideEndHint(const Asked& asked, double size)
 {
   for (const Side& guide : asked.guides)

@@ -192,7 +192,7 @@ void quantizePeriodic(Asked& asked, bool& canonical)
 //! The constructions of a closed loop in their order, after the exact ones and the plane:
 //! a continuation of a spline face, of a torus, a ball or a plane/round/plane strip, four sides,
 //! and a surface over the mean plane.
-std::optional<Built> fitsInTurn(const Asked& asked, const Frame& frame)
+Built fitsInTurn(const Asked& asked, const Frame& frame)
 {
   auto built = splineContinuation(asked);
   if (!built)
@@ -216,34 +216,28 @@ std::optional<Built> fitsInTurn(const Asked& asked, const Frame& frame)
       built.reset();
     }
   }
-  if (!built || !built->measured.within)
+  if (built && built->measured.within)
+    return std::move(*built);
+  try
   {
-    try
-    {
-      built = overPlane(asked, frame);
-    }
-    catch (const Failure& failure)
-    {
-      if (failure.reason == "cancelled" || !rotatingQuad)
-        throw;
-      built = rotatingQuad;
-    }
-    if (!built->measured.within && rotatingQuad)
-      built = rotatingQuad;
+    Built fitted = overPlane(asked, frame);
+    if (fitted.measured.within || !rotatingQuad)
+      return fitted;
   }
-  return built;
+  catch (const Failure& failure)
+  {
+    if (failure.reason == "cancelled" || !rotatingQuad)
+      throw;
+  }
+  return std::move(*rotatingQuad);
 }
 
 //! The face the method and the controls ask for, before it is placed back and checked: the plane,
 //! the plate, the quad, the surface over the mean plane, or the constructions in turn; then the
 //! quad chained from runs of sides where nothing met, and the Adjacent fill over its chart.
-std::optional<Built> constructFill(const Asked&         asked,
-                                   const Frame&         frame,
-                                   PatchMethod          method,
-                                   double               flatness,
-                                   const PatchControls& controls,
-                                   bool                 gapped)
+Built constructFill(const Asked& asked, const Frame& frame, PatchMethod method)
 {
+  const PatchControls& controls = asked.controls;
   // A plane in the mean-plane coordinates has orthogonal UV everywhere, so all
   // nonquad flow choices described as Normal can be satisfied exactly there.
   const auto plane = method == PatchMethod::Auto && controls.quad != PatchQuad::On
@@ -252,16 +246,16 @@ std::optional<Built> constructFill(const Asked&         asked,
   // With Quad sided off, Next and Adjacent both ask for Normal flow: the Natural
   // fill, then the same over its conformal chart (see adjacent). With it on, they are
   // directions across the quad's sides (see foursided).
-  const bool conformal = controls.flow >= (gapped ? PatchFlow::Normal : PatchFlow::Next)
+  const bool conformal = controls.flow >= (controls.open ? PatchFlow::Normal : PatchFlow::Next)
                          && controls.quad == PatchQuad::Off && !plane;
   if (controls.flow >= PatchFlow::Next && controls.quad != PatchQuad::On && !plane && !conformal)
     fail(op,
          unsupported_geometry,
          "Next and Adjacent UV flow are not implemented for this boundary; use Natural flow");
-  std::optional<Built> built;
+  Built built;
   if (plane)
   {
-    built = Built{0, *plane, measureAll(BRep_Tool::Surface(*plane), asked)};
+    built = {0, *plane, measureAll(BRep_Tool::Surface(*plane), asked)};
   }
   else if (method == PatchMethod::Plate)
   {
@@ -274,11 +268,12 @@ std::optional<Built> constructFill(const Asked&         asked,
            unsupported_geometry,
            "Quad sided requires four sides with regular corners: four edges, or edges that meet "
            "without a corner");
-    built = foursided(asked, frame);
-    if (!built || !built->measured.within)
+    auto quad = foursided(asked, frame);
+    if (!quad || !quad->measured.within)
       fail(op,
            no_solution,
-           built ? built->measured.worst : "the four sides cannot form an untrimmed quad");
+           quad ? quad->measured.worst : "the four sides cannot form an untrimmed quad");
+    built = std::move(*quad);
   }
   else if (controls.flow > PatchFlow::Natural && !conformal)
   {
@@ -286,7 +281,7 @@ std::optional<Built> constructFill(const Asked&         asked,
          unsupported_geometry,
          "UV flow controls currently require four regular sides and Quad sided");
   }
-  else if (flatness >= 0 || controls.quad == PatchQuad::Off
+  else if (asked.flatness >= 0 || controls.quad == PatchQuad::Off
            || controls.quality > PatchQuality::Auto)
   {
     built = overPlane(asked, frame);
@@ -295,23 +290,23 @@ std::optional<Built> constructFill(const Asked&         asked,
   {
     built = fitsInTurn(asked, frame);
   }
-  if (!built->measured.within && method != PatchMethod::Plate && !gapped)
-    if (const auto quad = chainedQuad(asked, frame))
-      built = quad;
-  if (conformal && built->measured.within && !built->measured.unkept)
-    built = adjacent(asked, frame, *built);
+  if (!built.measured.within && method != PatchMethod::Plate && !controls.open)
+    if (auto quad = chainedQuad(asked, frame))
+      built = std::move(*quad);
+  if (conformal && built.measured.within && !built.measured.unkept)
+    built = adjacent(asked, frame, built);
   return built;
 }
 
 //! The face measured again against the sides as they were given, before their quantised copies;
 //! where the generic projector reads them coarser than the tolerance, from a refined seed.
-void remeasureDelivered(std::optional<Built>& built, const Asked& input, const Asked& asked)
+void remeasureDelivered(Built& built, const Asked& input, const Asked& asked)
 {
   Asked delivered    = input;
   delivered.size     = asked.size;
-  const auto surface = BRep_Tool::Surface(built->face);
-  built->measured    = measureAll(surface, delivered);
-  if (!built->measured.within && !built->measured.unkept)
+  const auto surface = BRep_Tool::Surface(built.face);
+  built.measured     = measureAll(surface, delivered);
+  if (!built.measured.within && !built.measured.unkept)
   {
     // The generic projector's absolute resolution can exceed the requested
     // physical tolerance. Refine its UV seed without moving the already-fitted
@@ -335,11 +330,11 @@ void remeasureDelivered(std::optional<Built>& built, const Asked& input, const A
                      }
                      return Place{uv, false};
                    });
-      if (finite && refined.within && !refined.unkept && refined.excess < built->measured.excess
+      if (finite && refined.within && !refined.unkept && refined.excess < built.measured.excess
           && std::all_of(refined.values.begin(), refined.values.end(), [](double value) {
                return std::isfinite(value);
              }))
-        built->measured = refined;
+        built.measured = refined;
     }
     catch (const Standard_Failure&)
     {
@@ -349,38 +344,34 @@ void remeasureDelivered(std::optional<Built>& built, const Asked& input, const A
 }
 
 //! The face held to every check Patch makes, untrimmed where asked; fails with what it misses.
-Built checkedFill(std::optional<Built>& built,
-                  const Asked&          asked,
-                  const Asked&          input,
-                  const std::string&    eased,
-                  PatchMethod           method,
-                  const PatchControls&  controls)
+Built checkedFill(Built built, const Asked& asked, const Asked& input, const std::string& eased,
+                  PatchMethod method)
 {
-  measureSpatialBoundary(*built, input, true);
+  measureSpatialBoundary(built, input, true);
   // Where a corner was eased and nothing met, the corner is the reason.
-  if (!eased.empty() && (built->measured.unkept || !built->measured.within))
+  if (!eased.empty() && (built.measured.unkept || !built.measured.within))
     fail(op, unsupported_geometry, eased);
-  if (built->measured.unkept)
+  if (built.measured.unkept)
     fail(op,
          no_solution,
-         "the surface that meets the edges is not one to keep: " + built->measured.worst);
-  if (!built->measured.within)
+         "the surface that meets the edges is not one to keep: " + built.measured.worst);
+  if (!built.measured.within)
   {
-    std::string reason = "no Patch candidate meets what was asked: " + built->measured.worst;
+    std::string reason = "no Patch candidate meets what was asked: " + built.measured.worst;
     if (const auto hint = guideEndHint(input, asked.size))
       reason += "; " + *hint;
     fail(op, no_solution, reason);
   }
-  if (!BRepCheck_Analyzer(built->face).IsValid())
+  if (!BRepCheck_Analyzer(built.face).IsValid())
     fail(op, no_solution, "the patch is not a valid face");
   // Within every limit along its edges is not yet a patch: see BRepPatchExt_Inside.hxx. Points
   // inside may ask for any bend, so with those only a fold is a fault. A plane, or the one surface
   // that four curves have between them with nothing fitted, bends as its edges make it: there only
   // a fold is a fault.
-  const bool fitted = built->construction >= 2;
-  if (const auto fault = insideFault(built->face,
+  const bool fitted = built.construction >= 2;
+  if (const auto fault = insideFault(built.face,
                                      fitted && asked.points.empty() ? rimBend(asked) : 0,
-                                     built->crossing))
+                                     built.crossing))
   {
     if (!eased.empty())
       fail(op, unsupported_geometry, eased);
@@ -388,30 +379,28 @@ Built checkedFill(std::optional<Built>& built,
   }
 
   if (method != PatchMethod::Plate)
-    verifySewn(*built, asked);
-  if (!controls.trim)
+    verifySewn(built, asked);
+  if (!asked.controls.trim)
   {
-    const auto surface = BRep_Tool::Surface(built->face);
+    const auto surface = BRep_Tool::Surface(built.face);
     if (occ::down_cast<Geom_BSplineSurface>(surface).IsNull())
       fail(op, unsupported_geometry, "Untrimmed output requires a bounded spline surface");
-    built->face = BRepBuilderAPI_MakeFace(surface, Precision::Confusion()).Face();
-    if (const auto fault = insideFault(built->face,
+    built.face = BRepBuilderAPI_MakeFace(surface, Precision::Confusion()).Face();
+    if (const auto fault = insideFault(built.face,
                                        fitted && asked.points.empty() ? rimBend(asked) : 0,
-                                       built->crossing))
+                                       built.crossing))
       fail(op, no_solution, "the untrimmed rectangle is not one to keep: " + *fault);
   }
-  if (!BRepCheck_Analyzer(built->face).IsValid())
+  if (!BRepCheck_Analyzer(built.face).IsValid())
     fail(op, no_solution, "the untrimmed result is not a valid face");
-  measureTrimmedInterior(*built, input);
-  return *built;
+  measureTrimmedInterior(built, input);
+  return built;
 }
 
 //! The face of the loop `asked` holds once its sides are in turn, held to every check Patch
 //! makes; fails with what it misses otherwise.
-Built fillFace(Asked asked, PatchMethod method, double flatness, const PatchControls& controls)
+Built fillFace(Asked asked, PatchMethod method)
 {
-  const bool gapped    = hasGaps(asked);
-  asked.controls       = controls;
   Asked input          = asked;
   bool  copyBudgetMiss = false;
   auto  placement =
@@ -441,47 +430,47 @@ Built fillFace(Asked asked, PatchMethod method, double flatness, const PatchCont
   // The delivered face is held to what the sides ask near their corners as well.
   for (size_t i = 0; i < input.sides.size(); ++i)
     std::copy_n(asked.sides[i].eases, 2, input.sides[i].eases);
-  std::optional<Built> built = constructFill(asked, frame, method, flatness, controls, gapped);
-  if (placement && built->measured.within && !built->measured.unkept)
+  Built built = constructFill(asked, frame, method);
+  if (placement && built.measured.within && !built.measured.unkept)
   {
-    built->face = TopoDS::Face(BRepBuilderAPI_Transform(built->face, *placement, true).Shape());
+    built.face = TopoDS::Face(BRepBuilderAPI_Transform(built.face, *placement, true).Shape());
     if (anchored)
-      built->face.Move(TopLoc_Location(anchor));
+      built.face.Move(TopLoc_Location(anchor));
     const double size = asked.size;
     asked             = input;
     asked.size        = size;
   }
-  if (canonical && built->measured.within && !built->measured.unkept)
+  if (canonical && built.measured.within && !built.measured.unkept)
     remeasureDelivered(built, input, asked);
-  return checkedFill(built, asked, input, eased, method, controls);
+  return checkedFill(std::move(built), asked, input, eased, method);
 }
 
 //! The face of the loop `asked` holds, held to every check Patch makes; fails with what it
 //! misses otherwise.
-Built patchFace(Asked asked, PatchMethod method, double flatness, PatchControls controls)
+Built patchFace(Asked asked, PatchMethod method)
 {
+  PatchControls& controls = asked.controls;
   orderBoundary(asked.sides, asked.limits.g0, controls.open && method != PatchMethod::Plate);
-  const bool gapped = hasGaps(asked);
-  // What `open` changes is for a boundary that does not close. One that does is the fill it
-  // always was, whoever asks for it.
-  controls.open = gapped;
+  controls.open = std::any_of(asked.sides.begin(), asked.sides.end(), [](const Side& side) {
+    return side.free;
+  });
   // An open boundary asked to be a quad, whose runs and gaps are four sides with corners, is the
   // untrimmed quad with the gaps' poles free (see foursided). Where that is not a face to keep,
   // it is filled as any open boundary is: every flow but Natural is then the refit over the
   // conformal chart.
-  if (gapped && controls.quad == PatchQuad::On && quadRuns(asked.sides, asked.limits.g1))
+  if (controls.open && controls.quad == PatchQuad::On && quadRuns(asked.sides, asked.limits.g1))
     try
     {
-      return fillFace(asked, method, flatness, controls);
+      return fillFace(asked, method);
     }
     catch (const Failure& failure)
     {
       if (failure.reason == "cancelled")
         throw;
     }
-  if (gapped)
+  if (controls.open)
     controls.quad = PatchQuad::Off;
-  return fillFace(asked, method, flatness, controls);
+  return fillFace(std::move(asked), method);
 }
 
 PatchResult patchAsAsked(OcctKernel&                  kernel,
@@ -529,7 +518,7 @@ PatchResult patchAsAsked(OcctKernel&                  kernel,
       fail(op, invalid_input, "points must be finite");
     asked.points.emplace_back(points[i], points[i + 1], points[i + 2]);
   }
-  Built       built = patchFace(asked, method, flatness, controls);
+  Built       built = patchFace(std::move(asked), method);
   PatchResult result;
   result.evolution.resultId = store(kernel, built.face);
   int degreeU = 0, degreeV = 0, polesU = 0, polesV = 0;
@@ -632,7 +621,7 @@ TopoDS_Face patchLoop(const std::vector<PatchSide>& sides, double tolerance, dou
   for (size_t i = 0; i < sides.size(); ++i)
     asked.sides.push_back(
       sideOf(sides[i].edge, sides[i].support, sides[i].order, static_cast<int>(i)));
-  return patchFace(asked, PatchMethod::Auto, -1, PatchControls{}).face;
+  return patchFace(std::move(asked), PatchMethod::Auto).face;
 }
 
 } // namespace BRepExt

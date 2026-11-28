@@ -576,11 +576,10 @@ std::optional<Built> PlaneFill::unguidedBase() const
   {
     Asked unguided = asked;
     unguided.guides.clear();
-    const bool           gapped    = hasGaps(asked);
-    std::optional<Built> candidate = gapped ? std::nullopt : spherical(unguided, flat);
-    if (!candidate && !gapped)
+    std::optional<Built> candidate = asked.controls.open ? std::nullopt : spherical(unguided, flat);
+    if (!candidate && !asked.controls.open)
       candidate = ruledRound(unguided, flat);
-    if (!candidate && !gapped && unguided.points.empty()
+    if (!candidate && !asked.controls.open && unguided.points.empty()
         && squarish(unguided.sides, asked.limits.g1))
       candidate = foursided(unguided, flat);
     Built base = candidate && candidate->measured.within ? *candidate : overPlane(unguided, flat);
@@ -937,7 +936,7 @@ std::vector<Target> PlaneFill::targetsOf(const SplineNet&         net,
         const Side& near = asked.sides[other % asked.sides.size()];
         return near.free || near.support.IsSame(side.support);
       };
-      const bool lone       = index && hasGaps(asked);
+      const bool lone       = index && asked.controls.open;
       const bool quietStart = lone && quiet(*index + asked.sides.size() - 1),
                  quietEnd   = lone && quiet(*index + 1);
       auto place            = [&](double f, double share, bool end, bool watch = false) {
@@ -1246,7 +1245,7 @@ Built PlaneFill::trimmedFill(const occ::handle<Geom_BSplineSurface>& surface, co
                                          asked.sides[i].from,
                                          asked.sides[i].to,
                                          asked.sides[i].originalReversed});
-  for (size_t i = 0; hasGaps(asked) && i < rims.size(); ++i)
+  for (size_t i = 0; asked.controls.open && i < rims.size(); ++i)
     built.gaps.push_back(asked.sides[i].free ? rims[i].onSurface : occ::handle<Geom2d_Curve>());
   // The actual trim must meet the original spatial edge too. Let the existing finite
   // ladder react to a missed trace instead of accepting a coarse preimage and refusing

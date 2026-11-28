@@ -504,7 +504,7 @@ void ChartFill::placeSides(std::vector<Target>& targets, double smallest) const
       const Side& near = asked.sides[other % asked.sides.size()];
       return near.free || near.support.IsSame(side.support);
     };
-    const bool lone       = hasGaps(asked);
+    const bool lone       = asked.controls.open;
     const bool quietStart = lone && quiet(s + asked.sides.size() - 1),
                quietEnd   = lone && quiet(s + 1);
     auto add              = [&](double f, bool end, bool watch) {

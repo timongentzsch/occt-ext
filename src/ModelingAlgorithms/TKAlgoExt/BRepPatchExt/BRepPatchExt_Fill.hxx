@@ -350,8 +350,6 @@ struct Asked
   }
 };
 
-bool hasGaps(const Asked& asked);
-
 //! Work on a private, consistently directed spline rim in its intrinsic frame. Equivalent
 //! pole reversal and rigid placement must be removed before sampling and net decisions,
 //! rather than rounding only the eventual linear system. Original curves are measured later.
