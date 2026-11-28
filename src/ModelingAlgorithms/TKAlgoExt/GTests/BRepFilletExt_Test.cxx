@@ -1,9 +1,6 @@
 // Copyright (c) 2026 Timon Gentzsch
 // SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
 
-// Chamfers and variable-radius fillets of BRepFilletExt on a straight box edge, where the removed
-// material is a prism and has a closed form: its cross-section area times the edge length L.
-
 #include "BRepExtTest_Support.hxx"
 
 #include <BRepAlgoExt_FaceBlend.hxx>

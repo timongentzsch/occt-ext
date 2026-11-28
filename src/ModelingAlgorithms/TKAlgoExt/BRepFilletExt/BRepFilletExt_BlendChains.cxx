@@ -40,9 +40,8 @@ struct Face
   std::vector<int>  springs;
 };
 
-// Circular sections may be delivered as approximated splines. Conic and G2 sections
-// retain their quadratic or quintic basis; G2 is not mathematically a conic.
-// A quintic may match nonzero support curvature, as on a spherical rim.
+// Approximated circular sections need a geometric test. Single-span conics and G2 quintics
+// can also be recognized by degree when their contact conditions hold.
 bool section(Handle(Geom_Curve) curve, double first, double last, double tolerance, bool g2)
 {
   if (!std::isfinite(first) || !std::isfinite(last) || last <= first)
@@ -117,6 +116,7 @@ Contact contact(const TopoDS_Edge& edge,
     gp_Pnt p;
     gp_Vec along;
     curve.D1(t, p, along);
+    // A G2 strip on a spherical rim must match the support's nonzero transverse curvature.
     const auto difference = bendDifference(one, other, along);
     g2 &= difference.first <= 1e-5 || difference.second <= 1e-3;
   }
@@ -177,8 +177,8 @@ std::vector<double> blendTopology(OcctKernel& kernel, uint32_t id, double tolera
       entry.sides.push_back(
         {neighbour, axis, axis == 0 ? mid.X() : mid.Y(), joint.tangent, joint.g2});
     }
-    // Two opposed longitudinal boundaries leave the two supports tangentially.
-    // The remaining boundaries are the strip's cross edges, even when sharp.
+    // On a rounded box the two tangent rails border supports and the strip ends meet
+    // three-way corners. A strip's cross edges can also be sharp.
     if (surface.GetType() == GeomAbs_Sphere)
       continue;
     double shortest = std::numeric_limits<double>::infinity();

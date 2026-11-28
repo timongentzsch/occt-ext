@@ -1,12 +1,7 @@
 // Copyright (c) 2026 Timon Gentzsch
 // SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
 
-// filletVariable: fillets whose radius follows a law along the edge.
-//
-// BRepFilletAPI_MakeFillet::SetRadius(UandR, contour, edge) interpolates the radius through
-// (parameter, radius) points along one edge of a contour, the chain of tangent edges OCCT
-// fillets as one. One maker takes all edges, so fillets that meet at a vertex get their corner
-// built together.
+// One maker builds the selected contours together so fillets sharing a vertex share a corner.
 
 #include <BRepToolsExt_History.hxx>
 #include <BRepToolsExt_GeomUtil.hxx>

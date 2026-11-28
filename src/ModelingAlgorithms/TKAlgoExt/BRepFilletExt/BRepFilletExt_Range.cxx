@@ -256,17 +256,9 @@ static std::optional<double> crossingOf(const Adaptor3d_Curve& curve,
   return 0.5 * (lo + hi);
 }
 
-//! The premise of the direct limited application, with what it is built from:
-//! - the blend is this module's own, of one edge with two distinct faces, each changed into one
-//!   face, and the blend made one new face (the sheet) meeting each image in one edge (contact);
-//! - both limits lie strictly inside the edge;
-//! - every edge the blend changed or made other than the contacts lies strictly outside the
-//!   slab between the limits, and each contact enters and leaves the slab once, through the two
-//!   limits, inside its parameter range.
-//! Then within the slab the change is the strip of each face between the edge and its contact
-//! and the sheet between the contacts, and each limit meets it in three curves: across each
-//! face from the edge to the contact and across the sheet between the contacts. Sampled as the
-//! range's own checks are; not an interval certificate.
+//! A single sheet joins two support images along one contact each. Both limits must be
+//! interior, each contact must cross them once, and all other changed edges must stay
+//! outside the slab. Sampling these conditions identifies a section of three curves.
 static bool directPremise(const TopoDS_Shape&      shape,
                           const blending::Blended& made,
                           const TopoDS_Edge&       edge,
@@ -1004,7 +996,6 @@ static EvolutionData withinRange(OcctKernel&                     kernel,
                      BRepExt::tolerance::length))
         fail(op, unsupported_geometry, "tangent continuation re-enters the limited interval");
   }
-  // Where the premise holds, build the limited application directly.
   if (provenance)
   {
     DirectPlan plan;

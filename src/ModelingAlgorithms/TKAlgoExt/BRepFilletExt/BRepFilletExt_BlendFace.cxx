@@ -1,29 +1,11 @@
 // Copyright (c) 2026 Timon Gentzsch
 // SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
 
-#include <GeomAlgoExt_ModelTolerance.hxx>
-// The blend of the whole outline of a flat face against walls that stand square on it. See
-// BRepFilletExt_BlendFace.cxx for the surface that is built.
-//
-// How:
-//
-//   1. The body is cut off (a convex outline) or filled up (a concave one, a pocket's floor)
-//      at the blend's distance from the face, by the Boolean on cells. What that leaves in
-//      place of the face, "the foot", has the outline where the blend leaves the walls.
-//   2. In the foot's plane, for each place of the outline: how far along its inward normal it
-//      is still the nearest place of the outline ("its reach"), and which other place stops it.
-//      A reach of the whole distance ends on the face's own plane; a shorter one ends in a
-//      crease, over the outline's medial axis. Where what stops a place changes, the crease
-//      forks or meets the plane: those places are found by bisection.
-//   3. Over each edge of the outline one face of the blend: a cylinder or a plane over a
-//      straight edge, a spline surface over any other; bounded by the edge, the sections at
-//      its two ends, and the creases and the pieces of the face's plane along its top. A
-//      crease is one edge between the two faces that meet in it (the same face twice where an
-//      edge's own bend closes it).
-//   4. What is left of the face: flat faces inside the pieces of the outline moved in.
-//   5. The foot is taken out of the cut body and these faces are put in its place. No Boolean
-//      has part in that: every edge is shared as it was built.
+// The foot is the planar section one blend distance down the walls. Where its boundary
+// can be offset inward by the full setback, the blend reaches the cap. Elsewhere blend
+// faces share a crease above the medial axis.
 
+#include <GeomAlgoExt_ModelTolerance.hxx>
 #include <BRepAlgoExt_FaceBlend.hxx>
 #include <BRepFilletExt_BlendChecks.hxx>
 
@@ -109,26 +91,20 @@ double held(const TopoDS_Shape& shape, bool bracket = false)
   return std::abs(total);
 }
 
-// ---- Tolerances and sizes, by name ---------------------------------------------------------
-
-//! The degree of the spline surfaces along the outline; each span is fitted by itself.
+//! Degree of each fitted span along the outline.
 constexpr int kDegree = 9;
 //! A span of a spline surface is halved until it is this near the outline and the outline moved in.
 constexpr double kFit = 2e-10;
 //! Places along each edge at which its reach is first looked at.
 constexpr int kScan = 96;
-//! A crease is refined until it is this near the true crease between its points.
+//! Target gap between a crease and its supporting surfaces at sample midpoints.
 constexpr double kCrease = 5e-8;
 //! Two places of the outline nearer than this share of the spacing of its polyline are not
 //! asked which stops which; and nothing is looked for within five times that of an end of an
 //! edge, where the edge that goes on is as near.
 constexpr double kNear = 1e-2;
 
-// Walls stand square on the face within tolerance::angle (radians): the blend is tangent to
-// them within it.
-
-//! What stops a place of the outline: nothing before the blend's whole distance (`by` -1), or
-//! the place `t` of the edge `by` (the edge itself at its own place: its own bend).
+//! Nearest competing boundary point. A negative edge index means the reach covers the setback.
 struct Hit
 {
   double d  = 0;
@@ -180,6 +156,7 @@ struct Element
     return f;
   }
 
+  // Equal curvature keeps the lower bracket, giving a flat span a stable endpoint.
   double peakBendParameter(double lo, double hi, int steps) const
   {
     for (int i = 0; i < steps; ++i)
@@ -240,7 +217,6 @@ struct Blend
   std::vector<Element> elements;
   double               scale = 1;
 
-  // ---- The section ----
   //! How far from the face's plane the blend is, over a place `d` from the outline.
   double height(double d) const
   {
@@ -284,7 +260,6 @@ struct Blend
     return gp_Pnt2d(e.flipped ? M_PI / 2 - angle(d) : angle(d), t);
   }
 
-  // ---- Reach ----
   //! How far along its normal the place `f` gets before the place `x` of `o` is as near.
   double stopped(const Frame& f, const Element& o, double x) const
   {
@@ -297,12 +272,8 @@ struct Blend
     return acrossIt > 1e-14 * scale ? to.SquareMagnitude() / (2 * acrossIt) : HUGE_VAL;
   }
 
-  //! The place of `other` that stops the place `f` (of the edge `own` at `t`) first, near a
-  //! guess, and how far out. It is where `stopped` is least: looked for as that, which holds
-  //! where the two places run together and the equations of the meeting normals do not, and
-  //! then made exact by those equations where they hold. A place does not stop itself: where
-  //! the least is at the place itself, it is the edge's own bend that stops it, and this
-  //! says no.
+  //! Minimize the stopping distance first because the meeting-normal equations are singular
+  //! at coincident points. Refine distinct contacts using their normals.
   bool partner(const Frame& f, int own, double t, int other, double& tp, double& d) const
   {
     const Element& o     = elements[other];
@@ -560,7 +531,6 @@ struct Maker : Blend
     fail(op, no_solution, why, {at});
   }
 
-  // ---- Step 2: the outline ----
   void addElements(const TopoDS_Face& face)
   {
     std::vector<std::pair<int, int>> loops; // first element and count of each wire
@@ -633,7 +603,6 @@ struct Maker : Blend
     }
   }
 
-  // ---- Step 2: the reach along every edge ----
   Hit atEnd(int own, bool last) const
   {
     const Element& e = elements[own];
@@ -785,7 +754,6 @@ struct Maker : Blend
         if (event.leaf || !alike(own, event.t, event.left, event.t, event.right))
           events.push_back(event);
     }
-    // The pieces between the events.
     // Where a crease comes up to the face's plane, the outline moved in crosses itself:
     // that place exactly, by Newton's method from where bisection left it.
     for (auto& event : events)
@@ -967,7 +935,6 @@ struct Maker : Blend
       refuse("an edge of the outline has no face in the blend", e.edge);
   }
 
-  // ---- Step 3: the surfaces ----
   void surfaceOf(Element& e)
   {
     const gp_Vec2d moveIn = e.frame((e.a + e.b) / 2).n;
@@ -1094,7 +1061,6 @@ struct Maker : Blend
     e.movedInSpace = Handle(Geom_BSplineSurface)::DownCast(e.surface)->VIso(1);
   }
 
-  // ---- Step 3: edges ----
   //! An edge on `curve` between two corners, whose tolerances are raised to cover how far
   //! the curve's ends are from them: a corner is found from two sides, a little apart.
   TopoDS_Edge joined(const Handle(Geom_Curve)& curve,
@@ -1272,11 +1238,8 @@ struct Maker : Blend
     const Element& e = elements[own];
     const Element& o = elements[piece.with];
 
-    // A crease leaves a wall along the section there, and ends where an edge's own bend
-    // closes its face in a point where the face has no width: its curve in a face has no
-    // speed at the one, the crease itself none at the other, by the edge's parameter. So it
-    // is run by a length that counts both: how far it goes in space and how far its two
-    // places on the outline go.
+    // A p-curve can stall at the wall and the spatial curve can stall at a cusp.
+    // Adding travel on both outlines to the spatial arc length keeps a common parameter.
     struct Place
     {
       double t, with, d;
@@ -1393,7 +1356,6 @@ struct Maker : Blend
                        run,
                        piece.with == own && piece.withFrom == piece.from,
                        piece.with == own && piece.withTo == piece.to);
-      // Near enough to both faces between its points?
       double worst = 0;
       for (int k = 0; k < count; ++k)
       {
@@ -1421,11 +1383,7 @@ struct Maker : Blend
     return creases.emplace(key, shared).first->second;
   }
 
-  //! The faces of the blend over one edge of the outline: one, or where the edge's own bend
-  //! closes its face in a crease, one to each side of every such crease. A face cannot have
-  //! one edge twice running there and back from a corner that nothing else comes to, so the
-  //! face is divided from the end of the crease down to the corner at the edge's start; the
-  //! pieces lie in one surface and are smooth across the cut.
+  //! Split at each self-crease tip so its two uses bound separate faces on the same surface.
   std::vector<TopoDS_Face> facesOf(int own)
   {
     Element&            e     = elements[own];
@@ -2052,7 +2010,6 @@ BooleanResult faceBlend(const char*                      op,
   ShapeSet asked;
   for (const auto& edge : edges)
     asked.Add(edge);
-  // The flat face whose outline these edges are, all of them.
   TopoDS_Face top;
   for (TopExp_Explorer it(shape, TopAbs_FACE); it.More() && top.IsNull(); it.Next())
   {
@@ -2071,7 +2028,7 @@ BooleanResult faceBlend(const char*                      op,
     fail(op, unsupported_geometry, "the edges are not the whole outline of one flat face");
   const gp_Pln plane = BRepAdaptor_Surface(top).Plane();
   const gp_Vec outward(orientedPlaneNormal(plane, top.Orientation()));
-  // Which way the walls go from the face: into the body at a convex outline.
+  // A convex outline has walls running into the body.
   Adjacency facesOfEdge;
   TopExp::MapShapesAndAncestors(shape, TopAbs_EDGE, TopAbs_FACE, facesOfEdge);
   double side = 0;
@@ -2118,7 +2075,6 @@ BooleanResult faceBlend(const char*                      op,
   // Two corners of the blend nearer than this (a share of the blend's size) are one.
   maker.corners.near = BRepExt::tolerance::sewing * std::max(1.0, distance);
 
-  // Step 1: the body cut off or filled up at the distance.
   const double   area = faceMeasure(top, true, gp_Pnt(), nullptr), before = held(shape);
   const gp_Pnt   footAt = plane.Location().Translated(maker.w * distance);
   BooleanRequest request;
@@ -2187,7 +2143,6 @@ BooleanResult faceBlend(const char*                      op,
     own->D1(0, 0, origin, maker.X, maker.Y);
   }
 
-  // Steps 2 to 4.
   maker.addElements(foot);
   maker.chains.resize(maker.elements.size());
   for (auto& e : maker.elements)
@@ -2261,7 +2216,6 @@ BooleanResult faceBlend(const char*                      op,
     for (TopExp_Explorer it(face, TopAbs_EDGE); it.More(); it.Next())
       maker.fitVertices(TopoDS::Edge(it.Current()));
 
-  // Step 5: the foot out, the blend in.
   BRep_Builder builder;
   TopoDS_Shell shell;
   builder.MakeShell(shell);

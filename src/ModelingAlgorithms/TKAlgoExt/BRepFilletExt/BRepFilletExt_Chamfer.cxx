@@ -91,8 +91,8 @@ EvolutionData isolatedChamfer(OcctKernel&             kernel,
   const auto [da, db, reentrant] = planarSection(a, b, edge, curve.Line().Direction());
   if (angle > 0)
   {
-    // In a section normal to the edge, the third angle of the setback
-    // triangle is pi - theta - angle. The sine rule locates its other contact.
+    // In the normal section the sine rule gives d2/sin(angle) = d1/sin(pi - theta - angle).
+    // For a square wedge this reduces to d2 = d1*tan(angle).
     const double theta = da.Angle(db);
     if (theta + angle >= M_PI - Precision::Angular())
       fail(op, no_solution, "the chamfer line does not meet its second support");
