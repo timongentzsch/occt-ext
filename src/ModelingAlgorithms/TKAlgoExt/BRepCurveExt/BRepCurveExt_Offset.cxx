@@ -1005,7 +1005,6 @@ EvolutionData offsetRegion(OcctKernel& kernel,
       if (k != i)
         clear = leastGap(holePolys[i], holePolys[k]) > apart && !inside(holes[i], holes[k]);
   }
-  GProp_GProps before, after;
   TopoDS_Shape result;
   BRep_Builder builder;
   if (clear)
@@ -1047,31 +1046,27 @@ EvolutionData offsetRegion(OcctKernel& kernel,
         builder.Add(parts, face);
       result = parts;
     }
-    // What the cut leaves is no more than the outer loops go round and no less than that
-    // without all that the holes' loops go round.
+  }
+  const auto area = [](const TopoDS_Shape& shape) {
+    GProp_GProps props;
+    BRepGProp::SurfaceProperties(shape, props);
+    return props.Mass();
+  };
+  const double after = area(result);
+  if (!clear)
+  {
+    // The cut lies within the outer disks and loses at most the sum of the holes' areas.
     double most = 0;
     for (const auto& face : outers)
-    {
-      GProp_GProps area;
-      BRepGProp::SurfaceProperties(face, area);
-      most += area.Mass();
-    }
+      most += area(face);
     double least = most;
     for (const auto& hole : holes)
-    {
-      GProp_GProps area;
-      BRepGProp::SurfaceProperties(hole, area);
-      least -= area.Mass();
-    }
-    BRepGProp::SurfaceProperties(result, after);
+      least -= area(hole);
     const double slack = 1e-9 * workSize * workSize;
-    if (after.Mass() > most + slack || after.Mass() < least - slack)
+    if (after > most + slack || after < least - slack)
       fail(op, no_solution, "the region's boundaries run into each other and could not be cut");
   }
-  BRepGProp::SurfaceProperties(input, before);
-  after = GProp_GProps();
-  BRepGProp::SurfaceProperties(result, after);
-  if (after.Mass() <= 0 || (after.Mass() - before.Mass()) * distance <= 0)
+  if (after <= 0 || (after - area(input)) * distance <= 0)
     fail(op, no_solution, "the offset region does not grow or shrink as asked");
   result = BRepBuilderAPI_Transform(result, back, true).Shape();
   if (!BRepCheck_Analyzer(result).IsValid())
