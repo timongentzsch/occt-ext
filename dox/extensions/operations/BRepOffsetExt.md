@@ -45,9 +45,20 @@ Sheet thickening accepts an arc join or an intersection join through `thickenWit
 The original `thicken` entry point keeps the arc join. Both operate on the connected
 sheet. On a 10 mm open cube a 1 mm outward wall occupies 564.926248 mm³ with arcs and
 584 mm³ with intersecting walls. The inward wall occupies 424 mm³ for either choice.
-Before publishing a sheet result, the operation checks validity and that every face
-belongs to a solid. If a cylindrical sheet reaches its axis, its original circular rims
-identify the failure. Both checks run directly on the input and result topology.
+Before returning a sheet result the operation checks validity and face ownership.
+The input sweep must also stay on the physical side of its axis. Cylinders, cones,
+spheres and ring tori use their stored radii, face orientation and frame handedness.
+A cylinder reports its original circular rims at collapse. Other surfaces report the
+original face.
+
+For a general revolved meridian with radius `r(v)` and axial position `z(v)`,
+the radial component of the oriented unit normal is `z'(v) / |C'(v)|`. The
+parallel reaches the axis if its signed displacement consumes the radius. On each
+trimmed C1 interval, OCCT finds stationary distances of the meridian and its
+parallel curves to the axis. Each candidate is evaluated on the original meridian.
+This also checks the inner branches of horn and spindle tori. The extrema search
+is numerical. At a stationary point the radial shrink and radius are compared within
+the package's coordinate-rounding allowance.
 
 A solid offset first classifies the faces the distance would shrink to nothing, removes them from a working copy by
 extending their neighbours (`BRepAlgoAPI_Defeaturing`) and offsets that copy; a face too tightly bent in part is

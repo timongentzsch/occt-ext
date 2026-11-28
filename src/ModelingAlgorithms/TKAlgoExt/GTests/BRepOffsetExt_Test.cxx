@@ -23,6 +23,7 @@
 #include <BRepPrimAPI_MakeSphere.hxx>
 #include <BRepPrimAPI_MakeRevol.hxx>
 #include <Geom_BezierCurve.hxx>
+#include <Geom_SurfaceOfRevolution.hxx>
 #include <BRepGProp.hxx>
 #include <GProp_GProps.hxx>
 #include <BRepOffsetExt_Focal.hxx>
@@ -591,6 +592,122 @@ TEST(BRepOffsetExt, ThickenNamesTheOriginalCylinderRimsAtAndBeyondTheAxis)
           EXPECT_TRUE(rims.Contains(rim));
       }
     }
+  }
+}
+
+namespace
+{
+void expectFold(const TopoDS_Face& face, double distance)
+{
+  try
+  {
+    BRepExt::thicken(session(), keep(face), distance, 1e-7, {}, BRepExt::failureHashBound);
+    FAIL() << "expected a folded normal sweep at " << distance;
+  }
+  catch (const BRepExt::Failure& failure)
+  {
+    EXPECT_EQ(failure.reason, BRepExt::no_solution);
+    EXPECT_EQ(failure.kind, BRepExt::FailureKind::Curvature);
+    ASSERT_EQ(failure.shapes.size(), 1u);
+    EXPECT_TRUE(failure.shapes.front().IsSame(face));
+  }
+}
+
+void expectSolidWall(const TopoDS_Face& face, double distance)
+{
+  const auto result = BRepExt::thicken(session(), keep(face), distance, 1e-7,
+                                       {}, BRepExt::failureHashBound);
+  const auto& wall = BRepExt::get(session(), result.resultId);
+  EXPECT_TRUE(BRepCheck_Analyzer(wall).IsValid());
+  EXPECT_GT(volume(wall), 0);
+}
+} // namespace
+
+TEST(BRepOffsetExt, ThickenStopsAtTheFirstParallelOfATrimmedCone)
+{
+  const double angle = std::atan(0.75);
+  for (bool indirect : {false, true})
+  {
+    gp_Ax3 frame(gp::XOY());
+    if (indirect)
+      frame.YReverse();
+    const Handle(Geom_Surface) cone = new Geom_ConicalSurface(frame, angle, 2);
+    const auto face = BRepBuilderAPI_MakeFace(cone, 0.25, 1.35, 0, 5, 1e-7).Face();
+    const double towardAxis = indirect ? 1 : -1;
+    const double limit = 2 / std::cos(angle);
+    expectFold(face, towardAxis * limit);
+    expectFold(TopoDS::Face(face.Reversed()), -towardAxis * 1.1 * limit);
+    expectSolidWall(face, towardAxis * 0.75);
+  }
+}
+
+TEST(BRepOffsetExt, ThickenStopsAtTheCentreOfASphericalPatch)
+{
+  const gp_Ax3 frame(gp_Ax2(gp_Pnt(11, -4, 9), gp_Dir(1, 2, 3)));
+  const Handle(Geom_Surface) sphere = new Geom_SphericalSurface(frame, 5);
+  const auto face = BRepBuilderAPI_MakeFace(sphere, 0.25, 1.35, -0.6, 0.8, 1e-7).Face();
+  expectFold(face, -5);
+  expectFold(TopoDS::Face(face.Reversed()), 5.1);
+  expectSolidWall(face, -1);
+  expectSolidWall(face, 1);
+}
+
+TEST(BRepOffsetExt, ThickenUsesBothPrincipalRadiiOfAToroidalPatch)
+{
+  const Handle(Geom_Surface) torus = new Geom_ToroidalSurface(gp::XOY(), 9, 3);
+  const auto inner = BRepBuilderAPI_MakeFace(torus, 0.25, 1.35, 2.4, 3.8, 1e-7).Face();
+  const auto outer = BRepBuilderAPI_MakeFace(torus, 0.25, 1.35, -0.4, 0.6, 1e-7).Face();
+  expectFold(inner, 6);
+  expectFold(TopoDS::Face(inner.Reversed()), -6.1);
+  expectFold(outer, -3);
+  expectSolidWall(outer, 6.1);
+}
+
+TEST(BRepOffsetExt, ThickenChecksHornAndSpindleTorusPatchesOnBothAxisBranches)
+{
+  const double minor = 3;
+  for (double major : {2., 3.})
+  {
+    const Handle(Geom_Surface) torus = new Geom_ToroidalSurface(gp::XOY(), major, minor);
+    const double v0 = M_PI - 0.3, v1 = M_PI - 0.1;
+    const auto face = BRepBuilderAPI_MakeFace(torus, 0.2, 1.3, v0, v1, 1e-7).Face();
+    const auto reach = [&](double v) {
+      return std::abs(major + minor * std::cos(v)) / std::abs(std::cos(v));
+    };
+    const double limit = std::min(reach(v0), reach(v1));
+    expectFold(face, 1.01 * limit);
+    expectFold(TopoDS::Face(face.Reversed()), -1.01 * limit);
+  }
+}
+
+TEST(BRepOffsetExt, ThickenFindsTheAxisCrossingOfARevolvedBezierMeridian)
+{
+  for (double middle : {2.0, 1.7})
+  {
+    NCollection_Array1<gp_Pnt> poles(1, 3);
+    poles(1) = gp_Pnt(8, 0, -4);
+    poles(2) = gp_Pnt(middle, 0, 0);
+    poles(3) = gp_Pnt(9, 0, 4);
+    const Handle(Geom_BezierCurve) curve = new Geom_BezierCurve(poles);
+    const Handle(Geom_Surface) surface = new Geom_SurfaceOfRevolution(curve, gp::OZ());
+    auto face = BRepBuilderAPI_MakeFace(surface, 0.25, 1.35, 0, 1, 1e-7).Face();
+    if (middle < 2)
+    {
+      gp_Trsf pose;
+      pose.SetRotation(gp_Ax1(gp::Origin(), gp_Dir(1, 2, -3)), 0.65);
+      pose.SetTranslationPart(gp_Vec(12, -8, 5));
+      face = TopoDS::Face(face.Moved(TopLoc_Location(pose)));
+    }
+    ASSERT_EQ(BRepAdaptor_Surface(face).GetType(), GeomAbs_SurfaceOfRevolution);
+    // The radial derivative of this quadratic vanishes away from the midpoint.
+    const double v = (8 - middle) / (17 - 2 * middle);
+    const double radius = curve->Value(v).X();
+    expectFold(face, -radius);
+    expectFold(face, -1.001 * radius);
+    expectFold(TopoDS::Face(face.Reversed()), 1.001 * radius);
+    expectSolidWall(face, -0.75);
+    const auto cropped = BRepBuilderAPI_MakeFace(surface, 0.25, 1.35, 0.8, 1, 1e-7).Face();
+    expectSolidWall(cropped, -1.001 * radius);
   }
 }
 

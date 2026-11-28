@@ -156,7 +156,9 @@ OffsetFate classifyForOffset(const TopoDS_Shape& body, double distance)
     {
       const double radius = surface.GetType() == GeomAbs_Sphere ? surface.Sphere().Radius()
                                                                 : surface.Cylinder().Radius();
-      if (-along >= radius)
+      const bool direct = surface.GetType() == GeomAbs_Sphere ? surface.Sphere().Direct()
+                                                             : surface.Cylinder().Direct();
+      if ((direct ? -along : along) >= radius)
         fate.vanish.push_back(face);
       continue;
     }
@@ -167,7 +169,7 @@ OffsetFate classifyForOffset(const TopoDS_Shape& body, double distance)
       const double r1   = cone.RefRadius() + surface.LastVParameter() * std::sin(cone.SemiAngle());
       const double minimum = r0 * r1 <= 0 ? 0 : std::min(std::abs(r0), std::abs(r1));
       const double maximum = std::max(std::abs(r0), std::abs(r1));
-      const double reached = -along * std::cos(cone.SemiAngle());
+      const double reached = (cone.Direct() ? -along : along) * std::cos(cone.SemiAngle());
       if (reached >= maximum)
         fate.vanish.push_back(face);
       else if (reached >= minimum)
@@ -178,9 +180,10 @@ OffsetFate classifyForOffset(const TopoDS_Shape& body, double distance)
         && surface.Torus().MajorRadius() > surface.Torus().MinorRadius())
     {
       const double major = surface.Torus().MajorRadius(), minor = surface.Torus().MinorRadius();
-      if (-along >= minor)
+      const double radial = surface.Torus().Direct() ? along : -along;
+      if (-radial >= minor)
         fate.vanish.push_back(face);
-      else if (along > 0)
+      else if (radial > 0)
       {
         const double v0 = surface.FirstVParameter(), v1 = surface.LastVParameter();
         double       low  = std::min(std::cos(v0), std::cos(v1));
@@ -198,7 +201,7 @@ OffsetFate classifyForOffset(const TopoDS_Shape& body, double distance)
           if (std::ceil((v0 - M_PI) / turn) <= std::floor((v1 - M_PI) / turn))
             low = -1;
         }
-        const double threshold = -major / (minor + along);
+        const double threshold = -major / (minor + radial);
         if (high <= threshold)
           fate.vanish.push_back(face);
         else if (low <= threshold)
