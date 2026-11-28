@@ -148,28 +148,18 @@ Patch patchOf(const Handle(Geom_BezierSurface)& bezier)
   return p;
 }
 
-// Re-indexed: u and v swapped, or one of them run backwards.
-Patch transposed(const Patch& a)
+Patch oriented(const Patch& a, bool transpose, bool flipS, bool flipT)
 {
-  Patch p{a.m, a.n, {}, {}};
+  if (!transpose && !flipS && !flipT)
+    return a;
+  Patch p{transpose ? a.m : a.n, transpose ? a.n : a.m, {}, {}};
   for (int i = 0; i <= p.n; ++i)
     for (int j = 0; j <= p.m; ++j)
     {
-      p.poles.push_back(a.pole(j, i));
-      p.weights.push_back(a.weight(j, i));
-    }
-  return p;
-}
-
-Patch flipped(const Patch& a, bool alongU)
-{
-  Patch p{a.n, a.m, {}, {}};
-  for (int i = 0; i <= p.n; ++i)
-    for (int j = 0; j <= p.m; ++j)
-    {
-      const int ii = alongU ? a.n - i : i, jj = alongU ? j : a.m - j;
-      p.poles.push_back(a.pole(ii, jj));
-      p.weights.push_back(a.weight(ii, jj));
+      const int s = flipS ? p.n - i : i, t = flipT ? p.m - j : j;
+      const int u = transpose ? t : s, v = transpose ? s : t;
+      p.poles.push_back(a.pole(u, v));
+      p.weights.push_back(a.weight(u, v));
     }
   return p;
 }
@@ -786,8 +776,7 @@ double height(const Chart& chart, int c, int r)
 // row or column is, as its own parameter runs across it.
 void refine(Chart& chart, bool alongS, const std::vector<char>& marked)
 {
-  Chart out = chart;
-  out.cells.clear();
+  Chart out{chart.columns, chart.rows, chart.wrapS, chart.wrapT, chart.split, {}};
   if (alongS)
   {
     out.columns = 0;
@@ -931,10 +920,18 @@ BlockBound block(const Chart& chart, int c, int r, long& work)
   return out;
 }
 
-//! Once every block holds: the chart's cells that are no block's neighbours (`far`) apart,
-//! those whose boxes come within the gap proven by their patches.
-template <class Far>
-bool farCellsApart(Chart& chart, Far far, double gap, double finest, long& work)
+bool neighbours(const Chart& chart, int p, int q)
+{
+  const int  cp = p / chart.rows, rp = p % chart.rows, cq = q / chart.rows, rq = q % chart.rows;
+  const auto near = [](int a, int b, int count, bool wrap) {
+    const int d = std::abs(a - b);
+    return d <= 1 || (wrap && count - d <= 1);
+  };
+  return near(cp, cq, chart.columns, chart.wrapS) && near(rp, rq, chart.rows, chart.wrapT);
+}
+
+//! Check non-neighbouring cells, across the two faces for a glued chart.
+bool farCellsApart(const Chart& chart, double gap, double finest, long& work)
 {
   // Pairs whose boxes come within the gap, swept along x.
   const int        count = int(chart.cells.size());
@@ -954,7 +951,9 @@ bool farCellsApart(Chart& chart, Far far, double gap, double finest, long& work)
       const int p = std::min(order[a], order[b]), q = std::max(order[a], order[b]);
       if (--work < 0)
         return false;
-      if (!far(chart, p, q) || boxes[p].apart(boxes[q], gap))
+      const bool sameSide = chart.split >= 0
+                            && (p / chart.rows < chart.split) == (q / chart.rows < chart.split);
+      if (sameSide || neighbours(chart, p, q) || boxes[p].apart(boxes[q], gap))
         continue;
       if (!apart(chart.cells[p].patch, chart.cells[q].patch, gap, finest, work))
         return false;
@@ -962,19 +961,9 @@ bool farCellsApart(Chart& chart, Far far, double gap, double finest, long& work)
   return true;
 }
 
-// Proves the chart's blocks (those `wanted` picks) one to one, refining it as they ask, and
-// then its cells that are no block's neighbours apart. `nearGlue` bounds, for blocks across
-// the glue line, how far from it the two sides may come within `gap` of each other, `onGlue`
-// how far from it they may cross.
-template <class Wanted, class Far>
-bool proveChart(Chart& chart,
-                Wanted wanted,
-                Far    far,
-                double gap,
-                double finest,
-                double nearGlue,
-                double onGlue,
-                long&  work)
+// Prove injectivity on every block of a single face or just across the seam of two faces.
+// nearGlue limits approach within the tolerance band and onGlue limits actual crossings.
+bool proveChart(Chart& chart, double gap, double finest, double nearGlue, double onGlue, long& work)
 {
   // A chart of two faces asks only for blocks across its glue line: it halves columns there.
   const bool glueOnly = chart.split >= 0;
@@ -1001,28 +990,24 @@ bool proveChart(Chart& chart,
   // glue block has no bound): where halving no longer brings it down, the faces meet too flat
   // for the bound, and the check decides.
   std::vector<double> over;
-  for (int round = 0; round <= CHART_ROUNDS; ++round)
+  for (int round = 0;; ++round)
   {
     // The rows and columns of every block that does not hold, each to halve the way it asks.
     std::vector<char> rows(chart.rows, 0), columns(chart.columns, 0);
     bool              again = false;
     double            worst = 0;
-    for (int c = 0; c < chart.columns; ++c)
+    const int first = glueOnly ? chart.split - 1 : 0, end = glueOnly ? chart.split : chart.columns;
+    for (int c = first; c < end; ++c)
       for (int r = 0; r < chart.rows; ++r)
       {
-        if (!wanted(chart, c, r))
-          continue;
         const auto id = key(c, r);
         if (held.count(id))
           continue;
         const auto bound = block(chart, c, r, work);
         if (work < 0)
           return false;
-        bool       holds = bound.proven;
-        const bool glue =
-          chart.split >= 0
-          && (chart.column(c + 1) == chart.split || (chart.wrapS && chart.column(c + 1) == 0));
-        if (holds && glue)
+        bool holds = bound.proven;
+        if (holds && glueOnly)
         {
           // Points of the two sides within `gap` of each other are within r of each
           // other in the chart, so within r times the speed along s of the glue line.
@@ -1032,7 +1017,7 @@ bool proveChart(Chart& chart,
           holds              = reach <= nearGlue && cross <= onGlue;
           worst              = std::max({worst, reach / nearGlue, cross / onGlue});
         }
-        else if (glue)
+        else if (glueOnly)
         {
           // No bound at all yet: nothing to tell a stall by.
           worst = std::numeric_limits<double>::infinity();
@@ -1076,7 +1061,7 @@ bool proveChart(Chart& chart,
         }
       }
     if (!again)
-      return farCellsApart(chart, far, gap, finest, work);
+      return farCellsApart(chart, gap, finest, work);
     if (round == CHART_ROUNDS || chart.cells.size() * 2 > CHART_CELLS)
       return false;
     over.push_back(worst);
@@ -1097,17 +1082,6 @@ bool proveChart(Chart& chart,
     if (std::count(rows.begin(), rows.end(), 1))
       refine(chart, false, rows);
   }
-  return false;
-}
-
-bool neighbours(const Chart& chart, int p, int q)
-{
-  const int  cp = p / chart.rows, rp = p % chart.rows, cq = q / chart.rows, rq = q % chart.rows;
-  const auto near = [](int a, int b, int count, bool wrap) {
-    const int d = std::abs(a - b);
-    return d <= 1 || (wrap && count - d <= 1);
-  };
-  return near(cp, cq, chart.columns, chart.wrapS) && near(rp, rq, chart.rows, chart.wrapT);
 }
 
 // The face's patches as cells, transposed and flipped so that what is asked for is its s and
@@ -1122,14 +1096,7 @@ Chart cellsOf(const FaceData& f, bool transpose, bool flipS, bool flipT)
     {
       const int cc = flipS ? chart.columns - 1 - c : c, rr = flipT ? chart.rows - 1 - r : r;
       const int i = transpose ? rr : cc, j = transpose ? cc : rr;
-      auto      patch = f.patches[i * f.nv + j];
-      if (transpose)
-        patch = transposed(patch);
-      if (flipS)
-        patch = flipped(patch, true);
-      if (flipT)
-        patch = flipped(patch, false);
-      chart.cells.push_back({std::move(patch), {}});
+      chart.cells.push_back({oriented(f.patches[i * f.nv + j], transpose, flipS, flipT), {}});
     }
   return chart;
 }
@@ -1155,15 +1122,7 @@ bool selfClear(const FaceData& f, long& work)
   chart.wrapS      = seam(f, 0, 1);
   chart.wrapT      = seam(f, 2, 3);
   const double gap = gapOf(f, f);
-  return proveChart(
-    chart,
-    [](const Chart&, int, int) { return true; },
-    [](const Chart& chart, int p, int q) { return p != q && !neighbours(chart, p, q); },
-    gap,
-    finestOf(f, f, gap),
-    0,
-    0,
-    work);
+  return proveChart(chart, gap, finestOf(f, f, gap), 0, 0, work);
 }
 
 // Two spline faces put side by side across their one shared edge: the first face's side
@@ -1246,24 +1205,7 @@ bool besideClear(const FaceData& a, const FaceData& b, const TopoDS_Edge& edge, 
   chart.cells.insert(chart.cells.end(), right.cells.begin(), right.cells.end());
   const double gap = gapOf(a, b);
   // Only blocks across the glue line and pairs of the two faces: each face's own are its own.
-  return proveChart(
-    chart,
-    [](const Chart& chart, int c, int) { return chart.column(c + 1) == chart.split; },
-    [](const Chart& chart, int p, int q) {
-      const bool first = p / chart.rows < chart.split, second = q / chart.rows < chart.split;
-      if (first == second)
-        return false;
-      const int  cp = p / chart.rows, cq = q / chart.rows, rp = p % chart.rows, rq = q % chart.rows;
-      const int  d = std::abs(rp - rq);
-      const bool beside =
-        std::abs(cp - cq) == 1 && (d <= 1 || (chart.wrapT && chart.rows - d <= 1));
-      return !beside;
-    },
-    gap,
-    finestOf(a, b, gap),
-    NEAR_EDGE * gap,
-    edgeTube(edge),
-    work);
+  return proveChart(chart, gap, finestOf(a, b, gap), NEAR_EDGE * gap, edgeTube(edge), work);
 }
 
 //! The sides of the face `f` that are edges shared with the plane, as bits of `sides`; false
@@ -1304,7 +1246,7 @@ bool sharedSides(const FaceData& f, const ShapeSet& shared, unsigned& sides)
 // from each shared edge and is clear of the plane, or of the planar face's box, elsewhere.
 bool planeClear(const FaceData& plane, const FaceData& f, const ShapeSet& shared, long& work)
 {
-  if (plane.kind != FaceData::Plane || f.kind != FaceData::Spline || !f.rectangle)
+  if (f.kind != FaceData::Spline || !f.rectangle)
     return false;
   // As for its own check: a rational face of few patches costs the check less than a proof.
   if (f.patches.size() < SELF_PATCHES && std::any_of(f.patches.begin(), f.patches.end(), rational))
@@ -1368,9 +1310,7 @@ bool planeClear(const FaceData& plane, const FaceData& f, const ShapeSet& shared
     {
       // Turned so that the shared side is t = 0.
       const int side = job.touching == 1 ? 0 : job.touching == 2 ? 1 : job.touching == 4 ? 2 : 3;
-      Patch     q    = side < 2 ? transposed(p) : p;
-      if (side == 1 || side == 3)
-        q = flipped(q, false);
+      const auto q = oriented(p, side < 2, false, side == 1 || side == 3);
       const auto d = derivatives(q, work);
       // Distance d = H / w with H = sum w_ij d_ij; its t derivative's numerator is
       // H_t w - H w_t, here from the same homogeneous algebra.
