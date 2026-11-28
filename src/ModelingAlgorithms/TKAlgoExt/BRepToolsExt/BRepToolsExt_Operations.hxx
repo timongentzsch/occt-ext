@@ -927,6 +927,15 @@ Standard_EXPORT EvolutionData patchSheetHoles(OcctKernel&                  kerne
                                               const std::vector<uint32_t>& sheets,
                                               double                       tolerance);
 
+//! The sheet `base` with its free rim `rimEdges` closed by the part of the sheet `target` that
+//! the rim bounds (Patch's Trim to hole); a solid where that closes it. Fails where the rim does
+//! not lie on the target within `tolerance` or bounds no single part of it.
+Standard_EXPORT EvolutionData patchTrimToHole(OcctKernel&                  kernel,
+                                              uint32_t                     base,
+                                              const std::vector<uint32_t>& rimEdges,
+                                              uint32_t                     target,
+                                              double                       tolerance);
+
 //! How fair a face is, sampled `samples` times each way over its parameters: its area; the
 //! integral of the squared principal curvatures; the integral of the squared change of the
 //! principal curvatures per length, times the area; and the largest curvature. The second and
