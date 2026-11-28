@@ -76,24 +76,14 @@ const Attach::TrimCurve& Attach::trimOf(int k, int side)
          no_solution,
          "the face beyond a narrow face does not cross the blend's section",
          {piece.rail.edge});
-  const int                    made = int(points.size());
-  NCollection_Array1<gp_Pnt>   pointArray(1, made);
-  NCollection_Array1<gp_Pnt2d> uvArray(1, made);
-  NCollection_Array1<double>   atArray(1, made);
-  for (int i = 0; i < made; ++i)
-  {
-    pointArray(i + 1) = points[i];
-    uvArray(i + 1)    = uvs[i];
-    atArray(i + 1)    = at[i];
-  }
-  GeomAPI_Interpolate   curve(new NCollection_HArray1<gp_Pnt>(pointArray),
-                            new NCollection_HArray1<double>(atArray),
-                            false,
-                            tol::length);
-  Geom2dAPI_Interpolate onSheet(new NCollection_HArray1<gp_Pnt2d>(uvArray),
-                                new NCollection_HArray1<double>(atArray),
-                                false,
-                                tol::parameter);
+  // Both interpolators finish while the sampled vectors still own these buffers.
+  const int made = int(points.size());
+  Handle(NCollection_HArray1<double>) parameters =
+    new NCollection_HArray1<double>(at.front(), 1, made, true);
+  GeomAPI_Interpolate curve(new NCollection_HArray1<gp_Pnt>(points.front(), 1, made, true),
+                            parameters, false, tol::length);
+  Geom2dAPI_Interpolate onSheet(new NCollection_HArray1<gp_Pnt2d>(uvs.front(), 1, made, true),
+                                parameters, false, tol::parameter);
   curve.Perform();
   onSheet.Perform();
   if (!curve.IsDone() || !onSheet.IsDone())
@@ -104,6 +94,24 @@ const Attach::TrimCurve& Attach::trimOf(int k, int side)
   out.curve   = curve.Curve();
   out.onSheet = onSheet.Curve();
   return trimCurves.emplace(key, out).first->second;
+}
+
+static std::optional<std::pair<gp_Pnt, double>> nearestIntersection(
+  const Handle(Geom_Curve)& curve, const Handle(Geom_Surface)& surface, const gp_Pnt& near)
+{
+  GeomAPI_IntCS meet(curve, surface);
+  std::optional<std::pair<gp_Pnt, double>> best;
+  for (int i = 1; meet.IsDone() && i <= meet.NbPoints(); ++i)
+  {
+    const gp_Pnt& point = meet.Point(i);
+    if (!best || point.Distance(near) < best->first.Distance(near))
+    {
+      double u, v, w;
+      meet.Parameters(i, u, v, w);
+      best = {point, w};
+    }
+  }
+  return best;
 }
 
 //! Where a notch's narrow face goes on past the face that stops the blend: the surface of that face
@@ -122,16 +130,7 @@ void Attach::capNotch(int                  k,
   const auto   placed  = BRep_Tool::Surface(stop);
   const gp_Pnt V       = BRep_Tool::Pnt(vertex);
   const auto   nearest = [&](const Handle(Geom_Curve)& curve, const char* why) {
-    GeomAPI_IntCS                            meet(curve, placed);
-    std::optional<std::pair<gp_Pnt, double>> best;
-    if (meet.IsDone())
-      for (int i = 1; i <= meet.NbPoints(); ++i)
-      {
-        double pu, pv, w;
-        meet.Parameters(i, pu, pv, w);
-        if (!best || meet.Point(i).Distance(V) < best->first.Distance(V))
-          best = {meet.Point(i), w};
-      }
+    const auto best = nearestIntersection(curve, placed, V);
     if (!best)
       fail(op, unsupported_geometry, why, {rail.edge});
     return *best;
@@ -599,17 +598,8 @@ void Attach::notchStopCorner(int                  k,
          unsupported_geometry,
          "the face beyond a narrow face does not meet the face that stops the blend",
          {rail.edge});
-  GeomAPI_IntCS                            meet(trim.curve, BRep_Tool::Surface(stop));
-  const gp_Pnt                             V = BRep_Tool::Pnt(vertex);
-  std::optional<std::pair<gp_Pnt, double>> best;
-  if (meet.IsDone())
-    for (int i = 1; i <= meet.NbPoints(); ++i)
-    {
-      double pu, pv, w;
-      meet.Parameters(i, pu, pv, w);
-      if (!best || meet.Point(i).Distance(V) < best->first.Distance(V))
-        best = {meet.Point(i), w};
-    }
+  const auto best =
+    nearestIntersection(trim.curve, BRep_Tool::Surface(stop), BRep_Tool::Pnt(vertex));
   if (!best)
     fail(
       op,
@@ -1874,16 +1864,9 @@ void Attach::openStop(StopEnd& st)
     const auto curve = BRep_Tool::Curve(between[i], f, l);
     if (curve.IsNull())
       refuse("the faces at an end of the edge do not stop it");
-    GeomAPI_IntCS                            meet(new Geom_TrimmedCurve(curve, f, l), stopSurface);
-    const gp_Pnt                             near = BRep_Tool::Pnt(from[i]);
-    std::optional<std::pair<gp_Pnt, double>> crossed;
-    for (int p = 1; meet.IsDone() && p <= meet.NbPoints(); ++p)
-    {
-      double su, sv, w;
-      meet.Parameters(p, su, sv, w);
-      if (!crossed || meet.Point(p).Distance(near) < crossed->first.Distance(near))
-        crossed = {meet.Point(p), w};
-    }
+    const auto crossed = nearestIntersection(new Geom_TrimmedCurve(curve, f, l),
+                                             stopSurface,
+                                             BRep_Tool::Pnt(from[i]));
     if (!crossed)
       refuse("the faces at an end of the edge do not stop it");
     TopoDS_Vertex v;
