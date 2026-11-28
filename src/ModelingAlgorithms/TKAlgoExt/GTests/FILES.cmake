@@ -29,6 +29,7 @@ set(OCCT_TKAlgoExt_GTests_FILES
   BRepSkinExt_ConeNet_Test.cxx
   BRepSkinExt_DraftReference_Test.cxx
   BRepSkinExt_Extrude_Test.cxx
+  BRepSurfaceExt_CurveDeform_Test.cxx
   BRepSurfaceExt_Isoparam_Test.cxx
   BRepSurfaceExt_Refine_Test.cxx
   BRepSurfaceExt_Slide_Test.cxx

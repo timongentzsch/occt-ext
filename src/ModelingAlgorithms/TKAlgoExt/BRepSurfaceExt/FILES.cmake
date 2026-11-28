@@ -3,7 +3,9 @@ set(OCCT_BRepSurfaceExt_FILES
   BRepSurfaceExt_Align.cxx
   BRepSurfaceExt_Bridge.cxx
   BRepSurfaceExt_Constraints.cxx
+  BRepSurfaceExt_Deform.cxx
   BRepSurfaceExt_DeformBody.cxx
+  BRepSurfaceExt_DeformTools.pxx
   BRepSurfaceExt_DeformUvn.cxx
   BRepSurfaceExt_DeformUvn.hxx
   BRepSurfaceExt_Degree.cxx

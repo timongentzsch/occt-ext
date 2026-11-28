@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Timon Gentzsch
 // SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
 
-#include <BRepSurfaceExt_DeformUvn.hxx>
+#include "BRepSurfaceExt_DeformTools.pxx"
 #include <GeomAlgoExt_CubicThrough.hxx>
 #include <BRepAdaptor_CompCurve.hxx>
 #include <BRepBndLib.hxx>
@@ -170,11 +170,11 @@ Handle(Geom_BSplineSurface) stripThrough(const Placed& placed, int n)
 } // namespace
 
 // Equal arc-length shares correspond along the two strips. Their widths preserve lateral distance.
-EvolutionData deformSupports(OcctKernel& kernel,
-                             uint32_t    referenceId,
-                             uint32_t    targetId,
-                             uint32_t    movingId,
-                             double      tolerance)
+std::pair<TopoDS_Face, TopoDS_Face> deformation::curveCharts(OcctKernel& kernel,
+                                                             uint32_t    referenceId,
+                                                             uint32_t    targetId,
+                                                             uint32_t    movingId,
+                                                             double      tolerance)
 {
   const char* op = "deformSupports";
   if (!std::isfinite(tolerance) || tolerance <= 0)
@@ -284,12 +284,23 @@ EvolutionData deformSupports(OcctKernel& kernel,
     }
     if (worst > tolerance)
       continue;
-    TopoDS_Compound both;
-    BRep_Builder    builder;
-    builder.MakeCompound(both);
-    builder.Add(both, flat);
-    builder.Add(both, BRepBuilderAPI_MakeFace(surface, Precision::Confusion()).Face());
-    return stored(kernel, both);
+    return {flat, BRepBuilderAPI_MakeFace(surface, Precision::Confusion()).Face()};
   }
+}
+
+EvolutionData deformSupports(OcctKernel& kernel,
+                             uint32_t    referenceId,
+                             uint32_t    targetId,
+                             uint32_t    movingId,
+                             double      tolerance)
+{
+  const auto [flat, curved] =
+    deformation::curveCharts(kernel, referenceId, targetId, movingId, tolerance);
+  TopoDS_Compound both;
+  BRep_Builder    builder;
+  builder.MakeCompound(both);
+  builder.Add(both, flat);
+  builder.Add(both, curved);
+  return stored(kernel, both);
 }
 } // namespace BRepExt

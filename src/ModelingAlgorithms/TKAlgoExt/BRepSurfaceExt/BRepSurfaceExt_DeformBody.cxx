@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Timon Gentzsch
 // SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
 
-#include <BRepSurfaceExt_DeformUvn.hxx>
+#include "BRepSurfaceExt_DeformTools.pxx"
 #include <BRepToolsExt_GeomUtil.hxx>
 #include <BRepToolsExt_Checks.hxx>
 #include <BRepToolsExt_History.hxx>
@@ -673,21 +673,17 @@ DeformResult rebuilt(OcctKernel&                                          kernel
 
 } // namespace
 
-DeformResult deformBody(OcctKernel&             kernel,
-                        uint32_t                bodyId,
-                        uint32_t                referenceId,
-                        uint32_t                targetId,
-                        Vec3                    scale,
-                        Vec3                    offset,
-                        bool                    swapUV,
-                        bool                    mirror,
-                        bool                    flipNormal,
-                        bool                    reblend,
-                        double                  tolerance,
-                        const std::vector<int>& hashes,
-                        int                     bound)
+DeformResult deformation::apply(OcctKernel&               kernel,
+                                uint32_t                  bodyId,
+                                uint32_t                  referenceId,
+                                uint32_t                  targetId,
+                                const BodyDeformSettings& settings,
+                                bool                      curveInputs,
+                                double                    tolerance,
+                                const std::vector<int>&   hashes,
+                                int                       bound)
 {
-  if (reblend)
+  if (settings.reblend)
     fail(op,
          unsupported_geometry,
          "Reblend unavailable: V1 cannot regenerate fillets or their radii");
@@ -703,9 +699,11 @@ DeformResult deformBody(OcctKernel&             kernel,
          "select a whole rectangular sheet, sheet shell, or cuboid solid");
   if (!BRepCheck_Analyzer(input).IsValid())
     fail(op, invalid_input, "moving B-rep is invalid");
-  auto reference        = surfacing::faceOf(kernel, op, referenceId),
-       target           = surfacing::faceOf(kernel, op, targetId);
-  const auto targetType = BRepAdaptor_Surface(target).GetType();
+  const auto [reference, target] = curveInputs
+                                     ? curveCharts(kernel, referenceId, targetId, bodyId, tolerance)
+                                     : std::pair{surfacing::faceOf(kernel, op, referenceId),
+                                                 surfacing::faceOf(kernel, op, targetId)};
+  const auto targetType          = BRepAdaptor_Surface(target).GetType();
   if (targetType != GeomAbs_Plane && targetType != GeomAbs_Cylinder
       && targetType != GeomAbs_BSplineSurface)
     fail(op,
@@ -718,8 +716,15 @@ DeformResult deformBody(OcctKernel&             kernel,
     if (spline->NbUPoles() > uBudget || spline->NbVPoles() > vBudget)
       fail(op, unsupported_geometry, "target has more poles than its bends need at this tolerance");
   }
-  DeformUVN map(op, reference, target, scale, offset, swapUV, mirror, flipNormal);
-  if (scale.z == 0)
+  DeformUVN map(op,
+                reference,
+                target,
+                settings.scale,
+                settings.offset,
+                settings.swapUV,
+                settings.mirror,
+                settings.flipNormal);
+  if (settings.scale.z == 0)
     fail(op, invalid_input, "Scale N must be nonzero; collapse is unsupported");
   ShapeSet edgeMap, vertexMap, faceMap;
   TopExp::MapShapes(input, TopAbs_FACE, faceMap);
@@ -755,6 +760,31 @@ DeformResult deformBody(OcctKernel&             kernel,
                  hashes,
                  bound,
                  result);
+}
+
+DeformResult deformBody(OcctKernel&             kernel,
+                        uint32_t                bodyId,
+                        uint32_t                referenceId,
+                        uint32_t                targetId,
+                        Vec3                    scale,
+                        Vec3                    offset,
+                        bool                    swapUV,
+                        bool                    mirror,
+                        bool                    flipNormal,
+                        bool                    reblend,
+                        double                  tolerance,
+                        const std::vector<int>& hashes,
+                        int                     bound)
+{
+  return deformation::apply(kernel,
+                            bodyId,
+                            referenceId,
+                            targetId,
+                            {scale, offset, swapUV, mirror, flipNormal, reblend},
+                            false,
+                            tolerance,
+                            hashes,
+                            bound);
 }
 
 } // namespace BRepExt

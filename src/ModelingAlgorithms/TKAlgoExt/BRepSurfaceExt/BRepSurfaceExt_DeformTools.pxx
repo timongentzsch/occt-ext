@@ -1,0 +1,25 @@
+// Copyright (c) 2026 Timon Gentzsch
+// SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+#pragma once
+#include <BRepSurfaceExt_DeformUvn.hxx>
+#include <utility>
+
+namespace BRepExt::deformation
+{
+std::pair<TopoDS_Face, TopoDS_Face> curveCharts(OcctKernel& kernel,
+                                                uint32_t    reference,
+                                                uint32_t    target,
+                                                uint32_t    body,
+                                                double      tolerance);
+
+DeformResult apply(OcctKernel&               kernel,
+                   uint32_t                  body,
+                   uint32_t                  reference,
+                   uint32_t                  target,
+                   const BodyDeformSettings& settings,
+                   bool                      curves,
+                   double                    tolerance,
+                   const std::vector<int>&   hashes,
+                   int                       bound);
+} // namespace BRepExt::deformation

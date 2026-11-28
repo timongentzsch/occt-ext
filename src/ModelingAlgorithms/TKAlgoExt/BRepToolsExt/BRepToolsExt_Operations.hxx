@@ -881,6 +881,23 @@ Standard_EXPORT PatchResult patch(OcctKernel&                  kernel,
 //! third are plain numbers, the same at every scale.
 Standard_EXPORT std::vector<double> faceFairness(OcctKernel& kernel, uint32_t face, int samples);
 
+//! Scale U,V,N and offset U,V in normalized coordinates, N in model units.
+struct BodyDeformSettings
+{
+  Vec3 scale{1., 1., 1.}, offset{0., 0., 0.};
+  bool swapUV = false, mirror = false, flipNormal = false, reblend = false;
+};
+struct DeformResult;
+//! Carry a body between two faces or from a straight reference curve to a planar target curve.
+//! BRepSurfaceExt_DeformUvn.hxx defines the result and its fit diagnostics.
+Standard_EXPORT DeformResult deformBodyWithSupports(OcctKernel&               kernel,
+                                                    uint32_t                  body,
+                                                    uint32_t                  reference,
+                                                    uint32_t                  target,
+                                                    const BodyDeformSettings& settings,
+                                                    double                    tolerance,
+                                                    const std::vector<int>&   hashes,
+                                                    int                       bound);
 //! Deform Curve in UVN: see BRepCurveExt_EditMore.cxx.
 Standard_EXPORT EvolutionData deformCurveUVN(OcctKernel& kernel,
                                              uint32_t    wire,
