@@ -115,50 +115,48 @@ EvolutionData curves(OcctKernel& kernel, const char* op, const TopoDS_Shape& sha
   return stored(kernel, shape);
 }
 
-TopoDS_Shape curtain(OcctKernel& kernel, uint32_t wire, Vec3 dir, bool both)
-{
-  if (get(kernel, wire).ShapeType() != TopAbs_WIRE)
-    fail("curveCurtain", invalid_input, "a curve wire is required");
-  BRepPrimAPI_MakePrism prism(get(kernel, wire), direction("curveCurtain", dir), both, true);
-  return prism.Shape();
-}
 } // namespace
 
 EvolutionData curveCurtain(OcctKernel& kernel, uint32_t wire, Vec3 dir, bool both)
 {
-  return stored(kernel, curtain(kernel, wire, dir, both));
+  const auto& source = get(kernel, wire);
+  if (source.ShapeType() != TopAbs_WIRE)
+    fail("curveCurtain", invalid_input, "a curve wire is required");
+  BRepPrimAPI_MakePrism prism(source, direction("curveCurtain", dir), both, true);
+  return stored(kernel, prism.Shape());
 }
 
 EvolutionData projectCurve(OcctKernel& kernel, uint32_t wire, uint32_t body, Vec3 dir, bool both)
 {
-  if (!TopExp_Explorer(get(kernel, body), TopAbs_FACE).More())
-    fail("projectCurve", invalid_input, "target must contain faces");
   const char* op     = "projectCurve";
-  const auto &source = get(kernel, wire), &target = get(kernel, body);
+  const auto& target = get(kernel, body);
+  if (!TopExp_Explorer(target, TopAbs_FACE).More())
+    fail(op, invalid_input, "target must contain faces");
+  const auto& source = get(kernel, wire);
   if (source.ShapeType() != TopAbs_WIRE)
     fail(op, invalid_input, "source must be a wire");
   const gp_Vec travel(direction(op, dir));
   Bnd_Box      bounds;
   BRepBndLib::Add(source, bounds);
   BRepBndLib::Add(target, bounds);
-  const double extent             = std::sqrt(bounds.SquareExtent()) * 2 + 1;
-  TopoDS_Shape intersectionTarget = target;
-  auto         sectionOf          = [&](TopoDS_Shape part) {
-    if (both)
-    {
-      gp_Trsf shift;
-      shift.SetTranslation(-travel * extent);
-      part = BRepBuilderAPI_Transform(part, shift, true).Shape();
-    }
-    BRepPrimAPI_MakePrism prism(part, travel * (both ? 2 * extent : extent), true);
-    BRepAlgoAPI_Section   section(prism.Shape(), intersectionTarget, false);
+  const double extent = std::sqrt(bounds.SquareExtent()) * 2 + 1;
+  TopoDS_Shape start  = source;
+  if (both)
+  {
+    gp_Trsf shift;
+    shift.SetTranslation(-travel * extent);
+    start = BRepBuilderAPI_Transform(source, shift, true).Shape();
+  }
+  auto sectionOf = [&](const TopoDS_Shape& on) {
+    BRepPrimAPI_MakePrism prism(start, travel * (both ? 2 * extent : extent), true);
+    BRepAlgoAPI_Section   section(prism.Shape(), on, false);
     section.Approximation(true);
     section.Build();
     if (!section.IsDone())
       fail(op, no_solution, "projection intersection failed");
     return section.Shape();
   };
-  auto                           result = sectionOf(source);
+  auto                           result = sectionOf(target);
   IntCurvesFace_ShapeIntersector rays;
   rays.Load(target, BRepExt::tolerance::length);
   auto complete = [&](const TopoDS_Shape& candidate) {
@@ -198,9 +196,8 @@ EvolutionData projectCurve(OcctKernel& kernel, uint32_t wire, uint32_t body, Vec
       const auto   sphere = surface.Sphere();
       const gp_Vec ref    = std::abs(travel.X()) < 0.8 ? gp_Vec(1, 0, 0) : gp_Vec(0, 1, 0);
       const gp_Dir axis(travel.Crossed(ref));
-      intersectionTarget =
-        BRepPrimAPI_MakeSphere(gp_Ax2(sphere.Location(), axis), sphere.Radius()).Shape();
-      result = sectionOf(source);
+      result =
+        sectionOf(BRepPrimAPI_MakeSphere(gp_Ax2(sphere.Location(), axis), sphere.Radius()).Shape());
     }
     if (!complete(result))
       fail(op, no_solution, "projection does not cover the source rays");

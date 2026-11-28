@@ -40,6 +40,10 @@
 #include <gp_Circ.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <GeomConvert.hxx>
+#include <GeomAPI_Interpolate.hxx>
+#include <NCollection_HArray1.hxx>
+#include <IntCurvesFace_ShapeIntersector.hxx>
+#include <gp_Lin.hxx>
 #include <gtest/gtest.h>
 
 using namespace BRepExtTest;
@@ -54,6 +58,18 @@ TopoDS_Wire polyline(const std::vector<gp_Pnt>& points, bool closed)
   for (size_t i = 0; i + (closed ? 0 : 1) < n; ++i)
     maker.Add(BRepBuilderAPI_MakeEdge(points[i], points[(i + 1) % n]).Edge());
   return maker.Wire();
+}
+
+Handle(Geom_BSplineCurve) interpolatedSpline(const std::vector<gp_Pnt>& points,
+                                             bool                       periodic = false)
+{
+  Handle(NCollection_HArray1<gp_Pnt>) sites =
+    new NCollection_HArray1<gp_Pnt>(1, int(points.size()));
+  for (size_t i = 0; i < points.size(); ++i)
+    (*sites)(int(i) + 1) = points[i];
+  GeomAPI_Interpolate fit(sites, periodic, 1e-6);
+  fit.Perform();
+  return fit.Curve();
 }
 
 } // namespace
@@ -639,4 +655,53 @@ TEST(BRepCurveExt, PlaneProjectionRecognizesIndependentKnotRefinements)
   ASSERT_TRUE(edges.More());
   edges.Next();
   EXPECT_FALSE(edges.More());
+}
+
+TEST(BRepCurveExt, SplineProjectionCoversBothSidesOfASpherePole)
+{
+  const auto spline =
+    interpolatedSpline({gp_Pnt(-3, -1, 0), gp_Pnt(-1, 1, 0), gp_Pnt(1, -1, 0), gp_Pnt(3, 1, 0)});
+  const auto wire   = BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(spline).Edge()).Wire();
+  const auto source = BRepExt::store(session(), wire);
+  const auto sphere = BRepExt::store(session(), BRepPrimAPI_MakeSphere(5).Shape());
+  for (bool both : {false, true})
+  {
+    BRepExt::EvolutionData made;
+    ASSERT_NO_THROW(made = BRepExt::projectCurve(session(), source, sphere, {0, 0, 1}, both))
+      << both;
+    const auto& result = BRepExt::get(session(), made.resultId);
+    for (int i = 0; i <= 24; ++i)
+    {
+      const gp_Pnt p = spline->Value(
+        spline->FirstParameter() + (spline->LastParameter() - spline->FirstParameter()) * i / 24);
+      const double z = std::sqrt(25 - p.X() * p.X() - p.Y() * p.Y());
+      for (int side : {1, -1})
+      {
+        if (side < 0 && !both)
+          continue;
+        const auto q = BRepBuilderAPI_MakeVertex(gp_Pnt(p.X(), p.Y(), side * z)).Vertex();
+        BRepExtrema_DistShapeShape gap(q, result);
+        ASSERT_TRUE(gap.IsDone());
+        EXPECT_LT(gap.Value(), 1e-5) << "sample " << i << ", side " << side;
+      }
+    }
+  }
+}
+
+TEST(BRepCurveExt, CurveCurtainHonoursOneAndTwoSidedSweepDirections)
+{
+  const auto wire   = polyline({{2, -1, 0}, {5, -1, 0}}, false);
+  const auto source = BRepExt::store(session(), wire);
+  for (bool both : {false, true})
+  {
+    const auto result = BRepExt::curveCurtain(session(), source, {0, 0, 1}, both);
+    IntCurvesFace_ShapeIntersector rays;
+    rays.Load(BRepExt::get(session(), result.resultId), 1e-7);
+    for (double z : {-4., 4.})
+    {
+      rays.Perform(gp_Lin(gp_Pnt(3, -2, z), gp_Dir(0, 1, 0)), 0, 2);
+      ASSERT_TRUE(rays.IsDone());
+      EXPECT_EQ(rays.NbPnt(), (both || z > 0) ? 1 : 0);
+    }
+  }
 }
