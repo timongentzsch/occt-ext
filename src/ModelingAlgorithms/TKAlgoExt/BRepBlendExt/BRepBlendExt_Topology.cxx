@@ -898,6 +898,24 @@ Placed placedFace(const TopoDS_Face& face)
   return {BRep_Tool::Surface(face), basis, location};
 }
 
+static Handle(Geom_BSplineCurve) interpolate(const NCollection_Array1<gp_Pnt>&          points,
+                                             const Handle(NCollection_HArray1<double>)& parameters)
+{
+  Handle(NCollection_HArray1<gp_Pnt>) values = new NCollection_HArray1<gp_Pnt>(points);
+  GeomAPI_Interpolate                 fit(values, parameters, false, tol::parameter);
+  fit.Perform();
+  return fit.IsDone() ? fit.Curve() : Handle(Geom_BSplineCurve)();
+}
+
+static Handle(Geom2d_BSplineCurve) interpolate(const NCollection_Array1<gp_Pnt2d>&        points,
+                                               const Handle(NCollection_HArray1<double>)& parameters)
+{
+  Handle(NCollection_HArray1<gp_Pnt2d>) values = new NCollection_HArray1<gp_Pnt2d>(points);
+  Geom2dAPI_Interpolate                 fit(values, parameters, false, tol::parameter);
+  fit.Perform();
+  return fit.IsDone() ? fit.Curve() : Handle(Geom2d_BSplineCurve)();
+}
+
 //! Where the meeting comes in two branches, one through each corner, that end at one place (the
 //! surfaces' meeting split where one of them is only G1, as a full round's two arcs are): one edge
 //! along both, interpolated at places on them with the same parameter on its curve and on each
@@ -1020,24 +1038,16 @@ static std::optional<TopoDS_Edge> joinedMeeting(const SurfaceMeeting& meet,
             points(1) = a;
           else
             points(count) = b;
-          GeomAPI_Interpolate curve(new NCollection_HArray1<gp_Pnt>(points),
-                                    parameters,
-                                    false,
-                                    tol::parameter);
-          curve.Perform();
-          if (!curve.IsDone())
+          const auto curve = interpolate(points, parameters);
+          if (curve.IsNull())
             return {};
-          curves.push_back(curve.Curve());
+          curves.push_back(curve);
           for (int surface = 0; surface < 2; ++surface)
           {
-            Geom2dAPI_Interpolate fit(new NCollection_HArray1<gp_Pnt2d>(uv[surface]),
-                                      parameters,
-                                      false,
-                                      tol::parameter);
-            fit.Perform();
-            if (!fit.IsDone())
+            const auto pcurve = interpolate(uv[surface], parameters);
+            if (pcurve.IsNull())
               return {};
-            onSurface[surface].push_back(fit.Curve());
+            onSurface[surface].push_back(pcurve);
           }
           // Between the places, against both surfaces.
           const Placed* placed[2] = {&one, &two};
@@ -1296,20 +1306,9 @@ std::optional<TopoDS_Edge> throughPlaces(const Placed&                          
       onTwo(i + 1)  = places[i].b;
       parameters->SetValue(i + 1, double(i) / count);
     }
-    const auto interpolate3 = [&](const NCollection_Array1<gp_Pnt>& at) {
-      Handle(NCollection_HArray1<gp_Pnt>) values = new NCollection_HArray1<gp_Pnt>(at);
-      GeomAPI_Interpolate                 fit(values, parameters, false, tol::parameter);
-      fit.Perform();
-      return fit.IsDone() ? Handle(Geom_Curve)(fit.Curve()) : Handle(Geom_Curve)();
-    };
-    const auto interpolate2 = [&](const NCollection_Array1<gp_Pnt2d>& at) {
-      Handle(NCollection_HArray1<gp_Pnt2d>) values = new NCollection_HArray1<gp_Pnt2d>(at);
-      Geom2dAPI_Interpolate                 fit(values, parameters, false, tol::parameter);
-      fit.Perform();
-      return fit.IsDone() ? Handle(Geom2d_Curve)(fit.Curve()) : Handle(Geom2d_Curve)();
-    };
-    const auto curve    = interpolate3(points);
-    const auto curveOne = interpolate2(onOne), curveTwo = interpolate2(onTwo);
+    const auto                 curve    = interpolate(points, parameters);
+    const Handle(Geom2d_Curve) curveOne = interpolate(onOne, parameters),
+                               curveTwo = interpolate(onTwo, parameters);
     if (curve.IsNull() || curveOne.IsNull() || curveTwo.IsNull())
       return {};
     // Between the places, against the exact meeting there.
@@ -1658,21 +1657,10 @@ std::optional<TopoDS_Edge> marchedMeeting(const Sheet&         one,
       onTwo(i + 1)  = places[i].b;
       parameters->SetValue(i + 1, i == n - 1 ? 1.0 : chord[i] / chord[n - 1]);
     }
-    length                  = chord[n - 1];
-    const auto interpolate3 = [&](const NCollection_Array1<gp_Pnt>& at) {
-      Handle(NCollection_HArray1<gp_Pnt>) values = new NCollection_HArray1<gp_Pnt>(at);
-      GeomAPI_Interpolate                 fit(values, parameters, false, tol::parameter);
-      fit.Perform();
-      return fit.IsDone() ? Handle(Geom_Curve)(fit.Curve()) : Handle(Geom_Curve)();
-    };
-    const auto interpolate2 = [&](const NCollection_Array1<gp_Pnt2d>& at) {
-      Handle(NCollection_HArray1<gp_Pnt2d>) values = new NCollection_HArray1<gp_Pnt2d>(at);
-      Geom2dAPI_Interpolate                 fit(values, parameters, false, tol::parameter);
-      fit.Perform();
-      return fit.IsDone() ? Handle(Geom2d_Curve)(fit.Curve()) : Handle(Geom2d_Curve)();
-    };
-    const auto curve    = interpolate3(points);
-    const auto curveOne = interpolate2(onOne), curveTwo = interpolate2(onTwo);
+    length = chord[n - 1];
+    const auto                 curve    = interpolate(points, parameters);
+    const Handle(Geom2d_Curve) curveOne = interpolate(onOne, parameters),
+                               curveTwo = interpolate(onTwo, parameters);
     if (curve.IsNull() || curveOne.IsNull() || curveTwo.IsNull())
       return {};
     // Between the places, against the exact meeting there (across the chord's middle): the
