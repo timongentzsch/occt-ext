@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
 
 #include "BRepExtTest_Support.hxx"
+#include <BRepAlgoAPI_Cut.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
@@ -132,6 +133,55 @@ TEST(BRepOffsetExt, MatchFaceToASplineSurfaceFillsThePrismUnderIt)
       for (TopExp_Explorer corner(lid.front(), TopAbs_VERTEX); corner.More(); corner.Next())
         EXPECT_LT(BRepExtrema_DistShapeShape(corner.Current(), reference).Value(), 1e-7);
     }
+}
+
+// Faces that their body holds reversed: a box's bottom and a drilled hole.
+TEST(BRepOffsetExt, MatchFaceKeepsTheMaterialSideOfAReversedFace)
+{
+  const double x = 12, y = 17, z = 8, drop = 1, sx = 0.1, sy = -0.05;
+  const auto   box = BRepPrimAPI_MakeBox(x, y, z).Shape();
+  const auto   bottom =
+    facesWhere(box, [](const double* b) { return near(b[2], 0) && near(b[5], 0); });
+  ASSERT_EQ(bottom.size(), 1u);
+  ASSERT_EQ(bottom.front().Orientation(), TopAbs_REVERSED);
+  const auto body = store(session(), box), moving = store(session(), bottom.front());
+  for (const double facing : {1., -1.})
+  {
+    // The plane z = -drop - sx X - sy Y, seen from either side.
+    const gp_Dir normal(facing * sx, facing * sy, facing);
+    const auto   reference =
+      BRepBuilderAPI_MakeFace(gp_Pln(gp_Pnt(0, 0, -drop), normal), 40., 42., -50., -48.).Face();
+    const auto made =
+      matchFace(session(), body, moving, store(session(), reference), 1e-6, {}, failureHashBound);
+    EXPECT_TRUE(invalidity(get(session(), made.resultId)).empty());
+    EXPECT_NEAR(volume(get(session(), made.resultId)),
+                x * y * (z + drop + sx * x / 2 + sy * y / 2),
+                1e-6);
+  }
+
+  const double r = 3, depth = 5;
+  const auto   drilled =
+    BRepAlgoAPI_Cut(
+      BRepPrimAPI_MakeBox(20, 14, depth).Shape(),
+      BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(9, 7, -1), gp_Dir(0, 0, 1)), r, depth + 2).Shape())
+      .Shape();
+  TopoDS_Face hole;
+  for (TopExp_Explorer f(drilled, TopAbs_FACE); f.More(); f.Next())
+    if (BRepAdaptor_Surface(TopoDS::Face(f.Current())).GetType() == GeomAbs_Cylinder)
+      hole = TopoDS::Face(f.Current());
+  ASSERT_FALSE(hole.IsNull());
+  ASSERT_EQ(hole.Orientation(), TopAbs_REVERSED);
+  const auto plate = store(session(), drilled), bore = store(session(), hole);
+  for (const double target : {4.5, 2.})
+  {
+    // Coaxial, the other way up and elsewhere along the axis.
+    BRepPrimAPI_MakeCylinder other(gp_Ax2(gp_Pnt(9, 7, 40), gp_Dir(0, 0, -1)), target, 2.);
+    const auto               made =
+      matchFace(session(), plate, bore, store(session(), other.Face()), 1e-6, {}, failureHashBound);
+    EXPECT_NEAR(volume(get(session(), made.resultId)),
+                20 * 14 * depth - M_PI * target * target * depth,
+                1e-6);
+  }
 }
 
 TEST(BRepOffsetExt, MatchFaceToAParallelPlaneIsThePushWithItsGrowAndOtherSupportsAreRefused)
