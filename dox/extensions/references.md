@@ -6,10 +6,9 @@ Numbered entries are cited by number in [utilities.md](utilities.md) and [correc
 Entries marked *read* were read in full or in the sections named.
 
 [1] Rida T. Farouki (2012), “The Bernstein polynomial basis: A centennial
-retrospective”, Computer Aided Geometric Design 29(6), 379–419.
-[Author manuscript](https://www.researchgate.net/profile/James-Peters-3/post/Since_the_Bernstein_basis_is_more_stable_than_the_1_x_x2_x3_basis_why_do_we_use_the_second_one/attachment/59d62e4cc49f478072e9ef35/AS:273573887840257@1442236505726/download/Farouki-on-Berstein-basis-2012.pdf),
-degree elevation/product formulas and convex hull sections. The floating-point
-implementation does not inherit an exact-arithmetic theorem without rounding analysis.
+retrospective”, Computer Aided Geometric Design 29(6), 379–419. The degree elevation and
+product formulas and the convex hull property hold in exact arithmetic. A floating-point
+enclosure also needs a rounding analysis. [Publisher record](https://doi.org/10.1016/j.cagd.2012.03.001)
 
 [2] Siegfried M. Rump (2010), “Verification methods: Rigorous results using
 floating-point arithmetic”, Acta Numerica 19, 287–449.
@@ -22,14 +21,13 @@ Theory 6(1), 50–62. DOI [10.1016/0021-9045(72)90080-9](https://doi.org/10.1016
 [Read paper](https://ftp.cs.wisc.edu/Approx/bsplcalc.pdf), recurrence and convex combinations.
 
 [4] John Skilling (2004), “Programming the Hilbert curve”, AIP Conference
-Proceedings 707, 381. DOI [10.1063/1.1751381](https://doi.org/10.1063/1.1751381).
-[Read transcription](https://doczz.net/doc/7960692/programming-the-hilbert-curve).
-This supports the locality construction concept. The implemented two-dimensional
-quadrant rotation is not a claim to reproduce Skilling's global Gray-code algorithm;
-no speed theorem follows from the citation.
+Proceedings 707, 381–387. The paper describes Hilbert orderings. The mesh insertion code
+uses a two-dimensional quadrant rotation with local tie handling. [Publication record, DOI 10.1063/1.1751381](https://api.crossref.org/works/10.1063/1.1751381)
 
-[5] Standard constructions without a single source. Chaining unordered curves grows greedily from nearest ends. A gap in a chart closes with a straight segment
-between the surface parameters of its two ends.
+[5] Patch boundary completion. The fork gives priority to endpoints already joined within
+tolerance, then connects free ends of separate runs in order of distance. Each free trim
+interpolates the two oriented endpoints in surface coordinates. This affine closure was already
+in use when its derivation was documented. [Patch construction](operations/BRepPatchExt.md#open-boundaries)
 
 ## Keys used in the operations reference
 
@@ -64,7 +62,7 @@ approximation", SIAM Journal on Numerical Analysis 8, 158-177.
 **[Floater97]** Floater (1997), "An O(h^2n) Hermite approximation for conic sections", §2, Theorem 3.1,
 <https://numerika.fmf.uni-lj.si/bib2html/e-documents/clanki/FloaterAnO(h2n)Hermiteapproximationforconicsections.pdf>.
 **[HuWangWang18]** Hu, Wang and Wang (2018), "Piecewise Möbius reparameterization of rational Bézier curves", §2.1-2.2,
-<https://www.jcad.cn/cn/article/pdf/preview/10.3724/SP.J.1089.2018.16764.pdf>.
+[Publication record, DOI 10.3724/SP.J.1089.2018.16764](https://api.crossref.org/works/10.3724/SP.J.1089.2018.16764).
 **[PegnaWolter92]** Pegna and Wolter (1992), Journal of Mechanical Design 114, linkage curve theorem.
 **[WangJuttler08]** Wang, Jüttler, Zheng and Liu (2008), "Computation of rotation minimizing frames", ACM Transactions
 on Graphics 27(1), double reflection method.
@@ -100,7 +98,7 @@ regularization), <https://www.sci.utah.edu/~akil/docs/courses/2022spring/math688
 ODE system solver", §1, 2.2 (4)-(6), 3-4, Theorem 1, <https://web.mit.edu/deslab/pubs/files/SM04.pdf>.
 **[Sage10]** Malakhaltsev and Vankerschaver (2010), *Sage Reference Manual: Differential Geometry of Parametrized
 Surfaces* (Sage 9.3 edition), `principal_directions`, torus example,
-<https://sporadic.stanford.edu/reference/riemannian_geometry/sage/geometry/riemannian_manifolds/parametrized_surface3d.html>.
+[Sage 9.3 reference examples](https://github.com/sagemath/sage/blob/9.3/src/sage/geometry/riemannian_manifolds/parametrized_surface3d.py).
 **[OCCT8]** OPEN CASCADE, *OCCT Reference Manual* 8.0.1 (2026), class pages on <https://occt3d.com/dev/doc/refman/html/>: `GeomConvert`,
 `GeomConvert_BSplineSurfaceToBezierSurface`, `Geom_BSplineSurface` (also
 <https://dev.opencascade.org/doc/refman/html/class_geom___b_spline_surface.html>), `BRepOffsetAPI_MakeThickSolid`

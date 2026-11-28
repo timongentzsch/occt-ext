@@ -2,18 +2,29 @@
 
 # Corrections to existing OCCT algorithms
 
-Changes to existing OCCT code, one commit each, on top of OCCT `b8f597c6` (30 July 2026).
-Each entry states the problem, the derivation that makes the change correct, and its limits.
-Derivations are elementary arguments, not machine-checked proofs, unless a paper is cited.
-Existing OCCT tolerances and limits are kept unless an entry names an added constant.
+These changes affect existing OCCT algorithms. The comparison base is OCCT 8.0.1 at
+`b8f597c6` (30 July 2026). The [operation reference](operations.md) covers the added packages.
 
-To review one change alone: `git switch -c review b8f597c6 && git cherry-pick COMMIT`.
+## Since v0.1.0
 
-"Upstream" gives the state when each was compared with OCCT `master` at `53706f78a8`:
-*applies* means it cherry-picks onto `master` and the toolkit builds; *changed upstream* means
-`master` has since redesigned that code, so the change is not ported but the problem statement
-stands. All are independent, except that offset tolerance cancellation needs the offset progress
-guard (`Geom_OffsetSurfaceUtils-cancellable-progress`) first.
+| Operation | What changed in OCCT | Fork commits |
+| --- | --- | --- |
+| B-spline curve and surface evaluation | Grid evaluation uses the containing knot span even for unordered samples. Rational derivatives above the polynomial degree are retained. The fixes were backported from upstream commits `8a817a4a19`, `8353236d05` and `71658f6c8f`. | `72823c9285` |
+| Point-to-surface projection | `ShapeAnalysis_Surface` accepts a local inverse on a regular open multi-span spline only after checking the distance in 3D. Off-surface or ambiguous queries retain the extrema search. | `bc934d334f` |
+| Curve and surface distance | Curve extrema differentiate Euclidean distance consistently. A near-zero minimum can be refined to a crossing within both parameter ranges. Surface extrema use the requested domains and clear the parallel flag between queries. | `01faf1328d`, `525dc4a4cd`, `8a7cf7858e` |
+| Curves on surfaces and Gordon networks | `GeomLib::BuildCurve3d` handles infinite ranges before approximation. An exact elementary isoline can be returned directly. Gordon interpolation keeps the curve parameters of crossings inside rational line segments. | `59469402b2`, `416d28083a` |
+| Offset boundaries | `BRepOffset_MakeOffset` retains history through intersection edges and their closure vertices. Conical pole edges retain their parameter range and placement. The builder exposes its edge analysis for uniform offset recovery. | `768a9f6b54`, `1924ac8b64`, `77532ebc16` |
+| Meshing and interference | Tangent-zone merging retains boundary order and repeated mesh addresses. Intersecting zones join iteratively. The mesher registry initialises its built-in factory on first use, including when linked from a static archive. | `f5a06a315f`, `970f012ea8`, `3b41bafa0a` |
+| Dense solves | LU factorisation updates the trailing matrix in row order and preserves the scaled pivot tie rule. | `9ef3b81d33` |
+| STEP export | A point-bounded face of revolution retains its meridian interval on export. | `1c60465a81` |
+
+## Correction records and upstream comparison
+
+Read a change with `git show COMMIT`. The upstream column records a comparison with OCCT
+`master` at `53706f78a8`. “Applies” means the change cherry-picked and its toolkit built at
+that revision. “Changed upstream” records a redesign in that revision. The offset tolerance
+cancellation change depends on the offset progress guard. Later changes without an upstream
+comparison carry “not assessed”.
 
 | Entry | Commit | Kind | Upstream |
 | --- | --- | --- | --- |
@@ -56,7 +67,8 @@ then changes the solid, even though a reader can accept it as valid. [ISO 10303-
 `TopoDSToStep_MakeStepFace` uses the face's meridian interval when the exported generator would extend beyond
 it. A bounded B-spline represents that portion of the curve and preserves a conic arc exactly with rational
 weights. The native round-trip tests check minor and major arcs using the volume integral of cylindrical
-shells, and a clipped quadratic meridian using the integral of its squared radius.
+shells, and a clipped quadratic meridian using the integral of its squared radius. These tests
+belong to `TKDESTEP` and need a DataExchange build. [Round-trip regressions](../../src/DataExchange/TKDESTEP/GTests/TopoDSToStep_MakeStepFace_Test.cxx)
 
 ### gp_Dir-restored
 

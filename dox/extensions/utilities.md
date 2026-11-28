@@ -2,11 +2,10 @@
 
 # Numerical utilities, fitting and Patch charts
 
-Two toolkits gain packages: `GeomAlgoExt` in `TKGeomAlgo` (geometry and numerics) and `BRepAlgoExt` in
-`TKMesh` (charts, trim integration, properties). Both use existing OCCT toolkits only and are independent of
-`TKAlgoExt`, except that the blend and Patch solvers call them. Each section states the mathematics, the
-assumptions under which it holds, and the numbers that are choices rather than theorems. "Unproven" always
-means a number or rule chosen for the code, not derived. Sources are listed in [references.md](references.md).
+`GeomAlgoExt` in `TKGeomAlgo` supplies geometry and numerical routines. `BRepAlgoExt` in `TKMesh`
+supplies charts, trim integration and shape properties. `TKAlgoExt` uses both packages. The timing
+tables below reproduce the earlier runs in their linked data files. [References](references.md) ·
+[Release verification](releases/v0.2.0.md#verification)
 
 ## Boundary-first patch chart
 
@@ -57,9 +56,8 @@ flattening solvers. All scales, extrema, relative edge distortions and curvature
 `GeomAlgoExt_Band` is their banded Cholesky engine. They accept OCCT geometry and ordinary C++ containers.
 `BRepExt::Failure`, `fail`, `FailureKind` and the stable reason constants are in `GeomAlgoExt_Failure`.
 `Failure` derives from `std::runtime_error`; substituting `Standard_Failure` would change which existing OCCT
-`catch` blocks intercept a refusal, so adapting that taxonomy is a task for upstream review. The integer
-diagnostic ranking is categorical policy, not geometry; its scores 100/90/80/70/60/40/30/10/0 encode a priority
-order. The hash modulus 2147483647 is the signed 31-bit interface ceiling.
+`catch` blocks intercept a refusal. A failure carries the operation, reason, diagnostic code and
+affected shape hashes. The hash modulus is 2147483647.
 
 Cancellation is a direct call of `sessionCancelled()` at every polling site. A native caller constructs
 `BRepExt::ProgressScope(range)` from `GeomAlgoExt_Progress.hxx` around the entry call; its thread-local range
@@ -110,12 +108,11 @@ compaction; these are scheduling choices, not latency bounds. The interior accep
 limit of Patch remain outside these modules and unproven.
 
 *Portable SIMD.* The native two-lane operations use the toolkit’s floating-point flags to preserve each binary64
-rounding. Compile the standalone native harness with `-ffp-contract=off` (MSVC `/fp:precise`). The harness `adm/scripts/extensions/band-parity.cxx`
-compares compacted and original factors through their solutions, including paired and ordinary solves. Its digest must agree between native, WebAssembly SIMD and
-forced scalar WebAssembly (`OCCT_GEOMALGOEXT_SCALAR`). The digest `27232afcfea55306` is the same for all 48
-finite matrix configurations in all three modes. This is finite test evidence, not a proof for all NaN payloads
-or non-default rounding modes. The GTests use closed-form Bernstein derivatives, tensor polynomials, SPD
-residuals, plane distances and an independently sampled displacement bound.
+rounding. Compile the standalone native harness with `-ffp-contract=off` (MSVC `/fp:precise`).
+It exercises 24 seeded matrices, using four sizes, three half-bandwidths and both solver modes.
+For each matrix it compares the solutions from compacted and original factors bit for bit.
+The expected digest across the run is `27232afcfea55306`. It can also be checked in WebAssembly
+SIMD and forced scalar builds (`OCCT_GEOMALGOEXT_SCALAR`). [Parity harness](../../adm/scripts/extensions/band-parity.cxx)
 
 ### Fitting against stock
 
@@ -137,8 +134,7 @@ solve without conversion to a surface. Neither includes topology.
 Each row has ten successes and no refusals after one warm-up (GCC 12.2 `-O3`, Ryzen 9 7950X3D, TBB off, process
 CPU time). On these inputs the fit is faster and less accurate than stock; both meet the supplied tolerance.
 This is not a global error certificate or a claim about general patches. Extrema and boundary distances are in
-[spline-fit-measurements.json](../../adm/scripts/extensions/spline-fit-measurements.json). The native spline
-GTests pass 6 of 6.
+[spline-fit-measurements.json](../../adm/scripts/extensions/spline-fit-measurements.json).
 
 Rim and compaction are measured by `module-benchmark.sh fit-aux FORK_BUILD STOCK_BASE_BUILD`. The rim fixture
 fits a plane displaced by 0.125 s through 81 points; stock `GeomPlate` receives the same points as G0
@@ -165,7 +161,7 @@ equivalent to these helpers, so no timing against stock is given.
 * `GeomAlgoExt_Bernstein.hxx`: for the Bernstein basis `B_i^n`,
   `B_i^n B_j^m = binom(n,i) binom(m,j) / binom(n+m,i+j) B_(i+j)^(n+m)`. Degree elevation is the
   multiplication by the constant one, and the tensor-product extension applies the identity in each
-  coordinate [1]. The cached Pascal table size 96 is an **unproven performance cutoff**. Floating-point
+  coordinate [1]. Pascal coefficients are cached through degree 96, an **unproven performance cutoff**. Floating-point
   coefficient accumulation is not a certified global error bound.
 * `GeomAlgoExt_Interval.hxx`: for finite stored IEEE binary64 endpoints, each endpoint operation is evaluated
   and its rounded result widened by one adjacent representable number. The enclosure follows from correct
@@ -200,11 +196,12 @@ equivalent to these helpers, so no timing against stock is given.
 evaluation and curvature comparison. With J = [Su Sv], I = J^T J and II_ij = n . S_ij, the coefficients of an
 ambient tangent t are I^-1 J^T t, so II(a, b) is evaluated in parameter coordinates without assuming an
 orthonormal parametrisation. The maximum absolute directional curvature difference of a symmetric 2x2 matrix D is
-|tr(D) / 2| + hypot((D11 - D22) / 2, D12). One-sided U derivatives use adjacent distinct knots; V uses its
-containing span. Assumes regular differentials and compatible tangent planes. Unproven cutoffs: det(I) <= 1e-24,
-normal magnitude < 1e-15 and curvature scale > 1e-15; they are not a scale-invariant singularity theorem. The
-polynomial GTest has independent piecewise graph derivatives at C1 joins, including the V-span choice and
-reversed normals. The header needs `TKGeomAlgo` and `Failure` only.
+|tr(D) / 2| + hypot((D11 - D22) / 2, D12). One-sided U derivatives use adjacent distinct knots and V uses its
+containing span. The rank check normalises both tangent vectors and requires the sine of their angle to exceed
+eight times binary64 epsilon. For a regular but poorly scaled parameterisation, curvature uses dual coordinates
+from the normalised tangent vectors. The relative difference uses the larger spectral norm of the two forms,
+returns zero if both vanish and is capped at one. Comparing curvatures assumes a common tangent plane.
+[Surface jet](../../src/ModelingAlgorithms/TKGeomAlgo/GeomAlgoExt/GeomAlgoExt_SurfaceJet.hxx)
 
 `GeomAlgoExt_FitDiagnostics` uses those jets to report fixed-parameter residuals and normal angles, a signed
 projected Jacobian, and a composite-trapezoid bending energy (||Suu||^2 + 2||Suv||^2 + ||Svv||^2 in normalised
@@ -229,14 +226,15 @@ proves the cap-collapse implication for the recognised right prisms. The curvatu
 det(II - k I) = 0 from exact surface derivatives and is a sampled diagnostic, not a certificate between
 samples. Assumes regular support derivatives and correctly recognised prism supports. Unproven allowances:
 fineAngle 1e-12; strip slack 2e-7; squared differential cutoffs 1e-20 and 1e-24; classifier steps 1e-4, 1e-3,
-1e-2 and tolerance 1e-8; 4096 samples (one for constant-curvature elementary supports); curvature-ratio allowance
+1e-2 and tolerance 1e-8; 4096 samples (one on cylinders and spheres); curvature-ratio allowance
 1e-7. Both depend on `TKMesh` and `TKGeomAlgo`.
 
 ## Trim integration, read-back and stored tolerances
 
 `BRepAlgoExt_TrimDomain` partitions rational boundary arcs into v-monotone pieces. For Y/W, v' has numerator
 Y'W - YW'; Bernstein hull subdivision isolates its zeros. Horizontal crossings define the trimmed intervals,
-which are integrated with embedded Gauss 7 / Kronrod 15 rules for area and first moments. Volume uses the
+which are integrated with embedded Gauss 7 / Kronrod 15 rules for area and first moments. Integration bands
+also split at internal trim-curve knots so a narrow feature need not be found by sampling across it. Volume uses the
 divergence identity V = (1/3) integral (p - origin) . n dA. Near square-root end behaviour, the substitution
 v = lo + width sin^2(t) regularises the endpoint. Assumes a readable valid trim, a regular finite carrier and
 positive weights for the convex-hull argument; classification may refuse as Unknown. The embedded difference is
@@ -245,10 +243,11 @@ an error estimate, **not a rigorous enclosure**. The nodes and weights are those
 <https://netlib.org/quadpack/dqk15.f>; its affine rule is used, its separate resasc and machine-error
 estimator is not. Bernstein identities follow de Boor [3].
 
-Unproven choices: station merge and horizontal-piece cutoff 1e-13; relative root floor 1e-14; root depth 42;
-boundary-box depth 40; classifier 1e-12; crossing residual 1e-15, parameter width 1e-16 and 100 iterations;
-quadrature depth 18, a two-million call budget, relative budgets 1e-8 (area) and 1e-11 (volume), a 0.1 / 0.9
-inner / outer split; scale floor 1e-300.
+The station merge and horizontal-piece cutoff is 1e-13. Root isolation uses a relative floor of 1e-14
+and depth 42. Boundary boxes use depth 40 and classification uses 1e-12. Crossing refinement allows
+100 iterations, a 1e-15 residual and a parameter width of 1e-16. Quadrature uses depth 18 and a
+two-million-call budget. The relative budgets are 1e-8 for area and 1e-11 for volume, split 10% for
+the inner integral and 90% for the outer one, with a scale floor of 1e-300. These cutoffs are empirical.
 
 `BRepAlgoExt_ReadBack` normalises geometry and removes trimming. It searches for fixed points of the stock
 reader's normalisation, preserving unchanged input geometry in `settleNew`. Its 8 normalisation iterations,
@@ -262,8 +261,12 @@ use exact eccentric-hole moments, nested stored maxima and independent repeated 
 `BRepAlgoExt_Properties` is the adaptive boundary property core and the analytic area of rectangular faces of
 elementary surfaces. Areas integrate ||Su x Sv||; signed volume integrates (p - origin) . (Su x Sv) / 3.
 Rectangles of elementary surfaces use their analytic Jacobian integrals, excluding cone-apex crossings and
-spindle tori; other faces use the quadrature and fallback policy. The quadrature is a numerical estimate, not a
-rigorous certificate. Unproven choices: Gauss order 8; adaptive interval cutoff 1e-14; noise floors 1e-12 and
+spindle tori. Polynomial extrusions with polynomial trims admit degree-exact quadrature on the closed contour
+in exact arithmetic. On surfaces of revolution the angular volume integrand has only a constant, a cosine and
+a sine term, so two symmetric evaluations suffice for that integral. Other directions and trims can still
+require adaptive quadrature. [Property implementation](../../src/ModelingAlgorithms/TKMesh/BRepAlgoExt/BRepAlgoExt_Properties.cxx)
+
+The adaptive path uses Gauss order 8, an interval cutoff of 1e-14, noise floors of 1e-12 and
 1e-14; area relative budget 1e-8; volume relative budget 1e-11 and floor 1e-24; relative volume noise 1e-13 and
 noise share 1e-3; inner / outer divisors 10 and 100; derivative cutoff 1e-18; stock area fallback tolerance
 1e-9; adaptive depth 18 and two million evaluations. Gauss nodes and weights derive from Legendre polynomial

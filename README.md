@@ -4,23 +4,27 @@
 
 [![Extensions](https://github.com/timongentzsch/occt-ext/actions/workflows/extensions.yml/badge.svg)](https://github.com/timongentzsch/occt-ext/actions/workflows/extensions.yml)
 
-**A modelling layer for [Open CASCADE Technology](https://dev.opencascade.org) 8: blends that are exact where stock's are approximate, fills and skins with real continuity control, offsets that survive vanishing faces, and fixes to the algorithms underneath.** The tests check results against definitions and closed forms, and every operation checks its own answer before returning it.
+occt-ext adds blends, fills, skins and offsets to Open CASCADE Technology. It also corrects algorithms in
+the underlying OCCT toolkits. The modelling tests check quantities such as wall thickness, enclosed volume
+and continuity across a join. [Operation reference](dox/extensions/operations.md)
 
 The repository is OCCT with its history, followed by commits that add
 
 * **`TKAlgoExt`**, nine packages: rolling-ball fillets and chamfers, boundary-first Patch fills, Gordon and guided skins, framed sweeps, offsets and shells, surface alignment and squaring, curve and surface deformation, and cell-based Booleans;
 * **numerical utilities** in `TKGeomAlgo` and `TKMesh`: interval enclosures, Bernstein products, constrained tensor-spline fitting, certified knot compaction, trim integration, surface jets;
-* **corrections** to existing OCCT algorithms, one commit each, with the derivation and limits of each. One of them makes face classification 30 times faster on the benchmark plate.
+* **corrections** to existing OCCT algorithms, including spline evaluation, closest-point queries, offset history and STEP export.
 
-The base is OCCT `b8f597c6` (30 July 2026). Nothing here has been proposed upstream yet; it is organised so that it can be proposed in pieces ([Upstreaming](#upstreaming)). Release notes: [CHANGELOG.md](CHANGELOG.md).
+The base is OCCT 8.0.1 at `b8f597c6` (30 July 2026). For changes since v0.1.0 and the C++ caller
+migration, see the [v0.2.0 release notes](dox/extensions/releases/v0.2.0.md). Earlier changes are in
+the [changelog](CHANGELOG.md).
 
 ## Scope
 
 | Part | Where | What it is |
 | --- | --- | --- |
-| Corrections | one commit each, [corrections.md](dox/extensions/corrections.md) | Fixes to existing algorithms: quadratic or unbounded loops, wrong ranges, uninitialised reads, missing cancellation. Each entry states whether it applies to current `master`. |
+| Corrections | [corrections.md](dox/extensions/corrections.md) | Fixes to existing OCCT algorithms. Upstream comparisons name the revision checked. |
 | Numerical utilities | `GeomAlgoExt` in `TKGeomAlgo` | Interval enclosures, Bernstein products, spline collocation, constrained tensor-spline fit, rim fit, certified knot compaction, surface jets |
-| Patch chart and surveys | `BRepAlgoExt` in `TKMesh` | Cotangent-weight chart of a boundary loop, interior fairness survey, trim integration, read-back |
+| Patch chart and properties | `BRepAlgoExt` in `TKMesh` | Boundary-loop chart, trim integration, area and volume, geometry read-back |
 | Operations | `TKAlgoExt`, nine packages | Listed below |
 
 The operations of `TKAlgoExt`:
@@ -29,11 +33,11 @@ The operations of `TKAlgoExt`:
 | --- | --- |
 | `BRepBlendExt` | Rolling-ball blend solver: ball on two supports, spine marching, section fit, attachment to the body |
 | `BRepFilletExt` | Constant, variable, range and station fillets, chamfer, contour and prism support, blend validity checks |
-| `BRepPatchExt` | Patch: one face inside a loop of edges (chained, with gaps closed, if the boundary does not close), with G0/G1/G2 to neighbouring faces and interior guides, over the mean plane or over a chart of its own |
+| `BRepPatchExt` | Fill a boundary with G0/G1/G2 to neighbouring faces and interior guides. Auto and Fitted can bridge open runs when requested. |
 | `BRepSurfaceExt` | Surface alignment, bridging, constraint jets, deformation, face support and rebuild, face separation proofs |
 | `BRepCurveExt` | Planar and 3D curve offset, outline, tangent circles, projection, rebuild, refinement, regions, spiral |
 | `BRepOffsetExt` | Solid offset, hollow, shell, thicken, push-pull, face offset that keeps every face, defeaturing, sewing history |
-| `BRepSkinExt` | Gordon and guided skins, framed sweeps, draft |
+| `BRepSkinExt` | Gordon and guided skins, unguided lofts with point ends, framed sweeps of wire profiles, draft |
 | `BRepBooleanExt` | Cell-based Booleans with a ladder of fallbacks, checked solids, imprints |
 | `BRepToolsExt` | Properties, bounding boxes, dimensions, fairness, hidden-line, failure hints, shared checks and history |
 
@@ -53,78 +57,71 @@ cmake --build build/native --target OpenCascadeGTest --parallel
 "$(find build/native -name OpenCascadeGTest -type f)" --gtest_filter='BRep*Ext*:GeomAlgoExt*'
 ```
 
-One operation, taken from the test `BRepFilletExt.EqualChamferRemovesATriangularPrism`: chamfer an upright edge of a
-box by 0.3 and check the volume against the closed form (the prism removed has the area `d^2 / 2`). The host
-functions `session()`, `edgesWhere`, `near` and `volume` are the test support in
-`TKAlgoExt/GTests/BRepExtTest_Support.hxx`; an embedding program supplies its own ([Using the operations](#using-the-operations)).
+The example chamfers an upright edge of a box by 0.3. The removed prism has cross-sectional area
+`d²/2` and height `c`, giving an independent check on the result. It uses the host and measurement
+helpers from the native test. [Chamfer regression](src/ModelingAlgorithms/TKAlgoExt/GTests/BRepFilletExt_Test.cxx) · [Test support](src/ModelingAlgorithms/TKAlgoExt/GTests/BRepExtTest_Support.hxx)
 
 ```cpp
 #include "BRepExtTest_Support.hxx"
 #include <BRepToolsExt_Checks.hxx>
 #include <BRepToolsExt_Operations.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
-using namespace BRepExtTest;
+#include <cmath>
 
-const double       a = 6, b = 4, c = 3, d = 0.3;
-const TopoDS_Shape box = BRepPrimAPI_MakeBox(a, b, c).Shape();
-const auto upright = edgesWhere(box, [&](const double* l) {  // the edge along z at (a, b)
-  return near(l[0], a) && near(l[3], a) && near(l[1], b) && near(l[4], b);
-});
-const uint32_t body = BRepExt::store(session(), box), picked = BRepExt::store(session(), upright.front());
-const auto     result = BRepExt::chamfer(session(),
-                                         body,
-                                         {picked},                  // edges
-                                         d,                         // distance1
-                                         d,                         // distance2
-                                         0,                         // reference face: none
-                                         {},                        // hashes of tracked faces
-                                         BRepExt::failureHashBound, // bound
-                                         0,                         // angle: none
-                                         false);                    // propagate
-const TopoDS_Shape& made = BRepExt::get(session(), result.resultId);
-// BRepExt::invalidity(made).empty(), and volume(made) == a * b * c - 0.5 * d * d * c to 1e-9 of the box
+int main()
+{
+  using namespace BRepExtTest;
+  const double a = 6, b = 4, c = 3, d = 0.3;
+  const TopoDS_Shape box = BRepPrimAPI_MakeBox(a, b, c).Shape();
+  const auto upright = edgesWhere(box, [&](const double* bounds) {
+    return near(bounds[0], a) && near(bounds[3], a) && near(bounds[1], b) && near(bounds[4], b);
+  });
+  if (upright.size() != 1)
+    return 1;
+  const auto body = BRepExt::store(session(), box);
+  const auto edge = BRepExt::store(session(), upright.front());
+  const auto result =
+    BRepExt::chamfer(session(), body, {edge}, d, d, 0, {}, BRepExt::failureHashBound, 0, false);
+  const auto& made = BRepExt::get(session(), result.resultId);
+  const double expected = a * b * c - 0.5 * d * d * c;
+  const bool volumeMatches = std::abs(volume(made) - expected) <= 1e-9 * a * b * c;
+  return BRepExt::invalidity(made).empty() && volumeMatches ? 0 : 1;
+}
 ```
 
 ## Results
 
-![CPU time per call: stock OCCT, stock followed by a validity check, and TKAlgoExt](dox/extensions/operation-benchmark.svg)
+At `93e84d4ca4` the Linux native Release suite passed 7,539 tests with four skips and zero failures.
+The last day of the release cycle covered native correctness. WebAssembly consumers await a run with
+the new kernel. [Verification and limits](dox/extensions/releases/v0.2.0.md#verification)
 
-Median CPU time per call of ten runs, the median of three such runs. Every call of `TKAlgoExt` checks its own result before returning it, so the
-fair reference is the middle bar, stock followed by the same check. Hatched bars are calls with no valid or a
-wrong result. Selected rows (milliseconds; full table, method and caveats in
-[benchmarks.md](dox/extensions/benchmarks.md)):
+The chart shows the earlier whole-operation measurements recorded on 4 November at `ead85d2deb`.
+It compares stock OCCT, stock with a result check, and the extension on named inputs. Hatched bars
+mark an invalid or incorrect result. The tables give the inputs, measured errors, hardware and
+reproduction commands. [Benchmark results](dox/extensions/benchmarks.md)
 
-| Operation | Stock | Stock + check | TKAlgoExt | Quality |
-| --- | ---: | ---: | ---: | --- |
-| Box, all 12 edges rounded | 2.6 | 3.5 | 1.8 | both exact to 3e-11 (Steiner) |
-| Sphere R14 on a box, junction rounded | 1.02 | 1.23 | 0.48 | ball defect: stock 4e-6, TKAlgoExt 1e-14 |
-| Round blended into earlier rounds | 5.8 | 7.3 | 8.6 | ball defect: stock 7e-3, TKAlgoExt 2e-9 |
-| Crossed cylinders R10 / R6, r = 1 | 10.1 | 12.2 | 11.6 | ball defect: stock 2e-4, TKAlgoExt 2e-8 |
-| Fill of four cubic sides | 2.7 | | 2.0 | stock 0.11 off the defining surface, TKAlgoExt 1e-12 |
-| Hollow of a filleted box | 2.6 | | 6.7 | stock volume wrong by 3.3e4; TKAlgoExt exact to 1e-11 |
-| Smooth skin through six circles | 1.07 | 1.26 | 0.99 | stock bulges to half-width 19.3; sections have radius at most 10 |
+![Recorded CPU time per operation on stock and extended OCCT](dox/extensions/operation-benchmark.svg)
 
-It is not uniformly faster: a single circular fillet and the crossed cylinders are level (1.05 and 0.95 times stock plus
-check), the round blended into earlier rounds is 1.19 times, the curve offset 1.5 times, the smooth skin through square,
-circle and square 4.3 times, and the hollow 2.6 to 3.2 times slower while returning a correct body. The rounds pay for a
-test that a blend does not cross itself, which steep rims need. [benchmarks.md](dox/extensions/benchmarks.md) gives the
-cause of each.
+| Input from the 4 November run | Stock ms | Stock + check ms | Extension ms |
+| --- | ---: | ---: | ---: |
+| Round all twelve edges of a box, radius 6 | 2.634 | 3.459 | 1.769 |
+| Round the intersection of cylinders R10/R6, radius 1 | 10.059 | 12.232 | 11.589 |
+| Smooth loft through a square, circle and square | 1.474 | 2.055 | 8.905 |
 
 ## Capabilities compared with stock OCCT
 
-| Capability | Stock OCCT | This tree | Evidence |
-| --- | --- | --- | --- |
-| **Rolling-ball fillets** on curved supports, chains of rounds and corners | `BRepFilletAPI_MakeFillet` leaves a defect of up to 7e-3 where a round runs into earlier rounds and 3e-3 on crossed cylinders | Blends exact to the sampling (defect 1e-8 to 1e-14); radius laws along an edge, ranges, stations, chamfers, corners of three or more blends, junctions of two curved surfaces; limited blends built from the blend's own faces, blends that end on a face reached past the vertex, open rails walked along their traced offset spine | [Results](#results), `BRepBlendExt`, `BRepFilletExt` |
-| **Patch**: fill a loop of edges with G0, G1 or G2 to the neighbouring faces | `BRepFill_Filling` / `GeomPlate` plate fit: 0.11 to 0.45 off the defining surface on four cubic sides | Fill 1e-12 from it; n-sided loops, open boundaries chained and closed, interior guides and points; loops that are a height over no plane (rims whose faces sweep a half circle or more) filled over a conformal chart of their own; the same net at a thousandth and a thousand times the size; a G1 request that is geometrically impossible is refused with the reason | [BRepPatchExt.md](dox/extensions/operations/BRepPatchExt.md) |
-| **Smooth skins** through sections, and Gordon skins through networks of profiles and guides | `BRepOffsetAPI_ThruSections` bulges to half-width 19.3 through six circles of radius at most 10 | Stays within the sections (10.0); closed rings joined seam to seam; guided skins that contain their guides | [benchmarks.md](dox/extensions/benchmarks.md) |
-| **Framed sweeps and drafts** | `MakePipeShell` twists a profile unless the path starts square to it; `DraftAngle` takes planes, cylinders and cones | Rotation-minimising frames (double reflection, fourth-order error); draft of any wall by its isocline surface | [BRepSkinExt.md](dox/extensions/operations/BRepSkinExt.md) |
-| **Hollow, shell, offset, thicken, push-pull, defeature** | An offset that reaches a fillet radius returns an invalid or wrong solid (volume off by 3.3e4 on the benchmark) | Faces the distance would shrink to nothing are removed first; exact to 1e-11 on the benchmark; a face offset that keeps every face, sharp edges where the moved faces cross, tangent edges held to the input's own tolerance, each result certified by distances and loadable from a saved file; sheets with C0 creases are divided before they are thickened; several features removed in one call | [benchmarks.md](dox/extensions/benchmarks.md) |
-| **Surface bridging, alignment, squaring, deformation** | no direct counterpart | G1 bridges and alignments whose normals agree with the supports along the shared edge; four-sided surfaces over boundaries with supports; carrying curves and bodies from one face to another in UVN | `BRepSurfaceExt`, `BRepCurveExt` |
-| **Curves**: offset at any scale, outline, regions, tangent circles, spirals | `BRepOffsetAPI_MakeOffset` depends on the curve's size (absolute 1e-7 lengths); `HLRBRep` has documented limits on tangent and edge-on faces | Offsets that behave at any scale, exact silhouette events, all bounded cells of overlapping and nested loops | `BRepCurveExt` |
-| **Booleans that report what they did** | a single run | A ladder of fallbacks, each accepted only if its result is checked; imprints of curves along a direction or normals | `BRepBooleanExt` |
-| **Certified numerics** | no direct counterpart | Outward-rounded interval enclosures, a displacement bound for knot removal over the whole rectangle, adaptive trim integration | [utilities.md](dox/extensions/utilities.md) |
+| Operation | Stock OCCT facility | Extension |
+| --- | --- | --- |
+| Fillet and chamfer | `BRepFilletAPI_MakeFillet` and `BRepFilletAPI_MakeChamfer` | Rolling-ball contacts on curved supports, range and station limits, and corners where several blends meet. A distance-and-angle chamfer takes a reference face. |
+| Patch | `BRepFill_Filling` and `GeomPlate` | Boundary and interior constraints with G0, G1 or G2 support conditions. A rim that folds over its mean plane can use a surface chart. Incompatible corner curvatures limit the attainable continuity. |
+| Loft and sweep | `BRepOffsetAPI_ThruSections` and `BRepOffsetAPI_MakePipeShell` | Matched sections and guide crossings, periodic lofts and rotation-minimising sweep frames. Up to three guides can place a wire profile along a smooth open path. |
+| Hollow and thicken | `BRepOffsetAPI_MakeThickSolid` | Measured wall clearance, handling of vanishing faces and conical cavities, and a choice of arc or intersection joins on a sheet. |
+| Surface and curve edits | Spline, projection and intersection primitives | Bridge and align surface boundaries, rebuild trimmed faces, offset curves and find planar regions. |
+| Boolean | General Fuse and CellsBuilder | Verify selected cells, retain subshape history and query what each Boolean attempt returned. |
+| Measurement | `BRepGProp` | `BRepExt::measure` splits integration at trim-curve knots. Volume uses polynomial flux on supported extrusions and analytic angular integrals on surfaces of revolution. |
 
-Where this tree is slower than stock plus the same check, or does not do something, [Results](#results) and [Open work](#open-work) say so with the cause.
+The [operations reference](dox/extensions/operations.md) describes the inputs and construction for each package.
+The [limits](dox/extensions/limits.md) list the geometries and checks that remain open.
 
 ## Gallery
 
@@ -170,19 +167,14 @@ is supported; the numbers are in the benchmark and the tests.
 
 ## Using the operations
 
-The operations keep shapes under 32-bit handles and report failures by exception. The interface between an
-embedding program and the operations is four declarations in `BRepToolsExt_Session.hxx`, which the embedding
-program defines:
+The embedding program owns the shape store and supplies three functions. `store` registers a shape
+and returns a 32-bit handle, `get` returns a reference that stays valid across later insertions
+until `release`, and `release` drops a temporary handle. Both the native tests and the benchmark use a
+`std::deque<TopoDS_Shape>`. Failures carry a reason code in `BRepExt::Failure`, which derives from
+`std::runtime_error`. [Session interface](src/ModelingAlgorithms/TKAlgoExt/BRepToolsExt/BRepToolsExt_Session.hxx)
 
-* `store(OcctKernel&, const TopoDS_Shape&)` registers a shape and returns its handle;
-* `get(const OcctKernel&, handle)` returns the shape behind a handle;
-* `release(OcctKernel&, handle)` drops a temporary;
-* `sessionCancelled()` is polled for cancellation.
-
-`OcctKernel` is declared and never defined here; it is only passed back. A program that keeps shapes in a
-`std::vector` needs twenty lines (`adm/scripts/extensions/operation-benchmark.cxx` and the test support
-`TKAlgoExt/GTests/BRepExtTest_Support.cxx` are two). Failures are thrown as `BRepExt::Failure`, which derives
-from `std::runtime_error` and carries a stable reason code.
+Native callers can scope cancellation with `BRepExt::ProgressScope`. The WebAssembly host supplies the
+`sessionCancelled()` hook. [Cancellation and progress](dox/extensions/utilities.md#constrained-tensor-spline-fitting-and-certified-compaction)
 
 ### Section policy
 
@@ -220,23 +212,19 @@ Two options belong to the extension packages (`adm/cmake/occt_extensions.cmake`)
 ## Tests
 
 `-DBUILD_GTEST=ON` adds the target `OpenCascadeGTest`, which runs the tests of every built toolkit, including those of this tree.
-They live in `TKAlgoExt/GTests/BRep*Ext_Test.cxx` (one file per package) with a shared
-session and oracles in `BRepExtTest_Support.*`, in the `GeomAlgoExt` and `BRepAlgoExt` GTests, and in the test
+The operation tests live in `TKAlgoExt/GTests/` with a shared
+session and oracles in `BRepExtTest_Support.*`. Other regressions live in the `GeomAlgoExt` and `BRepAlgoExt` GTests and the test
 files of the corrected classes `CSLib_Class2d`, `BRepTopAdaptor_FClass2d`, `BndLib`, `gp_Dir`, `gp_Dir2d` and
-`BRepTools`. The Patch tests hold every fill they make to the same net at rest, turned, mirrored and at a
-thousandth and a thousand times the size. For example:
+`BRepTools`. Patch regressions include rotations, reflections and changes of scale. To run a subset, use
 
 ```sh
 OpenCascadeGTest --gtest_filter='BRep*Ext*:CSLib_Class2d*:BRepTopAdaptor*:BndLib*'
 ```
 
-Every expected value comes from a closed form or a definition that does not use the code under test:
-Steiner's volume of a box rounded on every edge; the rolling-ball definition of a blend (distance of the ball
-centre to the input minus the radius); Archimedes' volume of two crossed cylinders; the frustum and Pappus
-volumes of skins and sweeps; the circular segment of three arcs closed by a chord; the position of the circle
-touching a line and an arc. Each test names the defect it would catch.
-
-Operations without a test of their own, and which tests were mutation-checked: [limits.md](dox/extensions/limits.md#tests).
+The suite checks Steiner's volume for a rounded box, the rolling-ball condition on a fillet,
+the volume of crossed cylinders, and the frustum and Pappus volumes of skins and sweeps. Other
+regressions check topology, histories, refusal reasons and measured geometry.
+[Coverage limits](dox/extensions/limits.md#tests)
 
 ## Repository layout
 
@@ -251,26 +239,18 @@ Operations without a test of their own, and which tests were mutation-checked: [
 
 ## Upstreaming
 
-OCCT would reasonably take this in pieces: (1) the corrections that apply to `master` today, each alone;
-(2) the interval and Bernstein utilities; (3) the spline and rim fits with their GTests; (4) `BRepToolsExt` and
-`BRepCurveExt`, which are self-contained and have the clearest closed-form checks; (5) `BRepOffsetExt`; (6) the
-blend and Patch solvers last. The namespace `BRepExt`, the handle interface and the diagnostic hooks do not follow
-OCCT's class conventions. Moving the packages to OCCT's class conventions with
-`Standard_Failure` is mechanical but changes behaviour (OCCT code catches `Standard_Failure`), so it is left for
-review.
+The proposed review order starts with individual corrections against an identified upstream revision,
+then the interval and Bernstein utilities, followed by the spline and rim fits. Among the operations,
+the proposed order is `BRepToolsExt` and `BRepCurveExt`, then `BRepOffsetExt`, then the blend and
+Patch solvers. The extensions use session handles and throw `BRepExt::Failure`. Porting that interface
+to `Standard_Failure` would change which OCCT exception handlers catch a failure.
+[Corrections and upstream comparisons](dox/extensions/corrections.md)
 
 ## Open work
 
-Current limits, each with its cause in [limits.md](dox/extensions/limits.md):
-
-* [Blend solver](dox/extensions/limits.md#blend-solver): blends that cross themselves are refused by name; corners of four or more blends only for planar faces.
-* [Section law](dox/extensions/limits.md#section-law-for-curvature-continuity): only the conic section is supplied for curvature continuity.
-* [Fill](dox/extensions/limits.md#fill): exact G2 at a corner of unequal bends is impossible, so the fill eases there and reports the miss; some loops are refused.
-* [Offsets and thickening](dox/extensions/limits.md#offsets-and-thickening): focal crossings on periodic supports and global collisions are unproven.
-* [Speed](dox/extensions/limits.md#speed): slower than stock plus the same check on several rows, each with its cause.
-* [Tests](dox/extensions/limits.md#tests): some operations have no test of their own; most tests are not mutation-checked.
-* [Conventions](dox/extensions/limits.md#conventions): free functions in namespace `BRepExt` with integer handles, not OCCT classes; no Windows build yet.
-* [Policy](dox/extensions/limits.md#policy): the section law and similar choices are not mathematics and are not included.
+The limits include unsupported blend corners, incompatible G2 conditions at a Patch corner, guided
+lofts to a point, and global collisions in an offset. Each is described with the geometry it affects.
+[Limits and open work](dox/extensions/limits.md)
 
 ## Licence and contribution
 
@@ -279,8 +259,7 @@ LGPL version 2.1 with the OCCT exception (`LICENSE_LGPL_21.txt`, `OCCT_LGPL_EXCE
 
 OCCT's own [contribution workflow](dox/contribution/contribution_workflow/contribution_workflow.md) asks
 contributors to sign its Contributor License Agreement before a change is accepted upstream, and to title a
-change `<Group> - <Summary>`. The commits here follow that title form. No CLA has been signed; it would be
-needed before offering any of this to OCCT.
+change `<Group> - <Summary>`.
 
 ---
 
@@ -305,16 +284,14 @@ You can receive certified versions of OCCT code in different packages:
 - **Binary package (platform-specific):** In addition to the complete source archive, it includes binaries of OCCT and third-party libraries built on one platform. This package allows using OCCT immediately after installation.
 
 Certified versions of OCCT can be downloaded from:
-- [Open CASCADE Releases](https://dev.opencascade.org/release)
+- [Open CASCADE downloads](https://occt3d.com/open-cascade-technology/)
 - [GitHub Releases](https://github.com/Open-Cascade-SAS/OCCT/releases)
 
 You can also find OCCT pre-installed on your system or install it from packages provided by a third party. Note that packaging and functionality of such versions can be different from certified releases. Please consult the documentation accompanying your version for details.
 
 ## Documentation
 
-Documentation is available at the following links:
-- [Latest version](https://dev.opencascade.org/doc/overview)
-- [Version 8.0](https://dev.opencascade.org/doc/occt-8.0.0/overview)
+The project publishes the user guides and C++ API reference online. [OCCT documentation](https://occt3d.com/documentation/)
 
 Documentation can be part of the package. To preview documentation as part of the package, open the file `doc/html/index.html` to browse HTML documentation.
 
@@ -324,13 +301,13 @@ If HTML documentation is not available in your package, you can:
 - **Generate together with sources:** You need to have CMake and Doxygen 1.8.4 (or above) installed on your system. Enable `BUILD_DOC_Overview` CMake parameter and set the path to Doxygen `3RDPARTY_DOXYGEN_EXECUTABLE`. Then build ALL or only `Overview`.
 - **Read documentation in source plain text (Markdown) format** found in the subfolder `dox` or [GitHub Wiki](https://github.com/Open-Cascade-SAS/OCCT/wiki).
 
-See [dox/build/build_documentation/building_documentation.md](dox/build/build_documentation/building_documentation.md) or [Building Documentation](https://dev.opencascade.org/doc/occt-8.0.0/overview/html/build_upgrade__building_documentation.html) for details.
+See [dox/build/build_documentation/building_documentation.md](dox/build/build_documentation/building_documentation.md) or [Building Documentation](https://occt3d.com/dev/doc/overview/html/build_upgrade__building_documentation.html) for details.
 
 ## Building
 
 In most cases, you need to rebuild OCCT on your platform (OS, compiler) before using it in your project to ensure binary compatibility.
 
-Consult the file [dox/build/build_occt/building_occt.md](dox/build/build_occt/building_occt.md) or [Building OCCT](https://dev.opencascade.org/doc/overview/html/build_upgrade__building_occt.html) or [Building OCCT Wiki](https://github.com/Open-Cascade-SAS/OCCT/wiki/build_upgrade) for instructions on building OCCT from sources on supported platforms.
+Consult the file [dox/build/build_occt/building_occt.md](dox/build/build_occt/building_occt.md) or [Building OCCT](https://occt3d.com/dev/doc/overview/html/build_upgrade__building_occt.html) or [Building OCCT Wiki](https://github.com/Open-Cascade-SAS/OCCT/wiki/build_upgrade) for instructions on building OCCT from sources on supported platforms.
 
 ## Version
 
@@ -340,12 +317,10 @@ The current version of OCCT can be found in the file [`adm/cmake/version.cmake`]
 
 ### Bug Tracker
 - [GitHub Issues](https://github.com/Open-Cascade-SAS/OCCT/issues)
-- [OCCT Tracker](https://tracker.dev.opencascade.org/)
 
 For information regarding OCCT code development, please consult the official OCCT Collaborative Development Portal:
-- [OCCT Development Portal](https://dev.opencascade.org)
+- [Open CASCADE Technology](https://occt3d.com/open-cascade-technology/)
 
 ### Forum and Discussions
-- [OCCT Forums](https://dev.opencascade.org/forums)
 - [GitHub Discussions](https://github.com/Open-Cascade-SAS/OCCT/discussions)
 

@@ -7,7 +7,7 @@ form; the derivations and the unproven choices are in the [operations reference]
 
 ## Blend solver
 
-An edge whose faces meet at a steady angle is blended at any opening from 5 to 175 degrees, convex or concave.
+The measured constant-angle wedges cover convex and concave openings from 5 to 175 degrees.
 Convexity is proven along the whole edge in Bernstein form for spline and Bezier surfaces, extrusions of spline
 curves, planes, cylinders, cones, spheres and tori; revolutions and offsets are read at the places k/16 of the
 edge, which is sampling. An edge with convex and concave parts is refused by name.
@@ -42,8 +42,12 @@ Corners where four or more blends meet: conic sections are built, split into exa
 that are G1 to the sheets, where every face at the corner is a plane (all 144 members of an uneven family build;
 the corner bends more than ten times as tightly as its blends on 22 of them, all on one steep pentagon).
 
-Curvature-continuous and chamfer corners of four or more blends, and conic ones with a face that is not a plane,
-are refused (see [split corners](operations/BRepBlendExt.md#split-corners-of-more-than-three-conic-blends)).
+With a caller-supplied G2 law, four planar-supported sections can form a cap when opposite
+traces are translates. Higher valences require a regular ring with matching polynomial section
+profiles. The contact crossings must be coplanar. A corner with four or more incident chamfers
+and a conic corner of four or more blends with a curved support remain outside these constructions.
+[G2 corners](operations/BRepBlendExt.md#curvature-continuous-corners-between-planar-supports) · [Conic corners](operations/BRepBlendExt.md#split-corners-of-more-than-three-conic-blends)
+
 Across a knot where a spline support is only C2 the curvature-continuous section is smoothed in a window derived
 from leading-order secants, not certified suprema; where the spans do not meet at the knot the exact law is
 kept.
@@ -55,8 +59,8 @@ other changed edge outside the slab, checked by sampling); otherwise the Boolean
 
 ## Section law for curvature continuity
 
-`BRepBlendExt_Policy` supplies the conic section only. A published bound for a curvature-continuous conic or
-quintic section as a function of the support's curvature is missing.
+The built-in blend policy supplies the conic weight. A G2 request needs a section law from the
+embedding program. [Section policy](../../README.md#section-policy)
 
 ## Fill
 
@@ -79,9 +83,10 @@ rounds of unequal forms, and neither local refinement nor several internally G2 
 
 The eased fill, with its reported corner miss, relaxes that request; some non-four-sided loops are still refused
 because the finite net misses the flat-support limit beyond the ease, which the proof does not show impossible.
-Fills through three profiles with curvature continuity can miss the curvature-share limit. Open boundaries are
-chained by `BRepPatchExt_Chain` (nearest-end growth, gaps closed with straight segments); which chain a user
-means is not decided in general.
+Fills through three profiles with curvature continuity can miss the curvature-share limit. Patch preserves
+joined endpoints before spanning gaps between runs. Only Auto and Fitted may complete a gap, with
+`PatchControls::open` enabled. The free trim interpolates its two endpoints in surface coordinates.
+Several possible connections can still fit the same input. [Open boundaries](operations/BRepPatchExt.md#open-boundaries)
 
 A loop that is a height over no plane is filled over a faired disc laid flat conformally (Boundary First
 Flattening); the net over that chart is a tensor net, so a loop that needs fine spans in one place needs them
@@ -107,28 +112,35 @@ closed arrangement. Endpoint gaps are checked independently of result tolerances
 See [the endpoint certificate limits](operations/BRepOffsetExt.md#face-offset-endpoint-certificate-limits) and
 [separated tangent junctions](operations/BRepOffsetExt.md#separated-tangent-junctions).
 
+The clipped conical cavity applies to a complete cone or frustum with axial disk ends and a
+selected opening. The cylindrical sheet check reports the original rims when an inward thickness
+reaches the axis. General self-contact on surfaces of revolution remains open.
+
+## Lofts and sweeps
+
+A vertex profile in `skinGordon` or `skinGuided` returns `unsupported_geometry`. An unguided
+`skinThrough` can start or end at a vertex. The sweep operations take a profile. Sweeping an
+existing solid along a translation has no extension entry point. Framed sweeps require a smooth
+open path, and guides constrain their usable path interval. [Skins and sweeps](operations/BRepSkinExt.md#skins-and-sweeps)
+
 ## Speed
 
-The ratios against stock followed by the same check are in [Results](../../README.md#results) and
-[benchmarks.md](benchmarks.md), each with its cause. The test that a fitted blend does not cross itself is
-evaluated on every fitted blend; a curvature bound that proves the sections cannot run back would let it be
-skipped (not done).
+Operation timings describe the revisions, fixtures and hardware in the benchmark record. The final
+native run at `93e84d4ca4` measured correctness only. [Benchmark records](benchmarks.md)
 
 ## Tests
 
-Operations without a test of their own yet: deformation of whole bodies (`deformBody`, `deformSupports`),
-Boolean imprints along faces' normals, and the curvature-continuous fills between plates meeting at three or
-more edges (not yet supported). Of the tests that exist, the ones for regions, thickening, bridging and
-aligning were each shown to fail with the code or the continuity order broken; the others have not been
-mutation-checked. The test suite is described under [Tests](../../README.md#tests).
+The package GTests exercise UVN deformation of curves and directional imprinting. Whole-body
+deformation (`deformBody`, `deformSupports`) and imprinting along face normals still lack their
+own tests there. The Linux native results apply to the configured modules. WebAssembly consumers
+await verification on the new kernel. [Test suite](../../README.md#tests) · [Release verification](releases/v0.2.0.md#verification)
 
 ## Conventions
 
-Formatting is OCCT's (`clang-format` 18.1.8 with the repository's file), headers carry the repository's licence
-text, comments use `//!`, and files are named `Package_Class`. Not done: the packages use free functions in
-namespace `BRepExt`, the handle interface and `std::runtime_error` failures where OCCT style would be classes
-with `IsDone` / `Shape`, `Standard_Failure` and `Message_ProgressRange`. Public free functions carry
-`Standard_EXPORT`; a Windows DLL build has not been tried.
+The operations are free functions in namespace `BRepExt`. They use session handles and report
+failures through `BRepExt::Failure`, which derives from `std::runtime_error`. On native calls
+`ProgressScope` carries an OCCT progress range. This release's verification covers static Linux
+libraries. A Windows DLL build remains unverified. [Host interface](../../README.md#using-the-operations)
 
 ## Policy
 
