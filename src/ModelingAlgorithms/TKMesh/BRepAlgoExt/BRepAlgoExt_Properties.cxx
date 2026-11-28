@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
 
 #include <GeomAlgoExt_Failure.hxx>
+#include <BRepAlgoExt_Geometry.hxx>
 #include <BRepAlgoExt_TrimDomain.hxx>
 #include <GeomAlgoExt_ParameterRectangle.hxx>
 #include <BRepAlgoExt_Properties.hxx>
@@ -489,17 +490,16 @@ double faceMeasure(const TopoDS_Face& face,
       // Integrate each pcurve span. OCCT's nested adaptive surface rule can
       // report a small error while missing oscillations in a spline trim.
       AreaIntegral integral;
-      const double area     = integral.face(face);
-      const auto   plane    = adaptor.Plane();
-      const auto   position = plane.Position();
-      const auto   normal   = position.XDirection().Crossed(position.YDirection());
-      const double sign     = face.Orientation() == TopAbs_REVERSED ? -1 : 1;
-      total +=
-        surface ? area : sign * area * gp_Vec(origin, plane.Location()).Dot(gp_Vec(normal)) / 3;
+      const double area = integral.face(face);
       if (converged)
         *converged &= integral.didConverge();
+      if (surface)
+        return area;
+      const auto   plane = adaptor.Plane();
+      const gp_Vec normal(orientedPlaneNormal(plane, face.Orientation()));
+      return area * gp_Vec(origin, plane.Location()).Dot(normal) / 3;
     }
-    else if (surface && adaptor.GetType() <= GeomAbs_Torus)
+    if (surface && adaptor.GetType() <= GeomAbs_Torus)
     {
       GProp_GProps props;
       BRepGProp::SurfaceProperties(face, props, 1e-9);
@@ -596,8 +596,8 @@ double faceArea(const TopoDS_Face& original)
   return props.Mass();
 }
 
-// Coarse material bracket only: eight Gauss nodes in each direction per span/cell.
-// Exact property operations and Boolean balance keep their adaptive convergence checks.
+// The material bracket uses the fixed eight-node rule for the remaining numerical
+// integrals. Planar area and the angular integral on rotational supports are exact.
 double faceMeasureBracket(const TopoDS_Face& face, const gp_Pnt& origin)
 {
   if (BRepAdaptor_Surface(face).GetType() == GeomAbs_Plane)

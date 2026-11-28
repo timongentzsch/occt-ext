@@ -1,6 +1,7 @@
 set(OCCT_BRepSkinExt_FILES_LOCATION "${CMAKE_CURRENT_LIST_DIR}")
 set(OCCT_BRepSkinExt_FILES
   BRepSkinExt_DraftExtrude.cxx
+  BRepSkinExt_DraftExtrude.hxx
   BRepSkinExt_DraftFaces.cxx
   BRepSkinExt_DraftIsocline.cxx
   BRepSkinExt_DraftIsocline.hxx

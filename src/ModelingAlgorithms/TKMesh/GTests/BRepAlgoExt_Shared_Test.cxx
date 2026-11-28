@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
 #include <BRepAlgoExt_TrimDomain.hxx>
 #include <BRepAlgoExt_Tolerance.hxx>
+#include <BRepAlgoExt_Geometry.hxx>
+#include <BRepAlgoExt_Properties.hxx>
 #include <BRepAlgoExt_ReadBack.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
@@ -16,6 +18,37 @@
 #include <gp_Pln.hxx>
 #include <gtest/gtest.h>
 #include <cmath>
+
+TEST(BRepAlgoExtShared, PlaneNormalFollowsParameterAndFaceReversals)
+{
+  const gp_Dir direction(1, -2, 3);
+  const gp_Pnt center(7, -3, 2);
+  const gp_Pnt origin = center.Translated(-5 * gp_Vec(direction));
+  for (bool reverseU : {false, true})
+    for (bool reverseV : {false, true})
+    {
+      gp_Pln plane(center, direction);
+      if (reverseU)
+        plane.UReverse();
+      if (reverseV)
+        plane.VReverse();
+      auto face = BRepBuilderAPI_MakeFace(plane, -1., 3., -2., 1.).Face();
+      for (auto orientation : {TopAbs_FORWARD, TopAbs_REVERSED})
+      {
+        face.Orientation(orientation);
+        const double uvSign  = reverseU == reverseV ? 1. : -1.;
+        const double sign    = orientation == TopAbs_FORWARD ? uvSign : -uvSign;
+        const auto   support = BRepAdaptor_Surface(face).Plane();
+        EXPECT_NEAR(BRepExt::orientedPlaneNormal(support, face.Orientation()).Dot(direction),
+                    sign,
+                    1e-14);
+        bool converged = true;
+        EXPECT_NEAR(BRepExt::faceMeasure(face, true, origin, &converged), 12., 1e-12);
+        EXPECT_NEAR(BRepExt::faceMeasure(face, false, origin, &converged), sign * 20., 1e-12);
+        EXPECT_TRUE(converged);
+      }
+    }
+}
 
 // A unit rectangle with a narrow triangular tab on a single monotone trim curve.
 // Its bounds and midpoint alone do not reveal the tab to a quadrature rule.
@@ -151,7 +184,6 @@ TEST(BRepAlgoExtShared, DirectionReaderFixedPoints)
   }
 }
 
-#include <BRepAlgoExt_Properties.hxx>
 #include <gp_Sphere.hxx>
 
 // Integral r^2 cos(v) du dv on a sphere rectangle; probes both closed-form

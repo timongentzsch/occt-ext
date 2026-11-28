@@ -51,18 +51,24 @@ bool tangentBlendEdge(const TopoDS_Shape& shape, const TopoDS_Edge& edge)
     return true;
   Adjacency adjacent;
   TopExp::MapShapesAndUniqueAncestors(shape, TopAbs_EDGE, TopAbs_FACE, adjacent);
-  if (adjacent.Contains(edge) && adjacent.FindFromKey(edge).Extent() == 1
-      && BRep_Tool::IsClosed(edge, TopoDS::Face(adjacent.FindFromKey(edge).First())))
+  return tangentBlendEdge(adjacent, edge);
+}
+
+bool tangentBlendEdge(const Adjacency& adjacent, const TopoDS_Edge& edge)
+{
+  if (BRep_Tool::Degenerated(edge))
     return true;
-  if (!adjacent.Contains(edge) || adjacent.FindFromKey(edge).Extent() != 2)
+  const auto* pair = adjacent.Seek(edge);
+  if (pair && pair->Extent() == 1 && BRep_Tool::IsClosed(edge, TopoDS::Face(pair->First())))
+    return true;
+  if (!pair || pair->Extent() != 2)
     fail("fillet",
          unsupported_geometry,
          "an edge to blend must lie between two distinct faces",
          {edge},
          FailureKind::InvalidTopology);
-  const auto&       pair = adjacent.FindFromKey(edge);
-  const BoundaryJet a("fillet", edge, TopoDS::Face(pair.First())),
-    b("fillet", edge, TopoDS::Face(pair.Last()));
+  const BoundaryJet a("fillet", edge, TopoDS::Face(pair->First())),
+    b("fillet", edge, TopoDS::Face(pair->Last()));
   BRepAdaptor_Curve curve(edge);
   for (int i = 0; i < 9; ++i)
   {

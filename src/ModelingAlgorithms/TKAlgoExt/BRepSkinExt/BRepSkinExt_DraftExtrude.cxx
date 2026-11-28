@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
 
 // Draft a planar profile directly, without independently cutting/fusing its adjoining walls.
+#include <BRepSkinExt_DraftExtrude.hxx>
 #include <BRepBooleanExt_Accept.hxx>
 #include <BRepToolsExt_GeomUtil.hxx>
 #include <GeomAlgoExt_Cancel.hxx>
@@ -215,8 +216,11 @@ TopoDS_Shape draftExtrude(const TopoDS_Shape&        profile,
   if (!std::isfinite(angle) || std::abs(angle) <= Precision::Angular()
       || std::abs(angle) >= M_PI / 2)
     fail(op, invalid_input, "Draft angle must be finite, nonzero and below 90 degrees");
-  if (profile.ShapeType() != TopAbs_FACE)
+  if (profile.IsNull() || profile.ShapeType() != TopAbs_FACE)
     fail(op, unsupported_geometry, "Direct draft requires a planar closed face");
+  const double height = vector.Magnitude();
+  if (!std::isfinite(height) || height <= gp::Resolution())
+    fail(op, invalid_input, "Extrusion needs a finite nonzero vector");
   const TopoDS_Wire         wire = profileWire(profile);
   const BRepAdaptor_Surface support(TopoDS::Face(profile));
   const gp_Dir              pull(vector);
@@ -228,10 +232,9 @@ TopoDS_Shape draftExtrude(const TopoDS_Shape&        profile,
   if (!BRepCheck_Analyzer(profile).IsValid())
     fail(op, invalid_input, "The draft profile is invalid");
   checkLinesAndCircles(profile);
-  const auto              base   = support.Plane().Location();
-  const double            height = vector.Magnitude();
+  const auto              base = support.Plane().Location();
   BRepOffsetAPI_MakeDraft maker(wire, pull, std::abs(angle));
-  const gp_Dir            normal = orientedPlaneAxis(TopoDS::Face(profile));
+  const gp_Dir            normal = orientedPlaneNormal(support.Plane(), profile.Orientation());
   // Angle is relative to the oriented source face, not the unsigned pull: inward
   // positive draft widens the subtractive tool, matching the outward wall inclination.
   maker.SetDraft((angle > 0) == (normal.Dot(pull) > 0));
@@ -254,11 +257,12 @@ TopoDS_Shape draftExtrude(const TopoDS_Shape&        profile,
   if (!accepts(result, true))
     fail(op, invalid_result, "The profile draft is invalid");
 
-  history = new BRepTools_History();
-  TopoDS_Face              bottom;
-  std::vector<TopoDS_Face> sides;
-  sortFaces(result, profile, pull, base, height, angle, *history, bottom, sides);
-  wallHistory(maker, sewing, profile, result, bottom, sides, *history);
+  const occ::handle<BRepTools_History> draftHistory = new BRepTools_History;
+  TopoDS_Face                          bottom;
+  std::vector<TopoDS_Face>             sides;
+  sortFaces(result, profile, pull, base, height, angle, *draftHistory, bottom, sides);
+  wallHistory(maker, sewing, profile, result, bottom, sides, *draftHistory);
+  history = draftHistory;
   return result;
 }
 

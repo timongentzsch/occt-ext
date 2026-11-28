@@ -7,6 +7,7 @@ Part of the [operations reference](../operations.md). Each entry gives the const
 ## Contents
 
 - [Skins and sweeps](#skins-and-sweeps)
+- [Drafted extrusion](#drafted-extrusion)
 - [Unproven choices](#unproven-choices)
 
 ## Notes by topic
@@ -23,6 +24,15 @@ maximised over start shifts and orientation [Dogan25] (the rotation proof by Kab
 fixes rotation). Draft of walls that `BRepOffsetAPI_DraftAngle` does not take (it handles planes, cylinders and
 cones) uses the ruled isocline surface over the wall's neutral curve, whose every tangent plane makes the draft
 angle with the pull direction.
+
+#### Drafted extrusion
+
+`BRepExt::draftExtrude` takes a planar face with one closed wire, a pull vector perpendicular
+to the face and a signed draft angle in radians. It accepts straight and circular edges.
+The vector length sets the axial distance between the caps. The orientation of the source
+face determines which way the walls taper. On success the operation returns a solid and
+provides the cap and wall correspondences in a `BRepTools_History`.
+[Public C++ declaration](../../../src/ModelingAlgorithms/TKAlgoExt/BRepSkinExt/BRepSkinExt_DraftExtrude.hxx)
 
 #### Gordon network
 

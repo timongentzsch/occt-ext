@@ -26,6 +26,8 @@ Standard_EXPORT bool sameBlendSurface(const TopoDS_Face& a, const TopoDS_Face& b
 //! Whether the faces either side of `edge` meet tangentially (a seam or degenerate edge does).
 //! Fails where the edge does not lie between two faces.
 Standard_EXPORT bool tangentBlendEdge(const TopoDS_Shape& shape, const TopoDS_Edge& edge);
+//! Reuse a map of distinct supporting faces when checking several edges of the same shape.
+Standard_EXPORT bool tangentBlendEdge(const Adjacency& adjacent, const TopoDS_Edge& edge);
 //! The role of each boundary of the blend faces of `result`, read from how they were made.
 Standard_EXPORT BlendBoundaryRoles
                      blendBoundaryRoles(const TopoDS_Shape&              before,

@@ -262,14 +262,17 @@ EvolutionData setPrimitiveDimensions(OcctKernel&             kernel,
     // A rectangular box has exactly one face for each outward axis direction.
     // Map those supports explicitly; keep analytic planes for subsequent edits.
     FaceHistory history("setPrimitiveDimensions", hashes, bound);
-    auto        normal = [](const TopoDS_Shape& f) { return orientedPlaneAxis(TopoDS::Face(f)); };
+    auto        normal = [](const TopoDS_Shape& f) {
+      return orientedPlaneNormal(BRepAdaptor_Surface(TopoDS::Face(f)).Plane(), f.Orientation());
+    };
     for (TopExp_Explorer old(get(kernel, shape), TopAbs_FACE); old.More(); old.Next())
     {
       if (!history.tracks(old.Current()))
         continue;
+      const auto                     oldNormal = normal(old.Current());
       NCollection_List<TopoDS_Shape> successors;
       for (TopExp_Explorer next(result, TopAbs_FACE); next.More(); next.Next())
-        if (normal(old.Current()).Dot(normal(next.Current())) > 1 - 1e-10)
+        if (oldNormal.Dot(normal(next.Current())) > 1 - 1e-10)
           successors.Append(next.Current());
       if (successors.Extent() != 1)
         fail("setPrimitiveDimensions", no_solution, "ambiguous box support evolution");

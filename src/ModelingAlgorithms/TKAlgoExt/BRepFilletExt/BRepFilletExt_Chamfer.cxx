@@ -17,10 +17,11 @@
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Common.hxx>
+#include <BRepAlgoAPI_BooleanOperation.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
-#include <BRepClass3d_SolidClassifier.hxx>
+#include <BRepTools.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
@@ -29,6 +30,7 @@
 #include <BRepFilletAPI_MakeChamfer.hxx>
 #include <BRepPrimAPI_MakeHalfSpace.hxx>
 #include <BRep_Tool.hxx>
+#include <Precision.hxx>
 #include <TopExp.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Solid.hxx>
@@ -40,25 +42,115 @@ namespace BRepExt
 {
 namespace
 {
-std::pair<gp_Vec, gp_Vec> chamferDirections(const TopoDS_Face& a, const TopoDS_Face& b)
+struct PlanarSection
 {
-  const gp_Vec na(orientedPlaneAxis(a)), nb(orientedPlaneAxis(b));
-  auto         da = na * na.Dot(nb) - nb, db = nb * nb.Dot(na) - na;
-  if (da.Magnitude() < 1e-12 || db.Magnitude() < 1e-12)
+  gp_Vec alongFirst, alongSecond;
+  bool   reentrant;
+};
+
+PlanarSection planarSection(const TopoDS_Face& a,
+                            const TopoDS_Face& b,
+                            const TopoDS_Edge& edge,
+                            const gp_Dir&      tangent)
+{
+  const auto normal = [](const TopoDS_Face& face) {
+    return gp_Vec(orientedPlaneNormal(BRepAdaptor_Surface(face).Plane()));
+  };
+  // In the forward face's parameter frame, its material lies left of the oriented boundary.
+  const auto into = [&](const TopoDS_Face& face, const gp_Vec& n) {
+    const gp_Vec direction = n.Crossed(gp_Vec(tangent)).Normalized();
+    return BRepTools::OriEdgeInFace(edge, face) == TopAbs_REVERSED ? -direction : direction;
+  };
+  const auto   nb = normal(b), da = into(a, normal(a)), db = into(b, nb);
+  const double turn = da.Dot(b.Orientation() == TopAbs_REVERSED ? -nb : nb);
+  if (std::abs(turn) <= Precision::Angular())
     fail("chamfer", invalid_input, "coplanar faces have no bevel");
-  return {da.Normalized(), db.Normalized()};
+  return {da, db, turn > 0.};
+}
+
+EvolutionData isolatedChamfer(OcctKernel&             kernel,
+                              const TopoDS_Shape&     shape,
+                              const TopoDS_Edge&      edge,
+                              const TopoDS_Face&      a,
+                              const TopoDS_Face&      b,
+                              double                  distance1,
+                              double                  distance2,
+                              double                  angle,
+                              const std::vector<int>& hashes,
+                              int                     bound)
+{
+  const char* op = "chamfer";
+  // A triangle extruded only over the selected straight edge has normal end caps.
+  // It never visits the tangent contour, even when that contour closes around a rim.
+  BRepAdaptor_Curve   curve(edge);
+  BRepAdaptor_Surface sa(a), sb(b);
+  if (curve.GetType() != GeomAbs_Line || sa.GetType() != GeomAbs_Plane
+      || sb.GetType() != GeomAbs_Plane)
+    fail(op,
+         unsupported_geometry,
+         "isolated chamfer requires a straight edge between planar supports");
+  const auto [da, db, reentrant] = planarSection(a, b, edge, curve.Line().Direction());
+  if (angle > 0)
+  {
+    // In a section normal to the edge, the third angle of the setback
+    // triangle is pi - theta - angle. The sine rule locates its other contact.
+    const double theta = da.Angle(db);
+    if (theta + angle >= M_PI - Precision::Angular())
+      fail(op, no_solution, "the chamfer line does not meet its second support");
+    distance2 = distance1 * std::sin(angle) / std::sin(theta + angle);
+  }
+  const auto first = curve.Value(curve.FirstParameter()), last = curve.Value(curve.LastParameter());
+  BRepBuilderAPI_MakePolygon     triangle(first,
+                                          first.Translated(da * distance1),
+                                          first.Translated(db * distance2),
+                                          true);
+  const auto                     section = BRepBuilderAPI_MakeFace(triangle.Wire()).Face();
+  BRepPrimAPI_MakePrism          prism(section, gp_Vec(first, last));
+  NCollection_List<TopoDS_Shape> args, tools;
+  args.Append(shape);
+  tools.Append(prism.Shape());
+  BRepAlgoAPI_BooleanOperation change;
+  change.SetArguments(args);
+  change.SetTools(tools);
+  change.SetOperation(reentrant ? BOPAlgo_FUSE : BOPAlgo_CUT);
+  change.SetNonDestructive(true);
+  change.Build();
+  if (!change.IsDone() || !BRepExt::invalidity(change.Shape(), shape).empty())
+    fail(op, no_solution, "isolated chamfer did not produce a valid body");
+  if (reentrant)
+  {
+    // Both legs of the added wedge must be in contact over their full width.
+    // A surviving part of either rectangular face would hang beyond the support.
+    for (TopExp_Explorer it(section, TopAbs_EDGE); it.More(); it.Next())
+    {
+      const auto leg = TopoDS::Edge(it.Current());
+      if (TopExp::FirstVertex(leg).IsSame(triangle.FirstVertex())
+          || TopExp::LastVertex(leg).IsSame(triangle.FirstVertex()))
+        for (const auto& wall : prism.Generated(leg))
+          if (!change.IsDeleted(wall))
+            fail(op, no_solution, "the isolated chamfer extends past its supporting face");
+    }
+  }
+  auto solids = TopExp_Explorer(change.Shape(), TopAbs_SOLID);
+  if (!solids.More())
+    fail(op, no_solution, "isolated chamfer consumes the body");
+  const auto result = solids.Current();
+  solids.Next();
+  if (solids.More())
+    fail(op, no_solution, "isolated chamfer splits the body");
+  FaceHistory history(op, hashes, bound);
+  history.collect(change, shape);
+  return history.finish(store(kernel, result));
 }
 
 // OCCT's spline chamfer can be valid with a cap contact that is not the requested offset.
 // Certify both contacts for a planar cap against vertical extrusion/cylinder walls.
-bool chamferHasSetbacks(const TopoDS_Shape&        shape,
+bool chamferHasSetbacks(const Adjacency&           beside,
                         BRepFilletAPI_MakeChamfer& maker,
                         double                     first,
                         double                     second,
                         const TopoDS_Shape&        reference)
 {
-  Adjacency beside;
-  TopExp::MapShapesAndAncestors(shape, TopAbs_EDGE, TopAbs_FACE, beside);
   for (int contour = 1; contour <= maker.NbContours(); ++contour)
   {
     ShapeSet caps, walls, outline, newFaces;
@@ -72,10 +164,11 @@ bool chamferHasSetbacks(const TopoDS_Shape&        shape,
         for (const auto& made : maker.Generated(vertex.Current()))
           if (made.ShapeType() == TopAbs_FACE)
             newFaces.Add(made);
-      if (!beside.Contains(edge) || beside.FindFromKey(edge).Extent() != 2)
+      const auto* pair = beside.Seek(edge);
+      if (!pair || pair->Extent() != 2)
         continue;
-      auto cap  = TopoDS::Face(beside.FindFromKey(edge).First());
-      auto wall = TopoDS::Face(beside.FindFromKey(edge).Last());
+      auto cap  = TopoDS::Face(pair->First());
+      auto wall = TopoDS::Face(pair->Last());
       if (BRepAdaptor_Surface(cap).GetType() != GeomAbs_Plane)
         std::swap(cap, wall);
       BRepAdaptor_Surface flat(cap), side(wall);
@@ -83,7 +176,7 @@ bool chamferHasSetbacks(const TopoDS_Shape&        shape,
         continue;
       const auto normal   = flat.Plane().Axis().Direction();
       bool       vertical = side.GetType() == GeomAbs_SurfaceOfExtrusion
-                      && normal.IsParallel(side.Direction(), BRepExt::tolerance::angle);
+                            && normal.IsParallel(side.Direction(), BRepExt::tolerance::angle);
       if (side.GetType() == GeomAbs_Cylinder)
         vertical = normal.IsParallel(side.Cylinder().Axis().Direction(), BRepExt::tolerance::angle);
       if (!vertical)
@@ -92,6 +185,11 @@ bool chamferHasSetbacks(const TopoDS_Shape&        shape,
       walls.Add(wall);
       outline.Add(edge);
     }
+    if (caps.IsEmpty())
+      continue;
+    ShapeSet contactEdges;
+    for (const auto& face : newFaces)
+      TopExp::MapShapes(face, TopAbs_EDGE, contactEdges);
     for (int c = 1; c <= caps.Extent(); ++c)
     {
       const auto   cap          = TopoDS::Face(caps(c));
@@ -99,17 +197,13 @@ bool chamferHasSetbacks(const TopoDS_Shape&        shape,
       const bool   capFirst     = reference.IsNull() || reference.IsSame(cap);
       const double capDistance  = capFirst ? first : second,
                    wallDistance = capFirst ? second : first;
-      const auto check          = [&](const TopoDS_Shape& support, bool onCap) {
+      const auto   check        = [&](const TopoDS_Shape& support, bool onCap) {
         for (const auto& successor : maker.Modified(support))
         {
           for (TopExp_Explorer e(successor, TopAbs_EDGE); e.More(); e.Next())
           {
-            bool contact = false;
-            for (int f = 1; f <= newFaces.Extent(); ++f)
-              for (TopExp_Explorer boundary(newFaces(f), TopAbs_EDGE); boundary.More();
-                   boundary.Next())
-                contact |= e.Current().IsSame(boundary.Current());
-            if (!contact || BRep_Tool::Degenerated(TopoDS::Edge(e.Current())))
+            if (!contactEdges.Contains(e.Current())
+                || BRep_Tool::Degenerated(TopoDS::Edge(e.Current())))
               continue;
             BRepAdaptor_Curve curve(TopoDS::Edge(e.Current()));
             for (int sample = 1; sample < 16; ++sample)
@@ -169,11 +263,13 @@ EvolutionData chamfer(OcctKernel&                  kernel,
   if (!referenceId && (distance1 != distance2 || angle > 0))
     fail(op, invalid_input, "asymmetric chamfer requires a reference face");
   auto edges = subShapes(kernel, op, shape, edgeIds, TopAbs_EDGE);
-  edges.erase(
-    std::remove_if(edges.begin(),
-                   edges.end(),
-                   [&](const auto& edge) { return tangentBlendEdge(shape, TopoDS::Edge(edge)); }),
-    edges.end());
+  Adjacency adjacency;
+  TopExp::MapShapesAndUniqueAncestors(shape, TopAbs_EDGE, TopAbs_FACE, adjacency);
+  edges.erase(std::remove_if(
+                edges.begin(),
+                edges.end(),
+                [&](const auto& edge) { return tangentBlendEdge(adjacency, TopoDS::Edge(edge)); }),
+              edges.end());
   if (edges.empty())
     fail(op,
          unsupported_geometry,
@@ -184,8 +280,34 @@ EvolutionData chamfer(OcctKernel&                  kernel,
     fail(op, unsupported_geometry, "isolated chamfer requires one selected edge");
   if (propagate && distance1 == distance2 && angle == 0 && !referenceId)
     edges = blendContours<BRepFilletAPI_MakeChamfer>(shape, edges);
-  Adjacency adjacency;
-  TopExp::MapShapesAndAncestors(shape, TopAbs_EDGE, TopAbs_FACE, adjacency);
+  std::vector<std::pair<TopoDS_Face, TopoDS_Face>> supports;
+  for (const auto& selected : edges)
+  {
+    const auto& adjacent = adjacency.FindFromKey(selected);
+    if (adjacent.Extent() != 2)
+      fail(op, invalid_input, "each chamfer edge must have two adjacent faces");
+    auto a = TopoDS::Face(adjacent.First()), b = TopoDS::Face(adjacent.Last());
+    if (referenceId)
+    {
+      const auto& ref = get(kernel, referenceId);
+      if (b.IsSame(ref))
+        std::swap(a, b);
+      else if (!a.IsSame(ref))
+        fail(op, invalid_input, "reference face must border every selected edge");
+    }
+    supports.emplace_back(a, b);
+  }
+  if (!propagate)
+    return isolatedChamfer(kernel,
+                           shape,
+                           TopoDS::Edge(edges.front()),
+                           supports.front().first,
+                           supports.front().second,
+                           distance1,
+                           distance2,
+                           angle,
+                           hashes,
+                           bound);
   // The bevel of a flat face's whole outline against walls square to it, also past the
   // tightest bend of the outline (BRepFilletExt_BlendFace.cxx): where OpenCascade's builder cannot.
   // Sets `vanished` where nothing of the face would be left.
@@ -193,7 +315,7 @@ EvolutionData chamfer(OcctKernel&                  kernel,
   bool                      vanished = false, wrongSetbacks = false, nativeFailed = false;
   std::optional<Failure>    faceRefusal, nativeRefusal;
   const auto                byFace = [&]() -> bool {
-    if (!propagate || distance1 != distance2 || angle > 0 || referenceId)
+    if (distance1 != distance2 || angle > 0 || referenceId)
       return false;
     try
     {
@@ -217,28 +339,14 @@ EvolutionData chamfer(OcctKernel&                  kernel,
       return false;
     }
   };
-  std::vector<std::pair<TopoDS_Face, TopoDS_Face>> supports;
-  for (const auto& selected : edges)
+  for (size_t i = 0; i < edges.size(); ++i)
   {
-    const auto& adjacent = adjacency.FindFromKey(selected);
-    if (adjacent.Extent() != 2)
-      fail(op, invalid_input, "each chamfer edge must have two adjacent faces");
-    auto a = TopoDS::Face(adjacent.First()), b = TopoDS::Face(adjacent.Last());
-    if (referenceId)
-    {
-      const auto& ref = get(kernel, referenceId);
-      if (b.IsSame(ref))
-        std::swap(a, b);
-      else if (!a.IsSame(ref))
-        fail(op, invalid_input, "reference face must border every selected edge");
-    }
-    supports.emplace_back(a, b);
     try
     {
       if (angle > 0)
-        maker.AddDA(distance1, angle, TopoDS::Edge(selected), a);
+        maker.AddDA(distance1, angle, TopoDS::Edge(edges[i]), supports[i].first);
       else
-        maker.Add(distance1, distance2, TopoDS::Edge(selected), a);
+        maker.Add(distance1, distance2, TopoDS::Edge(edges[i]), supports[i].first);
     }
     catch (const Standard_Failure& error)
     {
@@ -250,52 +358,6 @@ EvolutionData chamfer(OcctKernel&                  kernel,
                             "CONSTRUCTION_FAILED",
                             FailureKind::NativeBuilder);
     }
-  }
-  if (!propagate)
-  {
-    // A triangle extruded only over the selected straight edge has normal end caps.
-    // It never visits the tangent contour, even when that contour closes around a rim.
-    const auto        edge = TopoDS::Edge(edges.front());
-    BRepAdaptor_Curve curve(edge);
-    const auto [a, b] = supports.front();
-    BRepAdaptor_Surface sa(a), sb(b);
-    if (curve.GetType() != GeomAbs_Line || sa.GetType() != GeomAbs_Plane
-        || sb.GetType() != GeomAbs_Plane)
-      fail(op,
-           unsupported_geometry,
-           "isolated chamfer requires a straight edge between planar supports");
-    if (angle > 0)
-      fail(op, unsupported_geometry, "isolated distance-angle chamfer is not built");
-    const auto [da, db] = chamferDirections(a, b);
-    const auto first    = curve.Value(curve.FirstParameter()),
-               last     = curve.Value(curve.LastParameter());
-    const auto middle   = curve.Value((curve.FirstParameter() + curve.LastParameter()) / 2);
-    if (BRepClass3d_SolidClassifier(
-          shape,
-          middle.Translated((da + db) * (1e-3 * std::min(distance1, distance2))),
-          BRepExt::tolerance::length)
-          .State()
-        != TopAbs_IN)
-      fail(op, unsupported_geometry, "isolated concave chamfer is not built");
-    BRepBuilderAPI_MakePolygon triangle(first,
-                                        first.Translated(da * distance1),
-                                        first.Translated(db * distance2),
-                                        true);
-    const auto                 section = BRepBuilderAPI_MakeFace(triangle.Wire()).Face();
-    const auto                 tool = BRepPrimAPI_MakePrism(section, gp_Vec(first, last)).Shape();
-    Untouched<BRepAlgoAPI_Cut> cut(shape, tool);
-    if (!cut.IsDone() || !BRepExt::invalidity(cut.Shape(), shape).empty())
-      fail(op, no_solution, "isolated chamfer subtraction failed");
-    auto solids = TopExp_Explorer(cut.Shape(), TopAbs_SOLID);
-    if (!solids.More())
-      fail(op, no_solution, "isolated chamfer consumes the body");
-    const auto result = solids.Current();
-    solids.Next();
-    if (solids.More())
-      fail(op, no_solution, "isolated chamfer splits the body");
-    FaceHistory history(op, hashes, bound);
-    history.collect(cut, shape);
-    return history.finish(store(kernel, result));
   }
   // The chamfer walker mismeasures the setback when a planar cap contour
   // changes from an extrusion wall to a B-spline support (the surface made by
@@ -336,7 +398,7 @@ EvolutionData chamfer(OcctKernel&                  kernel,
     {
       wrongSetbacks =
         angle == 0
-        && !chamferHasSetbacks(shape,
+        && !chamferHasSetbacks(adjacency,
                                maker,
                                distance1,
                                distance2,
@@ -397,7 +459,7 @@ EvolutionData chamfer(OcctKernel&                  kernel,
     if (s.GetType() != GeomAbs_Plane)
       fail(op, no_solution, "builder failed; plane-cut fallback requires a convex polyhedron");
     const auto   plane = s.Plane();
-    const gp_Vec n(orientedPlaneAxis(face));
+    const gp_Vec n(orientedPlaneNormal(plane, face.Orientation()));
     for (TopExp_Explorer v(shape, TopAbs_VERTEX); v.More(); v.Next())
       if (gp_Vec(plane.Location(), BRep_Tool::Pnt(TopoDS::Vertex(v.Current()))).Dot(n)
           > BRepExt::tolerance::length)
@@ -415,9 +477,9 @@ EvolutionData chamfer(OcctKernel&                  kernel,
       fail(op, no_solution, "plane-cut fallback requires straight edges");
     const auto p      = c.Value((c.FirstParameter() + c.LastParameter()) / 2);
     const auto [a, b] = supports[i];
-    BRepAdaptor_Surface sa(a), sb(b);
-    const auto [da, db] = chamferDirections(a, b);
-    const auto p1 = p.Translated(da * distance1), p2 = p.Translated(db * distance2);
+    const auto section = planarSection(a, b, TopoDS::Edge(edges[i]), c.Line().Direction());
+    const auto p1      = p.Translated(section.alongFirst * distance1),
+               p2      = p.Translated(section.alongSecond * distance2);
     gp_Vec     n = gp_Vec(p1, p2).Crossed(gp_Vec(c.Line().Direction()));
     tools.Append(
       BRepPrimAPI_MakeHalfSpace(BRepBuilderAPI_MakeFace(gp_Pln(p1, gp_Dir(n))).Face(), p).Solid());

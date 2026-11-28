@@ -419,8 +419,9 @@ Standard_EXPORT EvolutionData rebuildCurve(OcctKernel&  kernel,
                                            int          degree,
                                            int          count);
 
-//! A chamfer of `edges`: by `distance1`, or off `reference` by two distances or a distance and
-//! `angle` (radians). Fails on distances that are not positive or tangent edges.
+//! Chamfer the selected edges. A positive `angle` sets the bevel angle in radians from
+//! the reference face at its `distance1` contact. For an isolated straight edge between
+//! planes, the end sections are normal to the edge. Distances must be positive.
 Standard_EXPORT EvolutionData chamfer(OcctKernel&                  kernel,
                                       uint32_t                     shape,
                                       const std::vector<uint32_t>& edges,

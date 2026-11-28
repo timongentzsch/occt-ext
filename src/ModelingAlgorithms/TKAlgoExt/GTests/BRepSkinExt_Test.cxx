@@ -6,6 +6,7 @@
 
 #include "BRepExtTest_Support.hxx"
 
+#include <BRepSkinExt_DraftExtrude.hxx>
 #include <BRepToolsExt_Checks.hxx>
 #include <BRepToolsExt_Operations.hxx>
 #include <GeomAlgoExt_Failure.hxx>
@@ -74,6 +75,42 @@ double frustum(double height, double r0, double r1)
 }
 
 } // namespace
+
+TEST(BRepSkinExt, DraftOfARectangleIsIndependentOfItsPlaneParameterization)
+{
+  const gp_Dir axis(1, 2, 3);
+  const double width = 8., depth = 5., height = 2.5, angle = .11;
+  for (bool reversed : {false, true})
+  {
+    gp_Pln plane(gp_Pnt(13, -5, 8), axis);
+    if (reversed)
+      plane.UReverse();
+    auto profile =
+      BRepBuilderAPI_MakeFace(plane, -width / 2, width / 2, -depth / 2, depth / 2).Face();
+    if (reversed)
+      profile.Reverse();
+    for (double sign : {-1., 1.})
+    {
+      occ::handle<BRepTools_History> history;
+      const auto                     solid =
+        BRepExt::draftExtrude(profile, gp_Vec(axis) * (sign * height), angle, history);
+      // At height z the dimensions are w - 2zt and d - 2zt.
+      const double t = sign * std::tan(angle);
+      const double expected =
+        height * (width * depth - (width + depth) * height * t + 4. / 3. * height * height * t * t);
+      EXPECT_TRUE(BRepCheck_Analyzer(solid).IsValid());
+      EXPECT_NEAR(volume(solid), expected, 1e-7 * expected);
+      ASSERT_FALSE(history.IsNull());
+      EXPECT_FALSE(history->Modified(profile).IsEmpty());
+      EXPECT_FALSE(history->Generated(profile).IsEmpty());
+    }
+    occ::handle<BRepTools_History> sentinel = new BRepTools_History;
+    auto                           history  = sentinel;
+    EXPECT_THROW(BRepExt::draftExtrude(profile, gp_Vec(0., 0., 0.), angle, history),
+                 BRepExt::Failure);
+    EXPECT_EQ(history, sentinel);
+  }
+}
 
 // A ruled skin through coaxial circles at unequal heights is a stack of frusta, each of volume
 // pi h (r0^2 + r0 r1 + r1^2) / 3. A section placed at the wrong height, a smooth blend where ruled

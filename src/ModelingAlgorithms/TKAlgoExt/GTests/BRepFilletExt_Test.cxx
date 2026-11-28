@@ -12,12 +12,15 @@
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
+#include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepBuilderAPI_NurbsConvert.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepGProp.hxx>
 #include <GProp_GProps.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
+#include <BRepPrimAPI_MakeSphere.hxx>
+#include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepFilletExt_Blend.hxx>
 #include <BRep_Tool.hxx>
 #include <TopExp_Explorer.hxx>
@@ -165,6 +168,134 @@ TEST(BRepFilletExt, AsymmetricChamferRemovesTheRightTriangle)
     EXPECT_TRUE(BRepExt::invalidity(made).empty());
     EXPECT_NEAR(volume(made), a * b * c - 0.5 * d1 * d2 * c, 1e-9 * a * b * c);
   }
+}
+
+TEST(BRepFilletExt, DistanceAngleChamferStartsOnTheReferenceAndEndsOnTheSphere)
+{
+  const gp_Ax2 axes(gp_Pnt(7, -9, 11), gp_Dir(1, 2, -3));
+  for (const double angle : {.31, .72, 1.08})
+  {
+    const double r = 6.25, setback = 1.4, start = r - setback;
+    const auto   body = BRepPrimAPI_MakeSphere(axes, r, 0., M_PI / 2).Shape();
+    TopoDS_Face  cap;
+    for (TopExp_Explorer it(body, TopAbs_FACE); it.More(); it.Next())
+      if (BRepAdaptor_Surface(TopoDS::Face(it.Current())).GetType() == GeomAbs_Plane)
+        cap = TopoDS::Face(it.Current());
+    ASSERT_FALSE(cap.IsNull());
+    const auto   edge   = TopExp_Explorer(cap, TopAbs_EDGE).Current();
+    const auto   result = BRepExt::chamfer(session(),
+                                           BRepExt::store(session(), body),
+                                           {BRepExt::store(session(), edge)},
+                                           setback,
+                                           setback,
+                                           BRepExt::store(session(), cap),
+                                           {},
+                                           BRepExt::failureHashBound,
+                                           angle,
+                                           true);
+    const auto&  made   = BRepExt::get(session(), result.resultId);
+    const double c = std::cos(angle), s = std::sin(angle);
+    // Intersect the chamfer's line in a meridian with the sphere. Add the
+    // frustum below the contact to the spherical cap above it.
+    const double length = -start * c + std::sqrt(r * r - start * start * s * s);
+    const double z = length * s, end = start + length * c;
+    const double expected =
+      M_PI / 3 * (z * (start * start + start * end + end * end) + (r - z) * (r - z) * (2 * r + z));
+    EXPECT_TRUE(BRepExt::invalidity(made).empty());
+    EXPECT_NEAR(volume(made), expected, 1e-7 * r * r * r) << angle;
+  }
+}
+
+TEST(BRepFilletExt, IsolatedDistanceAngleChamferOfAnObliquePrism)
+{
+  const double side = 8., height = 4., setback = .7, angle = .53;
+  for (double theta : {.78, M_PI / 2, 2.12})
+  {
+    const gp_Pnt corner(0, 0, 0), along(side, 0, 0),
+      other(side * std::cos(theta), side * std::sin(theta), 0);
+    const auto section =
+      BRepBuilderAPI_MakeFace(BRepBuilderAPI_MakePolygon(corner, along, other, true).Wire()).Face();
+    const auto body  = BRepPrimAPI_MakePrism(section, gp_Vec(0, 0, height)).Shape();
+    const auto edges = edgesWhere(body, [](const double* b) {
+      return near(b[0], 0) && near(b[3], 0) && near(b[1], 0) && near(b[4], 0);
+    });
+    const auto faces =
+      facesWhere(body, [](const double* b) { return near(b[1], 0) && near(b[4], 0); });
+    ASSERT_EQ(edges.size(), 1u);
+    ASSERT_EQ(faces.size(), 1u);
+    const auto   result  = BRepExt::chamfer(session(),
+                                            BRepExt::store(session(), body),
+                                            {BRepExt::store(session(), edges.front())},
+                                            setback,
+                                            setback,
+                                            BRepExt::store(session(), faces.front()),
+                                            {},
+                                            BRepExt::failureHashBound,
+                                            angle,
+                                            false);
+    const auto&  made    = BRepExt::get(session(), result.resultId);
+    const double toOther = setback * std::sin(angle) / std::sin(theta + angle);
+    EXPECT_TRUE(BRepExt::invalidity(made).empty());
+    EXPECT_NEAR(volume(made),
+                height / 2 * std::sin(theta) * (side * side - setback * toOther),
+                1e-8);
+  }
+}
+
+TEST(BRepFilletExt, IsolatedChamferFillsTheReentrantCornerOfAPrism)
+{
+  BRepBuilderAPI_MakePolygon outline;
+  for (const gp_Pnt& p : {gp_Pnt(0, 0, 0),
+                          gp_Pnt(8, 0, 0),
+                          gp_Pnt(8, 3, 0),
+                          gp_Pnt(3, 3, 0),
+                          gp_Pnt(3, 7, 0),
+                          gp_Pnt(0, 7, 0)})
+    outline.Add(p);
+  outline.Close();
+  const auto body =
+    BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(outline.Wire()).Face(), gp_Vec(0, 0, 5)).Shape();
+  const auto edges = edgesWhere(body, [](const double* b) {
+    return near(b[0], 3) && near(b[3], 3) && near(b[1], 3) && near(b[4], 3);
+  });
+  const auto faces =
+    facesWhere(body, [](const double* b) { return near(b[1], 3) && near(b[4], 3); });
+  ASSERT_EQ(edges.size(), 1u);
+  ASSERT_EQ(faces.size(), 1u);
+  const auto source = BRepExt::store(session(), body);
+  for (const double angle : {0., .49})
+  {
+    const auto   result = BRepExt::chamfer(session(),
+                                           source,
+                                           {BRepExt::store(session(), edges.front())},
+                                           1.,
+                                           1.3,
+                                           BRepExt::store(session(), faces.front()),
+                                           {},
+                                           BRepExt::failureHashBound,
+                                           angle,
+                                           false);
+    const auto&  made   = BRepExt::get(session(), result.resultId);
+    const double second = angle > 0. ? std::tan(angle) : 1.3;
+    EXPECT_TRUE(BRepExt::invalidity(made).empty());
+    EXPECT_NEAR(volume(made), 180. + 2.5 * second, 1e-8);
+    EXPECT_EQ(BRepClass3d_SolidClassifier(made, gp_Pnt(3.2, 3. + .2 * second, 2.5), 1e-7).State(),
+              TopAbs_IN);
+    EXPECT_EQ(BRepClass3d_SolidClassifier(made, gp_Pnt(3.8, 3. + .8 * second, 2.5), 1e-7).State(),
+              TopAbs_OUT);
+    EXPECT_NEAR(volume(body), 180., 1e-8);
+  }
+  EXPECT_THROW(BRepExt::chamfer(session(),
+                                source,
+                                {BRepExt::store(session(), edges.front())},
+                                1.,
+                                6.,
+                                BRepExt::store(session(), faces.front()),
+                                {},
+                                BRepExt::failureHashBound,
+                                0.,
+                                false),
+               BRepExt::Failure);
 }
 
 // A variable fillet whose law is constant is the circular fillet: the quarter-disc complement of

@@ -25,6 +25,7 @@
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Vertex.hxx>
 #include <gp_Dir.hxx>
+#include <gp_Pln.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Pnt2d.hxx>
 
@@ -100,6 +101,15 @@ private:
 Standard_EXPORT std::vector<gp_Pnt2d> parametersAcross(const TopoDS_Face&              face,
                                                        int                             lines,
                                                        const Handle(IntTools_Context)& context);
+
+//! The plane's dU x dV direction in the given face orientation, outward on an oriented solid.
+inline gp_Dir orientedPlaneNormal(const gp_Pln&      plane,
+                                  TopAbs_Orientation orientation = TopAbs_FORWARD)
+{
+  const auto& frame  = plane.Position();
+  const auto  normal = frame.XDirection().Crossed(frame.YDirection());
+  return orientation == TopAbs_REVERSED ? normal.Reversed() : normal;
+}
 
 //! The axis of a planar face's plane, turned round where the face is reversed.
 inline gp_Dir orientedPlaneAxis(const TopoDS_Face& face)

@@ -37,6 +37,7 @@
 #include <GeomLProp_SLProps.hxx>
 #include <GeomConvert.hxx>
 #include <Geom_BSplineSurface.hxx>
+#include <Geom_BezierCurve.hxx>
 #include <Geom_Circle.hxx>
 #include <Geom_ConicalSurface.hxx>
 #include <Geom_CylindricalSurface.hxx>
@@ -63,6 +64,77 @@ TopoDS_Face onlyFace(const TopoDS_Shape& shape)
 }
 
 } // namespace
+
+TEST(BRepPatchExt, NaturalQuadReproducesTheInteriorOfPolynomialCoonsPatches)
+{
+  for (bool curved : {false, true})
+    for (double scale : {0.4, 5.0})
+    {
+      SCOPED_TRACE(::testing::Message() << "curved " << curved << ", scale " << scale);
+      const gp_Ax2 frame(gp_Pnt(17, -11, 4), scale < 1 ? gp::DZ() : gp_Dir(1, -2, 3));
+      const auto   point = [&](double u, double v) {
+        double height = 1.25 * u * v;
+        if (curved)
+          height += u * (1 - u) * (2 - 5 * v) + v * (1 - v) * (1 + 3 * u);
+        return frame.Location().Translated(scale
+                                           * (gp_Vec(frame.XDirection()) * (7 * u)
+                                              + gp_Vec(frame.YDirection()) * (4 * v)
+                                              + gp_Vec(frame.Direction()) * height));
+      };
+      const gp_XY           corners[] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+      std::vector<uint32_t> edges;
+      for (int i = 0; i < 4; ++i)
+      {
+        const gp_XY  a = corners[i], b = corners[(i + 1) % 4];
+        const gp_Pnt first = point(a.X(), a.Y()), last = point(b.X(), b.Y());
+        TopoDS_Edge  edge;
+        if (curved)
+        {
+          // For a quadratic Bezier, C(1/2) = (P0 + 2 P1 + P2) / 4.
+          const gp_XY                mid = (a + b) / 2;
+          NCollection_Array1<gp_Pnt> poles(1, 3);
+          poles(1) = first;
+          poles(2) = point(mid.X(), mid.Y()).XYZ() * 2 - (first.XYZ() + last.XYZ()) / 2;
+          poles(3) = last;
+          edge     = BRepBuilderAPI_MakeEdge(new Geom_BezierCurve(poles)).Edge();
+        }
+        else
+          edge = BRepBuilderAPI_MakeEdge(first, last).Edge();
+        if (i % 2)
+          edge.Reverse();
+        edges.push_back(BRepExt::store(session(), edge));
+      }
+      std::swap(edges[1], edges[2]);
+      BRepExt::PatchControls controls;
+      controls.quad            = BRepExt::PatchQuad::On;
+      const auto        result = BRepExt::patch(session(),
+                                                edges,
+                                                {0, 0, 0, 0},
+                                                {0, 0, 0, 0},
+                                                {},
+                                                {},
+                                                1e-6,
+                                                0.1,
+                                                0.05,
+                                                BRepExt::PatchMethod::Auto,
+                                                -1,
+                                                controls);
+      const TopoDS_Face face   = onlyFace(BRepExt::get(session(), result.evolution.resultId));
+      ASSERT_FALSE(face.IsNull());
+      ASSERT_TRUE(BRepCheck_Analyzer(face).IsValid());
+      const auto surface = occ::down_cast<Geom_BSplineSurface>(BRep_Tool::Surface(face));
+      ASSERT_FALSE(surface.IsNull());
+      EXPECT_EQ(surface->NbUPoles(), curved ? 3 : 2);
+      EXPECT_EQ(surface->NbVPoles(), curved ? 3 : 2);
+      for (double u : {0.1, 0.36, 0.68, 0.9})
+        for (double v : {0.14, 0.43, 0.74, 0.89})
+        {
+          const GeomAPI_ProjectPointOnSurf project(point(u, v), surface);
+          ASSERT_GT(project.NbPoints(), 0);
+          EXPECT_LE(project.LowerDistance(), 1e-6) << u << ", " << v;
+        }
+    }
+}
 
 TEST(BRepPatchExt, OppositeSplineBreaksPreserveTheCompactBasisAndTangentPlanes)
 {
@@ -1944,7 +2016,6 @@ TEST(BRepPatchExt, InteriorRequestsAreMeasuredAgainstTheDeliveredTrim)
 }
 
 #include <BRepBuilderAPI_MakeWire.hxx>
-#include <Geom_BezierCurve.hxx>
 #include <gp_Circ.hxx>
 
 TEST(BRepPatchExt, InteriorWitnessesResolveCurvedTrimsNearTheirBoundary)
