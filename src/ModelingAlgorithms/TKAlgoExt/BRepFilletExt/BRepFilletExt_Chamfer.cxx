@@ -15,10 +15,10 @@
 #include <BRepAlgoExt_Contours.hxx>
 #include <BRepToolsExt_Operations.hxx>
 #include <BRepAdaptor_Curve.hxx>
+#include <ElCLib.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Common.hxx>
 #include <BRepAlgoAPI_BooleanOperation.hxx>
-#include <BRepAlgoAPI_Cut.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepTools.hxx>
@@ -67,79 +67,118 @@ PlanarSection planarSection(const TopoDS_Face& a,
   return {da, db, turn > 0.};
 }
 
-EvolutionData isolatedChamfer(OcctKernel&             kernel,
-                              const TopoDS_Shape&     shape,
-                              const TopoDS_Edge&      edge,
-                              const TopoDS_Face&      a,
-                              const TopoDS_Face&      b,
-                              double                  distance1,
-                              double                  distance2,
-                              double                  angle,
-                              const std::vector<int>& hashes,
-                              int                     bound)
+// In a convex polyhedron the two support planes contain the whole body in their wedge.
+// A triangle swept over its axial extent therefore cuts exactly the bevel half-space.
+EvolutionData planarChamfer(OcctKernel&                                             kernel,
+                            const TopoDS_Shape&                                     shape,
+                            const std::vector<TopoDS_Shape>&                        edges,
+                            const std::vector<std::pair<TopoDS_Face, TopoDS_Face>>& supports,
+                            double                                                  distance1,
+                            double                                                  distance2,
+                            double                                                  angle,
+                            bool                                                    wholeBody,
+                            const std::vector<int>&                                 hashes,
+                            int                                                     bound)
 {
   const char* op = "chamfer";
-  // A triangle extruded only over the selected straight edge has normal end caps.
-  // It never visits the tangent contour, even when that contour closes around a rim.
-  BRepAdaptor_Curve   curve(edge);
-  BRepAdaptor_Surface sa(a), sb(b);
-  if (curve.GetType() != GeomAbs_Line || sa.GetType() != GeomAbs_Plane
-      || sb.GetType() != GeomAbs_Plane)
-    fail(op,
-         unsupported_geometry,
-         "isolated chamfer requires a straight edge between planar supports");
-  const auto [da, db, reentrant] = planarSection(a, b, edge, curve.Line().Direction());
-  if (angle > 0)
+  ShapeSet    vertices;
+  if (wholeBody)
   {
-    // In the normal section the sine rule gives d2/sin(angle) = d1/sin(pi - theta - angle).
-    // For a square wedge this reduces to d2 = d1*tan(angle).
-    const double theta = da.Angle(db);
-    if (theta + angle >= M_PI - Precision::Angular())
-      fail(op, no_solution, "the chamfer line does not meet its second support");
-    distance2 = distance1 * std::sin(angle) / std::sin(theta + angle);
+    TopExp::MapShapes(shape, TopAbs_VERTEX, vertices);
+    for (TopExp_Explorer f(shape, TopAbs_FACE); f.More(); f.Next())
+    {
+      const auto          face = TopoDS::Face(f.Current());
+      BRepAdaptor_Surface surface(face);
+      if (surface.GetType() != GeomAbs_Plane)
+        fail(op, no_solution, "builder failed; plane-cut fallback requires a convex polyhedron");
+      const auto   plane = surface.Plane();
+      const gp_Vec normal(orientedPlaneNormal(plane, face.Orientation()));
+      for (const auto& vertex : vertices)
+        if (gp_Vec(plane.Location(), BRep_Tool::Pnt(TopoDS::Vertex(vertex))).Dot(normal)
+            > tolerance::length)
+          fail(op,
+               no_solution,
+               "builder failed; plane-cut fallback cannot change concave topology");
+    }
   }
-  const auto first = curve.Value(curve.FirstParameter()), last = curve.Value(curve.LastParameter());
-  BRepBuilderAPI_MakePolygon     triangle(first,
-                                          first.Translated(da * distance1),
-                                          first.Translated(db * distance2),
-                                          true);
-  const auto                     section = BRepBuilderAPI_MakeFace(triangle.Wire()).Face();
-  BRepPrimAPI_MakePrism          prism(section, gp_Vec(first, last));
-  NCollection_List<TopoDS_Shape> args, tools;
+  NCollection_List<TopoDS_Shape> args, tools, contactFaces;
+  BOPAlgo_Operation operation = BOPAlgo_CUT;
   args.Append(shape);
-  tools.Append(prism.Shape());
+  for (size_t i = 0; i < edges.size(); ++i)
+  {
+    const auto edge    = TopoDS::Edge(edges[i]);
+    const auto& [a, b] = supports[i];
+    BRepAdaptor_Curve curve(edge);
+    if (curve.GetType() != GeomAbs_Line || BRepAdaptor_Surface(a).GetType() != GeomAbs_Plane
+        || BRepAdaptor_Surface(b).GetType() != GeomAbs_Plane)
+    {
+      if (wholeBody)
+        fail(op, no_solution, "plane-cut fallback requires straight edges");
+      fail(op,
+           unsupported_geometry,
+           "isolated chamfer requires a straight edge between planar supports");
+    }
+    const auto line                = curve.Line();
+    const auto [da, db, reentrant] = planarSection(a, b, edge, line.Direction());
+    double other                   = distance2;
+    if (angle > 0)
+    {
+      const double theta = da.Angle(db);
+      if (theta + angle >= M_PI - Precision::Angular())
+        fail(op, no_solution, "the chamfer line does not meet its second support");
+      other = distance1 * std::sin(angle) / std::sin(theta + angle);
+    }
+    double low = curve.FirstParameter(), high = curve.LastParameter();
+    for (const auto& vertex : vertices)
+    {
+      const double t = ElCLib::Parameter(line, BRep_Tool::Pnt(TopoDS::Vertex(vertex)));
+      low            = std::min(low, t);
+      high           = std::max(high, t);
+    }
+    const auto                 origin = ElCLib::Value(low, line);
+    BRepBuilderAPI_MakePolygon triangle(origin, origin.Translated(da * distance1));
+    const auto                 firstLeg = triangle.Edge();
+    triangle.Add(origin.Translated(db * other));
+    triangle.Close();
+    BRepPrimAPI_MakePrism prism(BRepBuilderAPI_MakeFace(triangle.Wire()),
+                                gp_Vec(line.Direction()) * (high - low));
+    tools.Append(prism.Shape());
+    if (reentrant && !wholeBody)
+    {
+      operation = BOPAlgo_FUSE;
+      for (const auto& leg : {firstLeg, triangle.Edge()})
+        for (const auto& face : prism.Generated(leg))
+          contactFaces.Append(face);
+    }
+  }
   BRepAlgoAPI_BooleanOperation change;
   change.SetArguments(args);
   change.SetTools(tools);
-  change.SetOperation(reentrant ? BOPAlgo_FUSE : BOPAlgo_CUT);
+  change.SetOperation(operation);
   change.SetNonDestructive(true);
   change.Build();
-  if (!change.IsDone() || !BRepExt::invalidity(change.Shape(), shape).empty())
-    fail(op, no_solution, "isolated chamfer did not produce a valid body");
-  if (reentrant)
-  {
-    // Both legs of the added wedge must be in contact over their full width.
-    // A surviving part of either rectangular face would hang beyond the support.
-    for (TopExp_Explorer it(section, TopAbs_EDGE); it.More(); it.Next())
-    {
-      const auto leg = TopoDS::Edge(it.Current());
-      if (TopExp::FirstVertex(leg).IsSame(triangle.FirstVertex())
-          || TopExp::LastVertex(leg).IsSame(triangle.FirstVertex()))
-        for (const auto& wall : prism.Generated(leg))
-          if (!change.IsDeleted(wall))
-            fail(op, no_solution, "the isolated chamfer extends past its supporting face");
-    }
-  }
-  auto solids = TopExp_Explorer(change.Shape(), TopAbs_SOLID);
+  if (!change.IsDone() || !invalidity(change.Shape(), shape).empty())
+    fail(op,
+         no_solution,
+         wholeBody ? "support-plane chamfer did not leave a valid solid"
+                   : "isolated chamfer did not produce a valid body");
+  // A surviving rectangular leg of an added wedge would hang past its support.
+  for (const auto& face : contactFaces)
+    if (!change.IsDeleted(face))
+      fail(op, no_solution, "the isolated chamfer extends past its supporting face");
+  TopExp_Explorer solids(change.Shape(), TopAbs_SOLID);
   if (!solids.More())
-    fail(op, no_solution, "isolated chamfer consumes the body");
-  const auto result = solids.Current();
+    fail(op,
+         no_solution,
+         wholeBody ? "support-plane chamfer did not leave a valid solid"
+                   : "isolated chamfer consumes the body");
+  const auto single = solids.Current();
   solids.Next();
-  if (solids.More())
+  if (!wholeBody && solids.More())
     fail(op, no_solution, "isolated chamfer splits the body");
   FaceHistory history(op, hashes, bound);
   history.collect(change, shape);
-  return history.finish(store(kernel, result));
+  return history.finish(store(kernel, solids.More() ? change.Shape() : single));
 }
 
 // OCCT's spline chamfer can be valid with a cap contact that is not the requested offset.
@@ -296,17 +335,12 @@ EvolutionData chamfer(OcctKernel&                  kernel,
     }
     supports.emplace_back(a, b);
   }
+  const auto bevelPlanes = [&] {
+    return planarChamfer(kernel, shape, edges, supports, distance1, distance2, angle, propagate,
+                         hashes, bound);
+  };
   if (!propagate)
-    return isolatedChamfer(kernel,
-                           shape,
-                           TopoDS::Edge(edges.front()),
-                           supports.front().first,
-                           supports.front().second,
-                           distance1,
-                           distance2,
-                           angle,
-                           hashes,
-                           bound);
+    return bevelPlanes();
   BRepFilletAPI_MakeChamfer  maker(shape);
   std::optional<std::string> nativeError;
   for (size_t i = 0; i < edges.size(); ++i)
@@ -412,51 +446,7 @@ EvolutionData chamfer(OcctKernel&                  kernel,
   if (angle > 0)
     fail(op, no_solution, nativeError.value_or("distance-angle chamfer builder failed"),
          edges, FailureKind::NativeBuilder);
-  // An infinite bevel plane can remove a vanishing face on a convex polyhedron.
-  // On a concave body it could also cut a remote part of the solid.
-  for (TopExp_Explorer f(shape, TopAbs_FACE); f.More(); f.Next())
-  {
-    const auto          face = TopoDS::Face(f.Current());
-    BRepAdaptor_Surface s(face);
-    if (s.GetType() != GeomAbs_Plane)
-      fail(op, no_solution, "builder failed; plane-cut fallback requires a convex polyhedron");
-    const auto   plane = s.Plane();
-    const gp_Vec n(orientedPlaneNormal(plane, face.Orientation()));
-    for (TopExp_Explorer v(shape, TopAbs_VERTEX); v.More(); v.Next())
-      if (gp_Vec(plane.Location(), BRep_Tool::Pnt(TopoDS::Vertex(v.Current()))).Dot(n)
-          > BRepExt::tolerance::length)
-        fail(op,
-             no_solution,
-             "builder failed; plane-cut fallback cannot change concave "
-             "topology");
-  }
-  NCollection_List<TopoDS_Shape> tools, args;
-  args.Append(shape);
-  for (size_t i = 0; i < edges.size(); ++i)
-  {
-    BRepAdaptor_Curve c(TopoDS::Edge(edges[i]));
-    if (c.GetType() != GeomAbs_Line)
-      fail(op, no_solution, "plane-cut fallback requires straight edges");
-    const auto p      = c.Value((c.FirstParameter() + c.LastParameter()) / 2);
-    const auto [a, b] = supports[i];
-    const auto section = planarSection(a, b, TopoDS::Edge(edges[i]), c.Line().Direction());
-    const auto p1      = p.Translated(section.alongFirst * distance1),
-               p2      = p.Translated(section.alongSecond * distance2);
-    gp_Vec     n = gp_Vec(p1, p2).Crossed(gp_Vec(c.Line().Direction()));
-    tools.Append(
-      BRepPrimAPI_MakeHalfSpace(BRepBuilderAPI_MakeFace(gp_Pln(p1, gp_Dir(n))).Face(), p).Solid());
-  }
-  BRepAlgoAPI_Cut cut;
-  cut.SetArguments(args);
-  cut.SetTools(tools);
-  cut.SetNonDestructive(true);
-  cut.Build();
-  if (!cut.IsDone() || !BRepExt::invalidity(cut.Shape(), shape).empty()
-      || !TopExp_Explorer(cut.Shape(), TopAbs_SOLID).More())
-    fail(op, no_solution, "support-plane chamfer did not leave a valid solid");
-  FaceHistory history(op, hashes, bound);
-  history.collect(cut, shape);
-  return history.finish(store(kernel, solidIfSingle(cut.Shape())));
+  return bevelPlanes();
 }
 
 EvolutionData clipPlane(OcctKernel&             kernel,

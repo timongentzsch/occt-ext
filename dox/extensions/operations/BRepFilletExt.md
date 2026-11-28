@@ -55,3 +55,26 @@ An empty selection raises `nothing_removed`. The operation removes the selected 
 together and returns their defeaturing history. Its result must have no remaining
 qualifying blend. On an open sheet, the temporary closure used by `defeature` requires
 planar boundary loops that can close a valid solid.
+
+## End planes of a planar chamfer
+
+In a plane normal to a straight selected edge, the two contacts and the old edge
+bound a triangle. Sweeping this triangle along the edge gives one planar bevel tool.
+With propagation disabled its two end planes pass through the edge vertices. A convex
+edge loses the intersection with that tool. A reentrant edge gains the tool only when
+both rectangular legs meet their supports over their entire area. A surviving part of
+a leg after fusion would be exposed beyond its support and raises `no_solution`.
+
+For whole-edge recovery on a convex polyhedron, the solid lies inside the dihedral
+wedge of the two support planes. Its section on the cut side of the bevel is therefore
+inside the same triangle. Extrema of the linear projection along the edge occur at
+vertices. Sweeping the triangle between the minimum and maximum projections covers the
+entire body and removes exactly the material on the cut side of the bevel plane. This
+also applies where a setback consumes a short face. The global recovery requires planar
+faces and convexity because a distant part of a concave body can cross the bevel plane.
+
+For example, parallel ends of a prism tilted by slope s along x have a constant spacing
+h along the selected edge at x = 0. Between the endpoint planes the usable height at x
+is h − |s| x wherever this is positive. For a right triangular section of equal setbacks d
+the removed volume is (d²/2)(h − |s|d/3), from its area and centroid. Extending the
+tool over the entire prism gives (d²/2)h.
