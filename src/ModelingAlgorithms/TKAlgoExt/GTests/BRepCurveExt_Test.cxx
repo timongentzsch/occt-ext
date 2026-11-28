@@ -25,6 +25,8 @@
 #include <Geom_Circle.hxx>
 #include <NCollection_Array1.hxx>
 
+#include <BRepAdaptor_Curve.hxx>
+#include <algorithm>
 #include <gtest/gtest.h>
 
 using namespace BRepExtTest;
@@ -356,4 +358,79 @@ TEST(BRepCurveExt, PlaneProjectionStillMergesCoincidentReversedCurves)
   int edges = 0;
   for (TopExp_Explorer it(BRepExt::get(session(), result.resultId), TopAbs_EDGE); it.More(); it.Next()) ++edges;
   EXPECT_EQ(edges, 1);
+}
+
+TEST(BRepCurveExt, FixedCountRebuildInterpolatesOpenAndPeriodicSites)
+{
+  const std::vector<gp_Pnt> vertices{{-2, 1, 0}, {1, 4, 2}, {5, -1, 1}, {7, 2, -2}};
+  for (bool closed : {false, true})
+  {
+    const auto            wire = polyline(vertices, closed);
+    const auto            id   = BRepExt::store(session(), wire);
+    BRepAdaptor_CompCurve source(wire, true);
+    for (int degree : {1, 2, 3, 4, 6, 9})
+      for (int count : {degree + 1, degree + 5})
+      {
+        SCOPED_TRACE(::testing::Message()
+                     << "closed=" << closed << " degree=" << degree << " count=" << count);
+        const auto      result = BRepExt::rebuildCurve(session(),
+                                                       id,
+                                                       BRepExt::CurveRebuild::Count,
+                                                       1e-7,
+                                                       false,
+                                                       degree,
+                                                       count);
+        TopExp_Explorer edges(BRepExt::get(session(), result.resultId), TopAbs_EDGE);
+        ASSERT_TRUE(edges.More());
+        BRepAdaptor_Curve fit(TopoDS::Edge(edges.Current()));
+        ASSERT_EQ(fit.GetType(), GeomAbs_BSplineCurve);
+        EXPECT_EQ(fit.Degree(), degree);
+        EXPECT_EQ(fit.NbPoles(), count);
+        EXPECT_EQ(fit.IsPeriodic(), closed);
+        for (int i = 0; i < count; ++i)
+        {
+          double u = 0;
+          if (closed)
+            u = (i + (degree % 2 == 0 ? 0.5 : 0.0)) / count;
+          else
+            for (int k = 1; k <= degree; ++k)
+              u +=
+                double(std::clamp(i + k - degree, 0, count - degree)) / (count - degree) / degree;
+          const gp_Pnt expected = source.Value(
+            source.FirstParameter() + u * (source.LastParameter() - source.FirstParameter()));
+          EXPECT_LT(fit.Value(u).Distance(expected), 1e-9) << "site " << i;
+        }
+        edges.Next();
+        EXPECT_FALSE(edges.More());
+      }
+  }
+}
+
+TEST(BRepCurveExt, PeriodicInterpolationUsesChordKnotsThroughTheSeam)
+{
+  const std::vector<gp_Pnt> points{{2, -3, 1}, {4, -1, 2}, {3, 7, -1}, {-2, 5, 4}, {-4, -2, 2}};
+  for (int count : {3, 5})
+  {
+    std::vector<double> coordinates;
+    for (int i = 0; i < count; ++i)
+      coordinates.insert(coordinates.end(), {points[i].X(), points[i].Y(), points[i].Z()});
+    const auto        result = BRepExt::interpolateClosed(session(), coordinates);
+    BRepAdaptor_Curve curve(TopoDS::Edge(BRepExt::get(session(), result.resultId)));
+    EXPECT_TRUE(curve.IsPeriodic());
+    EXPECT_EQ(curve.Degree(), 3);
+    EXPECT_EQ(curve.NbPoles(), count);
+    double knot = 0;
+    for (int i = 0; i < count; ++i)
+    {
+      EXPECT_LT(curve.Value(knot).Distance(points[i]), 1e-10);
+      knot += points[i].Distance(points[(i + 1) % count]);
+    }
+    EXPECT_NEAR(curve.LastParameter(), knot, 1e-12);
+    gp_Pnt p, q;
+    gp_Vec left, right, left2, right2;
+    curve.D2(knot - 1e-10, p, left, left2);
+    curve.D2(1e-10, q, right, right2);
+    EXPECT_LT((left - right).Magnitude(), 1e-8);
+    EXPECT_LT((left2 - right2).Magnitude(), 1e-8);
+  }
 }

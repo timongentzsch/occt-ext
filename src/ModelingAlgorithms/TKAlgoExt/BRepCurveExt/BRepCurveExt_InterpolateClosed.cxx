@@ -4,6 +4,7 @@
 #include <BRepToolsExt_Operations.hxx>
 #include <BRepToolsExt_Checks.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
+#include <BSplCLib.hxx>
 #include <Geom_BSplineCurve.hxx>
 #include <TopoDS_Edge.hxx>
 #include <NCollection_Array1.hxx>
@@ -39,25 +40,16 @@ EvolutionData interpolateClosed(OcctKernel& kernel, const std::vector<double>& c
     if (!std::isfinite(knots(i + 2)) || knots(i + 2) <= knots(i + 1))
       fail(op, invalid_input, "chord-length knots are not representable");
   }
-  const double period = knots(n + 1);
-  auto         knot   = [&](int i) {
-    const int turn = static_cast<int>(std::floor(static_cast<double>(i) / n));
-    return knots(i - turn * n + 1) + turn * period;
-  };
-  math_Matrix matrix(1, n, 1, n, 0.0);
-  for (int i = 0; i < n; ++i)
+  NCollection_Array1<double> flat(1, BSplCLib::KnotSequenceLength(mults, 3, true));
+  BSplCLib::KnotSequence(knots, mults, 3, true, flat);
+  math_Matrix matrix(1, n, 1, n, 0.0), basis(1, 1, 1, 4);
+  for (int i = 1; i <= n; ++i)
   {
-    const double x     = knot(i);
-    auto         basis = [&](auto&& self, int start, int degree) -> double {
-      if (!degree)
-        return x >= knot(start) && x < knot(start + 1) ? 1.0 : 0.0;
-      return (x - knot(start)) / (knot(start + degree) - knot(start))
-               * self(self, start, degree - 1)
-             + (knot(start + degree + 1) - x) / (knot(start + degree + 1) - knot(start + 1))
-                 * self(self, start + 1, degree - 1);
-    };
-    for (int j = 0; j < 3; ++j)
-      matrix(i + 1, (i - 3 + j + n) % n + 1) += basis(basis, i - 3 + j, 3);
+    int first;
+    if (BSplCLib::EvalBsplineBasis(0, 4, flat, knots(i), first, basis) != 0)
+      fail(op, no_solution, "periodic interpolation system is singular");
+    for (int k = 0; k < 4; ++k)
+      matrix(i, (first - 1 + k) % n + 1) += basis(1, k + 1);
   }
   math_Gauss solve(matrix, 1e-14);
   if (!solve.IsDone())
@@ -69,11 +61,9 @@ EvolutionData interpolateClosed(OcctKernel& kernel, const std::vector<double>& c
     for (int i = 0; i < n; ++i)
       right(i + 1) = points[i].Coord(axis);
     solve.Solve(right, solution);
-    // OCCT's first pole is the basis on the three knots preceding the origin.
-    // The cyclic basis index is therefore n-3, independent of the input points.
     for (int i = 0; i < n; ++i)
     {
-      const double value = solution((i + n - 3) % n + 1);
+      const double value = solution(i + 1);
       if (!std::isfinite(value))
         fail(op, no_solution, "interpolation poles are not finite");
       poles(i + 1).SetCoord(axis, value);
@@ -81,7 +71,7 @@ EvolutionData interpolateClosed(OcctKernel& kernel, const std::vector<double>& c
   }
   Handle(Geom_BSplineCurve) curve = new Geom_BSplineCurve(poles, knots, mults, 3, true);
   for (int i = 0; i < n; ++i)
-    if (curve->Value(knots(i + 1)).Distance(points[i]) > 1e-10 * (1 + period))
+    if (curve->Value(knots(i + 1)).Distance(points[i]) > 1e-10 * (1 + knots(n + 1)))
       fail(op, no_solution, "periodic interpolation residual exceeds tolerance");
   return stored(kernel, BRepBuilderAPI_MakeEdge(curve).Edge());
 }
