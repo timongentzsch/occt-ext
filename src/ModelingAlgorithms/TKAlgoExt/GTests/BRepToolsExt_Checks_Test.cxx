@@ -1,10 +1,6 @@
 // Copyright (c) 2026 Timon Gentzsch
 // SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
 
-// The result check every operation makes (BRepToolsExt_Checks.hxx): it must agree with
-// OpenCascade's full checker on what a body is, and its incremental form must look at what the
-// operation made, as documented, and not at what it was given.
-
 #include "BRepExtTest_Support.hxx"
 
 #include <BRepToolsExt_Checks.hxx>

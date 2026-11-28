@@ -24,11 +24,8 @@ constexpr double sliver = 0.2;
 //! takes all that a linear step can, the next what moving the places left.
 constexpr int solves = 3;
 
-//! What a pole's own movement counts for against a place it moves the surface at, whose
-//! basis functions sum to one: a pole with less than this share in every place along the curve
-//! is moved little, and where the curve is still missed the span there is halved instead.
-//! Without it a pole in a corner of a span that the curve only clips was moved far to bring
-//! the curve a little nearer, and z = sin 2a on a radius of 6 rippled to a bend of 0.43.
+// On the radius-six rim z = sin(2a), weakly observed poles moved too far and produced ripples.
+// Damping their motion lets span refinement resolve the remaining error.
 constexpr double damping = 0.03;
 
 //! A solve that leaves more than this share of the miss before it has done what the net can.
@@ -298,8 +295,6 @@ double correctRim(const char*                                         op,
   PatchPhase                       phase("refinement");
   occ::handle<Geom_BSplineSurface> surface = surfaceOf(net);
   std::vector<RimPlace>            places  = placesFor(shortestSpan(net));
-  // How far the surface is to rise along `up` at each place, for its nearest point to come
-  // to the place: the miss is along the surface's normal there.
   std::vector<double> rise, miss;
   double              worst = lookAt(surface, places, up, rise, miss);
   if (worst <= enough)

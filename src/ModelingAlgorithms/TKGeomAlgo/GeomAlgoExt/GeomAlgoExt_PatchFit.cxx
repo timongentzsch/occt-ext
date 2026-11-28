@@ -33,9 +33,8 @@ namespace BRepExt
 namespace
 {
 
-//! What is added to the diagonal of the scaled matrix, whose entries are one, when it does not
-//! factor: from the rounding of a sum of some hundred products of doubles (1e-13) in steps of
-//! a hundred up to a millionth, beyond which the pull would show against the conditions.
+// A sum of hundreds of products can accumulate about 1e-13 of rounding on the unit diagonal.
+// Cap the hold before its pull becomes visible in the fitted constraints.
 constexpr double firstHold = 1e-13, holdStep = 100, lastHold = 1e-6;
 
 //! The multipliers are given up when, over this many passes, the misses of the conditions have
@@ -59,8 +58,7 @@ struct Row
   std::vector<int>    index;
   std::vector<double> coefficient;
   double              value, within;
-  //! Which of the conditions it is.
-  int from;
+  int                 from;
 };
 
 //! The energies' terms: the squared second and third derivatives by the parameters, each mixed
@@ -165,8 +163,7 @@ public:
     matrix.threeBlocks = separate;
   }
 
-  //! Assemble the base energy once for fits that share their initial poles and constraints on
-  //! freedom.
+  //! Fits with the same initial poles and free variables can reuse this energy.
   void assembleEnergy();
 
   //! Each free pole pulled toward `polePrior` by `poleInfluence`, relative to the mean diagonal.
@@ -175,14 +172,10 @@ public:
   //! A row per condition: soft ones go into the energy, watched ones are only read.
   void addConditions();
 
-  //! A wish per jump that the second derivative across a line of the net be the same on both
-  //! sides of it.
+  //! Penalize jumps in the second derivative across a knot line.
   void addJumps();
 
-  //! The weights of the conditions and of the energies are many orders apart, and so are the
-  //! rows of the matrix. Each unknown is taken in the unit that makes its own diagonal entry
-  //! one (the scaling of Jacobi), so that what the factorisation sees is how the unknowns hang
-  //! together and not how they were weighed.
+  //! Jacobi scaling gives every unknown a unit diagonal despite the different constraint weights.
   void scaleUnknowns();
 
   //! Poles that no condition reaches and the energy holds only by rounding (far outside a
@@ -555,7 +548,9 @@ void NetFit::addConditions()
     const auto bu = splineBasis(op, net.knotsU, pu, condition.u),
                bv = splineBasis(op, net.knotsV, pv, condition.v);
     Row row;
-    row.from           = static_cast<int>(&condition - conditions.data());
+    row.from = static_cast<int>(&condition - conditions.data());
+    // Tensor derivatives multiply their U and V basis values. Scaling the row and target
+    // by sqrt(weight) gives the squared residual its requested weight.
     const double scale = std::sqrt(condition.weight);
     row.value          = condition.value * scale;
     row.within         = condition.within * scale;

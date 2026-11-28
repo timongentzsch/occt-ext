@@ -31,18 +31,14 @@
 #include <TopoDS_Wire.hxx>
 #include <cmath>
 
-// What is shown in red when a Boolean or a Hollow fails.
-// Neither comes out of the failed solve, which reports nothing of where: both are built apart from
-// it and say what the operation could not have had, not what it tripped on.
+// These diagnostics reconstruct geometry independently when a failed Boolean or Hollow
+// supplies no location.
 
 namespace BRepExt
 {
 
-// The curves where two bodies meet that do not close: a sheet that stops short of crossing a solid
-// meets it in an open section, which cuts nothing. By the Jordan curve theorem on the surface a
-// section can only divide a face if it closes on itself or ends on the face's boundary, so these
-// are the part of the section that keeps a Boolean from finding a region. What is left of a section
-// after joining all its edges; empty where every wire closes.
+// A section can divide a face only if it closes or reaches the face boundary.
+// Open intersection wires identify sheets that may stop short of a cut.
 EvolutionData openSections(OcctKernel& kernel, uint32_t a, uint32_t b, double tolerance)
 {
   const char* const op = "openSections";
@@ -71,9 +67,7 @@ EvolutionData openSections(OcctKernel& kernel, uint32_t a, uint32_t b, double to
   return stored(kernel, out);
 }
 
-// Each face of a body moved along its normal by `distance`, on its own and untrimmed to the others:
-// the shell an offset would have to join. Its surface is the exact parallel surface of the face's,
-// over the same parameters; where it passes a focal point it folds, which is what can be seen.
+// Independent face offsets expose folds at focal points before adjacent faces are joined.
 EvolutionData offsetShellFaces(OcctKernel& kernel, uint32_t body, double distance)
 {
   const char* const op = "offsetShellFaces";
@@ -99,12 +93,8 @@ EvolutionData offsetShellFaces(OcctKernel& kernel, uint32_t body, double distanc
   return stored(kernel, out);
 }
 
-// Why a Thicken failed, where that can be told apart from the failed solve: the edges that a move
-// of every face by `thickness` shrinks to nothing or turns over. A vertex moves with its faces: to
-// the least move that takes it `thickness` along each face's normal there. For flat faces this is
-// exact: an edge whose ends pass each other has no place in the offset. On curved faces it uses the
-// tangent planes at the vertices, so it is a first-order estimate, and a failure for any other
-// reason names no edges. It always throws: the failure, at those edges.
+// Crossing displaced endpoints identify a collapsed edge exactly on planar faces.
+// Tangent planes give a first-order diagnostic on curved faces.
 EvolutionData thickenFailure(OcctKernel& kernel, uint32_t sheet, double thickness)
 {
   const char* const   op    = "thicken";
