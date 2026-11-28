@@ -215,9 +215,12 @@ Built constructFill(const Asked& asked, const Frame& frame, PatchMethod method)
   const PatchControls& controls = asked.controls;
   // A plane in the mean-plane coordinates has orthogonal UV everywhere, so all
   // nonquad flow choices described as Normal can be satisfied exactly there.
-  const auto plane = method == PatchMethod::Auto && controls.quad != PatchQuad::On
+  const auto plane = (method == PatchMethod::Auto || method == PatchMethod::Planar)
+                       && controls.quad != PatchQuad::On
                        ? planar(asked, frame)
                        : std::nullopt;
+  if (method == PatchMethod::Planar && !plane)
+    fail(op, no_solution, "the boundary and its contacts cannot be filled by a plane");
   // With Quad off, Next and Adjacent refit the natural surface in its conformal chart.
   const bool conformal = controls.flow >= (controls.open ? PatchFlow::Normal : PatchFlow::Next)
                          && controls.quad == PatchQuad::Off && !plane;
@@ -229,6 +232,8 @@ Built constructFill(const Asked& asked, const Frame& frame, PatchMethod method)
   if (plane)
   {
     built = {0, *plane, measureAll(BRep_Tool::Surface(*plane), asked)};
+    if (method == PatchMethod::Planar)
+      return built;
   }
   else if (method == PatchMethod::Plate)
   {
@@ -446,7 +451,7 @@ PatchResult patchAsAsked(OcctKernel&                  kernel,
   PatchPhase phase("total");
   if (edges.empty() || edges.size() > 64 || supports.size() != edges.size()
       || orders.size() != edges.size() || points.size() % 3 != 0 || method < PatchMethod::Auto
-      || method > PatchMethod::Plate)
+      || method > PatchMethod::Planar)
     fail(op,
          invalid_input,
          "one to 64 boundary edges, each with a support (or 0) and an order, are required");
@@ -460,6 +465,10 @@ PatchResult patchAsAsked(OcctKernel&                  kernel,
       || controls.flow < PatchFlow::Natural || controls.flow > PatchFlow::Adjacent
       || controls.quality < PatchQuality::Auto || controls.quality > PatchQuality::Max)
     fail(op, invalid_input, "invalid parameterization, flow or quality control");
+  if (method == PatchMethod::Planar
+      && (flatness != -1 || controls.quad != PatchQuad::Auto || controls.flow != PatchFlow::Natural
+          || controls.quality != PatchQuality::Auto || !controls.trim || controls.open))
+    fail(op, invalid_input, "a planar patch takes the other controls at their defaults");
   if (method == PatchMethod::Plate
       && (controls.quad != PatchQuad::Auto || controls.flow != PatchFlow::Natural
           || controls.quality != PatchQuality::Auto || !controls.trim))

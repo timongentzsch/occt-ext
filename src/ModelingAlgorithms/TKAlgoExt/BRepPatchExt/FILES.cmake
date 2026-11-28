@@ -17,6 +17,7 @@ set(OCCT_BRepPatchExt_FILES
   BRepPatchExt_OverPlane.cxx
   BRepPatchExt_Patch.cxx
   BRepPatchExt_Quad.cxx
+  BRepPatchExt_SheetHoles.cxx
   BRepPatchExt_Side.hxx
   BRepPatchExt_Trim.cxx
 )

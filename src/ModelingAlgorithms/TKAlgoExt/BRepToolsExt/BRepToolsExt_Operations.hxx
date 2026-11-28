@@ -864,7 +864,8 @@ enum class PatchMethod
 {
   Auto   = 0, //!< its own choice
   Fitted = 1, //!< never the plane's shortcut
-  Plate  = 2  //!< OpenCascade's plate
+  Plate  = 2, //!< OpenCascade's plate
+  Planar = 3  //!< a plane; refused where none meets what is asked
 };
 
 //! Whether the face is made of four sides untrimmed.
@@ -918,6 +919,13 @@ Standard_EXPORT PatchResult patch(OcctKernel&                  kernel,
                                   PatchMethod                  method,
                                   double                       flatness = -1,
                                   const PatchControls&         controls = {});
+
+//! One solid from a connected group of faces or shells with holes: a free inner trim of a face
+//! is filled on that face's own surface, every other closed free rim by a G0 `patch`. Fails as a
+//! whole where a rim is open, a hole cannot be filled or the result is not one valid solid.
+Standard_EXPORT EvolutionData patchSheetHoles(OcctKernel&                  kernel,
+                                              const std::vector<uint32_t>& sheets,
+                                              double                       tolerance);
 
 //! How fair a face is, sampled `samples` times each way over its parameters: its area; the
 //! integral of the squared principal curvatures; the integral of the squared change of the
