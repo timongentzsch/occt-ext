@@ -45,6 +45,27 @@ TopoDS_Shape combine(BRepExt::Select     operation,
 
 } // namespace
 
+TEST(BRepBooleanExt, RegionRejectsCurvesAndMixedDimensionsBeforeReportingAttempts)
+{
+  const auto sheet = BRepExt::store(
+    session(), BRepBuilderAPI_MakeFace(gp_Pln(gp::XOY()), -3, 3, -2, 2).Face());
+  const auto edge = BRepExt::store(
+    session(), BRepBuilderAPI_MakeEdge(gp_Pnt(0, 0, -1), gp_Pnt(0, 0, 1)).Edge());
+  const auto solid = BRepExt::store(session(), BRepPrimAPI_MakeBox(1, 2, 3).Solid());
+  for (const auto tool : {edge, solid})
+  {
+    try
+    {
+      BRepExt::booleanReport(session(), BRepExt::Select::Region, {sheet}, {tool}, 0);
+      FAIL() << "Expected Region to reject incompatible operands";
+    }
+    catch (const BRepExt::Failure& failure)
+    {
+      EXPECT_EQ(failure.reason, BRepExt::unsupported_geometry) << failure.what();
+    }
+  }
+}
+
 TEST(BRepBooleanExt, SheetOrientationExchangesUpperAndLowerCells)
 {
   const auto box   = BRepExt::store(session(), BRepPrimAPI_MakeBox(20, 30, 10).Shape());

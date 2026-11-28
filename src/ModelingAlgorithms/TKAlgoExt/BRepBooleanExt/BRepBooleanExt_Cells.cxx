@@ -3,11 +3,10 @@
 
 #include <GeomAlgoExt_ModelTolerance.hxx>
 #include <BRepAlgoExt_Tolerance.hxx>
-#include <BRepToolsExt_GeomUtil.hxx>
+#include <BRepAlgoExt_Geometry.hxx>
 #include <BRepAlgoExt_Cells.hxx>
 #include <BRepBooleanExt_Accept.hxx>
 #include <GeomAlgoExt_Cancel.hxx>
-#include <BRepToolsExt_Checks.hxx>
 #include <GeomAlgoExt_Timing.hxx>
 
 #include <BOPAlgo_Alerts.hxx>
@@ -442,7 +441,6 @@ struct Skin
 
 struct Lump
 {
-  TopoDS_Shape      solid;
   Bnd_Box           box;
   std::vector<Skin> skin;
 };
@@ -525,7 +523,6 @@ struct Cell
   std::vector<char> owner; // per operand: the fuse made this cell out of it
   std::vector<char> in;    // per operand: a point inside the cell is inside (or on) it
   Bnd_Box           box;
-  bool              thin = false;
 };
 
 struct Partition
@@ -593,21 +590,21 @@ bool wholeSphere(const TopoDS_Shape& shape, gp_Sphere& sphere, TopoDS_Face& face
   return true;
 }
 
-bool spherePoles(std::vector<Operand>& operands)
+void spherePoles(std::vector<Operand>& operands)
 {
   if (operands.size() != 2)
-    return false;
+    return;
   gp_Sphere   spheres[2];
   TopoDS_Face faces[2];
   if (!wholeSphere(operands[0].original, spheres[0], faces[0])
       || !wholeSphere(operands[1].original, spheres[1], faces[1]))
-    return false;
+    return;
   const gp_Vec between(spheres[0].Location(), spheres[1].Location());
   const double distance = between.Magnitude();
   if (distance <= Precision::Confusion()
       || distance
            > tolerance::booleanSphereRelative * std::min(spheres[0].Radius(), spheres[1].Radius()))
-    return false;
+    return;
   const gp_Vec along  = between.Normalized();
   const gp_Vec helper = std::abs(along.Z()) < 0.8 ? gp_Vec(0, 0, 1) : gp_Vec(0, 1, 0);
   const gp_Vec across = along.Crossed(helper).Normalized();
@@ -625,12 +622,10 @@ bool spherePoles(std::vector<Operand>& operands)
     operand.represented.Bind(operand.original, solid);
     operand.represented.Bind(faces[i], face);
   }
-  return true;
 }
 
-bool divideSeams(std::vector<Operand>& operands)
+void divideSeams(std::vector<Operand>& operands)
 {
-  bool changed = false;
   for (auto& operand : operands)
   {
     bool closed = false;
@@ -662,9 +657,7 @@ bool divideSeams(std::vector<Operand>& operands)
           images.Append(it.Current());
       operand.represented.Bind(original, images);
     }
-    changed = true;
   }
-  return changed;
 }
 
 //! Warnings that are not refusals by themselves, because what they warn of is what the check
@@ -878,7 +871,6 @@ Operand operandOf(const BooleanRequest& request, const TopoDS_Shape& shape, bool
   {
     operand.lumps.emplace_back();
     auto& lump = operand.lumps.back();
-    lump.solid = it.Current();
     BRepBndLib::Add(it.Current(), lump.box, false);
     for (TopExp_Explorer face(it.Current(), TopAbs_FACE); face.More(); face.Next())
     {
@@ -906,7 +898,7 @@ Operand operandOf(const BooleanRequest& request, const TopoDS_Shape& shape, bool
 //! copy moved a little); where a rim meets the other wall it finds without trouble. So the
 //! lines are made here, from where the rims of each wall meet the other, and given to the
 //! fuse beside the operands: it cuts both walls along them.
-ShapeList sweptCrossings(const std::vector<Operand>& operands, double crossingTolerance = 1e-4)
+ShapeList sweptCrossings(const std::vector<Operand>& operands)
 {
   struct Wall
   {
@@ -1030,7 +1022,7 @@ ShapeList sweptCrossings(const std::vector<Operand>& operands, double crossingTo
             for (size_t j = i + 1; j < points.size(); ++j)
             {
               const gp_Vec between(points[i], points[j]);
-              if (used[j] || between.Crossed(along).Magnitude() > crossingTolerance)
+              if (used[j] || between.Crossed(along).Magnitude() > tolerance::booleanCrossing)
                 continue;
               used[j] = 1;
               if (gp_Vec(low, points[j]).Dot(along) < 0)
@@ -1060,22 +1052,11 @@ struct Step
 //! are none of them, so they make no cell.
 void fuse(Partition&            partition,
           const BooleanRequest& request,
-          const Step&           step,
-          const ShapeList&      lines,
-          std::vector<Operand>* prepared = nullptr)
+          double                fuzzy,
+          const ShapeList&      lines)
 {
   partition.subShapeHistory = request.subShapeHistory;
-  const double fuzzy = step.fuzzy;
   const double setup = booleanTimingEnabled() ? booleanNow() : 0;
-  if (prepared)
-    partition.operands = std::move(*prepared);
-  else
-  {
-    for (const auto& shape : request.sources)
-      partition.operands.push_back(operandOf(request, shape, false));
-    for (const auto& shape : request.tools)
-      partition.operands.push_back(operandOf(request, shape, true));
-  }
   // Boundary images belong to this rung, while boxes/classifiers belong to immutable inputs.
   for (auto& operand : partition.operands)
   {
@@ -1243,9 +1224,9 @@ void verify(Partition& partition, const BooleanRequest& request, BooleanAttempt&
         : pointOn(cell.shape, partition.context, inside);
     rung.insideMs += since(timed);
     timed     = Clock::now();
-    cell.thin = !found || depth < kDepthFactor * reach;
+    bool thin = !found || depth < kDepthFactor * reach;
     std::vector<TopAbs_State> states(operands.size(), TopAbs_OUT);
-    if (!cell.thin)
+    if (!thin)
     {
       for (size_t o = 0; o < operands.size(); ++o)
       {
@@ -1260,11 +1241,11 @@ void verify(Partition& partition, const BooleanRequest& request, BooleanAttempt&
         // A sheet lies in a solid also where it lies in its skin; a solid's own cell
         // has to be clear of every boundary to say anything.
         if (cell.dimension == 3 && states[o] == TopAbs_ON)
-          cell.thin = true;
+          thin = true;
       }
     }
     rung.classifyMs += since(timed);
-    if (cell.thin)
+    if (thin)
     {
       // Too thin to say where it is: the fuse's word stands, and what such cells hold
       // is counted against what the identities allow.
@@ -1815,7 +1796,7 @@ std::vector<TopoDS_Shape> enclosed(Partition&            partition,
     solids.push_back(pocket);
     ++pockets;
   }
-  if (pockets == 0 && (!regions || solids.empty()))
+  if (pockets == 0)
     refuse(
       regions
         ? "the sheets enclose no closed region"
@@ -1888,7 +1869,7 @@ bool toolNormal(const TopoDS_Face&              face,
 {
   GeomAPI_ProjectPointOnSurf& projector = context->ProjPS(face);
   projector.Perform(point);
-  if (!projector.IsDone() || projector.NbPoints() == 0)
+  if (projector.NbPoints() == 0)
     return false;
   double u = 0, v = 0;
   projector.LowerDistanceParameters(u, v);
@@ -1985,11 +1966,6 @@ Chosen choose(Partition& partition, const BooleanRequest& request, BooleanAttemp
   const auto& operands = partition.operands;
   if (request.select == Select::Region)
   {
-    for (const auto& operand : operands)
-      if (operand.dimension < 2)
-        fail(request.operation,
-             unsupported_geometry,
-             "regions require solids or sheets, not curves");
     Chosen regions;
     if (operands.front().dimension == 3)
     {
@@ -2560,7 +2536,7 @@ BooleanResult booleanCells(const BooleanRequest& request, std::vector<BooleanAtt
     for (const auto& shape : request.tools)
       operands.push_back(operandOf(request, shape, true));
     BooleanPhase crossings("sweptCrossings");
-    lines = sweptCrossings(operands, tolerance::booleanCrossing);
+    lines = sweptCrossings(operands);
   }
   spherePoles(operands);
   bool   torusPair = operands.size() == 2;
@@ -2621,12 +2597,13 @@ BooleanResult booleanCells(const BooleanRequest& request, std::vector<BooleanAtt
     } destruction;
 
     Partition partition;
-    auto      start = Clock::now();
+    partition.operands = std::move(operands);
+    auto start = Clock::now();
     try
     {
       try
       {
-        fuse(partition, request, step, lines, &operands);
+        fuse(partition, request, step.fuzzy, lines);
         rung.fuseMs    = since(start);
         rung.cells     = static_cast<int>(partition.cells.size());
         rung.tolerance = partition.tolerance;

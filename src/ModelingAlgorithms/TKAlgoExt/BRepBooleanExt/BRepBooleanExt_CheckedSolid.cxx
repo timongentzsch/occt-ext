@@ -11,7 +11,6 @@
 #include <Geom_Surface.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRep_Tool.hxx>
-#include <TopoDS.hxx>
 #include <unordered_map>
 #include <algorithm>
 #include <NCollection_Map.hxx>
