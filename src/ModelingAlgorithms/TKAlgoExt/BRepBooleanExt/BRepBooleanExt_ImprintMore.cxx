@@ -3,6 +3,7 @@
 
 #include <BRepAlgoExt_Geometry.hxx>
 #include <BRepAlgoExt_Properties.hxx>
+#include <BRepBooleanExt_Completion.hxx>
 #include <BRepToolsExt_History.hxx>
 #include <BRepToolsExt_Operations.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
@@ -556,18 +557,12 @@ EvolutionData splitOnFaces(OcctKernel&                  kernel,
 
 // The tangent and support normal determine a section plane at each loose end. Its intersection
 // with the support gives a straight continuation on a plane and follows a curved support.
-EvolutionData completeEdges(OcctKernel&                  kernel,
-                            uint32_t                     shapeId,
-                            const std::vector<uint32_t>& edgeIds,
-                            double                       tolerance,
-                            const std::vector<int>&      hashes,
-                            int                          bound)
+NCollection_List<TopoDS_Shape> completionRuns(const char*                      op,
+                                              const TopoDS_Shape&              shape,
+                                              const std::vector<TopoDS_Shape>& selected,
+                                              double                           tolerance,
+                                              double&                          fuzzy)
 {
-  const char* op    = "completeEdges";
-  const auto& shape = get(kernel, shapeId);
-  if (edgeIds.empty() || !std::isfinite(tolerance) || tolerance <= 0)
-    fail(op, invalid_input, "edges and a positive tolerance are required");
-  const auto selected = subShapes(kernel, op, shape, edgeIds, TopAbs_EDGE);
   Adjacency edgesAt, facesOf;
   TopExp::MapShapesAndUniqueAncestors(shape, TopAbs_VERTEX, TopAbs_EDGE, edgesAt);
   TopExp::MapShapesAndUniqueAncestors(shape, TopAbs_EDGE, TopAbs_FACE, facesOf);
@@ -587,7 +582,7 @@ EvolutionData completeEdges(OcctKernel&                  kernel,
   };
 
   std::vector<Run> runs;
-  double           fuzzy = tolerance;
+  fuzzy = tolerance;
   for (const auto& each : selected)
   {
     const TopoDS_Edge edge = TopoDS::Edge(each);
@@ -703,11 +698,6 @@ EvolutionData completeEdges(OcctKernel&                  kernel,
       runs.push_back({edge, face, way, from, to, 10 * (tolerance + reached)});
     }
   }
-  if (runs.empty())
-    fail(op,
-         invalid_input,
-         "none of the selected edges has a loose end: other edges meet each of them at both ends",
-         selected);
   auto meetings = [tolerance](const TopoDS_Edge& a, const TopoDS_Edge& b, auto&& take) {
     IntTools_EdgeEdge meeting(a, b);
     meeting.SetFuzzyValue(tolerance);
@@ -781,6 +771,28 @@ EvolutionData completeEdges(OcctKernel&                  kernel,
   NCollection_List<TopoDS_Shape> tools;
   for (size_t i = 0; i < runs.size(); ++i)
     tools.Append(runEdge(runs[i], ends[i]));
+  return tools;
+}
+
+EvolutionData completeEdges(OcctKernel&                  kernel,
+                            uint32_t                     shapeId,
+                            const std::vector<uint32_t>& edgeIds,
+                            double                       tolerance,
+                            const std::vector<int>&      hashes,
+                            int                          bound)
+{
+  const char* op    = "completeEdges";
+  const auto& shape = get(kernel, shapeId);
+  if (edgeIds.empty() || !std::isfinite(tolerance) || tolerance <= 0)
+    fail(op, invalid_input, "edges and a positive tolerance are required");
+  const auto selected = subShapes(kernel, op, shape, edgeIds, TopAbs_EDGE);
+  double     fuzzy    = 0;
+  const auto tools    = completionRuns(op, shape, selected, tolerance, fuzzy);
+  if (tools.IsEmpty())
+    fail(op,
+         invalid_input,
+         "none of the selected edges has a loose end: other edges meet each of them at both ends",
+         selected);
   // The runs begin where the surface and the plane were found to meet, which is as near the
   // ends of the edges as that was found.
   return splitBy(op, kernel, shape, tools, hashes, bound, fuzzy);

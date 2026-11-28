@@ -1177,6 +1177,27 @@ Standard_EXPORT EvolutionData imprintCurves(OcctKernel&                  kernel,
                                             const std::vector<int>&      hashes,
                                             int                          bound);
 
+//! What imprintBodies made of each body, with its own face history. `tool.resultId` is 0 where
+//! the tool was not imprinted.
+struct BodyImprintResult
+{
+  EvolutionData target;
+  EvolutionData tool;
+};
+
+//! Divide the faces of `target`, and with `imprintTool` of `tool`, along the edges in which the
+//! faces of the two bodies cross. A completion of Extend carries the loose ends of those edges
+//! on as completeEdges does, within `tolerance`. See BRepBooleanExt_ImprintBodies.md.
+Standard_EXPORT BodyImprintResult imprintBodies(OcctKernel&             kernel,
+                                                uint32_t                target,
+                                                uint32_t                tool,
+                                                ImprintCompletion       completeTarget,
+                                                bool                    imprintTool,
+                                                ImprintCompletion       completeTool,
+                                                double                  tolerance,
+                                                const std::vector<int>& hashes,
+                                                int                     bound);
+
 //! Complete Edge: the loose ends of edges inside faces run on across their faces until they
 //! meet an edge, and the body is split along them: see BRepBooleanExt_ImprintMore.cxx.
 Standard_EXPORT EvolutionData completeEdges(OcctKernel&                  kernel,
