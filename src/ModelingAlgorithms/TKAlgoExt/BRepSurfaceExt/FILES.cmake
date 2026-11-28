@@ -19,6 +19,7 @@ set(OCCT_BRepSurfaceExt_FILES
   BRepSurfaceExt_FaceSupport.cxx
   BRepSurfaceExt_Fit.cxx
   BRepSurfaceExt_Isoparam.cxx
+  BRepSurfaceExt_NormalSection.hxx
   BRepSurfaceExt_Points.cxx
   BRepSurfaceExt_Polyspline.cxx
   BRepSurfaceExt_Polyspline.hxx

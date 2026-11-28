@@ -398,15 +398,26 @@ Standard_EXPORT EvolutionData extendSheet(OcctKernel&   kernel,
                                           int           continuity,
                                           double        tolerance);
 
-//! Extent for a selected sheet edge. A target takes precedence over distance.
-struct SheetExtension
+//! Which crossing of a target a planar sheet is extended to; see extend-sheet.md.
+enum class SheetTargetHit
 {
-  double   distance = 0; //!< outward length in model units
-  uint32_t target   = 0; //!< optional finite planar face covering the new boundary
+  First       = 0, //!< the nearest one ahead of the whole edge
+  Last        = 1, //!< the farthest one ahead of the whole edge
+  OutsideOnly = 2  //!< the nearest, growing only the part of the edge that lies before it
 };
 
-//! Extend a straight outer edge of a trimmed planar face. Retains its other trims and holes.
-//! Fails when the extension overlaps the face or the target does not cover the complete edge.
+//! How far and how a sheet edge is extended. A target takes precedence over the distance.
+struct SheetExtension
+{
+  double         distance = 0;                      //!< outward length in model units
+  uint32_t       target   = 0;                      //!< a planar face or planar-walled solid
+  CurveExtension shape    = CurveExtension::Linear; //!< Natural to Reflective; Arc is refused
+  bool           modify   = true;                   //!< false: the new strip alone
+  SheetTargetHit hit      = SheetTargetHit::First;  //!< for a solid target
+};
+
+//! Extend a straight outer edge of a trimmed plane to a distance or full-span target, or a
+//! complete side of a rectangular cylinder or normal linear extrusion by a section arc length.
 Standard_EXPORT EvolutionData extendSheet(OcctKernel&           kernel,
                                           uint32_t              face,
                                           uint32_t              edge,
