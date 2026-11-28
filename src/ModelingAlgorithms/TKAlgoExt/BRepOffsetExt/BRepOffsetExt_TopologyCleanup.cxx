@@ -64,16 +64,7 @@ EvolutionData cleanTopology(OcctKernel&                  k,
   FaceHistory history(op, hashes, bound);
   auto        changes = unify.History();
   if (!changes.IsNull())
-    for (TopExp_Explorer it(shape, TopAbs_FACE); it.More(); it.Next())
-    {
-      const auto& face = it.Current();
-      if (!history.tracks(face))
-        continue;
-      history.modified(face, changes->Modified(face));
-      history.generated(face, changes->Generated(face));
-      if (changes->IsRemoved(face))
-        history.deleted(face);
-    }
+    history.collect(*changes, shape);
   return history.finish(store(k, unify.Shape()));
 }
 } // namespace BRepExt

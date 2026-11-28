@@ -366,18 +366,11 @@ public:
 //! more than two faces.
 bool facesOf(const NCollection_List<TopoDS_Shape>& list, TopoDS_Face& one, TopoDS_Face& other)
 {
-  if (list.Size() == 2)
-  {
-    one   = TopoDS::Face(list.First());
-    other = TopoDS::Face(list.Last());
-    return true;
-  }
-  if (list.Size() == 1)
-  {
-    one = other = TopoDS::Face(list.First());
-    return true;
-  }
-  return false;
+  if (list.IsEmpty() || list.Size() > 2)
+    return false;
+  one   = TopoDS::Face(list.First());
+  other = TopoDS::Face(list.Last());
+  return true;
 }
 
 //! The point of `face` after the move at the parameter t of its curve of `edge`, with its

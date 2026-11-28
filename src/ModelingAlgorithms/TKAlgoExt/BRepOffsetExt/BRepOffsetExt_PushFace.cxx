@@ -51,7 +51,6 @@
 
 #include <BRepClass_FaceClassifier.hxx>
 #include <cmath>
-#include <deque>
 
 namespace BRepExt
 {
@@ -107,7 +106,6 @@ std::pair<double, double> leanOf(const TopoDS_Face& face, const gp_Dir& directio
 TopoDS_Shape planarNeighbours(const TopoDS_Shape& body, const FaceSet& moved,
                              const gp_Vec& move, Lineage& lineage)
 {
-  const auto one = [](const TopoDS_Shape& shape) { NCollection_List<TopoDS_Shape> list; list.Append(shape); return list; };
   struct Support { TopoDS_Shape face; gp_Vec normal; double constant; bool moving; };
   std::vector<Support> supports;
   for (TopExp_Explorer f(body, TopAbs_FACE); f.More(); f.Next())
@@ -121,9 +119,8 @@ TopoDS_Shape planarNeighbours(const TopoDS_Shape& body, const FaceSet& moved,
                         moved.Contains(face)});
   }
   Handle(BRepTools_History) contacts;
-  const auto construct = [&](double fraction, std::vector<std::vector<TopoDS_Shape>>& images) {
+  const auto construct = [&](double fraction, Lineage& facets) {
     contacts = new BRepTools_History;
-    Lineage facets(body);
     std::vector<TopoDS_Shape> sources;
     for (const auto& support : supports) sources.push_back(support.face);
     const double inf = std::numeric_limits<double>::infinity();
@@ -154,7 +151,6 @@ TopoDS_Shape planarNeighbours(const TopoDS_Shape& body, const FaceSet& moved,
     if (!(margin>0) || !std::isfinite(margin)) return TopoDS_Shape();
     TopoDS_Shape result=BRepPrimAPI_MakeBox(gp_Pnt(lo-gp_XYZ(margin,margin,margin)),
                                            gp_Pnt(hi+gp_XYZ(margin,margin,margin))).Shape();
-    images.resize(supports.size());
     for (size_t i=0; i<supports.size(); ++i)
     {
       checkCancelled("pushFace");
@@ -163,30 +159,19 @@ TopoDS_Shape planarNeighbours(const TopoDS_Shape& body, const FaceSet& moved,
       const auto boundary=BRepBuilderAPI_MakeFace(gp_Pln(point,gp_Dir(n))).Face();
       const auto halfspace=BRepPrimAPI_MakeHalfSpace(boundary,point.Translated(-n*margin)).Solid();
       BRepAlgoAPI_Common common;
-      common.SetArguments(one(result)); common.SetTools(one(halfspace));
+      common.SetArguments({result});
+      common.SetTools({halfspace});
       common.SetNonDestructive(true); common.Build();
       if (!common.IsDone() || common.HasErrors()) return TopoDS_Shape();
-      images[i]={boundary};
       facets.set(supports[i].face, {boundary});
       contacts->AddModified(supports[i].face, boundary);
       recordSupportContacts(common, sources, facets, contacts);
       facets.through(common);
-      for (auto& image : images)
-      {
-        std::vector<TopoDS_Shape> next;
-        for (const auto& face : image)
-        {
-          const auto& modified=common.Modified(face);
-          if (modified.IsEmpty() && !common.IsDeleted(face)) next.push_back(face);
-          for (const auto& product : modified)
-            if (product.ShapeType()==TopAbs_FACE) next.push_back(product);
-        }
-        image=std::move(next);
-      }
       result=common.Shape();
     }
-    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> covered;
-    for (const auto& image : images) for (const auto& face : image) covered.Add(face);
+    ShapeSet covered;
+    for (const auto& face : facets.all())
+      covered.Add(face);
     // An artificial bounding face is never accepted as a neighbour.
     for (TopExp_Explorer f(result,TopAbs_FACE); f.More(); f.Next())
       if (!covered.Contains(f.Current())) return TopoDS_Shape();
@@ -195,27 +180,28 @@ TopoDS_Shape planarNeighbours(const TopoDS_Shape& body, const FaceSet& moved,
   };
   try
   {
-    std::vector<std::vector<TopoDS_Shape>> images;
-    const auto original=construct(0,images);
+    Lineage originalFaces(body);
+    const auto original = construct(0, originalFaces);
     if (original.IsNull()) return {};
     for (bool reverse : {false,true})
     {
       BRepAlgoAPI_Cut difference;
-      difference.SetArguments(one(reverse ? original : body));
-      difference.SetTools(one(reverse ? body : original));
+      difference.SetArguments({reverse ? original : body});
+      difference.SetTools({reverse ? body : original});
       difference.SetNonDestructive(true); difference.Build();
       if (!difference.IsDone() || difference.HasErrors()
           || TopExp_Explorer(difference.Shape(),TopAbs_SOLID).More()) return {};
     }
-    images.clear();
-    auto result=construct(1,images);
+    Lineage movedFaces(body);
+    auto result = construct(1, movedFaces);
     if (result.IsNull() || !TopExp_Explorer(result,TopAbs_SOLID).More()) return {};
     result=singleSolid(result);
     if (result.IsNull() || !(estimatedVolume(result)>0)) return {};
     double signedDistance=0;
     for (const auto& support : supports) if (support.moving) { signedDistance=support.normal.Dot(move); break; }
     if ((estimatedVolume(result)-estimatedVolume(body))*signedDistance<=0) return {};
-    for (size_t i=0; i<supports.size(); ++i) lineage.set(supports[i].face,images[i]);
+    for (const auto& support : supports)
+      lineage.set(support.face, movedFaces.of(support.face));
     supportIntersections(body, result, lineage, contacts);
     lineage.within(result);
     return result;
@@ -256,17 +242,12 @@ TopoDS_Shape sweepFaces(const TopoDS_Shape&              solid,
   // The faces that move: with flat faces, the blends tangent to them as well.
   FaceSet                   chain;
   std::vector<TopoDS_Shape> order;
-  std::deque<TopoDS_Shape>  open;
   for (const TopoDS_Shape& face : moved)
     if (chain.Add(face))
-    {
       order.push_back(face);
-      open.push_back(face);
-    }
-  while (flat && !open.empty())
+  for (size_t i = 0; flat && i < order.size(); ++i)
   {
-    const TopoDS_Face face = TopoDS::Face(open.front());
-    open.pop_front();
+    const TopoDS_Face face = TopoDS::Face(order[i]);
     for (TopExp_Explorer edges(face, TopAbs_EDGE); edges.More(); edges.Next())
       for (const TopoDS_Shape& other : facesOf.FindFromKey(edges.Current()))
       {
@@ -286,7 +267,6 @@ TopoDS_Shape sweepFaces(const TopoDS_Shape&              solid,
         }
         chain.Add(other);
         order.push_back(other);
-        open.push_back(other);
       }
   }
 

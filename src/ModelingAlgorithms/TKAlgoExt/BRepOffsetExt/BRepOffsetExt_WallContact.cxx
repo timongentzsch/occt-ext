@@ -41,11 +41,6 @@ struct WallPlane
   }
 };
 
-double signedDistance(const gp_Pln& plane, const gp_Pnt& point)
-{
-  return gp_Vec(plane.Location(), point).Dot(plane.Axis().Direction());
-}
-
 //! Keep a point in the section of the meeting plane. When a new halfspace cuts it off,
 //! its boundary must intersect the previous section. Clip that line to the prior halfspaces.
 bool hasContactPoint(const gp_Pln& meeting, const std::vector<WallPlane>& walls, double slack)
@@ -53,7 +48,7 @@ bool hasContactPoint(const gp_Pln& meeting, const std::vector<WallPlane>& walls,
   gp_Pnt point = meeting.Location();
   for (size_t i = 0; i < walls.size(); ++i)
   {
-    if (signedDistance(walls[i].plane, point) + walls[i].inset <= slack)
+    if (walls[i].plane.SignedDistance(point) + walls[i].inset <= slack)
       continue;
     checkCancelled("shell");
     const IntAna_QuadQuadGeo cut(meeting, walls[i].shifted(), tolerance::rounding(1), slack);
@@ -65,7 +60,7 @@ bool hasContactPoint(const gp_Pln& meeting, const std::vector<WallPlane>& walls,
     for (size_t j = 0; j < i; ++j)
     {
       const WallPlane& wall = walls[j];
-      const double room = -signedDistance(wall.plane, line.Location()) - wall.inset;
+      const double room = -wall.plane.SignedDistance(line.Location()) - wall.inset;
       const double slope = wall.plane.Axis().Direction().Dot(line.Direction());
       if (std::abs(slope) <= tolerance::rounding(1))
       {
@@ -82,7 +77,7 @@ bool hasContactPoint(const gp_Pln& meeting, const std::vector<WallPlane>& walls,
     point = line.Location().Translated(gp_Vec(line.Direction()) * std::clamp(0.0, first, last));
   }
   return std::all_of(walls.begin(), walls.end(), [&](const WallPlane& wall) {
-    return signedDistance(wall.plane, point) + wall.inset <= slack;
+    return wall.plane.SignedDistance(point) + wall.inset <= slack;
   });
 }
 } // namespace
@@ -124,7 +119,7 @@ try
     {
       const WallPlane& wall = walls[opposite->second];
       const double travel = wall.inset + next.inset;
-      const double width = -signedDistance(wall.plane, next.plane.Location());
+      const double width = -wall.plane.SignedDistance(next.plane.Location());
       if (width < travel)
         return false;
       if (travel > 0 && width == travel)
@@ -153,7 +148,7 @@ try
     for (const TopoDS_Shape& vertex : vertices)
     {
       const gp_Pnt p(BRep_Tool::Pnt(TopoDS::Vertex(vertex)).XYZ() - origin.XYZ());
-      const double d = signedDistance(wall.plane, p);
+      const double d = wall.plane.SignedDistance(p);
       if (incident.Contains(vertex) ? std::abs(d) > slack : d >= -slack)
         return false;
     }
