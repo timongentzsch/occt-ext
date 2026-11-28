@@ -6,6 +6,7 @@
 
 #include <BRepPatchExt_Fill.hxx>
 #include <GeomAlgoExt_Bernstein.hxx>
+#include <GeomAlgoExt_UniformKnots.hxx>
 
 #include <math_Gauss.hxx>
 #include <math_Matrix.hxx>
@@ -387,11 +388,7 @@ occ::handle<Geom_BSplineSurface> fit(SplineNet&                                 
 
 std::vector<double> clampedKnots(double from, double to, int spans, int degree)
 {
-  std::vector<double> knots(degree + 1, from);
-  for (int i = 1; i < spans; ++i)
-    knots.push_back(from + (to - from) * i / spans);
-  knots.insert(knots.end(), degree + 1, to);
-  return knots;
+  return GeomAlgoExt::uniformKnots(degree, spans, from, to);
 }
 
 bool polynomialHeight(const Asked& asked, const Frame& frame, SplineNet& net, bool approximate)

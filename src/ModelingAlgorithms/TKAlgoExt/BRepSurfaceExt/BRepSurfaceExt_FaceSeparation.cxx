@@ -6,6 +6,7 @@
 
 #include <BRepToolsExt_Session.hxx>
 #include <GeomAlgoExt_Bernstein.hxx>
+#include <GeomAlgoExt_SurfaceBounds.hxx>
 #include <BRepToolsExt_GeomUtil.hxx>
 #include <BRepOffsetExt_Parts.hxx>
 #include <BRepToolsExt_Operations.hxx>
@@ -20,7 +21,6 @@
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <GeomConvert.hxx>
-#include <GeomConvert_BSplineSurfaceToBezierSurface.hxx>
 #include <Geom2d_Line.hxx>
 #include <Geom2d_TrimmedCurve.hxx>
 #include <GeomAdaptor_Curve.hxx>
@@ -498,12 +498,7 @@ std::optional<Side> sideOf(const TopoDS_Edge& edge, const FaceData& f)
 
 void bezierGrid(FaceData& f, const Handle(Geom_BSplineSurface)& surface)
 {
-  auto opened = Handle(Geom_BSplineSurface)::DownCast(surface->Copy());
-  if (opened->IsUPeriodic())
-    opened->SetUNotPeriodic();
-  if (opened->IsVPeriodic())
-    opened->SetVNotPeriodic();
-  GeomConvert_BSplineSurfaceToBezierSurface convert(opened, f.u0, f.u1, f.v0, f.v1, 1e-10);
+  auto convert = GeomAlgoExt::bezierPatchGrid(surface, f.u0, f.u1, f.v0, f.v1);
   f.nu = convert.NbUPatches();
   f.nv = convert.NbVPatches();
   NCollection_Array1<double> uk(1, f.nu + 1), vk(1, f.nv + 1);

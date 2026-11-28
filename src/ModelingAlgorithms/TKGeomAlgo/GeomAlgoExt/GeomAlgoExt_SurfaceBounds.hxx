@@ -9,6 +9,16 @@
 
 namespace GeomAlgoExt
 {
+//! Split the given UV rectangle into Bezier patches and retain its U and V knot intervals.
+inline GeomConvert_BSplineSurfaceToBezierSurface bezierPatchGrid(
+  const Handle(Geom_BSplineSurface)& surface, double u0, double u1, double v0, double v1)
+{
+  auto opened = Handle(Geom_BSplineSurface)::DownCast(surface->Copy());
+  opened->SetUNotPeriodic();
+  opened->SetVNotPeriodic();
+  return {opened, u0, u1, v0, v1, 1e-10};
+}
+
 inline std::vector<Handle(Geom_BezierSurface)> surfacePatches(
   const Handle(Geom_BSplineSurface)& surface,
   double                             u0,
@@ -16,13 +26,8 @@ inline std::vector<Handle(Geom_BezierSurface)> surfacePatches(
   double                             v0,
   double                             v1)
 {
-  auto opened = Handle(Geom_BSplineSurface)::DownCast(surface->Copy());
-  if (opened->IsUPeriodic())
-    opened->SetUNotPeriodic();
-  if (opened->IsVPeriodic())
-    opened->SetVNotPeriodic();
-  GeomConvert_BSplineSurfaceToBezierSurface convert(opened, u0, u1, v0, v1, 1e-10);
-  std::vector<Handle(Geom_BezierSurface)>   result;
+  auto                                    convert = bezierPatchGrid(surface, u0, u1, v0, v1);
+  std::vector<Handle(Geom_BezierSurface)> result;
   for (int i = 1; i <= convert.NbUPatches(); ++i)
     for (int j = 1; j <= convert.NbVPatches(); ++j)
       result.push_back(convert.Patch(i, j));

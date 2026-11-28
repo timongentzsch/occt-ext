@@ -3,6 +3,7 @@
 
 #include <BRepToolsExt_Operations.hxx>
 #include <GeomAlgoExt_Bernstein.hxx>
+#include <GeomAlgoExt_SurfaceBounds.hxx>
 #include <BRepAlgoExt_TrimDomain.hxx>
 #include <GeomAlgoExt_ParameterRectangle.hxx>
 #include <BRepToolsExt_Session.hxx>
@@ -17,7 +18,6 @@
 #include <Bnd_Box.hxx>
 #include <BndLib_Add3dCurve.hxx>
 #include <BndLib_AddSurface.hxx>
-#include <GeomConvert_BSplineSurfaceToBezierSurface.hxx>
 #include <Geom_BezierSurface.hxx>
 #include <Geom_BSplineSurface.hxx>
 #include <GeomConvert.hxx>
@@ -143,12 +143,7 @@ Bnd_Box splineBox(const Handle(Geom_BSplineSurface)& surface,
   };
 
   std::vector<Cell> cells;
-  auto              opened = Handle(Geom_BSplineSurface)::DownCast(surface->Copy());
-  if (opened->IsUPeriodic())
-    opened->SetUNotPeriodic();
-  if (opened->IsVPeriodic())
-    opened->SetVNotPeriodic();
-  GeomConvert_BSplineSurfaceToBezierSurface convert(opened, u0, u1, v0, v1, 1e-10);
+  auto              convert = GeomAlgoExt::bezierPatchGrid(surface, u0, u1, v0, v1);
   NCollection_Array1<double> uk(1, convert.NbUPatches() + 1), vk(1, convert.NbVPatches() + 1);
   convert.UKnots(uk);
   convert.VKnots(vk);
