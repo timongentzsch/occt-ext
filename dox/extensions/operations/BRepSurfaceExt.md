@@ -30,7 +30,7 @@ poles lie in the plane to roundoff and every other pole lies strictly on one sid
 positive rational basis then keeps the interior on that side. If the endpoints also match
 the two moved corners, the kernel uses the original isoparametric curve and its planar
 projection. Other intersections use the adaptive curve fit. Repeated point projections
-onto one surface reuse OCCT's surface samples.
+onto one surface reuse OCCT's surface samples. [OCCT projection API](https://dev.opencascade.org/doc/refman/html/class_geom_a_p_i___project_point_on_surf.html)
 
 ### Alignment input-shape prior
 

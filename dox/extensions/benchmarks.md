@@ -2,6 +2,21 @@
 
 # Benchmarks and reproduction
 
+## Running the native suite
+
+Run the built GoogleTest executable in four independent shards. The second argument is a
+directory outside the build tree for the per-shard working directories and logs. Set
+`GTEST_TOTAL_SHARDS` to choose another count. GoogleTest flags after the output directory
+apply to every shard.
+
+```sh
+adm/scripts/extensions/test-shards.sh build/native/lin64/gcc/bin/OpenCascadeGTest "${TMPDIR:-/tmp}/occt-tests"
+```
+
+On an Intel Core i7-8700 the same binary took 18m 23s in one process and 5m 13s in four
+shards. All 7,533 test IDs and outcomes agreed, with four configuration-dependent skips.
+These timings cover the configured build with DataExchange disabled. [GoogleTest sharding](https://google.github.io/googletest/advanced.html#distributing-test-functions-to-multiple-machines)
+
 ## Whole operations against stock OCCT
 
 ![CPU time per call: stock OCCT, stock followed by a validity check, and TKAlgoExt](operation-benchmark.svg)
@@ -145,6 +160,32 @@ the independent checks are outside the timer.
 The axial cylinder ran 2.93 times faster. Its three process medians were 1.273, 1.284 and
 1.258 ms before the change, and 0.417, 0.434 and 0.538 ms after it. The transverse cylinder
 median increased by 0.49 ms, and the other control medians changed by less than 2%.
+
+## Native face replacement
+
+`adm/scripts/extensions/operation-benchmark.sh build/native support` replaces the top of a
+17 × 9 mm box with a Bézier graph. The graph has affine horizontal coordinates, so its volume
+is the area of the rectangle times the mean height of the control net. Each output must pass
+`BRepCheck_Analyzer` and agree with this integral to a relative tolerance of 1e-7.
+Input construction, validity checking and volume integration are outside the timed interval.
+
+The comparison uses the same driver and static Release libraries on one Intel Core i7-8700
+logical CPU. The before build links face replacement from `db08e90649` and the after build
+uses `bc17105f45`. Each process warms up once and times ten calls. The process order
+alternates between input sizes. The measurements are process CPU milliseconds.
+
+| Control net | Before, valid calls | Before median ms | After, valid calls | After median ms |
+| --- | ---: | ---: | ---: | ---: |
+| 4 × 6 | 10/10 | 520.043 | 10/10 | 15.777 |
+| 11 × 8 | 10/10 | 2951.692 | 10/10 | 33.208 |
+| 15 × 15 | 0/10 | — | 10/10 | 126.012 |
+
+The two nets that both builds completed ran 33.0× and 88.9× faster.
+The former implementation refused the 15 × 15 input during edge projection. The largest
+absolute volume error in the three repaired outputs was 1.3 × 10⁻¹¹ mm³.
+
+As a separate control, a larger surface intersected all four side planes through its interior.
+Both implementations returned a valid solid of 753.627000237 mm³ against 753.627 mm³ by integration.
 
 ## Corrections: aggregate fixtures
 

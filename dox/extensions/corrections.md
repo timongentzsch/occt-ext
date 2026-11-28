@@ -42,9 +42,21 @@ guard (`Geom_OffsetSurfaceUtils-cancellable-progress`) first.
 | [GeomFill_Gordon-known-contacts](#geomfill_gordon-known-contacts) | `a9169c5405` | repeated search | not assessed |
 | [Extrema_ExtPExtS-complete-spline-extrema](#extrema_extpexts-complete-spline-extrema) | `4c15fca2ae` | discarded extrema | not assessed |
 | [BRepExtrema_ExtPC-length-units](#brepextrema_extpc-length-units) | `319fbae3cf` | wrong tolerance units | not assessed |
+| [STEP export of bounded meridians](#step-export-of-bounded-meridians) | `1c60465a81` | lost trim on a surface of revolution | not assessed |
 
 [BRepSkinExt-section-vertices-exact](#brepskinext-section-vertices-exact) fixes a defect in the extension package
 `BRepSkinExt` rather than in OCCT.
+
+### STEP export of bounded meridians
+
+A face with a single `VERTEX_LOOP` occupies the entire domain of its STEP surface. Revolving a circular arc
+with both endpoints on the axis can produce exactly this topology. Writing the whole circle as the generator
+then changes the solid, even though a reader can accept it as valid. [ISO 10303-42, faces and loops](https://steptools.com/stds/smrl/data/resource_docs/geometric_and_topological_representation/sys/5_schema.htm)
+
+`TopoDSToStep_MakeStepFace` uses the face's meridian interval when the exported generator would extend beyond
+it. A bounded B-spline represents that portion of the curve and preserves a conic arc exactly with rational
+weights. The native round-trip tests check minor and major arcs using the volume integral of cylindrical
+shells, and a clipped quadratic meridian using the integral of its squared radius.
 
 ### gp_Dir-restored
 
