@@ -12,7 +12,11 @@
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
+#include <GCPnts_AbscissaPoint.hxx>
 #include <GC_MakeArcOfCircle.hxx>
+#include <GeomAPI_Interpolate.hxx>
+#include <Geom_Ellipse.hxx>
+#include <BRepAdaptor_Curve.hxx>
 #include <TopoDS_Iterator.hxx>
 #include <gtest/gtest.h>
 #include <gp_Circ.hxx>
@@ -403,5 +407,55 @@ TEST(BRepSkinExt, ExtrudeWallFollowsConcaveAndRoundOutlines)
     };
     EXPECT_NEAR(wallVolume(l), 2. * std::abs(22. * t + 4. * t * t), 1.e-6);
     EXPECT_NEAR(wallVolume(stadium), 2. * std::abs(M_PI * (6. * t + t * t) + 8. * t), 1.e-6);
+  }
+}
+
+TEST(BRepSkinExt, ExtrudeDraftAndWallOfSmoothOutlinesHaveSteinerVolumes)
+{
+  const auto within = [](const Handle(Geom_Curve)& outline) {
+    return BRepBuilderAPI_MakeFace(
+             gp_Pln(gp::XOY()),
+             BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(outline).Edge()).Wire(),
+             true)
+      .Face();
+  };
+  occ::handle<NCollection_HArray1<gp_Pnt>> points = new NCollection_HArray1<gp_Pnt>(1, 8);
+  for (int i = 0; i < 8; ++i)
+  {
+    const double t = 2. * M_PI * i / 8., r = 5. + .6 * std::cos(2. * t) + .3 * std::sin(3. * t);
+    points->SetValue(i + 1, gp_Pnt(r * std::cos(t), r * std::sin(t), 0.));
+  }
+  GeomAPI_Interpolate spline(points, true, 1.e-9);
+  spline.Perform();
+  ASSERT_TRUE(spline.IsDone());
+  for (const auto& face : {within(new Geom_Ellipse(gp::XOY(), 6., 4.)), within(spline.Curve())})
+  {
+    // The area A and the length L of the outline, integrated to a tolerance. A smooth convex
+    // outline moved along its normal by d bounds the area A + L d + pi d² (Steiner).
+    GProp_GProps region;
+    BRepGProp::SurfaceProperties(face, region, 1.e-10);
+    const double A = region.Mass();
+    const double L = GCPnts_AbscissaPoint::Length(
+      BRepAdaptor_Curve(TopoDS::Edge(TopExp_Explorer(face, TopAbs_EDGE).Current())),
+      1.e-10);
+    const auto id = BRepExt::store(session(), face);
+    for (double angle : {.05, -.04})
+    {
+      const auto& solid = BRepExt::get(
+        session(),
+        BRepExt::extrudeProfiles(session(), {id}, {0., 0., 1.}, 3., {0., angle}).resultId);
+      ASSERT_TRUE(BRepCheck_Analyzer(solid).IsValid());
+      // The integral of A - L h t + pi h² t² over the heights h from 0 to 3.
+      const double t = std::tan(angle);
+      EXPECT_NEAR(volume(solid), 3. * A - 4.5 * L * t + 9. * M_PI * t * t, 1.e-5);
+    }
+    for (double thickness : {.5, -.4})
+    {
+      const auto& wall = BRepExt::get(
+        session(),
+        BRepExt::extrudeProfiles(session(), {id}, {0., 0., 1.}, 2., {0., 0., thickness}).resultId);
+      ASSERT_TRUE(BRepCheck_Analyzer(wall).IsValid());
+      EXPECT_NEAR(volume(wall), 2. * std::abs(L * thickness + M_PI * thickness * thickness), 1.e-5);
+    }
   }
 }
