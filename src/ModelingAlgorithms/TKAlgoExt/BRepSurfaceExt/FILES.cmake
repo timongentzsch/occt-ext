@@ -9,6 +9,7 @@ set(OCCT_BRepSurfaceExt_FILES
   BRepSurfaceExt_DeformUvn.cxx
   BRepSurfaceExt_DeformUvn.hxx
   BRepSurfaceExt_Degree.cxx
+  BRepSurfaceExt_ExtendSheet.cxx
   BRepSurfaceExt_FaceDegree.cxx
   BRepSurfaceExt_FaceRebuild.cxx
   BRepSurfaceExt_FaceSeparation.cxx

@@ -398,6 +398,21 @@ Standard_EXPORT EvolutionData extendSheet(OcctKernel&   kernel,
                                           int           continuity,
                                           double        tolerance);
 
+//! Extent for a selected sheet edge. A target takes precedence over distance.
+struct SheetExtension
+{
+  double   distance = 0; //!< outward length in model units
+  uint32_t target   = 0; //!< optional finite planar face covering the new boundary
+};
+
+//! Extend a straight outer edge of a trimmed planar face. Retains its other trims and holes.
+//! Fails when the extension overlaps the face or the target does not cover the complete edge.
+Standard_EXPORT EvolutionData extendSheet(OcctKernel&           kernel,
+                                          uint32_t              face,
+                                          uint32_t              edge,
+                                          const SheetExtension& extent,
+                                          double                tolerance);
+
 //! An open wire extended at one end by `distance`, or up to `target` where one is given (0:
 //! none). Fails on a closed wire.
 Standard_EXPORT EvolutionData extendCurve(OcctKernel&    kernel,
