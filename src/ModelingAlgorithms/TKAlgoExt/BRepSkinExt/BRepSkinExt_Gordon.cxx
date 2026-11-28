@@ -20,10 +20,13 @@
 #include <BSplCLib.hxx>
 #include <BRep_Builder.hxx>
 #include <NCollection_Sequence.hxx>
-#include <limits>
+#include <math.hxx>
+#include <math_Vector.hxx>
 #include <BRepBuilderAPI_MakeSolid.hxx>
 #include <BRepBuilderAPI_Sewing.hxx>
 #include <BRepBndLib.hxx>
+#include <BRepGProp.hxx>
+#include <GProp_GProps.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepCheck_Analyzer.hxx>
@@ -40,7 +43,6 @@
 #include <GeomConvert_CompCurveToBSplineCurve.hxx>
 #include <GeomFill_Gordon.hxx>
 #include <BRepSkinExt_RingSections.hxx>
-#include <Standard_ConstructionError.hxx>
 #include <Geom_BSplineCurve.hxx>
 #include <Geom_BSplineSurface.hxx>
 #include <Geom_TrimmedCurve.hxx>
@@ -1315,22 +1317,21 @@ double lengthTo(const Handle(Geom_BSplineCurve)& c, double u)
 
 //! Where each guide crosses each profile, as a share of the profile's length; the guides in
 //! the order they cross the first (`order`), which has to be the order they cross every other.
-//! `nodes` are the guides' parameters across the profiles, `nodeOf` each guide's node, and `on`
-//! the nodes on each profile.
-void guideNodes(const std::vector<Handle(Geom_BSplineCurve)>& profiles,
-                const std::vector<std::vector<Crossing>>&     at,
-                size_t                                        ng,
-                double                                        tolerance,
-                std::vector<size_t>&                          order,
-                std::vector<double>&                          nodes,
-                std::vector<size_t>&                          nodeOf,
-                std::vector<std::vector<double>>&             on)
+//! Return the index of the first guide in the common knot vector.
+size_t guideNodes(const std::vector<Handle(Geom_BSplineCurve)>& profiles,
+                  const std::vector<std::vector<Crossing>>&     at,
+                  double                                        tolerance,
+                  std::vector<size_t>&                          order,
+                  std::vector<double>&                          nodes,
+                  std::vector<std::vector<double>>&             on)
 {
-  const size_t                     np = profiles.size();
+  const size_t                     np = profiles.size(), ng = at.front().size();
   std::vector<std::vector<double>> share(np, std::vector<double>(ng));
   for (size_t i = 0; i < np; ++i)
   {
     const double whole = lengthTo(profiles[i], profiles[i]->LastParameter());
+    if (!(whole > 0))
+      fail(op, invalid_input, "a profile has zero length");
     for (size_t j = 0; j < ng; ++j)
       share[i][j] = lengthTo(profiles[i], at[i][j].onFirst) / whole;
   }
@@ -1350,34 +1351,29 @@ void guideNodes(const std::vector<Handle(Geom_BSplineCurve)>& profiles,
     }
     return true;
   };
-  nodeOf.resize(ng);
-  if (!atEnd(order[0], false))
-    nodes.push_back(0.0);
+  const size_t firstGuide = atEnd(order.front(), false) ? 0 : 1;
+  const bool   lastAtEnd  = atEnd(order.back(), true);
+  nodes.assign(firstGuide, 0.);
+  on.assign(np, nodes);
   for (size_t k = 0; k < ng; ++k)
   {
-    const size_t j    = order[k];
-    double       mean = 0;
+    const bool start = k == 0 && firstGuide == 0;
+    const bool end   = k == ng - 1 && lastAtEnd;
+    double     sum   = 0;
     for (size_t i = 0; i < np; ++i)
-      mean += share[i][j] / double(np);
-    nodeOf[k] = nodes.size();
-    nodes.push_back(atEnd(j, false) ? 0.0 : atEnd(j, true) ? 1.0 : mean);
+    {
+      const double u = start ? 0. : end ? 1. : share[i][order[k]];
+      on[i].push_back(u);
+      sum += u;
+    }
+    nodes.push_back(sum / np); // Least-squares common arc-length fraction.
   }
-  if (nodes.back() < 1.0)
-    nodes.push_back(1.0);
-  // Where each profile has the nodes.
-  on.resize(np);
+  if (!lastAtEnd)
+    nodes.push_back(1.);
   for (size_t i = 0; i < np; ++i)
   {
-    if (nodes.front() == 0.0 && (ng == 0 || nodeOf[0] != 0))
-      on[i].push_back(0.0);
-    for (size_t k = 0; k < ng; ++k)
-    {
-      const size_t j = order[k];
-      on[i].push_back(nodes[nodeOf[k]] == 0.0 || nodes[nodeOf[k]] == 1.0 ? nodes[nodeOf[k]]
-                                                                         : share[i][j]);
-    }
-    if (on[i].size() < nodes.size())
-      on[i].push_back(1.0);
+    if (!lastAtEnd)
+      on[i].push_back(1.);
     for (size_t k = 1; k < on[i].size(); ++k)
       if (on[i][k] - on[i][k - 1] <= BRepExt::tolerance::parameter)
         fail(op,
@@ -1386,6 +1382,7 @@ void guideNodes(const std::vector<Handle(Geom_BSplineCurve)>& profiles,
              "or in "
              "another order than they meet the first");
   }
+  return firstGuide;
 }
 
 //! The profiles again, each guide at its own parameter.
@@ -1494,7 +1491,7 @@ std::vector<Handle(Geom_BSplineCurve)> guideOffsets(
   const std::vector<std::vector<Crossing>>&     at,
   const std::vector<size_t>&                    order,
   const std::vector<double>&                    nodes,
-  const std::vector<size_t>&                    nodeOf,
+  size_t                                        firstGuide,
   const std::vector<double>&                    across,
   double                                        tolerance)
 {
@@ -1516,7 +1513,7 @@ std::vector<Handle(Geom_BSplineCurve)> guideOffsets(
       crossings.push_back(at[i][j].onSecond);
     std::vector<Handle(Geom_BSplineCurve)> pair{
       refit(g, first, last, Monotone(from, across), crossings, false, tolerance),
-      Handle(Geom_BSplineCurve)::DownCast(skin->UIso(nodes[nodeOf[k]]))};
+      Handle(Geom_BSplineCurve)::DownCast(skin->UIso(nodes[firstGuide + k]))};
     GeomAlgoExt::unify(pair);
     Handle(Geom_BSplineCurve) off = Handle(Geom_BSplineCurve)::DownCast(pair[0]->Copy());
     for (int b = 1; b <= off->NbPoles(); ++b)
@@ -1532,7 +1529,7 @@ std::vector<Handle(Geom_BSplineCurve)> guideOffsets(
 //! guide's offset moves the skin by its blend.
 Handle(Geom_BSplineSurface) blendMove(const std::vector<Handle(Geom_BSplineCurve)>& offsets,
                                       const std::vector<double>&                    nodes,
-                                      const std::vector<size_t>&                    nodeOf)
+                                      size_t                                        firstGuide)
 {
   const size_t                     ng        = offsets.size();
   const Handle(Geom_BSplineCurve)& offset    = offsets[0];
@@ -1545,22 +1542,16 @@ Handle(Geom_BSplineSurface) blendMove(const std::vector<Handle(Geom_BSplineCurve
     hatMults(k + 1) = k == 0 || k == stretches ? 4 : 3;
   }
   const int nh = 3 * stretches + 1;
-  // Poles of the k-th guide's blend: one at its node, the same next to it, nothing elsewhere.
-  auto hat = [&](size_t k, int pole) {
-    const int node =
-      (pole + 1) / 3; // the node a pole belongs to: poles 3s and 3s+1 to node s, 3s-1 to s
-    const int owner = pole % 3 == 2 ? node : pole / 3;
-    return owner == int(nodeOf[k]) ? 1.0 : 0.0;
-  };
+  // A cubic Bezier strip with zero endpoint slopes has poles A,A,B,B.
   NCollection_Array2<gp_Pnt> movePoles(1, nh, 1, offset->NbPoles());
-  for (int a = 1; a <= nh; ++a)
-    for (int b = 1; b <= offset->NbPoles(); ++b)
-    {
-      gp_XYZ sum(0, 0, 0);
-      for (size_t k = 0; k < ng; ++k)
-        sum += offsets[k]->Pole(b).XYZ() * hat(k, a - 1);
-      movePoles(a, b) = gp_Pnt(sum);
-    }
+  movePoles.Init(gp_Pnt(0, 0, 0));
+  for (size_t k = 0; k < ng; ++k)
+  {
+    const int center = 1 + 3 * static_cast<int>(firstGuide + k);
+    for (int a = std::max(1, center - 1); a <= std::min(nh, center + 1); ++a)
+      for (int b = 1; b <= offset->NbPoles(); ++b)
+        movePoles(a, b) = offsets[k]->Pole(b);
+  }
   Handle(Geom_BSplineSurface) move = new Geom_BSplineSurface(movePoles,
                                                              hatKnots,
                                                              offset->Knots(),
@@ -1599,7 +1590,7 @@ void addMove(const Handle(Geom_BSplineSurface)& skin, const Handle(Geom_BSplineS
 // the profiles are made again with that parameter (a monotone smooth map from their length to it),
 // and skinned. Each guide then moves the skin by how far it is off it, blended across to the next
 // guide or to the profiles' ends by the cubic that is one at the guide and nothing at the next,
-// with no slope at either (a convention of this code, not derived).
+// with no slope at either.
 EvolutionData skinGuided(OcctKernel&                  kernel,
                          const std::vector<uint32_t>& profileIds,
                          const std::vector<uint32_t>& guideIds,
@@ -1633,16 +1624,15 @@ EvolutionData skinGuided(OcctKernel&                  kernel,
 
   std::vector<size_t>              order;
   std::vector<double>              nodes;
-  std::vector<size_t>              nodeOf;
   std::vector<std::vector<double>> on;
-  guideNodes(profiles, at, ng, tolerance, order, nodes, nodeOf, on);
+  const size_t firstGuide = guideNodes(profiles, at, tolerance, order, nodes, on);
   std::vector<Handle(Geom_BSplineCurve)> sections = sectionsOf(profiles, at, on, nodes, tolerance);
   const std::vector<double>              across   = placesAcross(sections, tolerance);
   GeomAlgoExt::unify(sections);
   const Handle(Geom_BSplineSurface)            skin = profileSkin(sections, across);
   const std::vector<Handle(Geom_BSplineCurve)> offsets =
-    guideOffsets(skin, guides, at, order, nodes, nodeOf, across, tolerance);
-  addMove(skin, blendMove(offsets, nodes, nodeOf));
+    guideOffsets(skin, guides, at, order, nodes, firstGuide, across, tolerance);
+  addMove(skin, blendMove(offsets, nodes, firstGuide));
 
   std::vector<double> profileWay(np, 1.0), guideWay(ng, 1.0);
   certify(skin, profiles, guides, at, profileWay, guideWay, tolerance);
@@ -1760,22 +1750,18 @@ std::optional<RingSections> matchedRings(const std::vector<TopoDS_Wire>& wires)
   return matchRingSections(profiles, centres, skinResolution);
 }
 
-//! Closed rings of one edge each, made fit to be joined point to point. Their seams go in one line,
-//! as a convention of this code: the first keeps its seam, each next has its seam at its point
-//! nearest to the seam before, carried over by the difference of the centres of the two rings'
-//! world boxes. This convention is not a theorem: it is pose dependent and greedy from the first
-//! ring. The alternative with a proof is cyclic alignment, minimising the squared mismatch over
-//! shifts as a cyclic cross-correlation (Dogan, Bernal and Hagwood 2025), which is globally optimal
-//! pairwise but moves the seam elsewhere than this convention does. Rational rings that then do not
-//! run alike are made again with the share of their length as their parameter, so that the same
-//! share of each is joined and rings of one circle make a cylinder. Other sections are left to the
-//! skinning, which matches their vertices.
+//! Carry the seam relative to each ring's length centroid, independent of world axes.
 std::vector<TopoDS_Wire> ringsInLine(std::vector<TopoDS_Wire> wires)
 {
   if (wires.size() < 2 || std::any_of(wires.begin(), wires.end(), [](const auto& w) {
         return soleEdge(w).IsNull();
       }))
     return wires;
+  const auto centre = [](const TopoDS_Wire& wire) {
+    GProp_GProps line;
+    BRepGProp::LinearProperties(wire, line);
+    return line.CentreOfMass().XYZ();
+  };
   const auto startOf = [](const TopoDS_Wire& wire) {
     return curveOf(wire, Precision::Confusion())->StartPoint();
   };
@@ -1783,18 +1769,19 @@ std::vector<TopoDS_Wire> ringsInLine(std::vector<TopoDS_Wire> wires)
   const bool   loops = wires.size() > 2 && wires.front().IsSame(wires.back());
   const size_t rings = wires.size() - (loops ? 1 : 0);
   gp_Pnt       seam  = startOf(wires[0]);
-  gp_XYZ       from  = ringCentre(wires[0]);
+  gp_XYZ       from  = centre(wires[0]);
   for (size_t i = 1; i < rings; ++i)
   {
     const TopoDS_Edge           edge = soleEdge(wires[i]);
-    const gp_XYZ                to   = ringCentre(wires[i]);
+    const gp_XYZ                to   = centre(wires[i]);
     const gp_Pnt                target(seam.XYZ() - from + to);
     double                      first, last;
     const Handle(Geom_Curve)    curve = BRep_Tool::Curve(edge, first, last);
     GeomAPI_ProjectPointOnCurve nearest(target, curve, first, last);
     // The extrema within the range; the ring's own seam, at its ends, is not always among them.
     double at = first;
-    if (nearest.NbPoints() > 0 && nearest.LowerDistance() < curve->Value(first).Distance(target))
+    if (nearest.NbPoints() > 0
+        && curve->Value(first).Distance(target) - nearest.LowerDistance() > Precision::Confusion())
       at = nearest.LowerDistanceParameter();
     if (curve->Value(at).Distance(curve->Value(first)) > Precision::Confusion())
     {
@@ -1895,42 +1882,44 @@ std::vector<double> sectionPlaces(const SectionCurves& curves,
                                   const gp_Pnt*        end,
                                   bool                 loops)
 {
-  const bool closedRings = loops && curves.size() == 1
-                           && std::all_of(curves.front().begin(), curves.front().end(),
-                                          [](const Handle(Geom_BSplineCurve)& curve) {
-    return curve->IsClosed() && curve->IsG1(0., 1., Precision::Angular());
-  });
   std::vector<double> places{0.};
-  const auto stretch = [&](const auto& from, const auto& to) {
-    if (closedRings)
+  const auto          stretch = [&](const auto& from, const auto& to) {
+    double squared = 0., length = 0.;
+    for (const auto& edge : curves)
     {
-      // The outside of a bend travels farther than its inside. Use the same three
-      // section landmarks around the loop, including the interval across the seam.
-      const auto& edge = curves.front();
-      double shortest = std::numeric_limits<double>::infinity();
-      for (double u : {0., 1. / 3., 2. / 3.})
-        shortest = std::min(shortest, from(edge, u).Distance(to(edge, u)));
-      if (shortest > Precision::Confusion())
+      const auto& basis = edge.front();
+      const int   order = basis->Degree() + 1;
+      math_Vector nodes(1, order), weights(1, order);
+      math::GaussPoints(order, nodes);
+      math::GaussWeights(order, weights);
+      for (int k = basis->FirstUKnotIndex(); k < basis->LastUKnotIndex(); ++k)
       {
-        places.push_back(places.back() + shortest);
-        return;
+        const double lo = basis->Knot(k), half = (basis->Knot(k + 1) - lo) * .5;
+        for (int j = 1; j <= order; ++j)
+        {
+          const double u      = lo + half * (1. + nodes(j));
+          const auto [p, dp]  = from(edge, u);
+          const auto [q, dq]  = to(edge, u);
+          const double weight = half * weights(j) * (dp + dq);
+          squared += weight * p.SquareDistance(q);
+          length += weight;
+        }
       }
     }
-    const int samples = curves.size() == 1 ? 64 : 1;
-    double sum = 0;
-    for (const auto& edge : curves)
-      for (int i = 0; i < samples; ++i)
-      {
-        const double u = samples == 1 ? .5 : double(i) / samples;
-        sum += from(edge, u).Distance(to(edge, u));
-      }
-    places.push_back(places.back() + sum / (curves.size() * samples));
+    if (length <= 0)
+      fail(skinOp, invalid_input, "the sections have no extent");
+    places.push_back(places.back() + std::sqrt(squared / length));
   };
   const auto onSection = [](size_t s) {
-    return [s](const auto& edge, double u) { return edge[s]->Value(u); };
+    return [s](const auto& edge, double u) {
+      gp_Pnt p;
+      gp_Vec d;
+      edge[s]->D1(u, p, d);
+      return std::make_pair(p, d.Magnitude());
+    };
   };
   const auto atPoint = [](const gp_Pnt& p) {
-    return [p](const auto&, double) { return p; };
+    return [p](const auto&, double) { return std::make_pair(p, 0.); };
   };
   if (start)
     stretch(atPoint(*start), onSection(0));
@@ -2087,24 +2076,11 @@ TopoDS_Shape skin(const std::vector<TopoDS_Wire>& given,
 {
   if (!start && !end && given.size() >= 3 && !given.front().IsSame(given.back()))
   {
-    // A polynomial fit can be accurate on each ring and still fail to make a valid shell.
-    // In that case let the compatible-wire construction use the original sections.
-    try
+    if (auto matched = matchedRings(given))
     {
-      if (auto matched = matchedRings(given))
-      {
-        SectionCurves curves;
-        curves.push_back(std::move(matched->profiles));
-        return assembleSkin(curves, matched->places, nullptr, nullptr, false, solid);
-      }
-    }
-    catch (const Failure& failed)
-    {
-      if (failed.reason != no_solution)
-        throw;
-    }
-    catch (const Standard_ConstructionError&)
-    {
+      SectionCurves curves;
+      curves.push_back(std::move(matched->profiles));
+      return assembleSkin(curves, matched->places, nullptr, nullptr, false, solid);
     }
   }
   SectionCurves curves;

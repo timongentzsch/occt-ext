@@ -216,6 +216,17 @@ nullspace, so the zero-energy affine plane is recovered from perturbed poles.
 
 ### Open boundaries
 
+The ordinary boundary must close within the positional tolerance or the participating
+vertices' existing tolerances. For Auto and Fitted, setting `PatchControls::open` permits
+the constructor to complete a single rim. A boundary that closes takes the ordinary path.
+
+For a disconnected rim, join endpoints within tolerance first. Then join the nearest pair
+of free endpoints on distinct runs until all edges form one path. Close its two remaining
+ends. Distances are Euclidean in model units. Equal candidates keep enumeration order.
+This greedy choice can leave an invalid trim, which the fill must reject. Where the fill
+trims a fitted chart, a free side interpolates linearly between its neighbours' oriented
+UV endpoints over its own edge parameter interval.
+
 An open boundary asked for Quad sided, whose runs and gaps make four sides with corners, is filled by the
 four-sided surface untrimmed: the poles of a gap side are free like the inner ones and nothing is asked along it
 (a side with more poles at degree 5 than a fitted net may have is first brought down to degree 5 within a tenth

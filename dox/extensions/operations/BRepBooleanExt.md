@@ -16,6 +16,11 @@ Part of the [operations reference](../operations.md). Each entry gives the const
 Cell selection from one General Fuse with a ladder of fallbacks, each rung accepted only if checked; a sheet tool
 divides rather than subtracts.
 
+For a sheet cutting through a solid, `Select::Intersection` returns the common sheet.
+`Select::Behind` retains cells on the negative normal side and `Select::Front` on
+the positive side. Reversing the tool exchanges the sides. A cell with unresolved
+or conflicting sheet orientation cannot be selected this way.
+
 For a linear extrusion `S(u,v)=C(u)+vD`, signed volume density is
 `g(u)=(C(u)-O).(C'(u) cross D)/3`, independent of `v`. Green's theorem reduces
 the face contribution to `-integral (v-v0)g(u) du` around its oriented parameter

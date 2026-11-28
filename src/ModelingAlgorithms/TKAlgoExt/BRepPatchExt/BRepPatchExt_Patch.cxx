@@ -110,55 +110,6 @@ Side sideOf(const OcctKernel& kernel, uint32_t id, uint32_t supportId, int order
   return sideOf(get(kernel, id), supportId ? get(kernel, supportId) : TopoDS_Shape(), order, input);
 }
 
-//! Put the sides in the order and the directions in which they run round the loop. With `open`
-//! a boundary that does not close says so and is not refused.
-bool arrange(std::vector<Side>& sides, double tolerance, bool open = false)
-{
-  auto refuse = [](double gap, const gp_Pnt& at) {
-    fail(op,
-         invalid_input,
-         "the boundary does not close: its edges are " + std::to_string(gap) + " apart at ("
-           + std::to_string(at.X()) + ", " + std::to_string(at.Y()) + ", " + std::to_string(at.Z())
-           + ")");
-  };
-  for (size_t done = 1; done < sides.size(); ++done)
-  {
-    const Side&  last    = sides[done - 1];
-    const gp_Pnt end     = last.at(1);
-    size_t       next    = done;
-    double       nearest = HUGE_VAL;
-    bool         turned  = false;
-    for (size_t i = done; i < sides.size(); ++i)
-      for (bool far : {false, true})
-      {
-        const double distance = end.Distance(sides[i].at(far ? 1 : 0));
-        if (distance < nearest)
-        {
-          nearest = distance;
-          next    = i;
-          turned  = far;
-        }
-      }
-    if (nearest > std::max({tolerance, last.slack, sides[next].slack}))
-    {
-      if (open)
-        return false;
-      refuse(nearest, end);
-    }
-    std::swap(sides[done], sides[next]);
-    if (turned)
-      std::swap(sides[done].from, sides[done].to);
-  }
-  const double gap = sides.back().at(1).Distance(sides.front().at(0));
-  if (gap > std::max({tolerance, sides.back().slack, sides.front().slack}))
-  {
-    if (open)
-      return false;
-    refuse(gap, sides.back().at(1));
-  }
-  return true;
-}
-
 Built plate(const Asked& asked)
 {
   int order = 0;
@@ -515,8 +466,7 @@ Built fillFace(Asked asked, PatchMethod method, double flatness, const PatchCont
 //! misses otherwise.
 Built patchFace(Asked asked, PatchMethod method, double flatness, PatchControls controls)
 {
-  if (!arrange(asked.sides, asked.limits.g0, controls.open && method != PatchMethod::Plate))
-    chain(asked.sides, asked.limits.g0);
+  orderBoundary(asked.sides, asked.limits.g0, controls.open && method != PatchMethod::Plate);
   const bool gapped = hasGaps(asked);
   // What `open` changes is for a boundary that does not close. One that does is the fill it
   // always was, whoever asks for it.

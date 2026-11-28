@@ -23,8 +23,14 @@
 #include <BRepTools_WireExplorer.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
+#include <Extrema_ExtPC.hxx>
 #include <GProp_GProps.hxx>
+#include <GeomAPI.hxx>
 #include <GeomAPI_IntCS.hxx>
+#include <Geom2dAPI_ProjectPointOnCurve.hxx>
+#include <Geom2dAdaptor_Curve.hxx>
+#include <Geom2dInt_GInter.hxx>
+#include <Geom2d_Circle.hxx>
 #include <GeomAPI_ProjectPointOnCurve.hxx>
 #include <GeomConvert.hxx>
 #include <Geom_BSplineCurve.hxx>
@@ -43,6 +49,7 @@
 #include <cmath>
 #include <memory>
 #include <gp_GTrsf.hxx>
+#include <gp_GTrsf2d.hxx>
 #include <gp_Mat.hxx>
 #include <gp_Pln.hxx>
 #include <gp_Trsf.hxx>
@@ -57,16 +64,8 @@
 // in the plane between the two points and then in the plane that takes the mirrored tangent
 // to the next tangent. Its error is of the fourth order in the step.
 //
-// The profile is where it was drawn: its station is where the path passes through its plane,
-// or, where that is somewhere else along the path or the profile is not flat, the place of the
-// path nearest the profile's middle. From there it is carried both ways along the path:
-// rigidly with the frame, turned about the path's tangent by the twist, which grows evenly
-// with the path's length, and scaled about the path's point by a factor that grows evenly with
-// the length and is `scale` times as large at the path's end as at its start. Guides set instead
-// where the section is in each plane square to the path, and twist and scale have no part: the
-// point where the first guide crosses the profile's plane stays on it, the section otherwise rigid
-// in the path's frame; a second guide turns it about that point, and three map the plane affinely
-// (see the guides below).
+// Carry the section both ways from its input station. Twist and scale vary with path
+// length. With guides, the section map follows their contacts over their shared reach.
 //
 // The result is not skinned through copies of the profile. What carries the profile to a place
 // of the path is a map x -> A x + b, and a map that is a cubic spline in the path's parameter
@@ -121,19 +120,12 @@ struct Stretch
   double from, to;
 };
 
-//! A map of the plane square to the path, x -> A x + d, with A = [[a b] [c e]].
-struct PlaneMap
-{
-  double a = 1, b = 0, c = 0, e = 1;
-  gp_XY  d;
-};
-
 struct Node
 {
-  gp_Pnt   at;
-  gp_Vec   t, r;       // tangent and a normal, unit
-  double   length = 0; // of the path up to here
-  PlaneMap guided;     // where the guides put the profile, in the plane of (r, t x r)
+  gp_Pnt     at;
+  gp_Vec     t, r;       // tangent and a normal, unit
+  double     length = 0; // of the path up to here
+  gp_GTrsf2d guided;     // where the guides put the profile, in the plane of (r, t x r)
 };
 
 //! The map at a node: where the three axes of the profile's own frame go, and its origin.
@@ -350,6 +342,7 @@ struct ProfileCurve
 {
   Handle(Geom_BSplineCurve) curve;
   std::vector<gp_XYZ>       local;
+  Geom2dAdaptor_Curve       planar;
 };
 
 //! A map at a node applied to a point of the profile's frame.
@@ -385,16 +378,30 @@ public:
   {
     if (pieces.empty())
       fail(op, invalid_input, "the path has no edges");
+    placeProfile();
+    const auto   interval = followGuides();
+    const double home     = station.piece + station.x;
     for (size_t k = 0; k < pieces.size(); ++k)
     {
       firstStretch.push_back(stretches.size());
       for (size_t i = 0; i + 1 < pieces[k].breaks.size(); ++i)
-        stretches.push_back({int(k), pieces[k].breaks[i], pieces[k].breaks[i + 1]});
+      {
+        const double from = std::max(pieces[k].breaks[i], interval[0] - double(k));
+        const double to   = std::min(pieces[k].breaks[i + 1], interval[1] - double(k));
+        if (to <= from)
+          continue;
+        if (double(k) + from <= home && home <= double(k) + to)
+        {
+          stationStretch = stretches.size();
+          station        = {int(k), home - double(k)};
+        }
+        stretches.push_back({int(k), from, to});
+      }
     }
+    if (stretches.empty())
+      fail(op, no_solution, "the guides have no shared interval on the path");
     firstStretch.push_back(stretches.size());
-    placeProfile();
     checkSmoothPath();
-    followGuides();
     twistWeight = std::abs(twist) * reach; // how far a share of the twist moves a point
   }
 
@@ -419,7 +426,7 @@ private:
   void checkSmoothPath();
 
   //! The guides, and where each crosses the plane of the profile's station.
-  void followGuides();
+  std::array<double, 2> followGuides();
 
   double xOf(size_t s, int j) const;
 
@@ -437,27 +444,18 @@ private:
   //! The profile's control points in its frame, and their box.
   void profileInFrame();
 
-  //! Where the guides put the profile at each node, marched both ways from the profile. The
-  //! first guide's point keeps its place on that guide, and the profile its size and the
-  //! path's frame. A second guide turns the section about that point too, so that the
-  //! second guide's point stays on it and the section is scaled to keep it there (Point),
-  //! points at it (Chord), or so that the profile passes through it, the point of contact
-  //! sliding along the profile (Curve). Three set the section by the map of the plane that
-  //! takes their three points to where those guides are.
+  //! Follow the same guide intersections outward from the profile station.
   void guideNodes();
 
   //! Where the guides cross the profile's plane, in the profile's frame.
   void guideContacts();
-
-  //! For Curve: the directions from the pin of the profile's points at `gap` from it.
-  std::vector<double> directionsAt(double gap) const;
 
   //! The turn about the pin for Curve nearest `previous`, that puts the profile through `to`.
   double curveTurn(const gp_XY& to, double previous) const;
 
   //! The map of the plane that takes the guides' contacts to `to`; `turn` is the turn before,
   //! and gets this one.
-  PlaneMap mapFor(const std::vector<gp_XY>& to, double& turn) const;
+  gp_GTrsf2d mapFor(const std::vector<gp_XY>& to, double& turn) const;
 
   //! The map at each node.
   void mapNodes();
@@ -512,8 +510,8 @@ private:
   gp_Vec             normal, side;
   gp_XYZ             low, high;
   std::vector<gp_XY> contacts;
-  gp_XY              pin, spanA, spanB;
-  double             det = 0;
+  gp_XY              pin;
+  gp_Mat2d           inverseSpans;
   std::vector<Map>   maps, slopes;
 };
 
@@ -524,11 +522,6 @@ void FramedSweep::placeProfile()
   if (heading.Magnitude() <= 0)
     fail(op, invalid_input, "the path has no direction where the profile is");
   heading.Normalize();
-  stationStretch = firstStretch[size_t(station.piece)];
-  while (stationStretch + 1 < firstStretch[size_t(station.piece) + 1]
-         && stretches[stationStretch].to < station.x)
-    ++stationStretch;
-
   // The profile's edges as splines, and how far it reaches from the path's point.
   for (BRepTools_WireExplorer it(profileWire); it.More(); it.Next())
   {
@@ -542,7 +535,7 @@ void FramedSweep::placeProfile()
       spline->SetNotPeriodic();
     for (int i = 1; i <= spline->NbPoles(); ++i)
       reach = std::max(reach, origin.Distance(spline->Pole(i)));
-    curves.push_back({spline, {}});
+    curves.push_back({spline, {}, {}});
   }
   if (curves.empty() || reach <= 0)
     fail(op, invalid_input, "the profile has no size");
@@ -551,7 +544,7 @@ void FramedSweep::placeProfile()
 
 void FramedSweep::checkSmoothPath()
 {
-  for (size_t k = 0; k + 1 < pieces.size(); ++k)
+  for (int k = stretches.front().piece; k < stretches.back().piece; ++k)
   {
     gp_Pnt p;
     gp_Vec out, in;
@@ -564,8 +557,10 @@ void FramedSweep::checkSmoothPath()
   }
 }
 
-void FramedSweep::followGuides()
+std::array<double, 2> FramedSweep::followGuides()
 {
+  std::array<double, 2> interval = {0., double(pieces.size())};
+  const double          home     = station.piece + station.x;
   for (const uint32_t id : guideIds)
   {
     const TopoDS_Wire guideWire = TopoDS::Wire(get(kernel, id));
@@ -588,7 +583,38 @@ void FramedSweep::followGuides()
     guides.back()->D1(crossings.back(), g, dg);
     if (std::abs(dg.Dot(heading)) <= BRepExt::tolerance::angle * dg.Magnitude())
       fail(op, invalid_input, "a guide runs across the path where the profile is, not beside it");
+    // A guide end lies in a path-normal plane at an extremum of its distance to the path.
+    const auto& guide = *guides.back();
+    for (const double end : {guide.FirstParameter(), guide.LastParameter()})
+    {
+      const bool   ahead = (end == guide.LastParameter()) == (dg.Dot(heading) > 0);
+      const gp_Pnt point = guide.Value(end);
+      if (point.Distance(g) <= tolerance)
+      {
+        interval[ahead] = home;
+        continue;
+      }
+      for (size_t k = 0; k < pieces.size(); ++k)
+      {
+        const auto&   piece = pieces[k];
+        Extrema_ExtPC feet(point, piece.curve, piece.first, piece.last);
+        // A finite piece need not contain a normal projection of this endpoint.
+        if (!feet.IsDone())
+          continue;
+        for (int i = 1; i <= feet.NbExt(); ++i)
+        {
+          if (!feet.IsMin(i))
+            continue;
+          const double s = double(k) + piece.share(feet.Point(i).Parameter());
+          if (ahead && s > home)
+            interval[1] = std::min(interval[1], s);
+          if (!ahead && s < home)
+            interval[0] = std::max(interval[0], s);
+        }
+      }
+    }
   }
+  return interval;
 }
 
 double FramedSweep::xOf(size_t s, int j) const
@@ -742,87 +768,68 @@ void FramedSweep::guideContacts()
   pin = contacts[0];
   if (guides.size() == 2 && (contacts[1] - pin).Modulus() <= tolerance)
     fail(op, invalid_input, "the two guides cross the profile's plane at one point");
-  spanA = guides.size() == 3 ? contacts[1] - pin : gp_XY();
-  spanB = guides.size() == 3 ? contacts[2] - pin : gp_XY();
-  det   = spanA.Crossed(spanB);
-  if (guides.size() == 3 && std::abs(det) <= tolerance * std::max(spanA.Modulus(), spanB.Modulus()))
-    fail(op, invalid_input, "the three guides cross the profile's plane in a line");
-  if (method == GuideMethod::Curve)
-    for (const auto& c : curves)
-      for (const gp_XYZ& x : c.local)
-        if (std::abs(x.Z()) > tolerance)
-          fail(op,
-               unsupported_geometry,
-               "Curve with two guides needs a flat profile square to the path");
-}
-
-std::vector<double> FramedSweep::directionsAt(double gap) const
-{
-  std::vector<double> found;
-  for (const auto& c : curves)
+  if (guides.size() == 3)
   {
-    const double first = c.curve->FirstParameter(), last = c.curve->LastParameter();
-    auto         at = [&](double u) {
-      const gp_XYZ x = local(c.curve->Value(u));
-      return gp_XY(x.X(), x.Y()) - pin;
-    };
-    auto                off  = [&](double u) { return at(u).Modulus() - gap; };
-    auto                keep = [&](double u) { found.push_back(std::atan2(at(u).Y(), at(u).X())); };
-    const int           samples = 32 * c.curve->NbPoles();
-    std::vector<double> u(size_t(samples) + 1), f(size_t(samples) + 1);
-    for (int i = 0; i <= samples; ++i)
-    {
-      u[size_t(i)] = first + (last - first) * i / samples;
-      f[size_t(i)] = off(u[size_t(i)]);
-    }
-    for (size_t i = 0; i + 1 < u.size(); ++i)
-      if (f[i] == 0)
-        keep(u[i]);
-      else if (f[i] * f[i + 1] < 0)
-      {
-        double lo = u[i], hi = u[i + 1];
-        for (int k = 0; k < 60; ++k)
-        {
-          const double mid = (lo + hi) / 2;
-          if ((off(mid) < 0) == (f[i] < 0))
-            lo = mid;
-          else
-            hi = mid;
-        }
-        keep((lo + hi) / 2);
-      }
-    // Where the profile only comes to `gap` and turns back, there is no change of
-    // sign: the nearest it comes, if within the tolerance.
-    for (size_t i = 1; i + 1 < u.size(); ++i)
-      if (std::abs(f[i]) <= std::abs(f[i - 1]) && std::abs(f[i]) <= std::abs(f[i + 1])
-          && f[i - 1] * f[i + 1] > 0)
-      {
-        double lo = u[i - 1], hi = u[i + 1];
-        for (int k = 0; k < 60; ++k)
-        {
-          const double m1 = lo + (hi - lo) / 3, m2 = hi - (hi - lo) / 3;
-          if (std::abs(off(m1)) < std::abs(off(m2)))
-            hi = m2;
-          else
-            lo = m1;
-        }
-        if (std::abs(off((lo + hi) / 2)) <= tolerance)
-          keep((lo + hi) / 2);
-      }
+    const gp_XY a = contacts[1] - pin, b = contacts[2] - pin;
+    inverseSpans.SetCols(a, b);
+    if (std::abs(inverseSpans.Determinant()) <= tolerance * std::max(a.Modulus(), b.Modulus()))
+      fail(op, invalid_input, "the three guides cross the profile's plane in a line");
+    inverseSpans.Invert();
   }
-  return found;
+  if (method != GuideMethod::Curve)
+    return;
+  const gp_Pln plane(gp_Ax3(origin, heading, normal));
+  bool         pinned = false;
+  for (auto& c : curves)
+  {
+    for (const gp_XYZ& x : c.local)
+      if (std::abs(x.Z()) > tolerance)
+        fail(op,
+             unsupported_geometry,
+             "Curve with two guides needs a flat profile square to the path");
+    const auto flat = GeomAPI::To2d(c.curve, plane);
+    c.planar.Load(flat);
+    Geom2dAPI_ProjectPointOnCurve foot(gp_Pnt2d(pin), flat);
+    pinned |= (foot.NbPoints() && foot.LowerDistance() <= tolerance)
+              || flat->Value(flat->FirstParameter()).Distance(gp_Pnt2d(pin)) <= tolerance
+              || flat->Value(flat->LastParameter()).Distance(gp_Pnt2d(pin)) <= tolerance;
+  }
+  if (!pinned)
+    fail(op, invalid_input, "for Curve the first guide has to touch the profile");
 }
 
 double FramedSweep::curveTurn(const gp_XY& to, double previous) const
 {
-  double best = 0, gap = -1;
-  for (const double direction : directionsAt(to.Modulus()))
-  {
-    const double turn = nearPeriod(std::atan2(to.Y(), to.X()) - direction, previous, 2 * M_PI);
+  const double radius = to.Modulus(), target = std::atan2(to.Y(), to.X());
+  if (radius <= tolerance)
+    fail(op, no_solution, "the guide contacts coincide");
+  Geom2dAdaptor_Curve circle(new Geom2d_Circle(gp_Ax2d(gp_Pnt2d(pin), gp_Dir2d(1, 0)), radius));
+  double              best = 0, gap = -1;
+  const auto          offer = [&](double direction) {
+    const double turn = nearPeriod(target - direction, previous, 2 * M_PI);
     if (gap < 0 || std::abs(turn - previous) < gap)
     {
       gap  = std::abs(turn - previous);
       best = turn;
+    }
+  };
+  for (const auto& c : curves)
+  {
+    Geom2dInt_GInter hits(circle, c.planar, tolerance, tolerance);
+    if (!hits.IsDone())
+      fail(op, no_solution, "the sliding guide contact could not be resolved");
+    for (int i = 1; i <= hits.NbPoints(); ++i)
+      offer(hits.Point(i).ParamOnFirst());
+    for (int i = 1; i <= hits.NbSegments(); ++i)
+    {
+      const auto&  arc = hits.Segment(i);
+      const double lo =
+        arc.HasFirstPoint() ? arc.FirstPoint().ParamOnFirst() : circle.FirstParameter();
+      double hi = arc.HasLastPoint() ? arc.LastPoint().ParamOnFirst() : circle.LastParameter();
+      if (hi < lo)
+        hi += 2 * M_PI;
+      const double preferred = nearPeriod(target - previous, (lo + hi) / 2, 2 * M_PI);
+      offer(std::clamp(preferred, lo, hi));
     }
   }
   if (gap < 0)
@@ -832,33 +839,23 @@ double FramedSweep::curveTurn(const gp_XY& to, double previous) const
   return best;
 }
 
-PlaneMap FramedSweep::mapFor(const std::vector<gp_XY>& to, double& turn) const
+gp_GTrsf2d FramedSweep::mapFor(const std::vector<gp_XY>& to, double& turn) const
 {
-  PlaneMap m;
-  if (guides.size() == 2)
+  gp_Mat2d linear;
+  linear.SetIdentity();
+  if (to.size() == 2)
   {
     const gp_XY from = contacts[1] - pin, toward = to[1] - to[0];
-    turn                = method == GuideMethod::Curve
-                            ? curveTurn(toward, turn)
-                            : nearPeriod(std::atan2(toward.Y(), toward.X()) - std::atan2(from.Y(), from.X()),
-                          turn,
-                          2 * M_PI);
-    const double factor = method == GuideMethod::Point ? toward.Modulus() / from.Modulus() : 1;
-    m.a = m.e = factor * std::cos(turn);
-    m.c       = factor * std::sin(turn);
-    m.b       = -m.c;
+    turn = method == GuideMethod::Curve
+             ? curveTurn(toward, turn)
+             : nearPeriod(std::atan2(from.Crossed(toward), from.Dot(toward)), turn, 2 * M_PI);
+    linear.SetRotation(turn);
+    if (method == GuideMethod::Point)
+      linear *= toward.Modulus() / from.Modulus();
   }
-  else if (guides.size() == 3)
-  {
-    // The map that takes the spans from the pin to where the guides are.
-    const gp_XY toA = to[1] - to[0], toB = to[2] - to[0];
-    m.a = (toA.X() * spanB.Y() - toB.X() * spanA.Y()) / det;
-    m.b = (toB.X() * spanA.X() - toA.X() * spanB.X()) / det;
-    m.c = (toA.Y() * spanB.Y() - toB.Y() * spanA.Y()) / det;
-    m.e = (toB.Y() * spanA.X() - toA.Y() * spanB.X()) / det;
-  }
-  m.d = to[0] - gp_XY(m.a * pin.X() + m.b * pin.Y(), m.c * pin.X() + m.e * pin.Y());
-  return m;
+  else if (to.size() == 3)
+    linear = gp_Mat2d(to[1] - to[0], to[2] - to[0]) * inverseSpans;
+  return gp_GTrsf2d(linear, to[0] - linear * pin);
 }
 
 void FramedSweep::mapNodes()
@@ -870,11 +867,11 @@ void FramedSweep::mapNodes()
     const gp_Vec binormal = node.t.Crossed(node.r);
     if (!guides.empty())
     {
-      const PlaneMap& m = node.guided;
-      maps[i]           = {node.r * m.a + binormal * m.c,
-                           node.r * m.b + binormal * m.e,
-                           node.t,
-                           gp_Vec(node.at.XYZ()) + node.r * m.d.X() + binormal * m.d.Y()};
+      const auto& m = node.guided;
+      maps[i]       = {node.r * m(1, 1) + binormal * m(2, 1),
+                       node.r * m(1, 2) + binormal * m(2, 2),
+                       node.t,
+                       gp_Vec(node.at.XYZ()) + node.r * m(1, 3) + binormal * m(2, 3)};
       continue;
     }
     const double angle  = twist * (node.length - stationLength) / length,
@@ -978,7 +975,9 @@ void FramedSweep::makeFaces(int stations)
   for (size_t k = 0; k < pieces.size(); ++k)
   {
     const size_t     from = firstStretch[k], to = firstStretch[k + 1];
-    const int        spans = int(to - from) * stations;
+    if (from == to)
+      continue;
+    const int spans = int(to - from) * stations;
     std::vector<Map> control;
     control.reserve(size_t(2 * spans + 2));
     NCollection_Array1<double> vKnots(1, spans + 1);

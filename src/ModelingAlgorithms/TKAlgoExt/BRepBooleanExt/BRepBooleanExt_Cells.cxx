@@ -1923,22 +1923,12 @@ Side sideOf(const Cell& cell, const SheetFaces& sheets, Partition& partition)
       // A piece of the sheet that hangs inside the cell divides nothing.
       if (face.Orientation() != TopAbs_FORWARD && face.Orientation() != TopAbs_REVERSED)
         return Side::Both;
-      gp_Pnt   point;
-      gp_Pnt2d uv;
-      if (BOPTools_AlgoTools3D::PointInFace(face, point, uv, partition.context) != 0)
-        continue;
-      BRepAdaptor_Surface surface(face);
-      gp_Pnt              at;
-      gp_Vec              du, dv;
-      surface.D1(uv.X(), uv.Y(), at, du, dv);
-      gp_Vec outward = du.Crossed(dv);
-      gp_Dir normal;
-      if (outward.Magnitude() < tolerance::fineAngle
-          || !toolNormal(*tool, point, partition.context, normal))
-        continue;
-      if (face.Orientation() == TopAbs_REVERSED)
-        outward.Reverse();
-      side = joinSides(side, outward.Dot(gp_Vec(normal)) > 0 ? Side::Behind : Side::Front);
+      int error = 0;
+      const bool reversed =
+        BOPTools_AlgoTools::IsSplitToReverse(face, *tool, partition.context, &error);
+      if (error)
+        return Side::None;
+      side = joinSides(side, reversed ? Side::Front : Side::Behind);
     }
     return side;
   }
@@ -2096,8 +2086,7 @@ Chosen choose(Partition& partition, const BooleanRequest& request, BooleanAttemp
       if (side == Side::None)
         fail(request.operation,
              no_solution,
-             "the sheet does not divide the body: a piece of it does not meet the sheet, so it is "
-             "on neither side");
+             "the sheet does not divide the body into cells with a resolved side");
       if (side == Side::Both)
         fail(request.operation,
              no_solution,
@@ -2430,7 +2419,7 @@ BooleanResult build(Partition& partition, const BooleanRequest& request, Boolean
     // restoring an input's Free flag must never unfreeze a child of this result.
     auto owned = body.EmptyCopied();
     owned.Free(true);
-    for (TopoDS_Iterator child(body, false, false); child.More(); child.Next())
+    for (TopoDS_Iterator child(body); child.More(); child.Next())
       builder.Add(owned, child.Value());
     builder.Add(compound, owned);
     // A one-face sheet is its root. Account for the owned face in history and

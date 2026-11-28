@@ -1,22 +1,6 @@
 // Copyright (c) 2026 Timon Gentzsch
 // SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
 
-// The boundary of a fill that does not close.
-//
-// Chaining: the edges are joined into one loop by greedy growth from both ends of the chain, each
-// step taking, among the free edges and the four pairs of ends (either end of the chain, either end
-// of the edge), the pair nearest to each other. Greedy nearest-end growth is the standard
-// heuristic for assembling unordered curves; it is exact where the ends that belong together are
-// nearer each other than to any other end, and it takes the nearest where they are not (a
-// branching or a near tie is a matter for the caller's tolerance, not for this routine). A gap
-// wherever the end of one run is farther from the start of the next than the tolerance, the loop's
-// closing included, is a side of its own that nothing is asked of.
-//
-// Closing a gap: the gap runs straight between the surface parameters of the two ends it joins,
-// the preimage of the runs' ends on either side. A segment in the parameters is the simplest curve
-// that joins two points of a chart and keeps the trimmed region a polygon-like domain; its image on
-// the surface is whatever the surface makes of it, which the fill then measures.
-
 #include <BRepPatchExt_Side.hxx>
 #include <GeomAlgoExt_Failure.hxx>
 
@@ -27,77 +11,91 @@
 #include <gp_Pnt2d.hxx>
 
 #include <algorithm>
-#include <cmath>
-#include <deque>
-#include <limits>
+#include <numeric>
 #include <vector>
 
 namespace BRepExt::patch_side
 {
 
-void chain(std::vector<Side>& sides, double tolerance)
+void orderBoundary(std::vector<Side>& sides, double tolerance, bool complete)
 {
   if (sides.empty())
     return;
-  const int         originals = static_cast<int>(sides.size());
-  std::deque<Side>  run{sides.front()};
-  std::vector<Side> rest(sides.begin() + 1, sides.end());
-  while (!rest.empty())
-  {
-    size_t best    = 0;
-    double nearest = std::numeric_limits<double>::infinity();
-    bool   front = false, far = false;
-    for (size_t i = 0; i < rest.size(); ++i)
-      for (const bool atFront : {false, true})
-        for (const bool farEnd : {false, true})
-        {
-          const gp_Pnt end      = atFront ? run.front().at(0) : run.back().at(1);
-          const double distance = end.Distance(rest[i].at(farEnd ? 1 : 0));
-          if (distance < nearest)
-          {
-            nearest = distance;
-            best    = i;
-            front   = atFront;
-            far     = farEnd;
-          }
-        }
-    Side next = rest[best];
-    rest.erase(rest.begin() + static_cast<std::ptrdiff_t>(best));
-    // Onto the back the edge starts at the near end; onto the front it ends there.
-    if (far != front)
-      std::swap(next.from, next.to);
-    if (front)
-      run.push_front(next);
-    else
-      run.push_back(next);
-  }
+  const int originals = static_cast<int>(sides.size());
 
-  std::vector<Side> loop;
-  int               gaps = 0;
-  for (size_t k = 0; k < run.size(); ++k)
+  // Each endpoint can have one neighbour. Joining different components keeps each
+  // component a path until all supplied edges belong to the same boundary.
+  struct Link
   {
-    const Side& side = run[k];
-    const Side& next = run[(k + 1) % run.size()];
-    loop.push_back(side);
-    const gp_Pnt from     = side.at(1);
-    const gp_Pnt to       = next.at(0);
-    const double distance = from.Distance(to);
-    if (distance <= std::max({tolerance, side.slack, next.slack}))
-      continue;
-    Side gap{originals + gaps++,
-             {},
-             {},
-             0,
-             new Geom_Line(from, gp_Dir(gp_Vec(from, to))),
-             0,
-             distance,
-             distance,
-             0,
-             {},
-             {}};
-    gap.free = true;
-    loop.push_back(gap);
+    int    a, b;
+    double length;
+    bool   joined;
+  };
+
+  const int           endpoints = 2 * originals;
+  std::vector<gp_Pnt> points;
+  for (const Side& side : sides)
+  {
+    points.push_back(side.at(0));
+    points.push_back(side.at(1));
   }
+  std::vector<Link> links;
+  for (int a = 0; a < endpoints; ++a)
+    for (int b = 2 * (a / 2 + 1); b < endpoints; ++b)
+    {
+      const double distance = points[a].Distance(points[b]);
+      const double limit    = std::max({tolerance, sides[a / 2].slack, sides[b / 2].slack});
+      links.push_back({a, b, distance, distance <= limit});
+    }
+  std::stable_sort(links.begin(), links.end(), [](const Link& l, const Link& r) {
+    return l.joined != r.joined ? l.joined : l.length < r.length;
+  });
+
+  std::vector<int> neighbour(endpoints, -1), component(originals);
+  std::iota(component.begin(), component.end(), 0);
+  int remaining = originals;
+  for (const Link& link : links)
+  {
+    const int left = component[link.a / 2], right = component[link.b / 2];
+    if (left == right || neighbour[link.a] >= 0 || neighbour[link.b] >= 0)
+      continue;
+    neighbour[link.a] = link.b;
+    neighbour[link.b] = link.a;
+    std::replace(component.begin(), component.end(), right, left);
+    if (--remaining == 1)
+      break;
+  }
+  auto firstFree = std::find(neighbour.begin(), neighbour.end(), -1);
+  auto lastFree  = std::find(firstFree + 1, neighbour.end(), -1);
+  *firstFree     = static_cast<int>(lastFree - neighbour.begin());
+  *lastFree      = static_cast<int>(firstFree - neighbour.begin());
+
+  // Preserve the first input's direction, including for a closed or single-edge rim.
+  std::vector<Side> loop;
+  int               at = 0, gaps = 0;
+  do
+  {
+    Side side = sides[at / 2];
+    if (at % 2)
+      std::swap(side.from, side.to);
+    loop.push_back(side);
+    at                = neighbour[at ^ 1];
+    const gp_Pnt from = side.at(1), to = points[at];
+    const double distance = from.Distance(to);
+    if (distance <= std::max({tolerance, side.slack, sides[at / 2].slack}))
+      continue;
+    if (!complete)
+      fail("patch",
+           invalid_input,
+           "the boundary does not close: its edges are " + std::to_string(distance) + " apart at ("
+             + std::to_string(from.X()) + ", " + std::to_string(from.Y()) + ", "
+             + std::to_string(from.Z()) + ")");
+    Side& gap = loop.emplace_back();
+    gap.input = originals + gaps++;
+    gap.curve = new Geom_Line(from, gp_Dir(gp_Vec(from, to)));
+    gap.to = gap.length = distance;
+    gap.free            = true;
+  } while (at != 0);
   sides = std::move(loop);
 }
 
@@ -112,7 +110,8 @@ void closeGaps(const std::vector<Side>& sides, std::vector<Rim>& rims)
     if (sides[before].free || sides[after].free || rims[before].onSurface.IsNull()
         || rims[after].onSurface.IsNull())
       fail("patch", unsupported_geometry, "a gap of the boundary is not between two edges");
-    // Where the run before ends and the run after begins, in the surface's parameters.
+    // The affine interpolant is uniquely fixed by its two UV values and zero second
+    // derivative. Use the gap's own parameter interval so the trim and 3D edge agree.
     const gp_Pnt2d               start = rims[before].onSurface->Value(sides[before].to);
     const gp_Pnt2d               end   = rims[after].onSurface->Value(sides[after].from);
     NCollection_Array1<gp_Pnt2d> poles(1, 2);

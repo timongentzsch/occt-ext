@@ -16,6 +16,8 @@
 #include <GeomAlgoExt_Failure.hxx>
 
 #include <BRepAdaptor_Curve.hxx>
+#include <GCE2d_MakeSegment.hxx>
+#include <Geom2dConvert.hxx>
 #include <BRepClass_FaceClassifier.hxx>
 #include <BRepTools.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
@@ -285,6 +287,105 @@ TEST(BRepPatchExt, FillOfACapHoleIsTangentToTheSphere)
     }
   }
   EXPECT_LE(worst, g1Degrees);
+}
+
+namespace
+{
+TopoDS_Face planarPatch(const std::vector<uint32_t>& edges,
+                        bool                         open,
+                        BRepExt::PatchMethod         method = BRepExt::PatchMethod::Auto)
+{
+  BRepExt::PatchControls controls;
+  controls.open     = open;
+  const auto result = BRepExt::patch(session(),
+                                     edges,
+                                     std::vector<uint32_t>(edges.size(), 0),
+                                     std::vector<int>(edges.size(), 0),
+                                     {},
+                                     {},
+                                     0.01,
+                                     1,
+                                     0.1,
+                                     method,
+                                     -1,
+                                     controls);
+  return onlyFace(BRepExt::get(session(), result.evolution.resultId));
+}
+} // namespace
+
+TEST(BRepPatchExt, GapCompletionIsOptionalAndPreservesClosedRectangles)
+{
+  const gp_Pnt          corners[] = {{0, 0, 0}, {20, 0, 0}, {20, 30, 0}, {0, 30, 0}};
+  std::vector<uint32_t> edges;
+  for (int i : {2, 0, 1, 3})
+    edges.push_back(
+      BRepExt::store(session(), BRepBuilderAPI_MakeEdge(corners[(i + 1) % 4], corners[i]).Edge()));
+  for (bool open : {false, true})
+  {
+    const TopoDS_Face face = planarPatch(edges, open);
+    ASSERT_FALSE(face.IsNull());
+    EXPECT_TRUE(BRepCheck_Analyzer(face).IsValid());
+    EXPECT_NEAR(area(face), 600, 1e-6);
+  }
+  for (size_t missing : {0, 3})
+  {
+    auto remaining = edges;
+    remaining.erase(remaining.begin() + missing);
+    EXPECT_THROW(planarPatch(remaining, false), BRepExt::Failure);
+    EXPECT_THROW(planarPatch(remaining, true, BRepExt::PatchMethod::Plate), BRepExt::Failure);
+    const TopoDS_Face face = planarPatch(remaining, true);
+    ASSERT_FALSE(face.IsNull());
+    EXPECT_TRUE(BRepCheck_Analyzer(face).IsValid());
+    EXPECT_NEAR(area(face), 600, 1e-6);
+    EXPECT_NEAR(length(face), 100, 1e-6);
+  }
+}
+
+TEST(BRepPatchExt, CompletionPreservesASharedCornerBeforeBridgingDisjointRuns)
+{
+  // The shared corner (1,4) is nearer to the separate edge than either free end.
+  // Taking it for a gap would break the two-edge run and change the enclosed area.
+  const gp_Pnt          a(0, 0, 0), b(3, -5, 0), c(1, 4, 0), d(4, 17, 0), e(0, 10, 0);
+  std::vector<uint32_t> edges;
+  for (const auto& pair : {std::pair{a, e}, std::pair{c, b}, std::pair{d, c}})
+    edges.push_back(
+      BRepExt::store(session(), BRepBuilderAPI_MakeEdge(pair.first, pair.second).Edge()));
+  std::sort(edges.begin(), edges.end());
+  do
+  {
+    const TopoDS_Face face = planarPatch(edges, true);
+    ASSERT_FALSE(face.IsNull());
+    EXPECT_TRUE(BRepCheck_Analyzer(face).IsValid());
+    EXPECT_NEAR(area(face), 29, 1e-6);
+    EXPECT_NEAR(length(face),
+                a.Distance(b) + b.Distance(c) + c.Distance(d) + d.Distance(e) + e.Distance(a),
+                1e-6);
+  } while (std::next_permutation(edges.begin(), edges.end()));
+}
+
+TEST(BRepPatchExt, FreeTrimInterpolatesOrientedChartEndpointsOverItsEdgeRange)
+{
+  using namespace BRepExt::patch_side;
+  std::vector<Side> sides(3);
+  std::vector<Rim>  rims(3);
+  // Both input traces run backwards. The missing interval wraps from the last to the first.
+  rims[0].onSurface = Geom2dConvert::CurveToBSplineCurve(GCE2d_MakeSegment({2, 5}, {2, 9}).Value());
+  rims[1].onSurface = Geom2dConvert::CurveToBSplineCurve(GCE2d_MakeSegment({6, 1}, {3, 1}).Value());
+  for (int i : {0, 1})
+  {
+    sides[i].from = rims[i].onSurface->LastParameter();
+    sides[i].to   = rims[i].onSurface->FirstParameter();
+  }
+  sides[2].free = true;
+  sides[2].from = 3;
+  sides[2].to   = 11;
+  closeGaps(sides, rims);
+  for (double t : {0., 0.25, 0.5, 1.})
+  {
+    const gp_Pnt2d uv = rims[2].onSurface->Value(3 + 8 * t);
+    EXPECT_NEAR(uv.X(), 6 - 4 * t, 1e-12);
+    EXPECT_NEAR(uv.Y(), 1 + 8 * t, 1e-12);
+  }
 }
 
 // A boundary that does not close: three quarter arcs of a circle of radius r, given in any order

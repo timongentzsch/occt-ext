@@ -11,18 +11,44 @@ Part of the [operations reference](../operations.md). Each entry gives the const
 - [Drafted extrusion](#drafted-extrusion)
 - [Unproven choices](#unproven-choices)
 
+### Interior guide crossings
+
+For `skinGuided`, give the profiles in order and supply open guides crossing every
+profile in the same sequence. Each guide occupies the mean of its normalized
+arc-length positions across the profiles. This minimizes their squared changes
+of parameter. A guide on every profile's endpoint occupies that endpoint.
+The guide offset between successive nodes uses cubic Bézier controls A,A,B,B.
+This keeps both nodal offsets and gives the correction zero transverse slope
+there. An unconstrained outer edge has zero offset.
+
 ## Notes by topic
 
 ### Skins and sweeps
 
+In `sweepFramed`, a single guide preserves the orientation and size of the profile in the
+transported frame. The two-guide Point option scales the section by the change in chord
+length. Chord preserves the profile size and aligns the chord direction. Curve keeps
+the first contact fixed on a rigid planar section and allows the second to slide. Both
+guides must initially touch the profile. Tracking fails if the section can no longer
+span their separation. Three
+noncollinear guide contacts determine a unique affine transformation of the plane.
+Finite guides bound the sweep at their end section planes within the path. Reversing
+a guide leaves the occupied interval unchanged.
+
 Frames along a path are rotation-minimising by the double reflection method [WangJuttler08], with a fourth-order
 error in the step; stock `BRepOffsetAPI_MakePipeShell` twists a profile only where the path starts square to it.
 A skin's cross-section lines are natural C2 cubics, whose minimum of `integral |s''|^2` over H2 interpolants is
-proved in [utilities.md](../utilities.md).
+proved in [utilities.md](../utilities.md). For matched edge sections, station spacing is
+the root-mean-square displacement of corresponding points weighted by their combined
+arc length. Repeating the first wire closes the longitudinal cubic with matching first
+and second derivatives.
 
-Closed sections are made fit by cyclic seam alignment: the cyclic cross-correlation of two sampled rings is
-maximised over start shifts and orientation [Dogan25] (the rotation proof by Kabsch/SVD read; the version here
-fixes rotation). Draft of walls that `BRepOffsetAPI_DraftAngle` does not take (it handles planes, cylinders and
+For the seam alignment of single-edge rings, carry the preceding seam by the displacement
+between the length centroids, then project it onto the next ring. The first section keeps
+its seam. Rigidly moving the inputs carries the seam with them. Smooth lofts through
+unlike rational rings also use the landmark correspondence described below.
+
+Draft of walls that `BRepOffsetAPI_DraftAngle` does not take (it handles planes, cylinders and
 cones) uses the ruled isocline surface over the wall's neutral curve, whose every tangent plane makes the draft
 angle with the pull direction.
 
@@ -147,5 +173,5 @@ topological closure and validity, not freedom from geometric self-intersection. 
 
 ### Unproven choices
 
-Seam and pairing conventions of closed skins (a convention, not derived), tolerance ladders of the Boolean
+Landmark spacing for unlike rational rings, tolerance ladders of the Boolean
 fallbacks, the sampling counts of the offset and skin validity checks.

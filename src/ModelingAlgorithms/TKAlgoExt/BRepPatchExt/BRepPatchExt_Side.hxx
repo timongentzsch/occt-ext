@@ -133,7 +133,7 @@ struct Rim
 
 //! The sides of an open boundary in turn, with a gap wherever one run ends and the next begins.
 //! All the edges are made one loop.
-Standard_EXPORT void chain(std::vector<Side>& sides, double tolerance);
+Standard_EXPORT void orderBoundary(std::vector<Side>& sides, double tolerance, bool complete);
 
 //! Each gap's curve in the surface's parameters; sides that are not gaps keep
 //! their rims.

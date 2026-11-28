@@ -225,7 +225,7 @@ EvolutionData booleanCells(OcctKernel&                  k,
                            const std::vector<int>&      hashes,
                            int                          bound)
 {
-  if (select < Select::Union || select > Select::Region)
+  if (select < Select::Union || select > Select::Front)
     fail("boolean", invalid_input, "unknown selection of cells");
   auto request = requestOf(k, "booleanCells", select, sources, tools, BooleanGlue::Off, fuzzy);
   auto result = booleanCells(request);
@@ -238,7 +238,7 @@ std::vector<BooleanAttempt> booleanReport(OcctKernel&                  k,
                                           const std::vector<uint32_t>& tools,
                                           double                       fuzzy)
 {
-  if (select < Select::Union || select > Select::Region)
+  if (select < Select::Union || select > Select::Front)
     fail("boolean", invalid_input, "unknown selection of cells");
   auto request = requestOf(k, "boolean", select, sources, tools, BooleanGlue::Off, fuzzy);
   std::vector<BooleanAttempt> rungs;

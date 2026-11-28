@@ -130,8 +130,8 @@ Standard_EXPORT EvolutionData booleanChecked(OcctKernel&                  kernel
                                              const std::vector<int>&      hashes,
                                              int                          bound);
 
-//! The cells of one General Fuse that `select` keeps, Union to Region (BRepAlgoExt_Cells.hxx).
-//! Fails where no attempt's partition is verified, or on a later selection.
+//! Keep verified General Fuse cells (Union through Front). Behind and Front select the
+//! source cells on the negative or positive normal side of an oriented sheet tool.
 Standard_EXPORT EvolutionData booleanCells(OcctKernel&                  kernel,
                                            Select                       select,
                                            const std::vector<uint32_t>& sources,
@@ -682,7 +682,7 @@ struct PatchControls
   PatchFlow    flow    = PatchFlow::Natural;
   PatchQuality quality = PatchQuality::Auto;
   bool         trim    = true;
-  bool         open = false; // Edges that do not close are chained, the gaps closed straight in UV.
+  bool         open = false; //!< Auto/Fitted may bridge free ends, with affine UV gap trims.
 };
 
 //! One face inside the closed loop of `edges`. `supports[i]` is the face that edge i is to be
@@ -732,9 +732,9 @@ Standard_EXPORT EvolutionData untrimCurve(OcctKernel& kernel, uint32_t wire);
 Standard_EXPORT EvolutionData
   projectCurveVisible(OcctKernel& kernel, uint32_t wire, uint32_t body, Vec3 direction, bool both);
 
-//! A sweep along a smooth open path with rotation-minimising frames, a twist (radians) and a
-//! scale at the far end; or, with one to three guides and neither twist nor scale, the section
-//! placed by the guides; `guideMethod` matters for two guides. See BRepSkinExt_SweepFramed.cxx.
+//! Sweep along a smooth open path using twist (radians) and end scale, or neutral settings
+//! with guides. One guide translates the profile, two use guideMethod, and three
+//! noncollinear contacts define an affine map. Guides limit the sweep to their shared extent.
 Standard_EXPORT EvolutionData sweepFramed(OcctKernel&                  kernel,
                                           uint32_t                     profile,
                                           uint32_t                     path,
@@ -745,8 +745,8 @@ Standard_EXPORT EvolutionData sweepFramed(OcctKernel&                  kernel,
                                           double                       tolerance,
                                           bool                         solid);
 
-//! A skin through `sections`, from and to a point vertex where given (0: none): smooth through
-//! three or more, else ruled. Fails where the skin is not valid. See BRepSkinExt_Gordon.cxx.
+//! Interpolate ordered sections, optionally starting or ending at a vertex (0 omits it).
+//! Smooth compatible sections use natural cubics. Repeat the first wire for a C2 loop.
 Standard_EXPORT EvolutionData skinThrough(OcctKernel&                  kernel,
                                           const std::vector<uint32_t>& sections,
                                           uint32_t                     startVertex,
@@ -763,9 +763,9 @@ Standard_EXPORT EvolutionData skinGordon(OcctKernel&                  kernel,
                                          bool                         solid,
                                          double                       tolerance);
 
-//! A skin through open profiles along guides that cross them anywhere, each guide's move off the
-//! profiles' skin blended to the next by a cubic without slope at either. See
-//! BRepSkinExt_Gordon.cxx.
+//! Interpolate open profiles and guides crossing them in the same order.
+//! Each guide uses its mean profile arc fraction. Between guides, interpolate offsets
+//! with zero slope at each end.
 Standard_EXPORT EvolutionData skinGuided(OcctKernel&                  kernel,
                                          const std::vector<uint32_t>& profiles,
                                          const std::vector<uint32_t>& guides,

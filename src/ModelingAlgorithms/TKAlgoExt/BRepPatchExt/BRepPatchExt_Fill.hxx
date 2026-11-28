@@ -117,7 +117,6 @@ struct Miss
 
 using patch_side::Side;
 
-using patch_side::chain;
 
 //! The plane a loop lies nearest to, by the area its polygon encloses seen from every side.
 struct Frame

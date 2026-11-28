@@ -11,6 +11,8 @@
 #include <GeomAlgoExt_Failure.hxx>
 
 #include <BRepBuilderAPI_MakeEdge.hxx>
+#include <BRepBuilderAPI_MakeFace.hxx>
+#include <gp_Pln.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <GC_MakeCircle.hxx>
@@ -42,6 +44,52 @@ TopoDS_Shape combine(BRepExt::Select     operation,
 }
 
 } // namespace
+
+TEST(BRepBooleanExt, SheetOrientationExchangesUpperAndLowerCells)
+{
+  const auto box   = BRepExt::store(session(), BRepPrimAPI_MakeBox(20, 30, 10).Shape());
+  const auto plane = BRepBuilderAPI_MakeFace(gp_Pln({0, 0, 3}, gp::DZ()), -3, 23, -2, 32).Face();
+  for (bool reverse : {false, true})
+  {
+    const auto tool   = BRepExt::store(session(), reverse ? plane.Reversed() : TopoDS_Shape(plane));
+    const auto select = [&](BRepExt::Select which) {
+      return BRepExt::get(
+        session(),
+        BRepExt::booleanCells(session(), which, {box}, {tool}, 0, {}, BRepExt::failureHashBound)
+          .resultId);
+    };
+    SCOPED_TRACE(reverse);
+    TopoDS_Shape behind, front, section;
+    EXPECT_NO_THROW(section = select(BRepExt::Select::Intersection));
+    EXPECT_NO_THROW(behind = select(BRepExt::Select::Behind));
+    EXPECT_NO_THROW(front = select(BRepExt::Select::Front));
+    ASSERT_FALSE(section.IsNull() || behind.IsNull() || front.IsNull());
+    EXPECT_NEAR(area(section), 600, 1e-6);
+    EXPECT_FALSE(TopExp_Explorer(section, TopAbs_SOLID).More());
+    EXPECT_TRUE(BRepExt::invalidity(behind).empty());
+    EXPECT_TRUE(BRepExt::invalidity(front).empty());
+    EXPECT_NEAR(volume(behind), reverse ? 4200 : 1800, 1e-6);
+    EXPECT_NEAR(volume(front), reverse ? 1800 : 4200, 1e-6);
+  }
+}
+
+TEST(BRepBooleanExt, SheetMaterialSelectsAreasOfACrossingSheet)
+{
+  const gp_Pln vertical(gp_Ax3(gp_Pnt(0, 15, 0), gp_Dir(0, -1, 0), gp::DX()));
+  const auto   sheet =
+    BRepExt::store(session(), BRepBuilderAPI_MakeFace(vertical, 0, 20, 0, 10).Face());
+  const auto tool =
+    BRepExt::store(session(),
+                   BRepBuilderAPI_MakeFace(gp_Pln({0, 0, 3}, gp::DZ()), -3, 23, -2, 32).Face());
+  for (const auto side : {BRepExt::Select::Behind, BRepExt::Select::Front})
+  {
+    const auto made =
+      BRepExt::booleanCells(session(), side, {sheet}, {tool}, 0, {}, BRepExt::failureHashBound);
+    const auto& result = BRepExt::get(session(), made.resultId);
+    ASSERT_TRUE(BRepExt::invalidity(result).empty());
+    EXPECT_NEAR(area(result), side == BRepExt::Select::Behind ? 60. : 140., 1.e-6);
+  }
+}
 
 // Four equal balls centred on a regular tetrahedron of edge r. The two-ball lens and
 // the four spherical patches have independent closed-form measurements. Changing the
