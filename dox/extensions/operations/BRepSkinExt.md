@@ -32,14 +32,17 @@ angle with the pull direction.
 straight displacement. Every occupied interval on a line parallel to the motion extends
 from its forward endpoint. The operation therefore unites the original solid with prisms
 of the boundary regions whose outward normal has a positive dot product with the motion.
-Boolean union resolves overlapping intervals on nonconvex bodies.
+Boolean union resolves overlapping intervals on nonconvex bodies. If the union cannot
+produce a valid solid at full travel, the operation also tries to unite the half-travel
+sweep with a translated copy of itself. Both constructions occupy the same intervals.
 
 Planes have a constant normal. On spheres, circular cylinders and cones, the directional
 derivative of the implicit quadratic equation is affine, so a half-space clips the forward
 part of each trimmed face. B-spline and Bézier carriers can also supply a planar face when
-their entire control net lies in its tangent plane to roundoff. For a ring torus in transverse
-motion, the major-radius cylinder divides the surface into parts with opposite radial normals.
-For axial motion, the torus equator divides it into two parts. Inner wires and reversed
+their entire control net lies in its tangent plane to roundoff. For a transverse ring torus,
+the sign of the normal flux factors into two cosines. The resulting forward patches have
+exact circular boundaries at constant surface parameters. For axial motion the torus
+equator divides it into two parts. Inner wires and reversed
 boundary orientations participate in the same construction. Other carriers and oblique
 toroidal motion report an unsupported geometry error. The zero vector
 returns the original solid. Positive travel must exceed OCCT's prism construction tolerance.

@@ -5,13 +5,11 @@
 
 #include <BRepAlgoExt_Geometry.hxx>
 #include <BRepAlgoAPI_Common.hxx>
-#include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBooleanExt_Accept.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepLib.hxx>
-#include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakeHalfSpace.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <GeomAlgoExt_Cancel.hxx>
@@ -24,6 +22,7 @@
 #include <gp_Cylinder.hxx>
 #include <gp_Sphere.hxx>
 #include <gp_Torus.hxx>
+#include <gp_Trsf.hxx>
 #include <limits>
 
 namespace BRepExt
@@ -32,10 +31,9 @@ namespace
 {
 constexpr char operation[] = "sweepTranslation";
 
-template <class Boolean>
-TopoDS_Shape trim(const TopoDS_Shape& shape, const TopoDS_Shape& tool)
+TopoDS_Shape intersect(const TopoDS_Shape& shape, const TopoDS_Shape& tool)
 {
-  Boolean clip;
+  BRepAlgoAPI_Common clip;
   clip.SetArguments({shape});
   clip.SetTools({tool});
   clip.SetNonDestructive(true);
@@ -50,9 +48,8 @@ TopoDS_Shape half(const TopoDS_Shape& shape, const gp_Pnt& origin, const gp_Dir&
   if (!TopExp_Explorer(shape, TopAbs_FACE).More())
     return shape;
   const auto plane = BRepBuilderAPI_MakeFace(gp_Pln(origin, side)).Face();
-  return trim<BRepAlgoAPI_Common>(
-    shape,
-    BRepPrimAPI_MakeHalfSpace(plane, origin.Translated(gp_Vec(side))).Solid());
+  return intersect(shape,
+                   BRepPrimAPI_MakeHalfSpace(plane, origin.Translated(gp_Vec(side))).Solid());
 }
 
 //! Implicit gradients point outward on a forward face with a direct surface frame.
@@ -63,26 +60,36 @@ bool reverseGradient(const gp_Ax3& frame, const TopoDS_Face& face)
 
 TopoDS_Shape torusFront(const TopoDS_Face& face, const gp_Torus& torus, const gp_Dir& motion)
 {
-  const double r = torus.MinorRadius(), major = torus.MajorRadius();
-  if (major <= r)
+  if (torus.MajorRadius() <= torus.MinorRadius())
     fail(operation, unsupported_geometry, "The torus must have a regular ring section");
-  const auto& axis = torus.Axis().Direction();
-  const auto  side = reverseGradient(torus.Position(), face) ? motion.Reversed() : motion;
-  if (motion.IsParallel(axis, Precision::Angular()))
-    return half(face, torus.Location(), side);
-  if (!motion.IsNormal(axis, Precision::Angular()))
+  const auto& frame = torus.Position();
+  const auto& axis  = frame.Direction();
+  const auto  side  = reverseGradient(frame, face) ? motion.Reversed() : motion;
+  const bool  axial = motion.IsParallel(axis, Precision::Angular());
+  if (!axial && !motion.IsNormal(axis, Precision::Angular()))
     fail(operation, unsupported_geometry, "An oblique toroidal silhouette is not supported");
 
-  // For transverse motion, n.d has the sign of (rho - R) times radial dot d.
-  // The cylinder rho=R separates the two patches and spans the entire minor circle in height.
-  const gp_Pnt    origin = torus.Location();
-  const gp_Ax2    base(origin.Translated(gp_Vec(axis) * (-2. * r)), axis);
-  const auto      cylinder = BRepPrimAPI_MakeCylinder(base, major, 4. * r).Solid();
-  TopoDS_Compound front;
+  // A complete ring torus has only parameter seams. A trimmed one must retain its own wires.
+  bool complete = true;
+  for (TopExp_Explorer edges(face, TopAbs_EDGE); complete && edges.More(); edges.Next())
+    complete = BRep_Tool::IsClosed(TopoDS::Edge(edges.Current()), face);
+  const auto patch = [&](double u0, double u1, double v0, double v1) -> TopoDS_Shape {
+    const auto part = BRepBuilderAPI_MakeFace(torus, u0, u1, v0, v1).Face();
+    return complete ? TopoDS_Shape(part) : intersect(face, part);
+  };
+
+  if (axial)
+    return side.Dot(axis) > 0. ? patch(0., 2. * M_PI, 0., M_PI) : patch(0., 2. * M_PI, -M_PI, 0.);
+
+  // The normal flux has the sign of cos(v) * cos(u - bearing). Its four zero
+  // lines are exact isocircles, including where the two forward patches meet.
+  const double u =
+    std::atan2(side.Dot(frame.YDirection()), side.Dot(frame.XDirection())) - M_PI / 2.;
   BRep_Builder    builder;
+  TopoDS_Compound front;
   builder.MakeCompound(front);
-  builder.Add(front, half(trim<BRepAlgoAPI_Cut>(face, cylinder), origin, side));
-  builder.Add(front, half(trim<BRepAlgoAPI_Common>(face, cylinder), origin, side.Reversed()));
+  builder.Add(front, patch(u, u + M_PI, -M_PI / 2., M_PI / 2.));
+  builder.Add(front, patch(u + M_PI, u + 2. * M_PI, M_PI / 2., 1.5 * M_PI));
   return front;
 }
 
@@ -190,6 +197,45 @@ TopoDS_Shape forwardPart(const TopoDS_Face& face, const gp_Dir& motion)
     normal.Reverse();
   return half(face, origin, gp_Dir(normal));
 }
+
+//! A solid union may fail where several swept patches meet at a tangent.
+TopoDS_Solid unite(const TopoDS_Solid& body, const NCollection_List<TopoDS_Shape>& additions)
+{
+  BRepAlgoAPI_Fuse join;
+  join.SetArguments({body});
+  join.SetTools(additions);
+  join.SetNonDestructive(true);
+  join.Build();
+  if (!join.IsDone() || join.HasErrors())
+    return {};
+  const auto raw = singleSolid(join.Shape());
+  if (raw.IsNull())
+    return {};
+  join.SimplifyResult();
+  const auto result = singleSolid(join.Shape());
+  if (accepts(result, true))
+    return TopoDS::Solid(result);
+  return !raw.IsSame(result) && accepts(raw, true) ? TopoDS::Solid(raw) : TopoDS_Solid();
+}
+
+TopoDS_Solid sweepFront(const TopoDS_Solid&                   body,
+                        const NCollection_List<TopoDS_Shape>& front,
+                        const gp_Vec&                         displacement)
+{
+  NCollection_List<TopoDS_Shape> prisms;
+  for (const auto& face : front)
+  {
+    checkCancelled(operation);
+    BRepPrimAPI_MakePrism prism(face, displacement);
+    if (!prism.IsDone() || prism.Shape().ShapeType() != TopAbs_SOLID)
+      return {};
+    auto piece = TopoDS::Solid(prism.Shape());
+    if (!BRepLib::OrientClosedSolid(piece))
+      return {};
+    prisms.Append(piece);
+  }
+  return unite(body, prisms);
+}
 } // namespace
 
 TopoDS_Solid sweepTranslation(const TopoDS_Solid& solid, const gp_Vec& displacement)
@@ -208,41 +254,37 @@ TopoDS_Solid sweepTranslation(const TopoDS_Solid& solid, const gp_Vec& displacem
   if (!BRepLib::OrientClosedSolid(body))
     fail(operation, invalid_input, "The solid has no classifiable interior");
   const gp_Dir                   motion(displacement);
-  NCollection_List<TopoDS_Shape> prisms;
+  NCollection_List<TopoDS_Shape> front;
   for (TopExp_Explorer faces(body, TopAbs_FACE); faces.More(); faces.Next())
   {
     checkCancelled(operation);
     const auto& face = TopoDS::Face(faces.Current());
     if (face.Orientation() != TopAbs_FORWARD && face.Orientation() != TopAbs_REVERSED)
       continue;
-    const auto front = forwardPart(face, motion);
-    for (TopExp_Explorer parts(front, TopAbs_FACE); parts.More(); parts.Next())
-    {
-      BRepPrimAPI_MakePrism prism(parts.Current(), displacement);
-      if (!prism.IsDone() || prism.Shape().ShapeType() != TopAbs_SOLID)
-        fail(operation, no_solution, "A forward face could not be swept");
-      auto piece = TopoDS::Solid(prism.Shape());
-      if (!BRepLib::OrientClosedSolid(piece))
-        fail(operation, no_solution, "A swept face has no classifiable interior");
-      prisms.Append(piece);
-    }
+    const auto region = forwardPart(face, motion);
+    for (TopExp_Explorer parts(region, TopAbs_FACE); parts.More(); parts.Next())
+      front.Append(parts.Current());
   }
   // Each occupied interval on a line parallel to the motion grows from its forward endpoint.
-  // One union of those extrusions also resolves overlaps between nonconvex parts.
-  if (prisms.IsEmpty())
+  if (front.IsEmpty())
     fail(operation, no_solution, "The solid has no forward boundary");
-  BRepAlgoAPI_Fuse join;
-  join.SetArguments({body});
-  join.SetTools(prisms);
-  join.SetNonDestructive(true);
-  join.Build();
-  if (!join.IsDone() || join.HasErrors())
-    fail(operation, no_solution, "The swept portions could not be united");
-  join.SimplifyResult();
-  const auto result = singleSolid(join.Shape());
-  if (!accepts(result, true))
-    fail(operation, invalid_result, "The swept boundary does not enclose one valid solid");
+  auto result = sweepFront(body, front, displacement);
+  if (result.IsNull() && length / 2. > Precision::Confusion())
+  {
+    // S+[0,d] is also the union of S+[0,d/2] and its translate by d/2. This resolves a
+    // failed multiple intersection using one two-solid union, with the same exact boundary.
+    const gp_Vec step  = displacement * .5;
+    const auto   first = sweepFront(body, front, step);
+    if (!first.IsNull())
+    {
+      gp_Trsf pose;
+      pose.SetTranslation(step);
+      result = unite(first, {first.Moved(TopLoc_Location(pose))});
+    }
+  }
+  if (result.IsNull())
+    fail(operation, no_solution, "The swept boundary could not be united into one valid solid");
   checkCancelled(operation);
-  return TopoDS::Solid(result);
+  return result;
 }
 } // namespace BRepExt

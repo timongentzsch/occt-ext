@@ -7,6 +7,9 @@
 #include <GeomAlgoExt_Failure.hxx>
 
 #include <BRepAlgoAPI_Cut.hxx>
+#include <BRepAlgoAPI_Common.hxx>
+#include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepPrimAPI_MakeHalfSpace.hxx>
 #include <BRepBuilderAPI_NurbsConvert.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCone.hxx>
@@ -143,6 +146,7 @@ TEST(BRepSkinExt, TranslationOfARingTorusAgreesWithItsAnnularCrossSections)
               1.e-5);
   for (double travel : {1.4, 6., 10.})
   {
+    SCOPED_TRACE(travel);
     const auto swept = BRepExt::sweepTranslation(torus, gp_Vec(frame.XDirection()) * travel);
     // z = r sin(t). The section is the stadium swept by the outer disk minus the lens
     // common to both end holes. Integrate those independent sections by Simpson's rule.
@@ -161,6 +165,20 @@ TEST(BRepSkinExt, TranslationOfARingTorusAgreesWithItsAnnularCrossSections)
     }
     EXPECT_NEAR(volume(swept), M_PI * sum / (3. * steps), 2.e-5);
     EXPECT_TRUE(BRepCheck_Analyzer(swept).IsValid());
+    if (travel == 1.4)
+    {
+      // Cutting at the equator commutes with transverse motion. The trimmed torus has
+      // half the occupied volume, including the rim of its planar annular cap.
+      const auto equator =
+        BRepBuilderAPI_MakeFace(gp_Pln(frame.Location(), frame.Direction())).Face();
+      const auto half =
+        BRepPrimAPI_MakeHalfSpace(equator, frame.Location().Translated(gp_Vec(frame.Direction())))
+          .Solid();
+      BRepAlgoAPI_Common cut(torus, half);
+      const auto         upper = TopoDS::Solid(BRepExt::singleSolid(cut.Shape()));
+      const auto part = BRepExt::sweepTranslation(upper, gp_Vec(frame.XDirection()) * travel);
+      EXPECT_NEAR(volume(part), M_PI * sum / (6. * steps), 2.e-5);
+    }
   }
 }
 
