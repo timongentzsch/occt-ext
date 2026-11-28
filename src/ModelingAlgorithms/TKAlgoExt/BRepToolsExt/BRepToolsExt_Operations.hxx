@@ -551,6 +551,19 @@ Standard_EXPORT EvolutionData chamfer(OcctKernel&                  kernel,
 Standard_EXPORT std::vector<double> blendTopology(OcctKernel& kernel,
                                                   uint32_t    shape,
                                                   double      tolerance);
+//! The side towards which a fillet's section bends, relative to the oriented shell.
+enum class FilletConvexity { Any = 0, Convex = 1, Concave = 2 };
+
+//! Remove the recognised fillet strips and corners of a solid or sheet in one operation.
+//! A positive maximum radius is inclusive, zero disables it. Filtering requires analytic
+//! circular sections. Fails with nothing_removed when no face qualifies.
+Standard_EXPORT EvolutionData removeFillets(OcctKernel&             kernel,
+                                           uint32_t                shape,
+                                           const std::vector<int>& hashes,
+                                           int                     bound,
+                                           FilletConvexity         convexity = FilletConvexity::Any,
+                                           double                  maxRadius = 0.);
+
 //! A cylindrical or toroidal fillet face's radius, centre and the face's middle point (x, y, z
 //! each). Empty for another face.
 Standard_EXPORT std::vector<double> filletDimension(OcctKernel& kernel,

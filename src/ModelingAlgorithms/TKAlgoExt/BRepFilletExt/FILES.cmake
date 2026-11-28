@@ -8,6 +8,7 @@ set(OCCT_BRepFilletExt_FILES
   BRepFilletExt_Chamfer.cxx
   BRepFilletExt_Dimension.cxx
   BRepFilletExt_Range.cxx
+  BRepFilletExt_RemoveFillets.cxx
   BRepFilletExt_Stations.cxx
   BRepFilletExt_Untouched.hxx
   BRepFilletExt_Variable.cxx
