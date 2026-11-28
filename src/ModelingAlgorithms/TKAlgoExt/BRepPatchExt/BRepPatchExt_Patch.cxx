@@ -19,27 +19,8 @@
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 
-// Patch: one face inside a closed loop of edges. Each edge may ask the face to go over smoothly
-// into a face it belongs to (G1: one tangent plane; G2: one bend as well), and curves and points
-// inside the loop may be given for the face to pass through.
-//
-// Constructions, the first that applies and is measured to meet what was asked:
-//   - a plane, where the loop and everything asked of it are flat;
-//   - an exact rational continuation of a torus, a ball or a plane/round/plane strip;
-//   - four sides: an untrimmed surface with the sides as its own edges, the Coons patch of the
-//     four curves, its inner poles then moved to meet G1 and G2;
-//   - any loop: a surface over the loop's mean plane, trimmed by the loop. Its net is finer
-//     where the rim turns fast, and may change its bend across lines through the corners where
-//     the faces along the rim do; each edge of the face lies on the surface where the surface is
-//     nearest to it, parameter by parameter.
-// The last two are fitted by patch_fit. `method` Plate is OpenCascade's plate instead, kept to
-// measure against.
-//
-// Whatever was built is measured again from outside, at the places Measure Continuity reads and
-// for a trimmed face in the way it reads them, and looked at inside its loop (patch_inside);
-// no surface that misses its constraints or is not one to keep is returned. Sewn readings
-// include the input edges' existing tangential parameter uncertainty, and are reported as
-// delivered.
+// Sewing can change a supported edge's p-curve. The sewn contact check measures
+// the joint delivered by that operation.
 
 namespace BRepExt
 {
@@ -189,9 +170,6 @@ void quantizePeriodic(Asked& asked, bool& canonical)
     }
 }
 
-//! The constructions of a closed loop in their order, after the exact ones and the plane:
-//! a continuation of a spline face, of a torus, a ball or a plane/round/plane strip, four sides,
-//! and a surface over the mean plane.
 Built fitsInTurn(const Asked& asked, const Frame& frame)
 {
   auto built = splineContinuation(asked);
@@ -232,9 +210,6 @@ Built fitsInTurn(const Asked& asked, const Frame& frame)
   return std::move(*rotatingQuad);
 }
 
-//! The face the method and the controls ask for, before it is placed back and checked: the plane,
-//! the plate, the quad, the surface over the mean plane, or the constructions in turn; then the
-//! quad chained from runs of sides where nothing met, and the Adjacent fill over its chart.
 Built constructFill(const Asked& asked, const Frame& frame, PatchMethod method)
 {
   const PatchControls& controls = asked.controls;
@@ -243,9 +218,7 @@ Built constructFill(const Asked& asked, const Frame& frame, PatchMethod method)
   const auto plane = method == PatchMethod::Auto && controls.quad != PatchQuad::On
                        ? planar(asked, frame)
                        : std::nullopt;
-  // With Quad sided off, Next and Adjacent both ask for Normal flow: the Natural
-  // fill, then the same over its conformal chart (see adjacent). With it on, they are
-  // directions across the quad's sides (see foursided).
+  // With Quad off, Next and Adjacent refit the natural surface in its conformal chart.
   const bool conformal = controls.flow >= (controls.open ? PatchFlow::Normal : PatchFlow::Next)
                          && controls.quad == PatchQuad::Off && !plane;
   if (controls.flow >= PatchFlow::Next && controls.quad != PatchQuad::On && !plane && !conformal)
@@ -338,7 +311,6 @@ void remeasureDelivered(Built& built, const Asked& input, const Asked& asked)
   }
 }
 
-//! The face held to every check Patch makes, untrimmed where asked; fails with what it misses.
 Built checkedFill(Built built, const Asked& asked, const Asked& input, const std::string& eased,
                   PatchMethod method)
 {
@@ -359,10 +331,8 @@ Built checkedFill(Built built, const Asked& asked, const Asked& input, const std
   }
   if (!BRepCheck_Analyzer(built.face).IsValid())
     fail(op, no_solution, "the patch is not a valid face");
-  // Within every limit along its edges is not yet a patch: see BRepPatchExt_Inside.hxx. Points
-  // inside may ask for any bend, so with those only a fold is a fault. A plane, or the one surface
-  // that four curves have between them with nothing fitted, bends as its edges make it: there only
-  // a fold is a fault.
+  // Planes and unmodified Coons surfaces need only the fold check. Interior points
+  // can also prescribe a bend tighter than the rim.
   const bool fitted = built.construction >= 2;
   if (const auto fault = insideFault(built.face,
                                      fitted && asked.points.empty() ? rimBend(asked) : 0,
@@ -392,8 +362,6 @@ Built checkedFill(Built built, const Asked& asked, const Asked& input, const std
   return built;
 }
 
-//! The face of the loop `asked` holds once its sides are in turn, held to every check Patch
-//! makes; fails with what it misses otherwise.
 Built fillFace(Asked asked, PatchMethod method)
 {
   Asked input          = asked;
@@ -408,10 +376,8 @@ Built fillFace(Asked asked, PatchMethod method)
     anchored  = placement.has_value();
   }
   bool canonical = placement.has_value();
-  // Free spline interpolation can differ by a few ulps across machines. Quantise a
-  // private copy before any net/refinement decisions, not just the linear solve. The
-  // original curves are still measured below; the lattice is at most a millionth
-  // of the requested positional tolerance and uses a binary scale independent of ulps.
+  // Quantize before refinement decisions can amplify interpolation noise. Delivery
+  // still measures the caller's curves.
   quantizePeriodic(asked, canonical);
   double perimeter = 0;
   for (const Side& side : asked.sides)
@@ -440,8 +406,6 @@ Built fillFace(Asked asked, PatchMethod method)
   return checkedFill(std::move(built), asked, input, eased, method);
 }
 
-//! The face of the loop `asked` holds, held to every check Patch makes; fails with what it
-//! misses otherwise.
 Built patchFace(Asked asked, PatchMethod method)
 {
   PatchControls& controls = asked.controls;
@@ -449,10 +413,8 @@ Built patchFace(Asked asked, PatchMethod method)
   controls.open = std::any_of(asked.sides.begin(), asked.sides.end(), [](const Side& side) {
     return side.free;
   });
-  // An open boundary asked to be a quad, whose runs and gaps are four sides with corners, is the
-  // untrimmed quad with the gaps' poles free (see foursided). Where that is not a face to keep,
-  // it is filled as any open boundary is: every flow but Natural is then the refit over the
-  // conformal chart.
+  // A gapped quad leaves its gap-side poles free. If it fails, the open chart can
+  // still satisfy the same boundary.
   if (controls.open && controls.quad == PatchQuad::On && quadRuns(asked.sides, asked.limits.g1))
     try
     {

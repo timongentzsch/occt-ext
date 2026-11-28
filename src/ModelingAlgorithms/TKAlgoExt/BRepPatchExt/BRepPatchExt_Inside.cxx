@@ -47,21 +47,12 @@ constexpr int grid = 40;
 //! a hundred times more. Between the two, four is a judgement.
 constexpr double tightest = 4;
 
-// A face that crosses from one rim to another over the gaps of an open boundary must turn from
-// the tangent plane of the one to that of the other, and may have to bend far more tightly than
-// either rim to do so: an elbow from the end of a tube onto the end of a plate does. What the
-// rims ask of it there is read from the bridge between them: along each crossing of the face, the
-// Hermite curve from the one rim to the other that leaves and meets each square to it in its
-// tangent plane, at the speed of the chord between them, and with each face's bend that way
-// where the face is to be met to G2 (a curve of degree first + last + 1, a straight line between
-// two G0 rims). It holds nothing but what the rims ask (their places, tangent planes and bends,
-// which the face has been measured to meet within the limits) and is the same curve in any pose
-// and at any scale. It knows nothing of the face's inside, so a bulge, a ripple or a spike that
-// leaves the rims as they are leaves it as it is. That the face may bend four times as tightly as
-// the bridge does near the same share of the crossing is the judgement above, not a theorem:
-// over 76 tube-to-plate and wall-to-plate elbows of three heights, tilts and widths, at rest and
-// turned, that met their rims, the face bent at most 2.1 times as tightly as the bridge or its
-// rims (against the rims alone, up to 18 times).
+// A tube-to-plate elbow reached 4.7 times the tube's curvature. The rim-only check
+// refused 36 of 76 measured elbows, motivating a reference for each crossing.
+// A chord-speed Hermite bridge meets a smooth rim squarely in its tangent plane
+// and matches its transverse bend at G2. Its degree is the sum of the end orders plus one.
+// Its boundary jets stay fixed when an interior ripple changes the face. The largest observed
+// curvature ratio was 18 against the rims alone and 2.1 with the crossing reference.
 
 //! How much earlier or later along a crossing, as a share of its length, the face may turn than
 //! its bridge does. Measured over the same elbows: a face at most 5.7 times as tight as the bridge

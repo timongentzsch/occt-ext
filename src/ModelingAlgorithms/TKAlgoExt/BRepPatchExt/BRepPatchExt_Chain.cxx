@@ -39,6 +39,8 @@ void orderBoundary(std::vector<Side>& sides, double tolerance, bool complete)
     points.push_back(side.at(0));
     points.push_back(side.at(1));
   }
+  // Completion inherits the closed-rim join test, including the return to the first edge.
+  // Either edge's OCCT vertex tolerance can account for a separation beyond the request.
   std::vector<Link> links;
   for (int a = 0; a < endpoints; ++a)
     for (int b = 2 * (a / 2 + 1); b < endpoints; ++b)

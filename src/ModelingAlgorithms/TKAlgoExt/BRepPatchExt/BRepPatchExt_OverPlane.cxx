@@ -1186,14 +1186,9 @@ Built PlaneFill::trimmedFill(const occ::handle<Geom_BSplineSurface>& surface, co
   if (fairRim)
     built.spatialBoundary = spatialRims(asked, rims);
   built.gaps = gapCurves(asked, rims);
-  // The actual trim must meet the original spatial edge too. Let the existing finite
-  // ladder react to a missed trace instead of accepting a coarse preimage and refusing
-  // only after placement. The final world-coordinate measurement remains authoritative.
+  // Refinement can correct a missed spatial trace before delivery.
   measureSpatialBoundary(built, asked, false);
-  // Within every limit along its edges is not yet a patch: see BRepPatchExt_Inside.hxx. A net
-  // that meets the edges with a surface that is not one to keep is too coarse for what
-  // is asked along them, and what it cannot follow shows inside the loop; a finer one
-  // may do. Points inside may ask for any bend, so with those only a fold is a fault.
+  // A finer net can repair a fold or a curvature spike between otherwise acceptable edges.
   if (built.measured.within)
     if (const auto fault = BRepCheck_Analyzer(built.face).IsValid()
                              ? insideFault(built.face, asked.points.empty() ? bend : 0)
