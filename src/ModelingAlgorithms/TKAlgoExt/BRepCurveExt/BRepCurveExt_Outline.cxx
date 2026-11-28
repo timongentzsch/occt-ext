@@ -7,6 +7,7 @@
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepBndLib.hxx>
+#include <Bnd_Box2d.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepCheck_Analyzer.hxx>
@@ -253,8 +254,8 @@ struct Candidate
   bool                closed; // it ends where it starts: its ends are no events
   std::vector<double> at;     // the parameters of a polyline of its image
   std::vector<Image>  seen;   // its image there
-  std::vector<double> slack;  // how far the image leaves each piece of the polyline, at most
-  double              low[2], high[2]; // the box of the polyline, widened by the slack
+  std::vector<Bnd_Box2d> segments; // the gap bounds the image's deviation from each chord
+  Bnd_Box2d              box;
   std::vector<double> events;          // where it may start or stop being outline
   std::vector<char>   state;           // between each two events: 1 kept, 0 not
 };
@@ -295,6 +296,7 @@ bool prepare(Candidate& c, const View& view, const Lengths& len, std::vector<dou
   int        pieces   = straight ? 1 : 16;
   if (const auto spline = Handle(Geom_BSplineCurve)::DownCast(c.curve); !spline.IsNull())
     pieces = std::max(pieces, 2 * spline->NbKnots());
+  double length = 0;
   c.at.assign(1, c.a);
   c.seen.assign(1, imageOf(c, view, c.a));
   std::function<void(double, Image, double, Image, int)> add =
@@ -319,7 +321,12 @@ bool prepare(Candidate& c, const View& view, const Lengths& len, std::vector<dou
       }
       c.at.push_back(t1);
       c.seen.push_back(q1);
-      c.slack.push_back(2 * away + len.point);
+      auto& box = c.segments.emplace_back();
+      box.Update(q0.x, q0.y);
+      box.Update(q1.x, q1.y);
+      box.SetGap(2 * away + len.point);
+      c.box.Add(box);
+      length += gap(q1, q0);
     };
   for (int i = 0; i < pieces; ++i)
   {
@@ -327,26 +334,6 @@ bool prepare(Candidate& c, const View& view, const Lengths& len, std::vector<dou
     const double t0 = c.at.back();
     const Image  q0 = c.seen.back();
     add(t0, q0, t1, imageOf(c, view, t1), 0);
-  }
-  c.low[0] = c.low[1] = std::numeric_limits<double>::infinity();
-  c.high[0] = c.high[1] = -std::numeric_limits<double>::infinity();
-  double length = 0, widest = 0;
-  for (size_t i = 0; i < c.seen.size(); ++i)
-  {
-    if (i)
-    {
-      length += gap(c.seen[i], c.seen[i - 1]);
-      widest = std::max(widest, c.slack[i - 1]);
-    }
-    c.low[0]  = std::min(c.low[0], c.seen[i].x);
-    c.low[1]  = std::min(c.low[1], c.seen[i].y);
-    c.high[0] = std::max(c.high[0], c.seen[i].x);
-    c.high[1] = std::max(c.high[1], c.seen[i].y);
-  }
-  for (int k = 0; k < 2; ++k)
-  {
-    c.low[k] -= widest;
-    c.high[k] += widest;
   }
   if (length <= 1e-7 * len.span)
     return false;
@@ -464,13 +451,14 @@ double foot(const Candidate& c, const View& view, Image q, double start)
 std::vector<double> nearest(const Candidate& c, const View& view, Image q, double reach)
 {
   std::vector<double> found;
-  if (q.x < c.low[0] - reach || q.x > c.high[0] + reach || q.y < c.low[1] - reach
-      || q.y > c.high[1] + reach)
+  Bnd_Box2d           box = c.box;
+  box.SetGap(box.GetGap() + reach);
+  if (box.IsOut(gp_Pnt2d(q.x, q.y)))
     return found;
   for (size_t k = 0; k + 1 < c.at.size(); ++k)
   {
     double share;
-    if (fromPiece(q, c.seen[k], c.seen[k + 1], share) > reach + c.slack[k])
+    if (fromPiece(q, c.seen[k], c.seen[k + 1], share) > reach + c.segments[k].GetGap())
       continue;
     const double s = foot(c, view, q, c.at[k] + (c.at[k + 1] - c.at[k]) * share);
     if (gap(imageOf(c, view, s), q) > reach)
@@ -596,7 +584,7 @@ struct Scene
   struct RayFace
   {
     Handle(IntCurvesFace_Intersector) ray;
-    double                            low[2], high[2];
+    Bnd_Box2d                         box;
   };
 
   std::vector<RayFace> rays;
@@ -618,18 +606,14 @@ struct Scene
       BRepBndLib::Add(face, box, false);
       double x0, y0, z0, x1, y1, z1;
       box.Get(x0, y0, z0, x1, y1, z1);
-      item.low[0] = item.low[1] = 1e300;
-      item.high[0] = item.high[1] = -1e300;
       for (const double x : {x0, x1})
         for (const double y : {y0, y1})
           for (const double z : {z0, z1})
           {
             const Image q = view.of(gp_Pnt(x, y, z));
-            item.low[0]   = std::min(item.low[0], q.x);
-            item.high[0]  = std::max(item.high[0], q.x);
-            item.low[1]   = std::min(item.low[1], q.y);
-            item.high[1]  = std::max(item.high[1], q.y);
+            item.box.Update(q.x, q.y);
           }
+      item.box.SetGap(len.rays);
       rays.push_back(item);
     }
   }
@@ -642,8 +626,7 @@ struct Scene
     {
       const size_t   index = (lastHit + step) % rays.size();
       const RayFace& face  = rays[index];
-      if (q.x < face.low[0] - len.rays || q.x > face.high[0] + len.rays
-          || q.y < face.low[1] - len.rays || q.y > face.high[1] + len.rays)
+      if (face.box.IsOut(gp_Pnt2d(q.x, q.y)))
         continue;
       face.ray->Perform(line, -2 * len.span, 2 * len.span);
       if (face.ray->NbPnt() > 0)
@@ -869,7 +852,7 @@ struct Scene
         }
       }
     }
-    if (least > a.slack[ka] + b.slack[kb] + len.sameImage)
+    if (least > a.segments[ka].GetGap() + b.segments[kb].GetGap() + len.sameImage)
       return;
     const double t0 = a.at[ka], t1 = a.at[ka + 1], s0 = b.at[kb], s1 = b.at[kb + 1];
     const double ustart = t0 + (t1 - t0) * la, sstart = s0 + (s1 - s0) * lb;
@@ -1675,11 +1658,11 @@ EvolutionData outline(OcctKernel& kernel,
 
   std::vector<std::vector<double>> folds;
   auto                             consider = [&](const Handle(Geom_Curve)&  curve,
-                      double                     a,
-                      double                     b,
-                      int                        face,
-                      const std::vector<Beside>& beside) {
-    Candidate candidate{curve, a, b, face, beside, false, {}, {}, {}, {}, {}, {}, {}};
+                                                  double                     a,
+                                                  double                     b,
+                                                  int                        face,
+                                                  const std::vector<Beside>& beside) {
+    Candidate candidate{curve, a, b, face, beside, false, {}, {}, {}, {}, {}, {}};
     candidate.closed = curve->Value(a).Distance(curve->Value(b)) <= len.point;
     std::vector<double> turns;
     if (prepare(candidate, scene.view, len, turns))
@@ -1781,29 +1764,22 @@ EvolutionData outline(OcctKernel& kernel,
   for (size_t i = 0; i < all.size(); ++i)
     for (size_t j = i; j < all.size(); ++j)
     {
-      const double pad = len.sameImage;
-      if (all[i].low[0] > all[j].high[0] + pad || all[j].low[0] > all[i].high[0] + pad
-          || all[i].low[1] > all[j].high[1] + pad || all[j].low[1] > all[i].high[1] + pad)
+      Bnd_Box2d bounds = all[i].box;
+      bounds.SetGap(bounds.GetGap() + len.sameImage);
+      if (bounds.IsOut(all[j].box))
         continue;
-      const size_t na = all[i].at.size() - 1, nb = all[j].at.size() - 1;
+      const size_t na = all[i].segments.size(), nb = all[j].segments.size();
       for (size_t ka = 0; ka < na; ++ka)
       {
-        const double reach = all[i].slack[ka] + pad;
-        const double lowX  = std::min(all[i].seen[ka].x, all[i].seen[ka + 1].x) - reach,
-                     highX = std::max(all[i].seen[ka].x, all[i].seen[ka + 1].x) + reach,
-                     lowY  = std::min(all[i].seen[ka].y, all[i].seen[ka + 1].y) - reach,
-                     highY = std::max(all[i].seen[ka].y, all[i].seen[ka + 1].y) + reach;
-        if (lowX > all[j].high[0] || highX < all[j].low[0] || lowY > all[j].high[1]
-            || highY < all[j].low[1])
+        Bnd_Box2d piece = all[i].segments[ka];
+        piece.SetGap(piece.GetGap() + len.sameImage);
+        if (piece.IsOut(all[j].box))
           continue;
         for (size_t kb = i == j ? ka + 2 : 0; kb < nb; ++kb)
         {
           if (i == j && all[i].closed && ka == 0 && kb + 1 == nb)
             continue;
-          const double more = all[j].slack[kb];
-          const Image  b0 = all[j].seen[kb], b1 = all[j].seen[kb + 1];
-          if (std::min(b0.x, b1.x) - more > highX || std::max(b0.x, b1.x) + more < lowX
-              || std::min(b0.y, b1.y) - more > highY || std::max(b0.y, b1.y) + more < lowY)
+          if (piece.IsOut(all[j].segments[kb]))
             continue;
           scene.meet(i, ka, j, kb);
         }

@@ -584,3 +584,28 @@ TEST(BRepCurveExt, AxialOutlinesKeepTheFrontCapOfPolygonalAndRoundPrisms)
     }
   }
 }
+
+TEST(BRepCurveExt, OutlineSeparatesDisjointShadowsAndClipsOverlappingOnes)
+{
+  constexpr double radius = 3;
+  for (double halfSpacing : {1.0, 3.5})
+  {
+    TopoDS_Compound shapes;
+    BRep_Builder    builder;
+    builder.MakeCompound(shapes);
+    for (double side : {-1.0, 1.0})
+      builder.Add(
+        shapes,
+        BRepPrimAPI_MakeSphere(gp_Pnt(17 + side * halfSpacing, -9, side * 4), radius).Shape());
+    const auto   made        = BRepExt::outline(session(),
+                                                BRepExt::store(session(), shapes),
+                                                {0, 0, 0},
+                                                {0, 0, 1},
+                                                {1, 0, 0},
+                                                true);
+    const double hiddenAngle = halfSpacing < radius ? std::acos(halfSpacing / radius) : 0.0;
+    EXPECT_NEAR(length(BRepExt::get(session(), made.resultId)),
+                4 * radius * (M_PI - hiddenAngle),
+                1e-5);
+  }
+}
