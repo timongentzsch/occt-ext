@@ -8,6 +8,7 @@ set(OCCT_BRepSkinExt_FILES
   BRepSkinExt_DraftIsocline.hxx
   BRepSkinExt_DraftReference.cxx
   BRepSkinExt_Extrude.cxx
+  BRepSkinExt_Ends.cxx
   BRepSkinExt_Gordon.cxx
   BRepSkinExt_Guides.cxx
   BRepSkinExt_Pipe.cxx
@@ -16,4 +17,5 @@ set(OCCT_BRepSkinExt_FILES
   BRepSkinExt_Sweep.cxx
   BRepSkinExt_SweepFramed.cxx
   BRepSkinExt_SweepParallel.cxx
+  BRepSkinExt_ThroughSections.hxx
 )

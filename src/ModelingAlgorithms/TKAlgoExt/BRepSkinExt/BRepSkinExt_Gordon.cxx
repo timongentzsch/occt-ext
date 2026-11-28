@@ -41,6 +41,7 @@
 #include <GeomConvert_CompCurveToBSplineCurve.hxx>
 #include <GeomFill_Gordon.hxx>
 #include <BRepSkinExt_RingSections.hxx>
+#include <BRepSkinExt_ThroughSections.hxx>
 #include <Geom_BSplineCurve.hxx>
 #include <Geom_BSplineSurface.hxx>
 #include <Geom_TrimmedCurve.hxx>
@@ -1973,36 +1974,31 @@ TopoDS_Shape skin(const std::vector<TopoDS_Wire>& given,
 
 } // namespace
 
-// A skin through sections: smooth by `skin`; ruled, or of two sections, by OpenCascade's.
-EvolutionData skinThrough(OcctKernel&                  kernel,
-                          const std::vector<uint32_t>& ids,
-                          uint32_t                     startVertex,
-                          uint32_t                     endVertex,
-                          bool                         solid,
-                          bool                         ruled)
+TopoDS_Shape throughWires(const std::vector<TopoDS_Wire>& wires,
+                          const TopoDS_Vertex&            startVertex,
+                          const TopoDS_Vertex&            endVertex,
+                          bool                            solid,
+                          bool                            ruled)
 {
-  std::vector<TopoDS_Wire> wires;
-  for (const uint32_t id : ids)
-    wires.push_back(TopoDS::Wire(get(kernel, id)));
-  if (!ruled && wires.size() + (startVertex ? 1 : 0) + (endVertex ? 1 : 0) >= 3)
+  if (!ruled && wires.size() + int(!startVertex.IsNull()) + int(!endVertex.IsNull()) >= 3)
   {
     gp_Pnt start, end;
-    if (startVertex)
-      start = BRep_Tool::Pnt(TopoDS::Vertex(get(kernel, startVertex)));
-    if (endVertex)
-      end = BRep_Tool::Pnt(TopoDS::Vertex(get(kernel, endVertex)));
+    if (!startVertex.IsNull())
+      start = BRep_Tool::Pnt(startVertex);
+    if (!endVertex.IsNull())
+      end = BRep_Tool::Pnt(endVertex);
     const TopoDS_Shape skinned =
-      skin(wires, startVertex ? &start : nullptr, endVertex ? &end : nullptr, solid);
+      skin(wires, startVertex.IsNull() ? nullptr : &start, endVertex.IsNull() ? nullptr : &end, solid);
     if (!skinned.IsNull())
-      return stored(kernel, skinned);
+      return skinned;
   }
   BRepOffsetAPI_ThruSections maker(solid, ruled);
-  if (startVertex != 0)
-    maker.AddVertex(TopoDS::Vertex(get(kernel, startVertex)));
+  if (!startVertex.IsNull())
+    maker.AddVertex(startVertex);
   for (const auto& wire : ringsInLine(wires))
     maker.AddWire(wire);
-  if (endVertex != 0)
-    maker.AddVertex(TopoDS::Vertex(get(kernel, endVertex)));
+  if (!endVertex.IsNull())
+    maker.AddVertex(endVertex);
   maker.Build();
   if (!maker.IsDone())
     fail("skin", no_solution, "operation failed");
@@ -2015,6 +2011,22 @@ EvolutionData skinThrough(OcctKernel&                  kernel,
       if (BRepCheck_Shell(TopoDS::Shell(shells.Current())).Closed() != BRepCheck_NoError)
         fail("skin", no_solution, "the skin leaves an open shell");
   }
-  return stored(kernel, result);
+  return result;
+}
+
+EvolutionData skinThrough(OcctKernel&                  kernel,
+                          const std::vector<uint32_t>& ids,
+                          uint32_t                     startVertex,
+                          uint32_t                     endVertex,
+                          bool                         solid,
+                          bool                         ruled)
+{
+  std::vector<TopoDS_Wire> wires;
+  for (const uint32_t id : ids)
+    wires.push_back(TopoDS::Wire(get(kernel, id)));
+  const auto vertex = [&](uint32_t id) {
+    return id ? TopoDS::Vertex(get(kernel, id)) : TopoDS_Vertex();
+  };
+  return stored(kernel, throughWires(wires, vertex(startVertex), vertex(endVertex), solid, ruled));
 }
 } // namespace BRepExt

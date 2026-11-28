@@ -803,6 +803,22 @@ Standard_EXPORT EvolutionData skinThrough(OcctKernel&                  kernel,
                                           uint32_t                     endVertex,
                                           bool                         solid,
                                           bool                         ruled);
+
+struct LoftEnd
+{
+  uint32_t profile;
+  uint32_t support = 0;
+  int      order   = 0;
+  double   tension = 1.;
+};
+
+//! A sheet between two supported boundary edges (independent G0/G1/G2 and tension),
+//! two free positional curves, or a solid between two single-wire planar cap faces.
+Standard_EXPORT EvolutionData skinBetween(OcctKernel& kernel,
+                                          LoftEnd     first,
+                                          LoftEnd     last,
+                                          double      tolerance);
+
 //! A skin through two or more profiles along two or more guides, each an edge or a wire, as a
 //! Gordon surface; with `solid`, closed flat end profiles are capped. See BRepSkinExt_Gordon.cxx.
 //! A vertex profile is unsupported for guided lofts.

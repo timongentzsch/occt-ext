@@ -24,3 +24,35 @@ but changes its tangent by more than the kernel's angular precision.
 The ordered profiles and end tensions of 1 come from the trial. The manual
 specifies selection order and leaves closed-profile correspondence open.
 [Loft manual](https://doc.plasticity.xyz/solid/loft)
+
+## End support and tension
+
+`skinBetween` takes two `LoftEnd` selections in flow order and a positive
+finite modelling tolerance. Each end supplies a profile, an optional
+adjacent support face, a continuity order (0, 1 or 2; default 0) and a
+positive, dimensionless tension (default 1). The Loft manual describes
+independent continuity and tension controls on selected edges and faces.
+
+* For two distinct open boundary edges with their adjacent faces, the
+  existing `bridgeSurface` constructs the strip. G0 interpolates the edge.
+  At G1 the across-edge derivative points along the support toward the
+  opposite edge and has length equal to the joining chord length times
+  tension. G2 also matches the support's normal curvature in that direction.
+  These are the fork's Hermite construction and its tension convention.
+  Its admitted tensions are in (0, 10]. G0 imposes position only.
+* Two standalone planar faces, each with a single closed boundary, provide
+  caps. With unit tensions their boundaries define a capped two-section
+  loft for any requested end orders. There are no adjacent side faces in
+  this selection. On the archived independent rectangular faces (20 × 30
+  and 10 × 15 at heights 0 and 10 mm) the G0, G1 and G2 exports are
+  byte-identical. This cap policy makes no tangency claim to the cap plane.
+* Two free edges or wires with positional ends and unit tensions use the
+  existing two-section sheet construction.
+
+A wrong order, tension or tolerance raises `invalid_input`. A missing
+support for a requested edge derivative, a mixed cap/edge selection, a cap
+with holes, or nonunit cap tension raises `unsupported_geometry`.
+Degenerate or unbuildable fits report the underlying construction failure.
+The mapping of the application's tension to a derivative requires a
+non-unit-tension export with actual side supports.
+[Loft manual](https://doc.plasticity.xyz/solid/loft)
