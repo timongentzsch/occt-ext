@@ -29,6 +29,16 @@
 #include <algorithm>
 #include <Geom_BSplineCurve.hxx>
 #include <utility>
+#include <BRepBuilderAPI_MakeVertex.hxx>
+#include <BRepExtrema_DistShapeShape.hxx>
+#include <Geom_BezierSurface.hxx>
+#include <NCollection_Array2.hxx>
+#include <NCollection_IndexedMap.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
+#include <TopExp.hxx>
+#include <BRep_Tool.hxx>
+#include <gp_Circ.hxx>
+#include <BRepPrimAPI_MakePrism.hxx>
 #include <gtest/gtest.h>
 
 using namespace BRepExtTest;
@@ -513,5 +523,64 @@ TEST(BRepCurveExt, OffsetRegionPreservesClipsAndClosesAnEccentricHole)
     const auto areas = areasOfFaces(BRepExt::get(session(), result.resultId));
     ASSERT_EQ(areas.size(), 1u) << distance;
     EXPECT_NEAR(areas.front(), expected, 1e-6) << distance;
+  }
+}
+
+TEST(BRepCurveExt, OutlineFollowsTheTurningLineOfAQuadraticSheet)
+{
+  // z = (v - a - bu)^2 has its lower silhouette along v = a + bu when viewed along y.
+  constexpr double           a = 0.21, b = 0.47;
+  NCollection_Array2<gp_Pnt> poles(1, 3, 1, 3);
+  for (int i = 0; i <= 2; ++i)
+    for (int j = 0; j <= 2; ++j)
+    {
+      const double u = i / 2.0, v = j / 2.0;
+      const double z      = (j == 2 ? 1.0 : 0.0) - 2 * a * v - 2 * b * u * v + a * a + 2 * a * b * u
+                            + (i == 2 ? b * b : 0.0);
+      poles(i + 1, j + 1) = gp_Pnt(u, v, z);
+    }
+  const auto  face   = BRepBuilderAPI_MakeFace(new Geom_BezierSurface(poles), 1e-7).Face();
+  const auto  result = BRepExt::outline(session(),
+                                        BRepExt::store(session(), face),
+                                        {0, 0, 0},
+                                        {0, 1, 0},
+                                        {1, 0, 0},
+                                        true);
+  const auto& shape  = BRepExt::get(session(), result.resultId);
+  for (double u : {0.15, 0.52, 0.85})
+  {
+    const auto                 vertex = BRepBuilderAPI_MakeVertex(gp_Pnt(u, a + b * u, 0)).Vertex();
+    BRepExtrema_DistShapeShape gap(vertex, shape);
+    ASSERT_TRUE(gap.IsDone());
+    EXPECT_LT(gap.Value(), 1e-6);
+  }
+}
+
+TEST(BRepCurveExt, AxialOutlinesKeepTheFrontCapOfPolygonalAndRoundPrisms)
+{
+  const gp_Dir viewing(0, 0, 1);
+  const auto   circle =
+    BRepBuilderAPI_MakeWire(
+      BRepBuilderAPI_MakeEdge(gp_Circ(gp_Ax2(gp_Pnt(1, 2, 0), viewing), 3)).Edge())
+      .Wire();
+  auto rim =
+    polyline({gp_Pnt(-2, -1, 0), gp_Pnt(5, -1, 0), gp_Pnt(4, 3, 0), gp_Pnt(-1, 4, 0)}, true);
+  for (const auto& wire : {circle, rim})
+  {
+    const auto prism =
+      BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(wire).Face(), gp_Vec(0, 0, 7)).Shape();
+    const auto id = BRepExt::store(session(), prism);
+    for (double sign : {-1.0, 1.0})
+    {
+      const auto result = BRepExt::outline(session(), id, {0, 0, 0}, {0, 0, sign}, {1, 0, 0}, true);
+      const auto& shape = BRepExt::get(session(), result.resultId);
+      EXPECT_NEAR(length(shape), length(wire), 1e-6);
+      NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> vertices, original;
+      TopExp::MapShapes(shape, TopAbs_VERTEX, vertices);
+      TopExp::MapShapes(wire, TopAbs_VERTEX, original);
+      EXPECT_EQ(vertices.Extent(), original.Extent());
+      for (const auto& v : vertices)
+        EXPECT_NEAR(BRep_Tool::Pnt(TopoDS::Vertex(v)).Z(), sign > 0 ? 7 : 0, 1e-6);
+    }
   }
 }

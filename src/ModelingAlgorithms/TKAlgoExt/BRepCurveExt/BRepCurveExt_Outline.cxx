@@ -401,9 +401,7 @@ bool prepare(Candidate& c, const View& view, const Lengths& len, std::vector<dou
       }
       folds.push_back(fold);
     }
-  }
-  if (canFold)
-  {
+
     for (int component = 0; component < 2; ++component)
     {
       auto derivative = [&](double t) {
@@ -525,6 +523,18 @@ void roots(F f, double a, double fa, double b, double fb, int depth, std::vector
     }
   }
   out.push_back((lo + hi) / 2);
+}
+
+template <typename F>
+std::vector<double> roots(F f, double low, double high, int count)
+{
+  std::vector<double> found;
+  for (int i = 0; i < count; ++i)
+  {
+    const double a = low + (high - low) * i / count, b = low + (high - low) * (i + 1) / count;
+    roots(f, a, f(a), b, f(b), 0, found);
+  }
+  return found;
 }
 
 // A root of f between a and b, where it changes sign.
@@ -1200,8 +1210,8 @@ void trace(const char*                          op,
            const Handle(ShapeAnalysis_Surface)& project,
            const Lengths&                       len,
            std::vector<Handle(Geom_Curve)>&     out,
-           const std::vector<double>&           isoU = {},
-           const std::vector<double>&           isoV = {})
+           const std::vector<double>&           isoU,
+           const std::vector<double>&           isoV)
 {
   const auto&  surface = facing.surface;
   const double u1 = facing.u1, u2 = facing.u2, v1 = facing.v1, v2 = facing.v2;
@@ -1455,17 +1465,11 @@ void silhouettes(const char*                         op,
   };
   // The roots of the facing along u at one v, as lines of constant u.
   auto isoU = [&](double v) {
-    constexpr int       steps = 16;
-    std::vector<double> found;
-    auto                f = [&](double u) { return facing.raw(u, v); };
-    for (int i = 0; i < steps; ++i)
-    {
-      const double a = u1 + (u2 - u1) * i / steps, b = u1 + (u2 - u1) * (i + 1) / steps;
-      roots(f, a, f(a), b, f(b), 0, found);
-    }
-    for (const double u : found)
+    auto f = [&](double u) { return facing.raw(u, v); };
+    for (const double u : roots(f, u1, u2, 16))
       add(surface->UIso(u), v1, v2);
   };
+  std::vector<double> uBranches, vBranches;
   switch (adaptor.GetType())
   {
     case GeomAbs_Cylinder:
@@ -1490,23 +1494,12 @@ void silhouettes(const char*                         op,
           && view.Crossed(gp_Vec(revolution->Axis().Direction())).Magnitude()
                < BRepExt::tolerance::angle)
       {
-        auto                f = [&](double v) { return facing.raw((u1 + u2) / 2, v); };
-        std::vector<double> found;
-        const int           count = std::max(16, 4 * adaptor.NbVIntervals(GeomAbs_C2));
-        for (int i = 0; i < count; ++i)
-        {
-          const double a = v1 + (v2 - v1) * i / count, b = v1 + (v2 - v1) * (i + 1) / count;
-          roots(f, a, f(a), b, f(b), 0, found);
-        }
-        for (const double v : found)
+        auto f = [&](double v) { return facing.raw((u1 + u2) / 2, v); };
+        for (const double v : roots(f, v1, v2, std::max(16, 4 * adaptor.NbVIntervals(GeomAbs_C2))))
           add(surface->VIso(v), u1, u2);
         return;
       }
-      std::vector<Handle(Geom_Curve)> traced;
-      trace(op, facing, onFace.surface, len, traced);
-      for (const auto& curve : traced)
-        add(curve, curve->FirstParameter(), curve->LastParameter());
-      return;
+      break;
     }
     case GeomAbs_Sphere: {
       const gp_Sphere sphere = adaptor.Sphere();
@@ -1582,7 +1575,6 @@ void silhouettes(const char*                         op,
       return;
     }
     default: {
-      std::vector<double> uBranches, vBranches;
       const int           nu = std::max(24, 6 * adaptor.NbUIntervals(GeomAbs_C2));
       const int           nv = std::max(24, 6 * adaptor.NbVIntervals(GeomAbs_C2));
       auto branches          = [&](bool alongU, int count, int across, std::vector<double>& out) {
@@ -1590,14 +1582,8 @@ void silhouettes(const char*                         op,
         auto         value = [&](double t, double share) {
           return alongU ? facing(t, v1 + (v2 - v1) * share) : facing(u1 + (u2 - u1) * share, t);
         };
-        auto                f = [&](double t) { return value(t, 0.371); };
-        std::vector<double> found;
-        for (int i = 0; i < count; ++i)
-        {
-          const double a = low + (high - low) * i / count, b = low + (high - low) * (i + 1) / count;
-          roots(f, a, f(a), b, f(b), 0, found);
-        }
-        for (const double t : found)
+        auto f = [&](double t) { return value(t, 0.371); };
+        for (const double t : roots(f, low, high, count))
         {
           bool whole = true;
           for (int j = 0; j <= across; ++j)
@@ -1612,12 +1598,12 @@ void silhouettes(const char*                         op,
         add(surface->UIso(u), v1, v2);
       for (const double v : vBranches)
         add(surface->VIso(v), u1, u2);
-      std::vector<Handle(Geom_Curve)> traced;
-      trace(op, facing, onFace.surface, len, traced, uBranches, vBranches);
-      for (const auto& curve : traced)
-        add(curve, curve->FirstParameter(), curve->LastParameter());
     }
   }
+  std::vector<Handle(Geom_Curve)> traced;
+  trace(op, facing, onFace.surface, len, traced, uBranches, vBranches);
+  for (const auto& curve : traced)
+    add(curve, curve->FirstParameter(), curve->LastParameter());
 }
 
 } // namespace
