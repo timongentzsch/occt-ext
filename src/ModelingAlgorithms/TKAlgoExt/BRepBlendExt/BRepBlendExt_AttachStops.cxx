@@ -480,17 +480,13 @@ void Attach::stopFace(int k, int end, const TopoDS_Vertex& vertex, OneStop& one)
 // the edge between them in the other half.
 std::optional<Meeting> Attach::earlyCrossing(int k, int end, int side, const OneStop& s) const
 {
-  const Piece&         piece  = pieces[k];
-  const Rail&          rail   = piece.rail;
-  const Sheet&         sheet  = piece.sheet;
-  const double         middle = s.middle;
-  const TopoDS_Edge(&beside)[2] = s.beside;
-  auto found = crossing(piece.fitted.contact[side],
-                        end == 0 ? middle : 0,
-                        end == 0 ? 1 : middle,
-                        piece.uAt(end),
-                        beside[side],
-                        rail.s[side].face);
+  const Piece& piece = pieces[k];
+  const Rail& rail = piece.rail;
+  const Sheet& sheet = piece.sheet;
+  const auto& edge = s.beside[side];
+  const auto [u0, u1] = halfOf(piece, 1 - end);
+  auto found =
+    crossing(piece.fitted.contact[side], u0, u1, piece.uAt(end), edge, rail.s[side].face);
   // Or further on along the parts of a split, one sheet: a seam crossed by the other contact
   // before this one reaches the stop face.
   for (int m = k; !found && piece.joint[1 - end].meets == Meets::Split
@@ -503,7 +499,7 @@ std::optional<Meeting> Attach::earlyCrossing(int k, int end, int side, const One
                      0,
                      1,
                      pieces[m].uAt(end),
-                     beside[side],
+                     edge,
                      rail.s[side].face);
     if (found)
       found->first = (pieces[m].sheet.rail(found->first) - sheet.alpha) / sheet.beta;
@@ -520,47 +516,42 @@ std::optional<Meeting> Attach::contactCrossing(int k, int end, int side,
         && event.edge.IsEqual(edge) && event.face.IsEqual(face))
       return event.at;
   const Piece& piece = pieces[k];
-  const double middle = piece.uAt(0) / 2 + piece.uAt(1) / 2;
-  const auto at = crossing(piece.fitted.contact[side], end == 0 ? 0 : middle,
-                           end == 0 ? middle : 1, piece.uAt(end), edge, face);
+  const auto [u0, u1] = halfOf(piece, end);
+  const auto at = crossing(piece.fitted.contact[side], u0, u1, piece.uAt(end), edge, face);
   contactCrossings.push_back({k, end, side, edge, face, at});
   return at;
 }
 
-bool Attach::simpleStop(int k, int end, const OneStop& s) const
+bool Attach::simpleStop(int k, int end, OneStop& s) const
 {
-  const Piece&         piece  = pieces[k];
-  const Rail&          rail   = piece.rail;
-  const double         middle = s.middle;
-  const int            cliff  = s.cliff;
-  const TopoDS_Face&   stop   = s.stop;
-  const TopoDS_Edge(&beside)[2] = s.beside;
-  const TopoDS_Vertex(&from)[2] = s.from;
-  const auto early = [&](int side) { return earlyCrossing(k, end, side, s); };
-  bool simple = true;
-  for (int side = 0; side < 2 && simple; ++side)
-    simple = side == cliff || !rail.s[side].trim.IsNull()
-             || contactCrossing(k, end, side, beside[side], rail.s[side].face)
-             || beyond(piece.fitted.contact[side],
-                       end == 0 ? 0 : middle,
-                       end == 0 ? middle : 1,
-                       piece.uAt(end),
-                       beside[side],
-                       from[side],
-                       rail.s[side].face,
-                       stop,
-                       tolerance)
-             || continuation(piece.fitted.contact[side],
-                             end == 0 ? 0 : middle,
-                             end == 0 ? middle : 1,
-                             piece.uAt(end),
-                             beside[side],
-                             from[side],
-                             rail.s[side].face,
-                             stop,
-                             tolerance)
-             || early(side);
-  return simple;
+  const Piece& piece = pieces[k];
+  const auto [u0, u1] = halfOf(piece, end);
+  const double near = piece.uAt(end);
+  for (int side = 0; side < 2; ++side)
+  {
+    if (side == s.cliff || !piece.rail.s[side].trim.IsNull())
+      continue;
+    const auto& edge    = s.beside[side];
+    const auto& support = piece.rail.s[side].face;
+    const auto& contact = piece.fitted.contact[side];
+    auto found = contactCrossing(k, end, side, edge, support);
+    if (!found)
+      found = beyond(contact, u0, u1, near, edge, s.from[side], support, s.stop, tolerance);
+    if (!found)
+    {
+      if (const auto extended =
+            continuation(contact, u0, u1, near, edge, s.from[side], support, s.stop, tolerance))
+      {
+        s.contacts[side] = *extended;
+        continue;
+      }
+      found = earlyCrossing(k, end, side, s);
+      if (!found)
+        return false;
+    }
+    s.contacts[side] = *found;
+  }
+  return true;
 }
 
 void Attach::notchStopCorner(int                  k,
@@ -670,21 +661,18 @@ void Attach::cliffStopCorner(int                  k,
 
   if (narrow.cliffWhole)
     fail(op, no_solution, "the blend's end on a cliff misses the far edge's end", {rail.edge});
-  const auto            placed = BRep_Tool::Surface(stop);
-  GeomAPI_IntCS         meet(narrow.cliffCurve, placed);
-  const gp_Pnt          V = BRep_Tool::Pnt(vertex);
-  std::optional<gp_Pnt> F;
-  if (meet.IsDone())
-    for (int i = 1; i <= meet.NbPoints(); ++i)
-      if (!F || meet.Point(i).Distance(V) < F->Distance(V))
-        F = meet.Point(i);
-  if (!F || !(F->Distance(V) > limit::degenerate * rail.scale))
+  const auto placed = BRep_Tool::Surface(stop);
+  const gp_Pnt V = BRep_Tool::Pnt(vertex);
+  const auto hit = nearestIntersection(narrow.cliffCurve, placed, V);
+  const double length = hit ? hit->first.Distance(V) : 0;
+  if (!hit || !(length > limit::degenerate * rail.scale))
     fail(op,
          unsupported_geometry,
          "the face that stops a blend on a cliff does not cross the cliff's edge",
          {rail.edge});
-  builder.MakeVertex(contactEnd(k, side, end).vertex, *F, tolerance);
-  GeomAPI_ProjectPointOnCurve on(*F, sheet.contact(side));
+  const gp_Pnt& F = hit->first;
+  builder.MakeVertex(contactEnd(k, side, end).vertex, F, tolerance);
+  GeomAPI_ProjectPointOnCurve on(F, sheet.contact(side));
   if (on.NbPoints() == 0 || on.LowerDistance() > rail.resolved(limit::together))
     fail(op,
          no_solution,
@@ -692,8 +680,7 @@ void Attach::cliffStopCorner(int                  k,
          {rail.edge});
   contactEnd(k, side, end).parameter = (on.LowerDistanceParameter() - sheet.alpha) / sheet.beta;
   // The cap's edge: the segment from there to the vertex, on both faces' surfaces.
-  const Handle(Geom_Curve) line(GC_MakeSegment(*F, V).Value());
-  const double             length       = F->Distance(V);
+  const Handle(Geom_Curve) line(GC_MakeSegment(F, V).Value());
   const auto               narrowPlaced = BRep_Tool::Surface(narrow.face);
   for (const auto& surface : {placed, narrowPlaced})
   {
@@ -732,7 +719,7 @@ void Attach::continuedStopCorner(int                  k,
                                  int                  side,
                                  const TopoDS_Vertex& vertex,
                                  const OneStop&       s,
-                                 Continuation&        more,
+                                 const Continuation&  more,
                                  gp_Pnt2d&            cornerOnStop)
 {
   const Rail&          rail   = pieces[k].rail;
@@ -764,13 +751,13 @@ void Attach::continuedStopCorner(int                  k,
   contactEnd(k, side, end).parameter                   = place;
   const gp_Pnt                there = sheet.contact(side)->Value(sheet.rail(place));
   GeomAPI_ProjectPointOnCurve onMeeting(there, more.curve);
-  if (place != more.u && onMeeting.NbPoints() > 0)
-    more.from = onMeeting.LowerDistanceParameter();
+  const double from = place != more.u && onMeeting.NbPoints() > 0
+                        ? onMeeting.LowerDistanceParameter() : more.from;
   // A hair over the gap: the check reads the vertex against its tolerance to rounding.
   builder.MakeVertex(
     contactEnd(k, side, end).vertex,
     there,
-    std::max(tolerance, 1.01 * there.Distance(more.curve->Value(more.from))));
+    std::max(tolerance, 1.01 * there.Distance(more.curve->Value(from))));
   // The new piece of the edge between the support and the stop face, from the
   // corner back to the vertex, in both faces' wires.
   const auto [supportSurface, supportPlace] = surfaceOf(rail.s[side].face);
@@ -778,7 +765,7 @@ void Attach::continuedStopCorner(int                  k,
   const TopoDS_Edge piece                   = edgeBetween(
     more.curve,
     contactEnd(k, side, end).vertex,
-    more.from,
+    from,
     vertex,
     more.to,
     {{more.onSupport, supportSurface, supportPlace}, {more.onStop, stopSurface, stopPlace}},
@@ -786,7 +773,7 @@ void Attach::continuedStopCorner(int                  k,
   editOf(edits, rail.s[side].face).bridges.push_back(piece);
   editOf(edits, stop).bridges.push_back(piece);
   continued.push_back({piece, {rail.s[side].face, stop}});
-  cornerOnStop = more.onStop->Value(more.from);
+  cornerOnStop = more.onStop->Value(from);
 }
 
 //! An extended contact has two witnesses for its end: its pcurve crosses the
@@ -840,17 +827,10 @@ void Attach::stopCorner(int                  k,
                         const OneStop&       s,
                         gp_Pnt2d&            cornerOnStop)
 {
-  const Piece&         piece  = pieces[k];
-  const Rail&          rail   = piece.rail;
-  const Sheet&         sheet  = piece.sheet;
-  const double         middle = s.middle;
-  const TopoDS_Face&   stop   = s.stop;
-  const TopoDS_Edge(&beside)[2] = s.beside;
-  const TopoDS_Vertex(&from)[2] = s.from;
-  if (!rail.s[side].trim.IsNull())
+  const Piece& piece = pieces[k];
+  const Sheet& sheet = piece.sheet;
+  if (!piece.rail.s[side].trim.IsNull())
   {
-    // A notch: the narrow face's edge on the stop face goes with the face, and the face
-    // beyond's edge on the stop face from the far edge's vertex is cut back to where the
     notchStopCorner(k, end, side, vertex, s, cornerOnStop);
     return;
   }
@@ -859,53 +839,21 @@ void Attach::stopCorner(int                  k,
     cliffStopCorner(k, end, side, vertex, s, cornerOnStop);
     return;
   }
-  auto found = contactCrossing(k, end, side, beside[side], rail.s[side].face);
-  if (!found)
-    found = beyond(piece.fitted.contact[side],
-                   end == 0 ? 0 : middle,
-                   end == 0 ? middle : 1,
-                   piece.uAt(end),
-                   beside[side],
-                   from[side],
-                   rail.s[side].face,
-                   stop,
-                   tolerance);
-  std::optional<Continuation> more;
-  if (!found)
-    more = continuation(piece.fitted.contact[side],
-                        end == 0 ? 0 : middle,
-                        end == 0 ? middle : 1,
-                        piece.uAt(end),
-                        beside[side],
-                        from[side],
-                        rail.s[side].face,
-                        stop,
-                        tolerance);
-  if (!found && !more)
-    found = earlyCrossing(k, end, side, s);
-  if (!found)
+  if (const auto* extended = std::get_if<Continuation>(&s.contacts[side]))
   {
-    if (!more)
-      fail(op,
-           unsupported_geometry,
-           "the blend runs on past the face that stops it, where its supports do not meet the "
-           "stop face's surface",
-           {rail.edge});
-    continuedStopCorner(k, end, side, vertex, s, *more, cornerOnStop);
+    continuedStopCorner(k, end, side, vertex, s, *extended, cornerOnStop);
     return;
   }
+  const auto& edge = s.beside[side];
+  Meeting found = std::get<Meeting>(s.contacts[side]);
   if (piece.terminalContact[end][0] || piece.terminalContact[end][1])
-    reconcileTerminalCrossing(sheet, side, beside[side], stop, tolerance, *found);
-  contactEnd(k, side, end).parameter = found->first;
-  builder.MakeVertex(contactEnd(k, side, end).vertex,
-                     sheet.contact(side)->Value(sheet.rail(found->first)),
-                     tolerance);
-  cut(beside[side], from[side], contactEnd(k, side, end).vertex, found->second);
-  {
-    double f0, l0;
-    cornerOnStop =
-      BRep_Tool::CurveOnSurface(beside[side], stop, f0, l0)->Value(found->second);
-  }
+    reconcileTerminalCrossing(sheet, side, edge, s.stop, tolerance, found);
+  auto& corner = contactEnd(k, side, end);
+  corner.parameter = found.first;
+  builder.MakeVertex(corner.vertex, sheet.contact(side)->Value(sheet.rail(found.first)), tolerance);
+  cut(edge, s.from[side], corner.vertex, found.second);
+  double first, last;
+  cornerOnStop = BRep_Tool::CurveOnSurface(edge, s.stop, first, last)->Value(found.second);
 }
 
 //! Whether the proposed section crosses a bridge that already bounds the stop face.
@@ -1052,8 +1000,7 @@ void Attach::stop(int k, int end, const TopoDS_Vertex& vertex)
          {rail.edge});
   OneStop s;
   stopFace(k, end, vertex, s);
-  s.middle = piece.uAt(0) / 2 + piece.uAt(1) / 2;
-  s.cliff  = rail.s[0].cliffCurve ? 0 : rail.s[1].cliffCurve ? 1 : -1;
+  s.cliff = rail.s[0].cliffCurve ? 0 : rail.s[1].cliffCurve ? 1 : -1;
   if (!simpleStop(k, end, s))
   {
     if (!consumed(k, end, vertex, s.stop, s.beside))

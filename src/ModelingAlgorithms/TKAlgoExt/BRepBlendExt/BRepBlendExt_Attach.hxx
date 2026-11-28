@@ -26,6 +26,7 @@
 #include <GeomLib_IsPlanarSurface.hxx>
 #include <ShapeAnalysis_Edge.hxx>
 #include <numeric>
+#include <variant>
 
 namespace BRepExt::blending::detail
 {
@@ -185,15 +186,15 @@ struct Attach
 
   void stop(int k, int end, const TopoDS_Vertex& vertex);
 
-  //! A stop at one face (stop): that face, the edges beside the end on each support and the ends
-  //! of those the blend replaces (a sliver's far corner), the piece's middle and its cliff side.
+  //! Edges beside a single stopping face, their replaced ends, and the resolved contact
+  //! for each side that does not end at a cliff or notch.
   struct OneStop
   {
     TopoDS_Face   stop;
     TopoDS_Edge   beside[2];
     TopoDS_Vertex from[2];
-    double        middle = 0;
-    int           cliff  = -1;
+    int           cliff = -1;
+    std::variant<Meeting, Continuation> contacts[2];
   };
 
   struct ContactCrossing
@@ -214,8 +215,8 @@ struct Attach
   void stopFace(int k, int end, const TopoDS_Vertex& vertex, OneStop& one);
   //! Where a contact leaves its support for the stop face before the end's half of the piece.
   std::optional<Meeting> earlyCrossing(int k, int end, int side, const OneStop& s) const;
-  //! Whether each contact meets the stop face simply: else several faces stop the blend.
-  bool simpleStop(int k, int end, const OneStop& s) const;
+  //! Resolve both ordinary contacts if this face can stop the blend.
+  bool simpleStop(int k, int end, OneStop& s) const;
   //! The corner of one side on the stop face, and its place in the stop face's parameters.
   void stopCorner(int                  k,
                   int                  end,
@@ -243,7 +244,7 @@ struct Attach
                            int                  side,
                            const TopoDS_Vertex& vertex,
                            const OneStop&       s,
-                           Continuation&        more,
+                           const Continuation&  more,
                            gp_Pnt2d&            cornerOnStop);
   //! The blend's end on the stop face: the sheet's section where it lies in it, else the meeting.
   void stopSection(int k, int end, const TopoDS_Face& stop, const gp_Pnt2d& cornerOnStop);

@@ -52,7 +52,6 @@ void Attach::stopPlaces(int k)
       continue;
     OneStop source;
     source.from[0] = source.from[1] = vertex;
-    source.middle = piece.uAt(0) / 2 + piece.uAt(1) / 2;
     for (const auto& incident : edgesOfVertex.FindFromKey(vertex))
       if (!ownEdge(piece, incident))
         for (int side = 0; side < 2; ++side)
@@ -71,7 +70,7 @@ void Attach::stopPlaces(int k)
         continue;
     }
     StopEnd plan{k, end, vertex};
-    plan.middle = source.middle;
+    plan.middle = piece.uAt(0) / 2 + piece.uAt(1) / 2;
     plan.carried[0] = piece.sheet.rail(end == 0 ? 0 : plan.middle);
     plan.carried[1] = piece.sheet.rail(end == 0 ? plan.middle : 1);
     for (int side = 0; side < 2; ++side)
