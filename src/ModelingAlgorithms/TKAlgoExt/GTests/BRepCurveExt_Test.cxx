@@ -853,3 +853,24 @@ TEST(BRepCurveExt, TangentArcFindsSplineContactsAndTrimmedLineEndpoints)
     }
   }
 }
+
+TEST(BRepCurveExt, SplineOffsetsUseTheWorkingScaleAtEveryModelSize)
+{
+  for (double scale : {0.125, 1., 40.})
+  {
+    auto point = [=](double x, double y) {
+      return gp_Pnt((17 + x) * scale, (5 + y) * scale, 3 * scale);
+    };
+    const auto              a = point(0, 0), b = point(6, 0), c = point(6, 4), d = point(0, 4);
+    const auto              spline = interpolatedSpline({a, point(1, 0), point(4, 0), b});
+    BRepBuilderAPI_MakeWire wire(BRepBuilderAPI_MakeEdge(spline).Edge());
+    wire.Add(BRepBuilderAPI_MakeEdge(b, c).Edge());
+    wire.Add(BRepBuilderAPI_MakeEdge(c, d).Edge());
+    wire.Add(BRepBuilderAPI_MakeEdge(d, a).Edge());
+    const auto made = BRepExt::offsetCurve(session(),
+                                           BRepExt::store(session(), wire.Wire()),
+                                           0.3 * scale,
+                                           BRepExt::OffsetGap::Round);
+    EXPECT_NEAR(length(BRepExt::get(session(), made.resultId)) / scale, 20 + 0.6 * M_PI, 2e-6);
+  }
+}

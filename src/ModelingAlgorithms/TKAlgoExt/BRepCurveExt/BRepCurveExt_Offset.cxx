@@ -876,7 +876,8 @@ static EvolutionData offsetCurveSeen(const char* op,
   gp_Trsf back;
   // The copy also keeps the curve given as it is: OpenCascade marks a wire it has put into a
   // face as no longer free.
-  const auto wire = redrawn(op, TopoDS::Wire(atWorkSize(op, shape, factor, back)), factor);
+  const auto               scaled = TopoDS::Wire(atWorkSize(op, shape, factor, back));
+  const auto               wire   = redrawn(op, scaled, factor);
   const bool open = !BRep_Tool::IsClosed(wire);
   BRepBuilderAPI_FindPlane found(wire);
   if (!found.Found())
