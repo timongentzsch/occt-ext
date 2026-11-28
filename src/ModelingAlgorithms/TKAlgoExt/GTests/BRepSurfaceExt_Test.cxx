@@ -39,6 +39,7 @@
 #include <BRepBuilderAPI_Sewing.hxx>
 #include <BRepSurfaceExt_DeformUvn.hxx>
 #include <gp_Cylinder.hxx>
+#include <BRepPrimAPI_MakeCone.hxx>
 #include <gtest/gtest.h>
 #include <algorithm>
 
@@ -1260,4 +1261,35 @@ TEST(BRepSurfaceExt, UnwrapStoresOnlyTheDevelopedFace)
   const auto before = storedShapeCount();
   EXPECT_THROW(BRepExt::unwrapFace(session(), sphere, 1e-6), BRepExt::Failure);
   EXPECT_EQ(storedShapeCount(), before);
+}
+
+TEST(BRepSurfaceExt, AnalyticSeparationProvesEachCircularCapMeetsOnlyItsWall)
+{
+  for (const TopoDS_Shape& solid :
+       {BRepPrimAPI_MakeCylinder(3.5, 7.).Shape(), BRepPrimAPI_MakeCone(5., 2.5, 9.).Shape()})
+  {
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> faces;
+    TopExp::MapShapes(solid, TopAbs_FACE, faces);
+    ASSERT_EQ(faces.Extent(), 3);
+    int wall = -1;
+    for (int i = 1; i <= faces.Extent(); ++i)
+      if (BRepAdaptor_Surface(TopoDS::Face(faces(i))).GetType() != GeomAbs_Plane)
+        wall = i - 1;
+    ASSERT_GE(wall, 0);
+    BRepExt::SeparationCount count;
+    BRepExt::unprovenParts(solid, &count);
+    for (int cap = 0; cap < faces.Extent(); ++cap)
+      if (cap != wall)
+      {
+        const std::array<int, 2> pair{std::min(wall, cap), std::max(wall, cap)};
+        EXPECT_NE(std::find(count.provenPairs.begin(), count.provenPairs.end(), pair),
+                  count.provenPairs.end());
+      }
+    const auto audit = BRepExt::faceSeparationAudit(session(), BRepExt::store(session(), solid));
+    ASSERT_EQ(audit.size(), 5u);
+    EXPECT_EQ(audit[1], 0.);
+    EXPECT_EQ(audit[2], 0.);
+    EXPECT_EQ(audit[3], 0.);
+    EXPECT_EQ(audit[4], 0.);
+  }
 }

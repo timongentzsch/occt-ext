@@ -1246,7 +1246,7 @@ bool sharedSides(const FaceData& f, const ShapeSet& shared, unsigned& sides)
 // from each shared edge and is clear of the plane, or of the planar face's box, elsewhere.
 bool planeClear(const FaceData& plane, const FaceData& f, const ShapeSet& shared, long& work)
 {
-  if (f.kind != FaceData::Spline || !f.rectangle)
+  if (!f.rectangle)
     return false;
   // As for its own check: a rational face of few patches costs the check less than a proof.
   if (f.patches.size() < SELF_PATCHES && std::any_of(f.patches.begin(), f.patches.end(), rational))
@@ -1548,14 +1548,14 @@ std::vector<TopoDS_Shape> unprovenParts(const TopoDS_Shape& shape, SeparationCou
       {
         if (shared.IsEmpty())
           proven = apartFaces(data[i], data[j], work);
+        else if (data[i].kind != FaceData::Spline && data[j].kind != FaceData::Spline)
+          proven = analyticBeside(data[i].face, data[j].face, shared);
         else if (data[i].kind == FaceData::Plane)
           proven = planeClear(data[i], data[j], shared, work);
         else if (data[j].kind == FaceData::Plane)
           proven = planeClear(data[j], data[i], shared, work);
         else if (sharedEdges == 1 && ends == shared.Extent() - 1)
           proven = besideClear(data[i], data[j], edge, work);
-        if (!proven && !shared.IsEmpty())
-          proven = analyticBeside(data[i].face, data[j].face, shared);
       }
       if (proven)
       {

@@ -32,6 +32,7 @@
 #include <TopoDS_Vertex.hxx>
 #include <gp_Circ.hxx>
 
+#include <algorithm>
 #include <cmath>
 #include <optional>
 #include <vector>
@@ -169,13 +170,12 @@ bool planeBesideRevolution(
   {
     if (shared(k).ShapeType() != TopAbs_EDGE)
       continue;
-    const auto edge  = TopoDS::Edge(shared(k));
-    bool       found = false;
-    for (size_t i = 0; i < rings->size() && !found; ++i)
-      if (wholeOf(edge, (*rings)[i].circle))
-        found = matched[i] = 1;
-    if (!found)
+    const auto edge = TopoDS::Edge(shared(k));
+    const auto ring = std::find_if(rings->begin(), rings->end(),
+                                   [&](const Ring& r) { return wholeOf(edge, r.circle); });
+    if (ring == rings->end())
       return false;
+    matched[ring - rings->begin()] = 1;
     TopExp::MapShapes(edge, TopAbs_VERTEX, ends);
   }
   for (int k = 1; k <= shared.Extent(); ++k)
