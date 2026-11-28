@@ -57,6 +57,100 @@ The mapping of the application's tension to a derivative requires a
 non-unit-tension export with actual side supports.
 [Loft manual](https://doc.plasticity.xyz/solid/loft)
 
+## Limit points
+
+`skinSections` lofts two or more ordered, simple connected edge or wire profiles.
+Each `LoftRange` names a profile, optional start and end point handles
+(vertices in model coordinates), and a traversal direction. Zero omits a
+point. The default direction follows the oriented wire. The default bounds
+are its ends, which coincide at the seam of a closed wire. With no limits
+the operation keeps the complete profile. `solid` and `ruled` have the
+same meaning as in `skinThrough`.
+
+The Loft manual permits two picked limit points on each curve and reversing
+the direction. The API identifies which bound a single pick supplies. It
+exposes the choice of arc on a closed profile through the traversal direction.
+Starting from the first point, follow that direction to the second, crossing
+the seam if necessary. This is the directed interval on a circle. The
+fork uses the stored seam for an omitted bound on a closed profile. The
+application's one-pick convention needs a measured export.
+[Loft manual](https://doc.plasticity.xyz/solid/loft)
+
+Project each pick onto the finite edges within the positive finite model
+tolerance. Retain intervening edges whole and trim the end edges at their
+native curve parameters. This preserves circular, spline and composite
+profile geometry. A pick off the wire, coincident bounds, reversed bounds on
+an open wire, picks on different edges at distinct stations, and open contours for
+a solid raise `invalid_input`. A disconnected result raises `no_solution`.
+The operation never substitutes a loft apex for a limit point.
+
+## Loop through ordered sections
+
+Set `LoftOptions::loop` on `skinSections` for a smooth sheet through at
+least three distinct ordered profiles, optionally with limit points. Give
+the first profile once. All retained sections must be open, or all closed.
+The default is an ordinary open-ended loft. A loop with caps, ruled
+interpolation, mixed section closure or repeated selections raises
+`invalid_input`. The Loft manual describes an ordered loop sheet and its
+limit points. [Loft manual](https://doc.plasticity.xyz/solid/loft)
+
+The loop repeats the *same wire* internally and uses the fork's compatible
+wire construction and cyclic cubic interpolation. The last span rejoins
+the first with matching position, first derivative and second derivative.
+Each matched edge contributes one face. The loop must admit a common spline
+basis and close as a cyclic construction or the operation raises
+`no_solution`. Section matching and station spacing are the existing
+geometric choices of `skinThrough`. A circle swept around the loop is
+a closed sheet without caps. An open polyline gives an annular sheet.
+The two cases describe topology. The interpolation follows the ordered input.
+
+## Continuous lofting
+
+The manual's continuous loft takes one selected edge and uses its two
+adjacent edges as guides. Its video shows the new strip ending in a curved
+far section that nobody selected. The manual does not say how that section
+follows from the profile and the guides, so the fork has no operation for
+it. With the far section given, the four boundaries are a `skinGordon`
+network of two profiles and two guides.
+[Continuous lofting](https://doc.plasticity.xyz/solid/loft)
+
+## Bridge between vertices
+
+`skinBridgeVertices` takes two distinct vertex handles, each optionally
+naming its incident open edge. It returns an edge attached to the two
+vertices. Two positional ends (G0, the fork default) give the straight
+segment. An end order of 1, 2 or 3 continues the selected edge's tangent,
+curvature or third-order contact respectively. The bridge leaves each
+support at its selected end, independently of the stored edge orientation.
+The Loft manual refers vertex lofts to Bridge Vertex, whose manual specifies
+independent G0–G3 orders and controls affecting the next one to three poles.
+[Loft](https://doc.plasticity.xyz/solid/loft) ·
+[Bridge Vertex](https://doc.plasticity.xyz/sketch/bridge-vertex)
+
+The fork's three dimensionless end controls give the speed, acceleration and
+jerk of **arc length** with respect to the unit bridge parameter directed into
+the new edge from each end. In model units those derivatives are the joining
+chord length times the respective controls. Speed is positive and defaults to
+1. Acceleration and jerk may be signed and default to 0. These explicit
+quantities give a parametrization-independent mathematical construction.
+The application's numerical tension mapping needs measured bridge exports.
+
+For the outward unit-speed continuation with tangent T, curvature vector K
+and third arc-length derivative J, the chain rule gives the endpoint jets
+`v T`, `v² K + a T`, and `v³ J + 3 v a K + j T`. A Bézier curve of
+degree `orderA + orderB + 1` has exactly the coefficients needed for the
+two endpoint Hermite data sets. Its endpoint finite differences determine
+the control poles. The second control affects the second and third endpoint
+poles, and the third control affects the third pole. G0 at both ends
+recovers the straight chord.
+
+The tolerance is a positive finite model length. Coincident vertices, a
+missing or unrelated support for a derivative, invalid orders or invalid
+controls raise `invalid_input`. A closed or irregular support end raises
+`unsupported_geometry`. This operation bridges the specified endpoints.
+Parameter sliders that move those endpoints and trimming the source curves
+need a separate curve-editing contract.
+
 ## Simplify
 
 `LoftOptions::simplify` on `skinSections` is off by default, which keeps the
