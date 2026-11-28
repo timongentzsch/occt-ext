@@ -2263,27 +2263,21 @@ TopoDS_Shape reunite(Partition&                                               pa
   const auto& united = unify.Shape();
   if (partition.subShapeHistory)
   {
-    ShapeSet original, final;
+    ShapeSet original;
     TopExp::MapShapes(shape, original);
-    TopExp::MapShapes(united, final);
-    for (int i = 1; i <= original.Extent(); ++i)
+    for (const auto& before : original)
     {
-      const auto& before = original(i);
       if (!BRepTools_History::IsSupportedType(before))
         continue;
       const auto  copy     = copier.ModifiedShape(before);
       const auto& modified = unify.History()->Modified(copy);
-      if (modified.IsEmpty() && !unify.History()->IsRemoved(copy) && final.Contains(copy))
+      if (modified.IsEmpty() && !unify.History()->IsRemoved(copy))
       {
         transformation->AddModified(before, copy);
         displayCopies.emplace_back(before, copy);
       }
       for (const auto& after : modified)
-        if (final.Contains(after))
-          transformation->AddModified(before, after);
-      for (const auto& after : unify.History()->Generated(copy))
-        if (final.Contains(after))
-          transformation->AddGenerated(before, after);
+        transformation->AddModified(before, after);
     }
   }
 
@@ -2389,17 +2383,17 @@ BooleanResult build(Partition& partition, const BooleanRequest& request, Boolean
       continue; // in the result as it was
     if (it.Key().ShapeType() == TopAbs_FACE)
       result.faces.Bind(it.Key(), now);
-  }
-  if (request.subShapeHistory)
-  {
-    for (Families::Iterator it(families); it.More(); it.Next())
+    if (request.subShapeHistory)
     {
-      if (it.Value().IsEmpty())
+      if (now.IsEmpty())
         result.history->Remove(it.Key());
-      for (const auto& product : it.Value())
+      for (const auto& product : now)
         if (!product.IsSame(it.Key()))
           result.history->AddModified(it.Key(), product);
     }
+  }
+  if (request.subShapeHistory)
+  {
     // Intersections generated from input boundaries are composed through reunion too.
     // BOPAlgo reports these separately from Modified; only final entities can be published.
     ShapeSet final;

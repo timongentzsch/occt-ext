@@ -13,7 +13,6 @@
 #include <BRep_Tool.hxx>
 #include <unordered_map>
 #include <algorithm>
-#include <NCollection_Map.hxx>
 #include <ShapeUpgrade_UnifySameDomain.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopExp.hxx>
@@ -109,10 +108,7 @@ void simplifyBooleanResult(BooleanResult&                   result,
                            double                           angle,
                            const std::vector<TopoDS_Shape>& kept)
 {
-  SharedSurfaceCopy                                      copier(result.shape);
-  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> present;
-  for (TopExp_Explorer it(result.shape, TopAbs_FACE); it.More(); it.Next())
-    present.Add(it.Current());
+  SharedSurfaceCopy copier(result.shape);
   ShapeUpgrade_UnifySameDomain unify(copier.Shape(), true, true, false);
   for (const auto& shape : kept)
     unify.KeepShape(copier.ModifiedShape(shape));
@@ -120,60 +116,42 @@ void simplifyBooleanResult(BooleanResult&                   result,
   unify.Build();
   if (!BRepCheck_Analyzer(unify.Shape()).IsValid())
     return; // the result stays as it was, which is checked
+  // UnifySameDomain records only images present in its final shape (FillHistory).
+  const auto& unified = unify.History();
+  Handle(BRepTools_History) step = new BRepTools_History;
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> original;
+  TopExp::MapShapes(result.shape, original);
+  for (const auto& before : original)
+  {
+    if (!BRepTools_History::IsSupportedType(before))
+      continue;
+    const auto  copy    = copier.ModifiedShape(before);
+    const auto& changed = unified->Modified(copy);
+    if (unified->IsRemoved(copy))
+      step->Remove(before);
+    else if (changed.IsEmpty())
+      step->AddModified(before, copy);
+    else
+      for (const auto& now : changed)
+        step->AddModified(before, now);
+  }
+  // The face map and topology journal use the same ordered successors.
   for (const auto* group : {&request.sources, &request.tools})
     for (const auto& operand : *group)
       for (TopExp_Explorer it(operand, TopAbs_FACE); it.More(); it.Next())
       {
-        NCollection_List<TopoDS_Shape> before, after;
+        NCollection_List<TopoDS_Shape> after;
         if (const auto* known = result.faces.Seek(it.Current()))
-          before = *known;
-        else
-          before.Append(it.Current());
-        for (const auto& original : before)
         {
-          if (!present.Contains(original))
-            continue;
-          const TopoDS_Shape face = copier.ModifiedShape(original);
-          const auto&        now  = unify.History()->Modified(face);
-          if (now.IsEmpty() && !unify.History()->IsRemoved(face))
-            after.Append(face);
-          for (const auto& successor : now)
-            after.Append(successor);
+          for (const auto& face : *known)
+            if (!face.IsNull() && face.ShapeType() == TopAbs_FACE)
+              for (const auto& successor : step->Modified(face))
+                after.Append(successor);
         }
-        // Every face of the copy is another than the one it was copied from.
+        else
+          after = step->Modified(it.Current());
         result.faces.Bind(it.Current(), after);
       }
-  // Keep the topology journal in step with the public face map. Callers
-  // composing another operation must never receive intermediate copy hashes.
-  Handle(BRepTools_History)                                     step = new BRepTools_History;
-  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> original, final;
-  TopExp::MapShapes(result.shape, original);
-  TopExp::MapShapes(unify.Shape(), final);
-  for (int i = 1; i <= original.Extent(); ++i)
-  {
-    const auto& before = original(i);
-    if (!BRepTools_History::IsSupportedType(before))
-      continue;
-    const auto  copy     = copier.ModifiedShape(before);
-    bool        retained = false;
-    const auto& changed  = unify.History()->Modified(copy);
-    if (changed.IsEmpty() && !unify.History()->IsRemoved(copy) && final.Contains(copy))
-    {
-      step->AddModified(before, copy);
-      retained = true;
-    }
-    for (const auto& now : changed)
-      if (final.Contains(now))
-      {
-        step->AddModified(before, now);
-        retained = true;
-      }
-    for (const auto& now : unify.History()->Generated(copy))
-      if (final.Contains(now))
-        step->AddGenerated(before, now);
-    if (!retained)
-      step->Remove(before);
-  }
   result.history->Merge(step);
   result.shape = unify.Shape();
 }

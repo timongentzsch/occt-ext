@@ -6,6 +6,7 @@
 
 #include "BRepExtTest_Support.hxx"
 
+#include <BRepAlgoExt_Cells.hxx>
 #include <BRepToolsExt_Checks.hxx>
 #include <BRepToolsExt_Operations.hxx>
 #include <GeomAlgoExt_Failure.hxx>
@@ -13,6 +14,8 @@
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <gp_Pln.hxx>
+#include <NCollection_IndexedMap.hxx>
+#include <TopExp.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <GC_MakeCircle.hxx>
@@ -44,6 +47,39 @@ TopoDS_Shape combine(BRepExt::Select     operation,
 }
 
 } // namespace
+
+TEST(BRepBooleanExt, SimplifiedBoxUnionCarriesFaceAndSubshapeHistoryTogether)
+{
+  BRepExt::BooleanRequest request;
+  request.sources = {BRepPrimAPI_MakeBox(2, 3, 4).Shape()};
+  request.tools   = {BRepPrimAPI_MakeBox(gp_Pnt(2, 0, 0), 2, 3, 4).Shape()};
+  request.subShapeHistory = true;
+  auto result = BRepExt::booleanCells(request);
+  BRepExt::simplifyBooleanResult(result, request, 1e-5);
+  EXPECT_NEAR(volume(result.shape), 48, 1e-8);
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> finalFaces;
+  TopExp::MapShapes(result.shape, TopAbs_FACE, finalFaces);
+  ASSERT_EQ(finalFaces.Extent(), 6);
+  for (const auto* group : {&request.sources, &request.tools})
+    for (TopExp_Explorer it(group->front(), TopAbs_FACE); it.More(); it.Next())
+    {
+      const auto& face = it.Current();
+      const auto& successors = result.Modified(face);
+      const auto& journal = result.history->Modified(face);
+      const BRepAdaptor_Surface plane(TopoDS::Face(face));
+      const bool internalFace = plane.Plane().Axis().Direction().IsParallel(gp::DX(), 1e-10)
+                             && std::abs(plane.Plane().Location().X() - 2) < 1e-10;
+      EXPECT_EQ(result.IsDeleted(face), internalFace);
+      EXPECT_EQ(result.history->IsRemoved(face), internalFace);
+      ASSERT_EQ(successors.Extent(), internalFace ? 0 : 1);
+      ASSERT_EQ(journal.Extent(), successors.Extent());
+      if (!internalFace)
+      {
+        EXPECT_TRUE(successors.First().IsSame(journal.First()));
+        EXPECT_TRUE(finalFaces.Contains(successors.First()));
+      }
+    }
+}
 
 TEST(BRepBooleanExt, RegionRejectsCurvesAndMixedDimensionsBeforeReportingAttempts)
 {
