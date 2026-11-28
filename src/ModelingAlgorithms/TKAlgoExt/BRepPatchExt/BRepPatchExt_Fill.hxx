@@ -19,7 +19,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdlib>
 #include <functional>
 #include <optional>
 #include <string>
@@ -331,9 +330,6 @@ std::string agreeAtCorners(std::vector<Side>& sides,
                            double             size,
                            double             shortest);
 
-struct Asked;
-bool hasGaps(const Asked& asked);
-
 struct Asked
 {
   std::vector<Side>   sides, guides;
@@ -610,7 +606,7 @@ std::optional<Built> chainedQuad(const Asked& asked, const Frame& frame);
 //! If every edge supplies the very same spline surface, its continuation is a candidate
 //! before a variational fill. This uses the supplied geometry, never a guessed interior
 //! reconstructed from G0 curves. Different supports and explicit shape controls still fit.
-std::optional<Built> splineContinuation(const Asked& asked, const Frame&);
+std::optional<Built> splineContinuation(const Asked& asked);
 
 //! A toroidal neighbour has an exact rational continuation too. Trim the analytic torus
 //! in its angular parameters before conversion, so the rational rectangle has no seam

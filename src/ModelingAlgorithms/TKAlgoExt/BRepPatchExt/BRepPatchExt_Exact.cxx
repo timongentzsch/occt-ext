@@ -7,7 +7,7 @@
 #include <BRepPatchExt_Fill.hxx>
 #include <GeomAlgoExt_ModelTolerance.hxx>
 
-#include <GeomAlgoExt_Cancel.hxx>
+#include <GeomAlgoExt_Failure.hxx>
 
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
@@ -124,7 +124,7 @@ std::optional<Built> continued(const occ::handle<Geom_BSplineSurface>&    surfac
   return built;
 }
 
-std::optional<Built> splineContinuation(const Asked& asked, const Frame&)
+std::optional<Built> splineContinuation(const Asked& asked)
 {
   if (!asked.guides.empty() || !asked.points.empty())
     return std::nullopt;

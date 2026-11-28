@@ -8,8 +8,7 @@
 #include <GeomAlgoExt_ModelTolerance.hxx>
 
 #include <BRepAlgoExt_PatchFlow.hxx>
-#include <BRepToolsExt_GeomUtil.hxx>
-#include <GeomAlgoExt_Cancel.hxx>
+#include <GeomAlgoExt_Failure.hxx>
 #include <GeomAlgoExt_Phase.hxx>
 
 #include <BRepAdaptor_Surface.hxx>
@@ -223,9 +222,7 @@ bool tooManyPoles(const ConformalChart& chart, const std::vector<double>& spacin
   const gp_XY margin = (high - low) * marginShare;
   const int   spansU = needed(1, low.X() - margin.X(), high.X() + margin.X()),
             spansV   = needed(2, low.Y() - margin.Y(), high.Y() + margin.Y());
-  if ((spansU + degree) * (spansV + degree) > freePoles)
-    return true;
-  return false;
+  return (spansU + degree) * (spansV + degree) > freePoles;
 }
 
 //! The fill over a chart of the loop's own once the chart is made: the sides, guides and points
@@ -391,42 +388,33 @@ std::optional<Built> DiscFill::run()
     previous            = surface;
     // As over the mean plane: a net that meets every limit is kept once the next finer one lies
     // within `settled` of it, and until then the finest that meets them.
-    const bool split = built.measured.within || (best && best->measured.within);
-    if (split)
+    const bool split = built.measured.within || best.has_value();
+    if (split && change <= settled * asked.size)
     {
-      if (change <= settled * asked.size)
-      {
-        if (!best->measured.within)
-          best = std::move(built);
-        break;
-      }
-      if (built.measured.within)
+      if (!best)
         best = std::move(built);
+      break;
     }
-    else if (!best || built.measured.excess < best->measured.excess)
-      best = built;
-    // Nets that come no nearer, more than the coarsest few may: what is left is not the net's.
-    if (split)
+
+    if (!split)
     {
-    }
-    else if (built.measured.excess > stillFalling * before)
-    {
-      if (++idle > unruly)
+      if (built.measured.excess > stillFalling * before)
       {
-        best->measured.worst += ". A finer net came no nearer";
-        break;
+        if (++idle > unruly)
+          break;
+      }
+      else
+      {
+        idle   = 0;
+        before = built.measured.excess;
       }
     }
-    else
-    {
-      idle   = 0;
-      before = built.measured.excess;
-    }
-    if (!refine(surface, targets, along, built, split, smallest, unkept))
+    const bool finer = refine(surface, targets, along, built, split, smallest, unkept);
+    if (built.measured.within)
+      best = std::move(built);
+    if (!finer)
       break;
   }
-  if (!best || !best->measured.within)
-    return std::nullopt;
   return best;
 }
 

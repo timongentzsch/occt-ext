@@ -7,7 +7,6 @@
 #include <BRepPatchExt_Fill.hxx>
 #include <GeomAlgoExt_ModelTolerance.hxx>
 
-#include <BRepToolsExt_GeomUtil.hxx>
 #include <GeomAlgoExt_Cancel.hxx>
 #include <GeomAlgoExt_PatchRim.hxx>
 #include <GeomAlgoExt_Phase.hxx>
@@ -31,6 +30,7 @@
 #include <ShapeAnalysis_Surface.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
+#include <TopoDS_Wire.hxx>
 #include <math_Gauss.hxx>
 #include <math_Matrix.hxx>
 #include <math_Vector.hxx>

@@ -5,8 +5,7 @@
 #include <GeomAlgoExt_ModelTolerance.hxx>
 
 #include <BRepAlgoExt_PatchLoop.hxx>
-#include <BRepToolsExt_GeomUtil.hxx>
-#include <GeomAlgoExt_Cancel.hxx>
+#include <GeomAlgoExt_Failure.hxx>
 #include <GeomAlgoExt_PatchRim.hxx>
 #include <GeomAlgoExt_Phase.hxx>
 
@@ -63,7 +62,7 @@ Side sideOf(const TopoDS_Shape& shape, const TopoDS_Shape& face, int order, int 
   Side side;
   side.input = input;
   side.edge  = TopoDS::Edge(shape);
-  side.order = face.IsNull() ? 0 : order;
+  side.order = order;
   if (order > 0 && face.IsNull())
     fail(op, invalid_input, "G1 and G2 need the face that the edge is to be smooth with");
   if (!face.IsNull())
@@ -195,8 +194,7 @@ void quantizePeriodic(Asked& asked, bool& canonical)
 //! and a surface over the mean plane.
 std::optional<Built> fitsInTurn(const Asked& asked, const Frame& frame)
 {
-  std::optional<Built> built;
-  built = splineContinuation(asked, frame);
+  auto built = splineContinuation(asked);
   if (!built)
     built = toroidal(asked, frame);
   if (!built)
@@ -292,10 +290,6 @@ std::optional<Built> constructFill(const Asked&         asked,
            || controls.quality > PatchQuality::Auto)
   {
     built = overPlane(asked, frame);
-  }
-  else if (const auto face = method == PatchMethod::Auto ? planar(asked, frame) : std::nullopt)
-  {
-    built = Built{0, *face, measureAll(BRep_Tool::Surface(*face), asked)};
   }
   else
   {

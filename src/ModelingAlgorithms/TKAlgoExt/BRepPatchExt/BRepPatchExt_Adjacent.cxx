@@ -8,8 +8,7 @@
 #include <GeomAlgoExt_ModelTolerance.hxx>
 
 #include <BRepAlgoExt_PatchFlow.hxx>
-#include <BRepToolsExt_GeomUtil.hxx>
-#include <GeomAlgoExt_Cancel.hxx>
+#include <GeomAlgoExt_Failure.hxx>
 #include <GeomAlgoExt_PatchCompact.hxx>
 #include <GeomAlgoExt_PatchRim.hxx>
 #include <GeomAlgoExt_Phase.hxx>

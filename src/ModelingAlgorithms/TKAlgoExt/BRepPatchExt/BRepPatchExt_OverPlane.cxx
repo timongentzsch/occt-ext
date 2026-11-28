@@ -9,7 +9,7 @@
 #include <GeomAlgoExt_ModelTolerance.hxx>
 #include <GeomAlgoExt_TranslationSurface.hxx>
 
-#include <GeomAlgoExt_Cancel.hxx>
+#include <GeomAlgoExt_Failure.hxx>
 #include <GeomAlgoExt_PatchRim.hxx>
 
 #include <BRepAdaptor_Surface.hxx>
