@@ -498,6 +498,24 @@ Standard_EXPORT EvolutionData curveCurtain(OcctKernel& kernel,
                                            Vec3        direction,
                                            bool        both);
 
+//! Whether open curve cutters use their finite trims or continue along both end tangents.
+enum class CutExtension
+{
+  Trimmed = 0,
+  Tangent = 1
+};
+
+//! Split a solid or sheet by bodies and by curves swept in both senses of direction.
+//! See BRepBooleanExt_Cut.md for tangent extension and refusal of an incomplete cut.
+Standard_EXPORT EvolutionData cutBodies(OcctKernel&                  kernel,
+                                        uint32_t                     target,
+                                        const std::vector<uint32_t>& cutters,
+                                        Vec3                         direction,
+                                        CutExtension                 extension,
+                                        double                       fuzzy,
+                                        const std::vector<int>&      hashes,
+                                        int                          bound);
+
 //! `wire` projected onto the faces of `body` along `direction`, and against it too with `both`.
 //! Fails where the projection does not cover the curve.
 Standard_EXPORT EvolutionData
