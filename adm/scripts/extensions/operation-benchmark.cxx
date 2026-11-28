@@ -84,15 +84,16 @@
 #include <cstdio>
 #include <cstring>
 #include <ctime>
+#include <deque>
 #include <functional>
 #include <string>
 #include <typeinfo>
 #include <vector>
 
-// A host that keeps shapes in a vector, as BRepToolsExt_Session.hxx asks.
+// Appending a result must preserve the references held by the operation.
 namespace
 {
-std::vector<TopoDS_Shape> shapes;
+std::deque<TopoDS_Shape> shapes;
 alignas(8) char token[8];
 
 OcctKernel& session()
