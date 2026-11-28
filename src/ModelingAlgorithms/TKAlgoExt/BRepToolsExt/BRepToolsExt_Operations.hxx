@@ -150,6 +150,25 @@ Standard_EXPORT EvolutionData booleanCells(OcctKernel&                  kernel,
                                            const std::vector<int>&      hashes,
                                            int                          bound);
 
+//! Material of an oriented sheet tool in an intersection with an ordinary solid.
+enum class SheetMaterial
+{
+  Default = 0,
+  Empty   = 1,
+  Inside  = 2,
+  Outside = 3
+};
+
+//! Default and Empty intersect the sheet itself. Inside keeps the negative normal side and
+//! Outside the positive side of a dividing sheet. See BRepBooleanExt_SheetMaterial.md.
+Standard_EXPORT EvolutionData intersectSheet(OcctKernel&             kernel,
+                                             uint32_t                solid,
+                                             uint32_t                sheet,
+                                             SheetMaterial           material,
+                                             double                  fuzzy,
+                                             const std::vector<int>& hashes,
+                                             int                     bound);
+
 //! What each attempt of booleanCells did for that selection, whether or not one was accepted.
 //! Fails only where the request is refused before any attempt.
 Standard_EXPORT std::vector<BooleanAttempt> booleanReport(OcctKernel&                  kernel,
