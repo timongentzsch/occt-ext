@@ -62,10 +62,8 @@ std::vector<gp_Pnt> section(const char*                op,
     return poles;
   };
   auto left = end(a, orderA, tensionA, false), right = end(b, orderB, tensionB, true);
-  std::vector<gp_Pnt> out = left;
-  for (auto it = right.rbegin(); it != right.rend(); ++it)
-    out.push_back(*it);
-  return out;
+  left.insert(left.end(), right.rbegin(), right.rend());
+  return left;
 }
 } // namespace
 
@@ -106,19 +104,20 @@ EvolutionData bridgeSurface(OcctKernel& k,
   const int degree = 2 * std::max(orderA, orderB) + 3;
   for (int samples = 17;; samples = 2 * samples - 1)
   {
+    occ::handle<NCollection_HArray1<double>> parameters = new NCollection_HArray1<double>(1, samples);
+    std::vector<std::vector<gp_Pnt>> sections;
+    for (int i = 1; i <= samples; ++i)
+    {
+      const double f = double(i - 1) / (samples - 1);
+      parameters->SetValue(i, f);
+      sections.push_back(section(op, a, b, f, orderA, orderB, tensionA, tensionB, degree));
+    }
     std::vector<occ::handle<Geom_BSplineCurve>> curves;
     for (int row = 0; row <= degree; ++row)
     {
       occ::handle<NCollection_HArray1<gp_Pnt>> points = new NCollection_HArray1<gp_Pnt>(1, samples);
-      occ::handle<NCollection_HArray1<double>> parameters =
-        new NCollection_HArray1<double>(1, samples);
-      for (int i = 0; i < samples; ++i)
-      {
-        double f = double(i) / (samples - 1);
-        points->SetValue(i + 1,
-                         section(op, a, b, f, orderA, orderB, tensionA, tensionB, degree)[row]);
-        parameters->SetValue(i + 1, f);
-      }
+      for (int i = 1; i <= samples; ++i)
+        points->SetValue(i, sections[i - 1][row]);
       GeomAPI_Interpolate interpolate(points, parameters, false, 1e-10);
       interpolate.Perform();
       if (!interpolate.IsDone())
