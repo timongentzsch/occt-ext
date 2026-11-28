@@ -22,6 +22,7 @@
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakeSphere.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
+#include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepFilletExt_Blend.hxx>
 #include <BRep_Tool.hxx>
 #include <TopExp_Explorer.hxx>
@@ -226,6 +227,37 @@ TEST(BRepFilletExt, DistanceAngleChamferStartsOnTheReferenceAndEndsOnTheSphere)
     EXPECT_NEAR(volume(made), expected, 1e-7 * r * r * r) << angle;
   }
 }
+
+TEST(BRepFilletExt, ChamferOfRoundedCapStopsOrFollowsItsRim)
+{
+  const double width = 12, depth = 9, height = 6, corner = .8, d = 1.2;
+  const auto box = BRepPrimAPI_MakeBox(width, depth, height).Shape();
+  BRepFilletAPI_MakeFillet round(box);
+  for (const auto& edge : edgesWhere(box, [&](const double* b) { return near(b[5] - b[2], height); }))
+    round.Add(corner, edge);
+  round.Build();
+  ASSERT_TRUE(round.IsDone());
+  const auto body = round.Shape();
+  const auto straight = edgesWhere(body, [&](const double* b) {
+    return near(b[2], height) && near(b[5], height) && near(b[1], 0) && near(b[4], 0);
+  });
+  ASSERT_EQ(straight.size(), 1u);
+  const auto source = BRepExt::store(session(), body);
+  const auto edge   = BRepExt::store(session(), straight.front());
+  for (bool propagate : {false, true})
+  {
+    const auto result = BRepExt::chamfer(session(), source, {edge}, d, d, 0, {},
+                                         BRepExt::failureHashBound, 0, propagate);
+    const auto& made = BRepExt::get(session(), result.resultId);
+    // At inset t the rounded rectangle has corner radius max(corner - t, 0).
+    const double whole = (width + depth) * d * d - 4 * d * d * d / 3
+                         - (4 - M_PI) * corner * corner * (d - corner / 3);
+    const double segment = .5 * d * d * (width - 2 * corner);
+    EXPECT_TRUE(BRepExt::invalidity(made).empty());
+    EXPECT_NEAR(volume(body) - volume(made), propagate ? whole : segment, 1e-6);
+  }
+}
+
 
 TEST(BRepFilletExt, IsolatedDistanceAngleChamferOfAnObliquePrism)
 {
@@ -542,8 +574,6 @@ TEST(BRepFilletExt, AngleChamferWhoseSetbackGrowsRemovesItsSections)
   }
 }
 
-// An open parabolic rim has both ends in y>5 and its middle outside it.
-// The retained portions are two runs, although there are only two crossings.
 TEST(BRepFilletExt, StationLimitsClipConvexAndReentrantRounds)
 {
   const double height = 8, radius = .6, lo = 1.5, hi = 6.25;
@@ -568,6 +598,8 @@ TEST(BRepFilletExt, StationLimitsClipConvexAndReentrantRounds)
   }
 }
 
+// An open parabolic rim has both ends in y>5 and its middle outside it.
+// The retained portions are two runs, although there are only two crossings.
 TEST(BRepFilletExt, OpenLimitedContourCannotRetainTwoRuns)
 {
   for (double level : {1.0, 5.0, 9.0})

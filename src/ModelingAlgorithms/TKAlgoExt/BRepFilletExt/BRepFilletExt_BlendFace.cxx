@@ -83,7 +83,6 @@
 #include <cmath>
 #include <functional>
 #include <map>
-#include <set>
 #include <tuple>
 
 #include <BRepAlgoExt_Properties.hxx>
@@ -162,7 +161,6 @@ struct Element
   bool   sharpA = false, sharpB = false; // a convex corner there: the reach is nothing
   // The blend's face over it.
   Handle(Geom_Surface) surface;
-  bool straight = false;      // a cylinder or a plane, with (u, v) from the edge's parameter
   bool flipped  = false;      // which way the cylinder's angle runs
   Handle(Geom2d_Curve) moved; // the outline moved in by the distance, in the plane
   Handle(Geom_Curve)   movedInSpace;
@@ -266,7 +264,7 @@ struct Blend
 
   gp_Pnt2d uv(const Element& e, double t, double d) const
   {
-    if (!e.straight)
+    if (e.kind != GeomAbs_Line)
       return gp_Pnt2d(t, across(d));
     if (bevel)
       return gp_Pnt2d(t, d * M_SQRT2);
@@ -299,7 +297,7 @@ struct Blend
     double         least = o.a, most = o.b;
     if (own == other)
     {
-      const double margin = kNear * span / double(std::max<size_t>(o.points.size(), 2) - 1);
+      const double margin = kNear * span / double(o.points.size() - 1);
       if (tp > t)
         least = t + margin;
       else
@@ -307,7 +305,7 @@ struct Blend
       if (!(least < most))
         return false;
     }
-    double step = 2 * span / double(std::max<size_t>(o.points.size(), 2) - 1);
+    double step = 2 * span / double(o.points.size() - 1);
     double lo = std::clamp(tp - step, least, most), hi = std::clamp(tp + step, least, most);
     double x = tp, value = HUGE_VAL;
     for (int widen = 0; widen < 40; ++widen)
@@ -521,9 +519,11 @@ struct Maker : Blend
 
   struct Shared
   {
-    TopoDS_Edge edge;
-    int         builtBy = -1;
-    bool        opposed = true; // the other face's edge runs against the one it was built from
+    TopoDS_Edge          edge;
+    Handle(Geom2d_Curve) onBuilder, onPartner;
+    int                  builtBy = -1;
+    bool                 opposed = true;
+    bool                 used    = false;
   };
 
   std::map<std::tuple<int, int, int, int>, Shared> creases;
@@ -754,29 +754,16 @@ struct Maker : Blend
       }
       std::sort(ts.begin(), ts.end());
     }
-    std::vector<Hit> hits(ts.size());
-    for (size_t k = 0; k < ts.size(); ++k)
-      hits[k] = k == 0               ? atEnd(own, false)
-                : k + 1 == ts.size() ? atEnd(own, true)
-                                     : reach(own, ts[k]);
-    for (size_t k = 0; k + 1 < ts.size(); ++k)
+    // Endpoint reach is known separately. Look for crease transitions just inside the ends.
+    ts.front() = e.a + inside;
+    ts.back()  = e.b - inside;
+    Hit left = reach(own, ts.front());
+    for (size_t k = 1; k < ts.size(); ++k)
     {
-      // The ends are known by rule; what is between is asked a little inside them.
-      double ta = ts[k], tb = ts[k + 1];
-      Hit    a = hits[k], b = hits[k + 1];
-      if (k == 0)
-      {
-        ta = e.a + inside;
-        a  = reach(own, ta);
-      }
-      if (k + 2 == ts.size())
-      {
-        tb = e.b - inside;
-        b  = reach(own, tb);
-      }
-      if (tb <= ta)
-        continue;
-      resolve(own, ta, a, tb, b, events, 0);
+      const Hit right = reach(own, ts[k]);
+      if (ts[k - 1] < ts[k])
+        resolve(own, ts[k - 1], left, ts[k], right, events, 0);
+      left = right;
     }
     std::sort(events.begin(), events.end(), [](const Event& x, const Event& y) {
       return x.t < y.t;
@@ -978,10 +965,6 @@ struct Maker : Blend
         const bool cornerFrom = k == 0 && e.sharpA, cornerTo = k + 2 == breaks.size() && e.sharpB;
         follow(piece.from, leafFrom, cornerFrom, e.beforeAt, piece.withFrom, piece.dFrom);
         follow(piece.to, leafTo, cornerTo, e.afterAt, piece.withTo, piece.dTo);
-        if (leafFrom)
-          piece.withFrom = piece.from;
-        if (leafTo)
-          piece.withTo = piece.to;
       }
       piece.cornerFrom = corners.add(at(e, piece.from, piece.dFrom));
       piece.cornerTo   = corners.add(at(e, piece.to, piece.dTo));
@@ -1004,7 +987,6 @@ struct Maker : Blend
       const gp_Lin2d line   = e.curve.Line();
       const gp_Vec   along  = X * line.Direction().X() + Y * line.Direction().Y();
       const gp_Vec   inward = X * moveIn.X() + Y * moveIn.Y();
-      e.straight            = true;
       const gp_Pnt2d origin = line.Location();
       if (bevel)
       {
@@ -1268,7 +1250,7 @@ struct Maker : Blend
   {
     double a, b;
     BRep_Tool::Range(rise, a, b);
-    if (e.straight)
+    if (e.kind == GeomAbs_Line)
     {
       if (bevel)
         return new Geom2d_Line(gp_Pnt2d(t, 0), gp_Dir2d(0, 1));
@@ -1445,12 +1427,10 @@ struct Maker : Blend
                          "a crease of the blend could not be made");
     shared.builtBy   = own;
     shared.opposed   = piece.withTo < piece.withFrom;
-    creaseIn[0][key] = mine;
-    creaseIn[1][key] = theirs;
+    shared.onBuilder = mine;
+    shared.onPartner = theirs;
     return creases.emplace(key, shared).first->second;
   }
-
-  std::map<std::tuple<int, int, int, int>, Handle(Geom2d_Curve)> creaseIn[2];
 
   //! The faces of the blend over one edge of the outline: one, or where the edge's own bend
   //! closes its face in a crease, one to each side of every such crease. A face cannot have
@@ -1548,7 +1528,7 @@ struct Maker : Blend
       {
         // The foot edge, as its curve runs, and up at its end.
         Handle(Geom2d_Curve) base;
-        if (!e.straight || bevel)
+        if (e.kind != GeomAbs_Line || bevel)
           base = new Geom2d_Line(gp_Pnt2d(0, 0), gp_Dir2d(1, 0));
         else
           base = new Geom2d_Line(gp_Pnt2d(e.flipped ? M_PI / 2 : 0, 0), gp_Dir2d(0, 1));
@@ -1583,7 +1563,7 @@ struct Maker : Blend
                    piece->to,
                    "an edge of what is left of the face could not be made");
           Handle(Geom2d_Curve) onFace;
-          if (!e.straight)
+          if (e.kind != GeomAbs_Line)
             onFace = new Geom2d_Line(gp_Pnt2d(0, 1), gp_Dir2d(1, 0));
           else if (bevel)
             onFace = new Geom2d_Line(gp_Pnt2d(0, r * M_SQRT2), gp_Dir2d(1, 0));
@@ -1620,15 +1600,11 @@ struct Maker : Blend
         }
         else
         {
-          Shared&    shared = creaseOf(own, *piece);
-          const auto key    = std::make_tuple(std::min(own, piece->with),
-                                           std::max(own, piece->with),
-                                           std::min(piece->cornerFrom, piece->cornerTo),
-                                           std::max(piece->cornerFrom, piece->cornerTo));
-          // Each face goes back along its top against its own edge. Of a crease
-          // between two faces of one edge, the first to come here made it.
-          const bool mine = piece->with == own ? closing.insert(key).second : shared.builtBy == own;
-          put(shared.edge, creaseIn[mine ? 0 : 1][key], !mine && shared.opposed);
+          auto& shared = creaseOf(own, *piece);
+          // A self-crease uses the builder's p-curve on its first occurrence.
+          const bool mine = piece->with == own ? !shared.used : shared.builtBy == own;
+          put(shared.edge, mine ? shared.onBuilder : shared.onPartner, !mine && shared.opposed);
+          shared.used = true;
         }
       }
       if (part == 0)
@@ -1648,7 +1624,7 @@ struct Maker : Blend
       // The wire goes along the edge, up, back and down: the face is to its left where the
       // surface's first parameter is along the edge and its second across. A cylinder has
       // them the other way about, and is to the right unless its angle runs backwards.
-      if (e.straight && !bevel && !e.flipped)
+      if (e.kind == GeomAbs_Line && !bevel && !e.flipped)
       {
         TopoDS_Face other;
         builder.MakeFace(other, surface, BRepExt::tolerance::length);
@@ -1659,8 +1635,6 @@ struct Maker : Blend
     }
     return faces;
   }
-
-  std::set<std::tuple<int, int, int, int>> closing;
 
   //! What is left of the face: flat faces inside the pieces of the outline moved in.
   std::vector<TopoDS_Face> caps(const gp_Vec& outward)
@@ -1723,10 +1697,7 @@ struct Maker : Blend
     gp_Ax3 position = foot.Position();
     position.SetLocation(foot.Location().Translated(w * -r));
     const Handle(Geom_Plane) plane = new Geom_Plane(position);
-    gp_Pnt                   origin;
-    gp_Vec                   du, dv;
-    plane->D1(0, 0, origin, du, dv);
-    const bool               reversed = du.Crossed(dv).Dot(outward) < 0;
+    const bool               reversed = gp_Vec(orientedPlaneNormal(plane->Pln())).Dot(outward) < 0;
     std::vector<TopoDS_Face> faces;
     for (const auto& outer : loops)
     {
