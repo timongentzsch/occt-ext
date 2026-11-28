@@ -27,6 +27,7 @@
 
 #include <BRepAdaptor_Curve.hxx>
 #include <algorithm>
+#include <Geom_BSplineCurve.hxx>
 #include <gtest/gtest.h>
 
 using namespace BRepExtTest;
@@ -432,5 +433,48 @@ TEST(BRepCurveExt, PeriodicInterpolationUsesChordKnotsThroughTheSeam)
     curve.D2(1e-10, q, right, right2);
     EXPECT_LT((left - right).Magnitude(), 1e-8);
     EXPECT_LT((left2 - right2).Magnitude(), 1e-8);
+  }
+}
+
+TEST(BRepCurveExt, WeightedRebuildBalancesFidelityAndCurvatureWithFixedEnds)
+{
+  NCollection_Array1<gp_Pnt> poles(1, 3);
+  poles(1) = gp_Pnt(-4, 0, 0);
+  poles(2) = gp_Pnt(0, 5, 2);
+  poles(3) = gp_Pnt(4, 0, 0);
+  const auto wire =
+    BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(new Geom_BezierCurve(poles)).Edge()).Wire();
+  const auto id = BRepExt::store(session(), wire);
+  // The middle pole of a quadratic has coefficient 2t(1-t) and second difference -2.
+  double meanSquare = 0;
+  for (int i = 0; i <= 24; ++i)
+  {
+    const double t = i / 24.0;
+    meanSquare += std::pow(2 * t * (1 - t), 2) / 25;
+  }
+  for (double weight : {0.1, 0.6, 1.0})
+  {
+    const auto      made = BRepExt::rebuildCurveWeighted(session(), id, 2, 3, weight);
+    TopExp_Explorer edges(BRepExt::get(session(), made.resultId), TopAbs_EDGE);
+    ASSERT_TRUE(edges.More());
+    const auto spline = BRepAdaptor_Curve(TopoDS::Edge(edges.Current())).BSpline();
+    ASSERT_EQ(spline->NbPoles(), 3);
+    const double share = weight * meanSquare / (weight * meanSquare + 4 * (1 - weight));
+    EXPECT_LT(spline->Pole(1).Distance(poles(1)), 1e-10);
+    EXPECT_LT(spline->Pole(2).Distance(gp_Pnt(0, 5 * share, 2 * share)), 1e-10);
+    EXPECT_LT(spline->Pole(3).Distance(poles(3)), 1e-10);
+  }
+  for (int count : {2, 8})
+  {
+    const int       degree = count == 2 ? 1 : 3;
+    const auto      made   = BRepExt::rebuildCurveWeighted(session(), id, degree, count, 1.0);
+    TopExp_Explorer edges(BRepExt::get(session(), made.resultId), TopAbs_EDGE);
+    ASSERT_TRUE(edges.More());
+    BRepAdaptor_Curve fit(TopoDS::Edge(edges.Current()));
+    for (int i = 0; i <= 20; ++i)
+    {
+      const double t = i / 20.0, bend = count == 2 ? 0.0 : t * (1 - t);
+      EXPECT_LT(fit.Value(t).Distance(gp_Pnt(8 * t - 4, 10 * bend, 4 * bend)), 1e-10);
+    }
   }
 }

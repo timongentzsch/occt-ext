@@ -28,6 +28,7 @@
 #include <Geom_TrimmedCurve.hxx>
 #include <IntCurvesFace_ShapeIntersector.hxx>
 #include <NCollection_Array1.hxx>
+#include <math_Matrix.hxx>
 #include <Precision.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
@@ -114,32 +115,6 @@ EvolutionData deformCurveUVN(OcctKernel& kernel,
       Handle(Geom_BSplineCurve) made;
       while (made.IsNull())
       {
-        std::vector<double> flat(degree + 1, from);
-        for (const auto& [knot, times] : inner)
-          flat.insert(flat.end(), times, knot);
-        flat.insert(flat.end(), degree + 1, to);
-        const int                  count = int(flat.size()) - degree - 1;
-        NCollection_Array1<double> flatKnots(1, int(flat.size())), sites(1, count);
-        NCollection_Array1<int>    contact(1, count);
-        NCollection_Array1<gp_Pnt> poles(1, count);
-        for (size_t i = 0; i < flat.size(); ++i)
-          flatKnots(int(i) + 1) = flat[i];
-        for (int i = 0; i < count; ++i)
-        {
-          double sum = 0;
-          for (int k = 1; k <= degree; ++k)
-            sum += flat[i + k];
-          sites(i + 1)   = std::min(to, std::max(from, sum / degree));
-          contact(i + 1) = 0;
-          poles(i + 1)   = carried(sites(i + 1));
-        }
-        if (poles(1).Distance(poles(count)) <= Precision::Confusion()
-            && poles(1).Distance(poles((count + 1) / 2)) <= Precision::Confusion())
-          fail(op, no_solution, "a stretch of the curve is carried to a single point");
-        int singular = 0;
-        BSplCLib::Interpolate(degree, flatKnots, sites, contact, poles, singular);
-        if (singular != 0)
-          fail(op, no_solution, "the deformed curve could not be drawn through its points");
         NCollection_Array1<double> knots(1, int(inner.size()) + 2);
         NCollection_Array1<int>    mults(1, int(inner.size()) + 2);
         knots(1) = from;
@@ -149,8 +124,28 @@ EvolutionData deformCurveUVN(OcctKernel& kernel,
           knots(int(i) + 2) = inner[i].first;
           mults(int(i) + 2) = inner[i].second;
         }
-        knots(knots.Upper())                = to;
-        mults(mults.Upper())                = degree + 1;
+        knots(knots.Upper()) = to;
+        mults(mults.Upper()) = degree + 1;
+        NCollection_Array1<double> flatKnots(1, BSplCLib::KnotSequenceLength(mults, degree, false));
+        BSplCLib::KnotSequence(knots, mults, flatKnots);
+        const int                  count = flatKnots.Length() - degree - 1;
+        NCollection_Array1<double> sites(1, count);
+        NCollection_Array1<int>    contact(1, count);
+        NCollection_Array1<gp_Pnt> poles(1, count);
+        contact.Init(0);
+        BSplCLib::BuildSchoenbergPoints(degree, flatKnots, sites);
+        for (int i = 1; i <= count; ++i)
+        {
+          sites(i) = std::clamp(sites(i), from, to);
+          poles(i) = carried(sites(i));
+        }
+        if (poles(1).Distance(poles(count)) <= Precision::Confusion()
+            && poles(1).Distance(poles((count + 1) / 2)) <= Precision::Confusion())
+          fail(op, no_solution, "a stretch of the curve is carried to a single point");
+        int singular = 0;
+        BSplCLib::Interpolate(degree, flatKnots, sites, contact, poles, singular);
+        if (singular != 0)
+          fail(op, no_solution, "the deformed curve could not be drawn through its points");
         Handle(Geom_BSplineCurve) candidate = new Geom_BSplineCurve(poles, knots, mults, degree);
         std::vector<std::pair<double, int>> finer;
         bool                                near = true;
@@ -230,71 +225,53 @@ EvolutionData rebuildCurveWeighted(OcctKernel& kernel,
   NCollection_Array1<gp_Pnt> poles(1, count);
   NCollection_Array1<double> knots(1, spans + 1);
   NCollection_Array1<int>    mults(1, spans + 1);
-  for (int i = 1; i <= count; ++i)
-    poles(i) = gp_Pnt(0, 0, 0);
   for (int i = 0; i <= spans; ++i)
   {
     knots(i + 1) = double(i) / spans;
     mults(i + 1) = i == 0 || i == spans ? degree + 1 : 1;
   }
-  Handle(Geom_BSplineCurve) basis   = new Geom_BSplineCurve(poles, knots, mults, degree);
-  const int                 samples = 8 * count;
-  // B(row, col): the share of control point col in the curve at sample row.
-  std::vector<std::vector<double>> B(samples + 1, std::vector<double>(count, 0.0));
-  for (int col = 0; col < count; ++col)
-  {
-    basis->SetPole(col + 1, gp_Pnt(1, 0, 0));
-    for (int row = 0; row <= samples; ++row)
-      B[row][col] = basis->Value(double(row) / samples).X();
-    basis->SetPole(col + 1, gp_Pnt(0, 0, 0));
-  }
-  std::vector<gp_XYZ> at(samples + 1);
+  NCollection_Array1<double> flat(1, count + degree + 1);
+  BSplCLib::KnotSequence(knots, mults, flat);
+  const int    samples = 8 * count, n = count - 2;
+  const double near = weight / (samples + 1), smooth = (1 - weight) / std::max(1, n);
+  std::vector<std::vector<double>> m(n, std::vector<double>(n + 3));
+  poles(1)     = source.Value(first);
+  poles(count) = source.Value(last);
+  // Both terms are least squares rows. Move the fixed endpoint poles to the right-hand side.
+  auto addRow =
+    [&](int firstPole, int width, const double* coefficients, gp_XYZ rhs, double scale) {
+      const int lastPole = firstPole + width - 1;
+      if (firstPole == 1)
+        rhs -= poles(1).XYZ() * coefficients[0];
+      if (lastPole == count)
+        rhs -= poles(count).XYZ() * coefficients[width - 1];
+      const int lo = std::max(2, firstPole), hi = std::min(count - 1, lastPole);
+      for (int i = lo; i <= hi; ++i)
+      {
+        const double a = scale * coefficients[i - firstPole];
+        for (int j = lo; j <= hi; ++j)
+          m[i - 2][j - 2] += a * coefficients[j - firstPole];
+        for (int k = 0; k < 3; ++k)
+          m[i - 2][n + k] += a * rhs.Coord(k + 1);
+      }
+    };
+  math_Matrix basis(1, 1, 1, degree + 1);
   for (int row = 0; row <= samples; ++row)
-    at[row] = source.Value(first + (last - first) * row / samples).XYZ();
-  // Normal equations over the inner control points; the two ends are known.
-  const int                        n = count - 2;
-  std::vector<std::vector<double>> m(n, std::vector<double>(n + 3, 0.0));
-  const gp_XYZ                     start = at.front(), end = at.back();
-  const double near = weight / (samples + 1), smooth = (1 - weight) / std::max(1, count - 2);
-  auto         known = [&](int col) { return col == 0 ? start : end; };
-  for (int row = 0; row <= samples; ++row)
   {
-    gp_XYZ rest = at[row] - start * B[row][0] - end * B[row][count - 1];
-    for (int i = 0; i < n; ++i)
-    {
-      const double bi = B[row][i + 1];
-      if (bi == 0)
-        continue;
-      for (int j = 0; j < n; ++j)
-        m[i][j] += near * bi * B[row][j + 1];
-      for (int k = 0; k < 3; ++k)
-        m[i][n + k] += near * bi * rest.Coord(k + 1);
-    }
+    int firstPole;
+    if (BSplCLib::EvalBsplineBasis(0, degree + 1, flat, double(row) / samples, firstPole, basis))
+      fail(op, no_solution, "the rebuild's equations are singular");
+    addRow(firstPole,
+           degree + 1,
+           &basis(1, 1),
+           source.Value(first + (last - first) * row / samples).XYZ(),
+           near);
   }
-  // Second differences P[k-1] - 2 P[k] + P[k+1] for k = 1 .. count - 2.
-  for (int k = 1; k + 1 < count; ++k)
-  {
-    const int    cols[3]   = {k - 1, k, k + 1};
-    const double factor[3] = {1, -2, 1};
-    gp_XYZ       rest(0, 0, 0);
-    for (int e = 0; e < 3; ++e)
-      if (cols[e] == 0 || cols[e] == count - 1)
-        rest -= known(cols[e]) * factor[e];
-    for (int e = 0; e < 3; ++e)
-    {
-      if (cols[e] == 0 || cols[e] == count - 1)
-        continue;
-      for (int f = 0; f < 3; ++f)
-        if (cols[f] != 0 && cols[f] != count - 1)
-          m[cols[e] - 1][cols[f] - 1] += smooth * factor[e] * factor[f];
-      for (int c = 0; c < 3; ++c)
-        m[cols[e] - 1][n + c] += smooth * factor[e] * rest.Coord(c + 1);
-    }
-  }
+  constexpr double secondDifference[] = {1, -2, 1};
+  for (int i = 1; i <= n; ++i)
+    addRow(i, 3, secondDifference, gp_XYZ(0, 0, 0), smooth);
   if (!solveForThree(m, n))
     fail(op, no_solution, "the rebuild's equations are singular");
-  poles(1)     = gp_Pnt(start);
-  poles(count) = gp_Pnt(end);
   for (int i = 0; i < n; ++i)
     poles(i + 2) = gp_Pnt(m[i][n], m[i][n + 1], m[i][n + 2]);
   Handle(Geom_BSplineCurve) spline = new Geom_BSplineCurve(poles, knots, mults, degree);
