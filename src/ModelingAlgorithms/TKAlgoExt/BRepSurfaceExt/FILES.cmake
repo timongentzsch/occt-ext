@@ -20,6 +20,8 @@ set(OCCT_BRepSurfaceExt_FILES
   BRepSurfaceExt_Polyspline.hxx
   BRepSurfaceExt_ScaleAxes.cxx
   BRepSurfaceExt_Sheets.cxx
+  BRepSurfaceExt_Slide.cxx
+  BRepSurfaceExt_Slide.hxx
   BRepSurfaceExt_Square.cxx
   BRepSurfaceExt_Tools.hxx
 )

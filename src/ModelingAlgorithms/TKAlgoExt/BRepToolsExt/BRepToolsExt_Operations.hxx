@@ -208,6 +208,14 @@ Standard_EXPORT EvolutionData rebuildBodyFace(OcctKernel&             kernel,
 //! knot and pole counts, knots with
 //! multiplicities in U then V, then each pole as x, y, z, weight, U-major.
 Standard_EXPORT std::vector<double> faceSpline(OcctKernel& kernel, uint32_t face);
+struct SurfacePoleSlide;
+//! Slide distinct zero-based U,V pairs on a rectangular spline face along its hull or normal.
+//! BRepSurfaceExt_Slide.hxx defines direction, proportional influence and construction-plane mirror.
+Standard_EXPORT EvolutionData moveSurfacePoles(OcctKernel&             kernel,
+                                               uint32_t                face,
+                                               const std::vector<int>& indices,
+                                               const SurfacePoleSlide& slide,
+                                               double                  tolerance);
 //! A face on the whole of the spline that `faceSpline` describes.
 Standard_EXPORT EvolutionData splineFace(OcctKernel& kernel, const std::vector<double>& spline);
 //! Give one face of a body the support that `faceSpline` data describes, and grow or cut its
