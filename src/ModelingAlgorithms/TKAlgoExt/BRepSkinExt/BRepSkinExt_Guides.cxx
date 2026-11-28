@@ -125,15 +125,12 @@ std::pair<gp_Vec, gp_Vec> leaving(const Handle(Geom_BSplineCurve)&         guide
   return std::pair{d1, d2};
 }
 
-Handle(Geom_BSplineCurve) splineOf(const std::vector<gp_Pnt>& values,
-                                   const std::vector<double>& places)
+Handle(Geom_BSplineCurve) splineOf(const std::vector<gp_Pnt>&       values,
+                                   const GeomAlgoExt::CubicThrough& law)
 {
-  const GeomAlgoExt::CubicThrough law(places, GeomAlgoExt::CubicThrough::Ends::Follow);
-  const auto                      poles = law.through(values);
-  NCollection_Array1<gp_Pnt>      array(1, law.poles);
-  for (int k = 1; k <= law.poles; ++k)
-    array(k) = poles[size_t(k - 1)];
-  return Handle(Geom_BSplineCurve)(new Geom_BSplineCurve(array, law.knots, law.mults, 3));
+  const auto                       poles = law.through(values);
+  const NCollection_Array1<gp_Pnt> array(poles.front(), 1, law.poles);
+  return new Geom_BSplineCurve(array, law.knots, law.mults, 3);
 }
 
 //! The fields along each profile as splines, and a rational profile the same way, for the sum
@@ -179,14 +176,15 @@ void leavingFields(const Handle(Geom_BSplineCurve)&         guideA,
       pa.push_back(rimPointA(u));
       pb.push_back(rimPointB(u));
     }
-    a1 = splineOf(va1, places);
-    a2 = splineOf(va2, places);
-    b1 = splineOf(vb1, places);
-    b2 = splineOf(vb2, places);
+    const GeomAlgoExt::CubicThrough law(places, GeomAlgoExt::CubicThrough::Ends::Follow);
+    a1 = splineOf(va1, law);
+    a2 = splineOf(va2, law);
+    b1 = splineOf(vb1, law);
+    b2 = splineOf(vb2, law);
     if (rimA->IsRational())
-      onA = splineOf(pa, places);
+      onA = splineOf(pa, law);
     if (rimB->IsRational())
-      onB = splineOf(pb, places);
+      onB = splineOf(pb, law);
     double worst = 0;
     for (int k = 0; k < n; ++k)
     {
@@ -204,6 +202,26 @@ void leavingFields(const Handle(Geom_BSplineCurve)&         guideA,
     if (worst <= tolerance / 4)
       break;
   }
+}
+
+void unifySurfaces(const std::vector<Handle(Geom_BSplineSurface)>& skins)
+{
+  int du = 1, dv = 1;
+  for (const auto& skin : skins)
+  {
+    du = std::max(du, skin->UDegree());
+    dv = std::max(dv, skin->VDegree());
+  }
+  for (const auto& skin : skins)
+    skin->IncreaseDegree(du, dv);
+  for (const auto& from : skins)
+    for (const auto& to : skins)
+    {
+      for (int k = 2; k < from->NbUKnots(); ++k)
+        to->InsertUKnot(from->UKnot(k), from->UMultiplicity(k), 1e-12, false);
+      for (int k = 2; k < from->NbVKnots(); ++k)
+        to->InsertVKnot(from->VKnot(k), from->VMultiplicity(k), 1e-12, false);
+    }
 }
 
 //! The sum of the quintic along the profiles, less the same quintic between the ends of the
@@ -280,22 +298,7 @@ Handle(Geom_BSplineSurface) sumOfSkins(const Handle(Geom_BSplineCurve)& onA,
                                                                    sides[0]->Degree());
   // On one set of knots, and summed.
   const std::vector<Handle(Geom_BSplineSurface)> skins{profilesSkin, crossings, guidesSkin};
-  int                                            du = 1, dv = 1;
-  for (const auto& skin : skins)
-  {
-    du = std::max(du, skin->UDegree());
-    dv = std::max(dv, skin->VDegree());
-  }
-  for (const auto& skin : skins)
-    skin->IncreaseDegree(du, dv);
-  for (const auto& from : skins)
-    for (const auto& to : skins)
-    {
-      for (int k = 2; k < from->NbUKnots(); ++k)
-        to->InsertUKnot(from->UKnot(k), from->UMultiplicity(k), 1e-12, false);
-      for (int k = 2; k < from->NbVKnots(); ++k)
-        to->InsertVKnot(from->VKnot(k), from->VMultiplicity(k), 1e-12, false);
-    }
+  unifySurfaces(skins);
   for (int a = 1; a <= profilesSkin->NbUPoles(); ++a)
     for (int b = 1; b <= profilesSkin->NbVPoles(); ++b)
       profilesSkin->SetPole(a,
@@ -570,8 +573,9 @@ Handle(Geom_BSplineSurface) endCorrection(OcctKernel&                        ker
       ways.emplace_back(m1.XYZ());
       bends.emplace_back(m2.XYZ());
     }
-    way          = splineOf(ways, places);
-    bend         = splineOf(bends, places);
+    const GeomAlgoExt::CubicThrough law(places, GeomAlgoExt::CubicThrough::Ends::Follow);
+    way          = splineOf(ways, law);
+    bend         = splineOf(bends, law);
     double worst = 0;
     for (int k = 0; k < n; ++k)
     {
@@ -627,22 +631,7 @@ void addCorrections(const Handle(Geom_BSplineSurface)&              surface,
 {
   std::vector<Handle(Geom_BSplineSurface)> all{surface};
   all.insert(all.end(), corrections.begin(), corrections.end());
-  int du = 1, dv = 1;
-  for (const auto& s : all)
-  {
-    du = std::max(du, s->UDegree());
-    dv = std::max(dv, s->VDegree());
-  }
-  for (const auto& s : all)
-    s->IncreaseDegree(du, dv);
-  for (const auto& from : all)
-    for (const auto& to : all)
-    {
-      for (int k = 2; k < from->NbUKnots(); ++k)
-        to->InsertUKnot(from->UKnot(k), from->UMultiplicity(k), 1e-12, false);
-      for (int k = 2; k < from->NbVKnots(); ++k)
-        to->InsertVKnot(from->VKnot(k), from->VMultiplicity(k), 1e-12, false);
-    }
+  unifySurfaces(all);
   for (const auto& correction : corrections)
     for (int a = 1; a <= surface->NbUPoles(); ++a)
       for (int b = 1; b <= surface->NbVPoles(); ++b)

@@ -106,19 +106,12 @@ Handle(Geom_BSplineCurve) curveOf(const TopoDS_Shape& shape, double tolerance)
   else
   {
     GeomConvert_CompCurveToBSplineCurve joined;
-    bool                                any = false;
     for (BRepTools_WireExplorer it(TopoDS::Wire(shape)); it.More(); it.Next())
-    {
-      const auto piece = of(it.Current());
-      if (!any)
-        joined = GeomConvert_CompCurveToBSplineCurve(piece);
-      else if (!joined.Add(piece, std::max(tolerance, Precision::Confusion()), true))
+      if (!joined.Add(of(it.Current()), std::max(tolerance, Precision::Confusion()), true))
         fail(op, invalid_input, "the edges of a profile or guide do not run on from each other");
-      any = true;
-    }
-    if (!any)
-      fail(op, invalid_input, "a profile or guide is empty");
     made = joined.BSplineCurve();
+    if (made.IsNull())
+      fail(op, invalid_input, "a profile or guide is empty");
   }
   if (made->IsPeriodic())
     made->SetNotPeriodic();
@@ -820,31 +813,27 @@ Handle(Geom_BSplineSurface) guideSkinOf(const Handle(Geom_BSplineSurface)&      
   const int nv = newGuides[0]->NbPoles();
   if (seam->NbPoles() != nv)
     return nullptr;
-  Handle(Geom_BSplineSurface) guideSkin;
+  std::vector<Handle(Geom_BSplineCurve)> rows;
+  for (int b = 1; b <= nv; ++b)
   {
-    std::vector<Handle(Geom_BSplineCurve)> rows;
-    for (int b = 1; b <= nv; ++b)
-    {
-      std::vector<gp_Pnt> values{seam->Pole(b)};
-      for (const auto& g : newGuides)
-        values.push_back(g->Pole(b));
-      rows.push_back(closedRound(values, nodes));
-      if (rows.back().IsNull())
-        return nullptr;
-    }
-    NCollection_Array2<gp_Pnt> poles(1, rows[0]->NbPoles(), 1, nv);
-    for (int a = 1; a <= rows[0]->NbPoles(); ++a)
-      for (int b = 1; b <= nv; ++b)
-        poles(a, b) = rows[size_t(b - 1)]->Pole(a);
-    guideSkin = new Geom_BSplineSurface(poles,
-                                        rows[0]->Knots(),
-                                        newGuides[0]->Knots(),
-                                        rows[0]->Multiplicities(),
-                                        newGuides[0]->Multiplicities(),
-                                        3,
-                                        3);
+    std::vector<gp_Pnt> values{seam->Pole(b)};
+    for (const auto& g : newGuides)
+      values.push_back(g->Pole(b));
+    rows.push_back(closedRound(values, nodes));
+    if (rows.back().IsNull())
+      return nullptr;
   }
-  return guideSkin;
+  NCollection_Array2<gp_Pnt> poles(1, rows[0]->NbPoles(), 1, nv);
+  for (int a = 1; a <= rows[0]->NbPoles(); ++a)
+    for (int b = 1; b <= nv; ++b)
+      poles(a, b) = rows[size_t(b - 1)]->Pole(a);
+  return new Geom_BSplineSurface(poles,
+                                 rows[0]->Knots(),
+                                 newGuides[0]->Knots(),
+                                 rows[0]->Multiplicities(),
+                                 newGuides[0]->Multiplicities(),
+                                 3,
+                                 3);
 }
 
 //! The crossings: closed round each ring, then each column across.
@@ -853,7 +842,6 @@ Handle(Geom_BSplineSurface) crossingsOf(const std::vector<Handle(Geom_BSplineCur
                                         const GeomAlgoExt::CubicThrough&              across)
 {
   const size_t                           np = newRings.size();
-  Handle(Geom_BSplineSurface)            crossings;
   std::vector<Handle(Geom_BSplineCurve)> rows;
   for (size_t i = 0; i < np; ++i)
   {
@@ -864,25 +852,7 @@ Handle(Geom_BSplineSurface) crossingsOf(const std::vector<Handle(Geom_BSplineCur
     if (rows.back().IsNull())
       return nullptr;
   }
-  const int                  count = rows[0]->NbPoles();
-  NCollection_Array2<gp_Pnt> poles(1, count, 1, across.poles);
-  for (int a = 1; a <= count; ++a)
-  {
-    std::vector<gp_Pnt> values;
-    for (const auto& c : rows)
-      values.push_back(c->Pole(a));
-    const auto column = across.through(values);
-    for (int b = 1; b <= across.poles; ++b)
-      poles(a, b) = column[size_t(b - 1)];
-  }
-  crossings = new Geom_BSplineSurface(poles,
-                                      rows[0]->Knots(),
-                                      across.knots,
-                                      rows[0]->Multiplicities(),
-                                      across.mults,
-                                      3,
-                                      3);
-  return crossings;
+  return ringSkinOf(rows, across);
 }
 
 //! On one set of knots, and summed: the rings' skin and the guides' less their crossings.
@@ -1404,36 +1374,22 @@ Handle(Geom_BSplineSurface) profileSkin(const std::vector<Handle(Geom_BSplineCur
   const size_t                           np   = sections.size();
   const Handle(Geom_BSplineCurve)&       base = sections[0];
   const int                              nu   = base->NbPoles();
-  std::vector<Handle(Geom_BSplineCurve)> columns(static_cast<size_t>(nu));
+  Handle(NCollection_HArray1<double>)    params = new NCollection_HArray1<double>(1, int(np));
+  for (size_t i = 0; i < np; ++i)
+    params->SetValue(int(i) + 1, across[i]);
+  std::vector<Handle(Geom_BSplineCurve)> columns;
   for (int a = 1; a <= nu; ++a)
   {
-    if (np == 2)
-    {
-      NCollection_Array1<gp_Pnt> poles(1, 2);
-      NCollection_Array1<double> knots(1, 2);
-      NCollection_Array1<int>    mults(1, 2);
-      poles(1) = sections[0]->Pole(a);
-      poles(2) = sections[1]->Pole(a);
-      knots(1) = 0;
-      knots(2) = 1;
-      mults(1) = mults(2)    = 2;
-      columns[size_t(a - 1)] = new Geom_BSplineCurve(poles, knots, mults, 1);
-      continue;
-    }
     Handle(NCollection_HArray1<gp_Pnt>) points = new NCollection_HArray1<gp_Pnt>(1, int(np));
-    Handle(NCollection_HArray1<double>) params = new NCollection_HArray1<double>(1, int(np));
     for (size_t i = 0; i < np; ++i)
-    {
       points->SetValue(int(i) + 1, sections[i]->Pole(a));
-      params->SetValue(int(i) + 1, across[i]);
-    }
-    GeomAPI_Interpolate through(points, params, false, Precision::Confusion());
+    // A two-section column is linear even when both poles coincide.
+    GeomAPI_Interpolate through(points, params, false, np == 2 ? 0. : Precision::Confusion());
     through.Perform();
     if (!through.IsDone())
       fail(op, no_solution, "the profiles could not be skinned");
-    columns[size_t(a - 1)] = through.Curve();
+    columns.push_back(through.Curve());
   }
-  GeomAlgoExt::unify(columns);
   const Handle(Geom_BSplineCurve)& column = columns[0];
   const int                        nv     = column->NbPoles();
   NCollection_Array2<gp_Pnt>       skinPoles(1, nu, 1, nv);
