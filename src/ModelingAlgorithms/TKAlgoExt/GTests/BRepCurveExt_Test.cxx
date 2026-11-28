@@ -28,6 +28,7 @@
 #include <BRepAdaptor_Curve.hxx>
 #include <algorithm>
 #include <Geom_BSplineCurve.hxx>
+#include <utility>
 #include <gtest/gtest.h>
 
 using namespace BRepExtTest;
@@ -476,5 +477,41 @@ TEST(BRepCurveExt, WeightedRebuildBalancesFidelityAndCurvatureWithFixedEnds)
       const double t = i / 20.0, bend = count == 2 ? 0.0 : t * (1 - t);
       EXPECT_LT(fit.Value(t).Distance(gp_Pnt(8 * t - 4, 10 * bend, 4 * bend)), 1e-10);
     }
+  }
+}
+
+TEST(BRepCurveExt, PlanarOffsetsDistinguishCornerJoinsAndVanishingLoops)
+{
+  const auto       wire = rectangle(-2, -1, 4, 3);
+  const auto       id   = BRepExt::store(session(), wire);
+  constexpr double d    = 0.5;
+  for (auto gap :
+       {BRepExt::OffsetGap::Round, BRepExt::OffsetGap::Linear, BRepExt::OffsetGap::Natural})
+  {
+    const double extra = gap == BRepExt::OffsetGap::Round    ? 2 * M_PI
+                         : gap == BRepExt::OffsetGap::Linear ? 4 * std::sqrt(2.0)
+                                                             : 8;
+    const auto   grown = BRepExt::offsetCurve(session(), id, d, gap);
+    EXPECT_NEAR(length(BRepExt::get(session(), grown.resultId)), 20 + d * extra, 1e-6);
+    const auto inner = BRepExt::offsetCurve(session(), id, -d, gap);
+    EXPECT_NEAR(length(BRepExt::get(session(), inner.resultId)), 20 - d * 8, 1e-6);
+    EXPECT_THROW(BRepExt::offsetCurve(session(), id, -2.5, gap), BRepExt::Failure);
+  }
+}
+
+TEST(BRepCurveExt, OffsetRegionPreservesClipsAndClosesAnEccentricHole)
+{
+  BRepBuilderAPI_MakeFace region(rectangle(0, 0, 10, 8));
+  region.Add(TopoDS::Wire(rectangle(1, 2, 3, 6).Reversed()));
+  const auto id = BRepExt::store(session(), region.Face());
+  for (const auto& [distance, expected] : {std::pair{0.25, 10.5 * 8.5 - 1.5 * 3.5},
+                                           std::pair{-0.6, 8.8 * 6.8 - 3 * 5.2},
+                                           std::pair{1.1, 12.2 * 10.2}})
+  {
+    const auto result =
+      BRepExt::offsetRegion(session(), id, distance, BRepExt::OffsetGap::Natural, 1e-7);
+    const auto areas = areasOfFaces(BRepExt::get(session(), result.resultId));
+    ASSERT_EQ(areas.size(), 1u) << distance;
+    EXPECT_NEAR(areas.front(), expected, 1e-6) << distance;
   }
 }

@@ -24,6 +24,7 @@
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
+#include <Bnd_Box2d.hxx>
 #include <ElCLib.hxx>
 #include <ElSLib.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
@@ -178,7 +179,7 @@ TopoDS_Wire wireOf(const char* op, const std::vector<Run>& runs, bool closed, co
 struct Poly
 {
   std::vector<gp_Pnt2d> points;
-  double                low[2], high[2];
+  Bnd_Box2d             box;
   int                   after = -1; // the polyline that follows this one in its wire, if any
   // Whether the edge is a line or a conic arc, which cannot cross itself: the test of a polyline
   // against itself is then passed over.
@@ -211,28 +212,12 @@ Poly polyOf(const char* op, const TopoDS_Edge& edge, const gp_Pln& plane, double
     double u, v;
     ElSLib::Parameters(plane, walk.Value(i), u, v);
     poly.points.emplace_back(u, v);
+    poly.box.Add(poly.points.back());
   }
   // In the direction the edge runs in its wire.
   if (edge.Orientation() == TopAbs_REVERSED)
     std::reverse(poly.points.begin(), poly.points.end());
-  poly.low[0] = poly.low[1] = std::numeric_limits<double>::infinity();
-  poly.high[0] = poly.high[1] = -std::numeric_limits<double>::infinity();
-  for (const auto& p : poly.points)
-  {
-    poly.low[0]  = std::min(poly.low[0], p.X());
-    poly.low[1]  = std::min(poly.low[1], p.Y());
-    poly.high[0] = std::max(poly.high[0], p.X());
-    poly.high[1] = std::max(poly.high[1], p.Y());
-  }
   return poly;
-}
-
-// How far apart the boxes of two polylines are (0 where they overlap).
-double boxGap(const Poly& a, const Poly& b)
-{
-  const double dx = std::max({0.0, a.low[0] - b.high[0], b.low[0] - a.high[0]});
-  const double dy = std::max({0.0, a.low[1] - b.high[1], b.low[1] - a.high[1]});
-  return std::hypot(dx, dy);
 }
 
 double turn(const gp_Pnt2d& a, const gp_Pnt2d& b, const gp_Pnt2d& c)
@@ -263,7 +248,7 @@ double pointToSegment(const gp_Pnt2d& p, const gp_Pnt2d& a, const gp_Pnt2d& b)
 // segments turn into a crossing.
 bool cross(const Poly& a, const Poly& b, bool joined, bool self)
 {
-  if (!self && boxGap(a, b) > 0)
+  if (!self && a.box.IsOut(b.box))
     return false;
   const size_t na = a.points.size() - 1, nb = b.points.size() - 1;
   for (size_t i = 0; i < na; ++i)
@@ -298,7 +283,7 @@ double leastGap(const std::vector<Poly>& some, const std::vector<Poly>& others)
   for (const auto& a : some)
     for (const auto& b : others)
     {
-      if (boxGap(a, b) >= least)
+      if (a.box.Distance(b.box) >= least)
         continue;
       for (size_t i = 0; i + 1 < a.points.size(); ++i)
         for (size_t k = 0; k + 1 < b.points.size(); ++k)
@@ -554,15 +539,12 @@ bool linesAndCircles(const TopoDS_Shape& shape)
 bool deeperThan(const std::vector<Poly>& loop, double depth)
 {
   const double wanted  = depth * (1 + nearShare);
-  double       low[2]  = {std::numeric_limits<double>::infinity(),
-                          std::numeric_limits<double>::infinity()};
-  double       high[2] = {-low[0], -low[1]};
+  Bnd_Box2d    box;
   for (const auto& poly : loop)
-    for (int k = 0; k < 2; ++k)
-    {
-      low[k]  = std::min(low[k], poly.low[k]);
-      high[k] = std::max(high[k], poly.high[k]);
-    }
+    box.Add(poly.box);
+  if (box.IsVoid())
+    return false;
+  const auto bounds = box.Get();
   // How deep inside a point is; negative outside.
   auto depthAt = [&](const gp_Pnt2d& p) {
     double nearest = std::numeric_limits<double>::infinity();
@@ -585,8 +567,9 @@ bool deeperThan(const std::vector<Poly>& loop, double depth)
     double x, y, half;
   };
 
-  const double        half = std::max(high[0] - low[0], high[1] - low[1]) / 2;
-  std::vector<Square> open{{(low[0] + high[0]) / 2, (low[1] + high[1]) / 2, half}};
+  const double        half = std::max(bounds.Xmax - bounds.Xmin, bounds.Ymax - bounds.Ymin) / 2;
+  std::vector<Square> open{
+    {(bounds.Xmin + bounds.Xmax) / 2, (bounds.Ymin + bounds.Ymax) / 2, half}};
   while (!open.empty())
   {
     const Square square = open.back();
@@ -631,7 +614,7 @@ double twiceArea(const std::vector<Run>& runs, const gp_Pln& plane)
 // `enlarged`: the size OpenCascade is given the curve at, as a multiple of the working size.
 std::vector<TopoDS_Wire> offsetWiresAt(const char*         op,
                                        const TopoDS_Shape& source,
-                                       const TopoDS_Shape& outline,
+                                       const TopoDS_Wire&  outline,
                                        const gp_Pln&       plane,
                                        bool                open,
                                        double              distance,
@@ -686,8 +669,7 @@ std::vector<TopoDS_Wire> offsetWiresAt(const char*         op,
                   {},
                   0};
   measure.least = std::abs(distance) * (1 - nearShare) - 2 * measure.deflection;
-  for (TopExp_Explorer w(outline, TopAbs_WIRE); w.More(); w.Next())
-    addPolys(op, TopoDS::Wire(w.Current()), plane, measure.deflection, measure.source);
+  addPolys(op, outline, plane, measure.deflection, measure.source);
 
   struct Loop
   {
@@ -713,8 +695,6 @@ std::vector<TopoDS_Wire> offsetWiresAt(const char*         op,
     addPolys(op, loop.wire, plane, measure.deflection, all);
     loops.push_back(loop);
   }
-  if (loops.empty())
-    return {};
   if (anyCross(all))
     fail(op, no_solution, "the offset crosses itself at this distance");
   if (leastGap(all, measure.source) < measure.least)
@@ -722,15 +702,14 @@ std::vector<TopoDS_Wire> offsetWiresAt(const char*         op,
          no_solution,
          "the offset comes nearer to the curve than the distance: it would cross itself");
   std::vector<TopoDS_Wire> wires;
-  if (!own)
-  {
-    for (const auto& loop : loops)
-      wires.push_back(loop.wire);
-    return wires;
-  }
   std::vector<Poly> added, final;
   for (const auto& loop : loops)
   {
+    if (!own)
+    {
+      wires.push_back(loop.wire);
+      continue;
+    }
     const auto runs =
       filled(op, loop.runs, loop.closed, loop.first, all, added, measure, distance, gap);
     if (runs.empty())
@@ -753,7 +732,7 @@ std::vector<TopoDS_Wire> offsetWiresAt(const char*         op,
 // or giving up, does not tell (it returned nothing for a spline blob with most of it left).
 std::vector<TopoDS_Wire> offsetWires(const char*         op,
                                      const TopoDS_Shape& source,
-                                     const TopoDS_Shape& outline,
+                                     const TopoDS_Wire&  outline,
                                      const gp_Pln&       plane,
                                      bool                open,
                                      double              distance,
@@ -777,8 +756,7 @@ std::vector<TopoDS_Wire> offsetWires(const char*         op,
   if (!open && distance < 0)
   {
     std::vector<Poly> loop;
-    for (TopExp_Explorer w(outline, TopAbs_WIRE); w.More(); w.Next())
-      addPolys(op, TopoDS::Wire(w.Current()), plane, 1e-5 * workSize, loop);
+    addPolys(op, outline, plane, 1e-5 * workSize, loop);
     if (!deeperThan(loop, -distance))
       return {};
   }
