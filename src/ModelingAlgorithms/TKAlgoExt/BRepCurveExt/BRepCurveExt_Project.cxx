@@ -6,7 +6,6 @@
 #include <BSplCLib.hxx>
 #include <GeomConvert.hxx>
 #include <Geom_BSplineCurve.hxx>
-#include <set>
 #include <BRepToolsExt_GeomUtil.hxx>
 #include <BRepToolsExt_Checks.hxx>
 #include <BRepToolsExt_Operations.hxx>
@@ -36,6 +35,7 @@
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Wire.hxx>
+#include <algorithm>
 #include <cmath>
 #include <gp_Ax2.hxx>
 #include <gp_Lin.hxx>
@@ -73,18 +73,8 @@ bool sameProjection(const TopoDS_Edge& first, const TopoDS_Edge& second)
       const int degree = std::max(a->Degree(), b->Degree());
       a->IncreaseDegree(degree);
       b->IncreaseDegree(degree);
-      std::set<double> knots;
-      for (const auto& curve : {a, b})
-        for (int k = 1; k <= curve->NbKnots(); ++k) knots.insert(curve->Knot(k));
-      for (double knot : knots)
-      {
-        int multiplicity = 0;
-        for (const auto& curve : {a, b})
-          for (int k = 1; k <= curve->NbKnots(); ++k)
-            if (curve->Knot(k) == knot) multiplicity = std::max(multiplicity, curve->Multiplicity(k));
-        a->InsertKnot(knot, multiplicity, 0, false);
-        b->InsertKnot(knot, multiplicity, 0, false);
-      }
+      a->InsertKnots(b->Knots(), b->Multiplicities(), 0, false);
+      b->InsertKnots(a->Knots(), a->Multiplicities(), 0, false);
       bool same = a->NbPoles() == b->NbPoles() && a->NbKnots() == b->NbKnots();
       for (int k = 1; same && k <= a->NbKnots(); ++k)
         same = a->Knot(k) == b->Knot(k) && a->Multiplicity(k) == b->Multiplicity(k);
@@ -225,7 +215,15 @@ EvolutionData projectPlane(OcctKernel& kernel, uint32_t shapeId, Vec3 origin, Ve
   BRep_Builder       builder;
   TopoDS_Compound    result;
   builder.MakeCompound(result);
-  std::vector<TopoDS_Edge> accepted;
+
+  struct Projected
+  {
+    TopoDS_Edge edge;
+    Bnd_Box     box;
+    double      length;
+  };
+
+  std::vector<Projected> accepted;
   for (TopExp_Explorer it(get(kernel, shapeId), TopAbs_EDGE); it.More(); it.Next())
   {
     const auto edge = TopoDS::Edge(it.Current());
@@ -247,28 +245,18 @@ EvolutionData projectPlane(OcctKernel& kernel, uint32_t shapeId, Vec3 origin, Ve
       continue;
     // Coincident 3D silhouette edges can have different depths but the same
     // image.
-    bool              duplicate = false;
-    for (const auto& other : accepted)
-    {
-      Bnd_Box aBox, bBox;
-      BRepBndLib::Add(out, aBox);
-      BRepBndLib::Add(other, bBox);
-      if (aBox.IsOut(bBox))
-        continue;
-      GProp_GProps q;
-      BRepGProp::LinearProperties(other, q);
-      if (std::abs(q.Mass() - props.Mass()) > BRepExt::tolerance::length)
-        continue;
-      const bool same = sameProjection(out, other);
-      if (same)
-      {
-        duplicate = true;
-        break;
-      }
-    }
+    Bnd_Box box;
+    BRepBndLib::Add(out, box);
+    const bool duplicate =
+      std::any_of(accepted.begin(), accepted.end(), [&](const Projected& other) {
+        if (box.IsOut(other.box)
+            || std::abs(other.length - props.Mass()) > BRepExt::tolerance::length)
+          return false;
+        return sameProjection(out, other.edge);
+      });
     if (duplicate)
       continue;
-    accepted.push_back(out);
+    accepted.push_back({out, box, props.Mass()});
     out.Orientation(edge.Orientation());
     builder.Add(result, out);
   }

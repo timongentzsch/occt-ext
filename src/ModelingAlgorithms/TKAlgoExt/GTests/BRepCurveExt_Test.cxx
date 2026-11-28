@@ -39,6 +39,7 @@
 #include <BRep_Tool.hxx>
 #include <gp_Circ.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
+#include <GeomConvert.hxx>
 #include <gtest/gtest.h>
 
 using namespace BRepExtTest;
@@ -608,4 +609,34 @@ TEST(BRepCurveExt, OutlineSeparatesDisjointShadowsAndClipsOverlappingOnes)
                 4 * radius * (M_PI - hiddenAngle),
                 1e-5);
   }
+}
+
+TEST(BRepCurveExt, PlaneProjectionRecognizesIndependentKnotRefinements)
+{
+  NCollection_Array1<gp_Pnt> poles(1, 4);
+  poles(1)             = gp_Pnt(0, 0, 0);
+  poles(2)             = gp_Pnt(1, 0.4, 0);
+  poles(3)             = gp_Pnt(2, -0.3, 0);
+  poles(4)             = gp_Pnt(3, 0.2, 0);
+  const auto      base = GeomConvert::CurveToBSplineCurve(new Geom_BezierCurve(poles));
+  TopoDS_Compound input;
+  BRep_Builder    builder;
+  builder.MakeCompound(input);
+  for (int i = 0; i < 4; ++i)
+  {
+    const auto curve = Handle(Geom_BSplineCurve)::DownCast(base->Copy());
+    curve->IncreaseDegree(3 + i);
+    curve->InsertKnot(0.13 + 0.08 * i, 1 + i, 0, false);
+    curve->InsertKnot(0.57 + 0.07 * i, 2, 0, false);
+    curve->Translate(gp_Vec(0, 0, i));
+    if (i % 2)
+      curve->Reverse();
+    builder.Add(input, BRepBuilderAPI_MakeEdge(curve).Edge());
+  }
+  const auto result =
+    BRepExt::projectPlane(session(), BRepExt::store(session(), input), {0, 0, 0}, {0, 0, 1});
+  TopExp_Explorer edges(BRepExt::get(session(), result.resultId), TopAbs_EDGE);
+  ASSERT_TRUE(edges.More());
+  edges.Next();
+  EXPECT_FALSE(edges.More());
 }
