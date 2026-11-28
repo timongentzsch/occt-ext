@@ -4,6 +4,7 @@ set(OCCT_BRepPatchExt_FILES
   BRepPatchExt_Chain.cxx
   BRepPatchExt_Chart.cxx
   BRepPatchExt_Chart.hxx
+  BRepPatchExt_ConstrainedSurface.cxx
   BRepPatchExt_Cyclic.cxx
   BRepPatchExt_Exact.cxx
   BRepPatchExt_Fill.hxx

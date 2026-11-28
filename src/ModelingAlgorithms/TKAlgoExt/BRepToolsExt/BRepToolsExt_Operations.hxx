@@ -831,6 +831,24 @@ Standard_EXPORT EvolutionData surfaceThroughGrid(OcctKernel&                kern
 //! A face filling the closed `wire`. Fails where it misses the boundary by more than `tolerance`.
 Standard_EXPORT EvolutionData fillBoundary(OcctKernel& kernel, uint32_t wire, double tolerance);
 
+//! Inter-span continuity of a spatial constrained surface. Both choices preserve a plane.
+enum class ConstrainedOptimize
+{
+  Performance = 0,
+  Smoothness  = 1
+};
+
+//! One rectangular face through the picked positions. Lengths are in model units.
+//! An angle in (0, 180] degrees bounds spline-to-plate normal error at spatial contacts.
+//! The margin extends each side. Zero direction selects the longest chord of the picks.
+Standard_EXPORT EvolutionData constrainedSurface(OcctKernel&              kernel,
+                                                 const std::vector<Vec3>& points,
+                                                 double                   tolerance,
+                                                 double                   angleDegrees,
+                                                 ConstrainedOptimize      optimize,
+                                                 double                   margin = 0.05,
+                                                 Vec3                     direction = {});
+
 //! What `patch` built and how it measures: the construction (0 a plane, 1 the Coons patch of
 //! four sides, 2 four sides fitted, 3 a trimmed fitted surface, 4 OpenCascade's plate), the
 //! degrees and the pole counts in u and v; then per boundary edge the largest gap, angle in
