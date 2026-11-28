@@ -1177,3 +1177,69 @@ TEST(BRepSurfaceExt, DeformCarriesARectangleOntoAnOpenCylinderChart)
                 tolerance);
     }
 }
+
+TEST(BRepSurfaceExt, CurveSupportsCarryTheCentrelineByArcLength)
+{
+  constexpr double radius = 10., angle = 1.9, tolerance = 1e-6;
+  const auto       line   = BRepBuilderAPI_MakeEdge(gp_Pnt(), gp_Pnt(10, 0, 0)).Edge();
+  const auto       arc    = BRepBuilderAPI_MakeEdge(gp_Circ(gp::XOY(), radius), 0., angle).Edge();
+  const auto       moving = planeFace(gp_Pnt(), gp::DZ(), gp::DX(), 0., 10., 1., 2.);
+  const auto       result = BRepExt::deformSupports(session(),
+                                                    BRepExt::store(session(), line),
+                                                    BRepExt::store(session(), arc),
+                                                    BRepExt::store(session(), moving),
+                                                    tolerance);
+  int              strips = 0;
+  for (TopExp_Explorer it(BRepExt::get(session(), result.resultId), TopAbs_FACE); it.More();
+       it.Next())
+  {
+    const auto surface =
+      occ::down_cast<Geom_BSplineSurface>(BRep_Tool::Surface(TopoDS::Face(it.Current())));
+    if (surface.IsNull())
+      continue;
+    ++strips;
+    for (int i = 0; i < 37; ++i)
+    {
+      const double u = (i + .43) / 37, a = (1 - u) * angle;
+      EXPECT_LT(
+        surface->Value(u, .5).Distance(gp_Pnt(radius * std::cos(a), radius * std::sin(a), 0)),
+        tolerance);
+    }
+  }
+  EXPECT_EQ(strips, 1);
+}
+
+TEST(BRepSurfaceExt, CurveSupportsFindAReferencePlaneForASolid)
+{
+  const auto box =
+    BRepExt::store(session(), BRepPrimAPI_MakeBox(gp_Pnt(2, 1, 1), gp_Pnt(8, 3, 4)).Shape());
+  const auto line   = BRepBuilderAPI_MakeEdge(gp_Pnt(), gp_Pnt(10, 0, 0)).Edge();
+  const auto ref    = BRepExt::store(session(), line);
+  const auto arc    = BRepBuilderAPI_MakeEdge(gp_Circ(gp::XOY(), 10.), 0., 1.3).Edge();
+  const auto curved = BRepExt::store(session(), arc);
+  for (bool straight : {false, true})
+  {
+    const auto   target   = straight ? ref : curved;
+    const auto   result   = BRepExt::deformSupports(session(), ref, target, box, 1e-5);
+    const gp_Dir expected = straight ? gp_Dir(0, -2.5, 2.) : gp::DZ();
+    int          planes   = 0;
+    for (TopExp_Explorer it(BRepExt::get(session(), result.resultId), TopAbs_FACE); it.More();
+         it.Next())
+    {
+      const auto surface =
+        occ::down_cast<Geom_Plane>(BRep_Tool::Surface(TopoDS::Face(it.Current())));
+      if (surface.IsNull())
+        continue;
+      ++planes;
+      EXPECT_LT(surface->Pln().Axis().Direction().Angle(expected), 1e-9);
+    }
+    EXPECT_EQ(planes, 1);
+  }
+  EXPECT_THROW(BRepExt::deformSupports(session(), curved, ref, box, 1e-5), BRepExt::Failure);
+  const gp_Pnt            p(10, 0, 0), q(10, 3, 0), r(12, 4, 2);
+  BRepBuilderAPI_MakeWire spatial(line,
+                                  BRepBuilderAPI_MakeEdge(p, q).Edge(),
+                                  BRepBuilderAPI_MakeEdge(q, r).Edge());
+  const auto              target = BRepExt::store(session(), spatial.Wire());
+  EXPECT_THROW(BRepExt::deformSupports(session(), ref, target, box, 1e-5), BRepExt::Failure);
+}

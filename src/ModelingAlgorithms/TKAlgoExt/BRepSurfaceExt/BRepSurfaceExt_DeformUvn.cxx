@@ -126,12 +126,16 @@ void DeformUVN::checkChart(double umin, double umax, double vmin, double vmax) c
   if (surface->Continuity() < GeomAbs_C2)
     fail(op, unsupported_geometry, "target continuity breaks require separate charts");
 }
-} // namespace BRepExt
-
-namespace BRepExt
-{
 namespace
 {
+bool followsLine(const BRepAdaptor_CompCurve& curve, const gp_Lin& line, double tolerance)
+{
+  const double start = curve.FirstParameter(), end = curve.LastParameter();
+  for (int i = 1; i < 16; ++i)
+    if (line.Distance(curve.Value(start + (end - start) * i / 16)) > tolerance)
+      return false;
+  return true;
+}
 
 //! The strip through the pairs of points `placed` gives at `n` + 1 even shares: across, the
 //! line between the two; along, the cubic through each side's points.
@@ -160,9 +164,7 @@ Handle(Geom_BSplineSurface) stripThrough(const Placed& placed, int n)
   vKnots(1) = 0;
   vKnots(2) = 1;
   vMults(1) = vMults(2) = 2;
-  Handle(Geom_BSplineSurface) surface =
-    new Geom_BSplineSurface(poles, law.knots, vKnots, law.mults, vMults, 3, 1);
-  return surface;
+  return new Geom_BSplineSurface(poles, law.knots, vKnots, law.mults, vMults, 3, 1);
 }
 
 } // namespace
@@ -189,21 +191,18 @@ EvolutionData deformSupports(OcctKernel& kernel,
       fail(op, invalid_input, "reference and target have to be curves");
     return BRepBuilderAPI_MakeWire(TopoDS::Edge(shape)).Wire();
   };
-  BRepAdaptor_CompCurve reference(wireOf(referenceId), true), target(wireOf(targetId), true);
+  BRepAdaptor_CompCurve reference(wireOf(referenceId), true);
+  const auto            targetWire = wireOf(targetId);
+  BRepAdaptor_CompCurve target(targetWire, true);
   const double          referenceLength = GCPnts_AbscissaPoint::Length(reference);
   const double          targetLength    = GCPnts_AbscissaPoint::Length(target, tolerance / 1000);
   const gp_Pnt          start           = reference.Value(reference.FirstParameter()),
                end                      = reference.Value(reference.LastParameter());
   if (referenceLength <= tolerance || targetLength <= tolerance || start.Distance(end) <= tolerance)
     fail(op, invalid_input, "the reference and target have to be open curves with length");
-  for (int i = 1; i < 16; ++i)
-  {
-    const double u = reference.FirstParameter()
-                     + (reference.LastParameter() - reference.FirstParameter()) * i / 16;
-    if (gp_Lin(start, gp_Vec(start, end)).Distance(reference.Value(u)) > tolerance)
-      fail(op, unsupported_geometry, "the reference curve has to be straight");
-  }
   const gp_Dir running(gp_Vec(start, end));
+  if (!followsLine(reference, gp_Lin(start, running), tolerance))
+    fail(op, unsupported_geometry, "the reference curve has to be straight");
   // The plane: what moves lies in it with the reference. Its side of the reference is the positive
   // one.
   Bnd_Box box;
@@ -217,7 +216,7 @@ EvolutionData deformSupports(OcctKernel& kernel,
   beside -= gp_Vec(running) * beside.Dot(gp_Vec(running));
   // The reference's plane: the plane of what moves, where it is flat and holds the reference's
   // direction; otherwise the target's, or else the one through the middle of what moves.
-  BRepLib_FindSurface targetPlane(wireOf(targetId), tolerance, true);
+  BRepLib_FindSurface targetPlane(targetWire, tolerance, true);
   const auto square = [&](const gp_Vec& n) { return n - gp_Vec(running) * n.Dot(gp_Vec(running)); };
   gp_Vec     normal;
   BRepLib_FindSurface movingPlane(get(kernel, movingId), tolerance, true);
@@ -251,7 +250,9 @@ EvolutionData deformSupports(OcctKernel& kernel,
     BRepBuilderAPI_MakeFace(gp_Pln(frame), 0, referenceLength, -reach, reach).Face();
   // The target's plane, and from it the way across at each place. A straight target lies in the
   // reference's plane turned about it, or takes the normal as it stands.
-  gp_Vec targetNormal = normal;
+  const gp_Pnt targetStart = target.Value(target.FirstParameter());
+  const gp_Vec targetChord(targetStart, target.Value(target.LastParameter()));
+  gp_Vec       targetNormal = normal;
   if (targetPlane.Found())
   {
     targetNormal =
@@ -259,23 +260,9 @@ EvolutionData deformSupports(OcctKernel& kernel,
     if (targetNormal.Dot(normal) < 0)
       targetNormal.Reverse();
   }
-  else
-  {
-    for (int i = 1; i < 16; ++i)
-    {
-      const gp_Pnt p0 = target.Value(target.FirstParameter()),
-                   p1 = target.Value(target.LastParameter());
-      const double u =
-        target.FirstParameter() + (target.LastParameter() - target.FirstParameter()) * i / 16;
-      if (gp_Lin(p0, gp_Vec(p0, p1)).Distance(target.Value(u)) > tolerance)
-        fail(op, unsupported_geometry, "the target curve has to lie in a plane");
-    }
-  }
-  // The target is taken the way the reference runs, whichever way it was drawn.
-  const bool against =
-    gp_Vec(target.Value(target.FirstParameter()), target.Value(target.LastParameter()))
-      .Dot(gp_Vec(running))
-    < 0;
+  else if (!followsLine(target, gp_Lin(targetStart, targetChord), tolerance))
+    fail(op, unsupported_geometry, "the target curve has to lie in a plane");
+  const bool against = targetChord.Dot(gp_Vec(running)) < 0;
   const auto placed = [&](double share) {
     GCPnts_AbscissaPoint place(target,
                                (against ? 1 - share : share) * targetLength,
