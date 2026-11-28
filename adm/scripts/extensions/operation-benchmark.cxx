@@ -26,6 +26,9 @@
 
 #include <BRepToolsExt_Checks.hxx>
 #include <BRepToolsExt_Operations.hxx>
+#if __has_include(<BRepSkinExt_SweepTranslation.hxx>)
+#include <BRepSkinExt_SweepTranslation.hxx>
+#endif
 #include <BRepAlgoExt_Properties.hxx>
 #include <BRepBlendExt_Request.hxx>
 #include <BRepBndLib.hxx>
@@ -992,18 +995,65 @@ void volumeBenchmarks()
       M_PI * (4 * r + distance) * std::pow(2 * r - distance, 2) / 12);
 }
 
+#if __has_include(<BRepSkinExt_SweepTranslation.hxx>)
+// The same driver can still time existing groups against builds predating solid translation.
+void translationBenchmarks()
+{
+  const auto run =
+    [](const char* name, const TopoDS_Solid& source, const gp_Vec& by, double expected) {
+      if (std::string(name).find(inputFilter) == std::string::npos)
+        return;
+      double     error   = 0.;
+      const auto timings = measure([&] {
+        const auto made = BRepExt::sweepTranslation(source, by);
+        error           = std::abs(volume(made) - expected);
+        return valid(made) && error <= 1.e-6 * expected;
+      });
+      char       quality[96];
+      std::snprintf(quality, sizeof quality, "absolute volume error %.3g", error);
+      row("sweep", name, "extension", timings, quality);
+    };
+  const gp_Vec by(.9, -2.2, 3.1);
+  run("box oblique",
+      BRepPrimAPI_MakeBox(3., 5., 7.).Solid(),
+      by,
+      105. + 35. * std::abs(by.X()) + 21. * std::abs(by.Y()) + 15. * std::abs(by.Z()));
+  const double r = 2., h = 7.;
+  const auto   cylinder      = BRepPrimAPI_MakeCylinder(r, h).Solid();
+  const auto   cylinderSweep = [&](const char* name, const gp_Vec& motion) {
+    const double transverse = std::hypot(motion.X(), motion.Y());
+    run(name,
+        cylinder,
+        motion,
+        M_PI * r * r * (h + std::abs(motion.Z())) + 2. * r * h * transverse);
+  };
+  cylinderSweep("cylinder axial", gp_Vec(0, 0, -3));
+  cylinderSweep("cylinder transverse", gp_Vec(3.2, 0, 0));
+  cylinderSweep("cylinder oblique", by);
+  const double radius = 2.5;
+  const gp_Vec travel(-2., 3.5, 4.);
+  run("sphere oblique",
+      BRepPrimAPI_MakeSphere(radius).Solid(),
+      travel,
+      M_PI * radius * radius * (4. * radius / 3. + travel.Magnitude()));
+}
+#endif
 } // namespace
 
 int main(int argc, char** argv)
 {
   // With an argument, only that group is run (for debugging one group: fillet, patch, rounds,
-  // junction, hollow, offset, skin or volume).
+  // junction, hollow, offset, skin, volume or translation).
   const std::string only = argc > 1 ? argv[1] : "";
   inputFilter            = argc > 2 ? argv[2] : "";
   const auto want        = [&](const char* group) { return only.empty() || only == group; };
   std::printf("operation | input | who | ok/runs | CPU median [min, max] ms | quality\n");
   if (want("volume"))
     volumeBenchmarks();
+#if __has_include(<BRepSkinExt_SweepTranslation.hxx>)
+  if (want("translation"))
+    translationBenchmarks();
+#endif
   if (want("fillet"))
     for (double r : {0.2, 0.5})
       fillet(r);

@@ -120,6 +120,26 @@ and measured ten calls per shape. The comparison uses the same driver for the tw
 | Sphere | 0.155 | 0.129 |
 | Intersection of two spheres | 1.824 | 0.715 |
 
+## Native solid translation
+
+`adm/scripts/extensions/operation-benchmark.sh build/native translation` sweeps a prebuilt solid
+by a fixed vector. Each result must pass `BRepCheck_Analyzer` and agree with an independent
+closed-form volume to a relative tolerance of 1e-6. For these convex inputs, the volume gain
+equals the area projected perpendicular to the motion times the distance travelled.
+
+The table gives process CPU milliseconds for revision `6aecb960c1` on one Intel Core i7-8700
+logical CPU, GCC 16.2.1, Release, TBB off. Each of three processes discarded one warm-up and
+timed ten calls per input. The table reports the middle of the three per-process upper medians.
+All 150 measured calls passed. Shape construction and the independent checks are outside the timer.
+
+| Solid and displacement | CPU ms |
+| --- | ---: |
+| Box, oblique | 10.241 |
+| Cylinder, axial | 1.944 |
+| Cylinder, transverse | 16.706 |
+| Cylinder, oblique | 210.600 |
+| Sphere, oblique | 12.046 |
+
 ## Corrections: aggregate fixtures
 
 Use Linux, CMake, Ninja, a C++17 compiler and static Release libraries.
