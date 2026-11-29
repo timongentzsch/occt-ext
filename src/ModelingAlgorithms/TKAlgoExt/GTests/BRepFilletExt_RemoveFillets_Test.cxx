@@ -268,11 +268,7 @@ TEST(BRepFilletExt, RemoveFilletsRefusesToFilterAnElbowWithoutARollingSection)
     // Its sections between the cylinders are major circles of every radius across the rod.
     expectRefusal(body, FilletConvexity::Convex, 0., BRepExt::unsupported_geometry);
     expectRefusal(body, FilletConvexity::Any, 2 * rod.minor, BRepExt::unsupported_geometry);
-    // Unfiltered, the cylinders extend to a mitre: each axis gains major * tan(turn / 2).
-    const auto made = BRepExt::removeFillets(session(), body, {}, BRepExt::failureHashBound);
-    EXPECT_NEAR(volume(BRepExt::get(session(), made.resultId)),
-                M_PI * rod.minor * rod.minor
-                  * (rod.before + rod.after + 2 * rod.major * std::tan(rod.turn / 2)),
-                1e-6);
+    // Unfiltered, the bend is kept as well: it is the rod's own shape, not a fillet.
+    expectRefusal(body, FilletConvexity::Any, 0., BRepExt::nothing_removed);
   }
 }
