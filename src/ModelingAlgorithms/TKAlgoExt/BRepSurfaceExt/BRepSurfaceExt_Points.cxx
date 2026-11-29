@@ -4,6 +4,7 @@
 #include <BRepToolsExt_Checks.hxx>
 #include <BRepSurfaceExt_Tools.hxx>
 #include <BSplCLib.hxx>
+#include <Precision.hxx>
 #include <algorithm>
 #include <cmath>
 #include <numeric>
@@ -32,8 +33,11 @@ std::vector<double> surfacePoles(OcctKernel& k, uint32_t id)
       gp_Pnt p;
       gp_Vec du, dv;
       surface->D1(u, v, p, du, dv);
-      auto normal = du.Crossed(dv);
-      if (normal.SquareMagnitude() > 1e-24)
+      const double lu = std::hypot(du.X(), du.Y(), du.Z()), lv = std::hypot(dv.X(), dv.Y(), dv.Z());
+      gp_Vec       normal;
+      if (lu > 0. && lv > 0.)
+        normal = (du / lu).Crossed(dv / lv);
+      if (normal.Magnitude() > Precision::Angular())
         normal.Normalize();
       else
         normal = gp_Vec(0, 0, 0);

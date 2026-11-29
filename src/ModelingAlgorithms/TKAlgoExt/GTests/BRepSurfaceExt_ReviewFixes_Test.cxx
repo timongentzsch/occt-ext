@@ -8,6 +8,7 @@
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepCheck_Analyzer.hxx>
+#include <BRep_Tool.hxx>
 #include <BRepLib.hxx>
 #include <GCE2d_MakeSegment.hxx>
 #include <Geom2d_BSplineCurve.hxx>
@@ -156,6 +157,28 @@ TEST(BRepSurfaceExt, ReviewIsoparamSubdivideRefusesCollapsedCuts)
   catch (const Failure& failure)
   {
     EXPECT_EQ(failure.reason, invalid_input);
+  }
+}
+
+TEST(BRepSurfaceExt, ReviewNormalSlideIgnoresKnotScale)
+{
+  const double ranges[][2] = {{1., 1.}, {1.e7, 1.e7}, {2.e10, 5.e5}};
+  for (const auto& range : ranges)
+  {
+    SCOPED_TRACE(::testing::Message() << "U and V spans " << range[0] << ", " << range[1]);
+    const auto       source = rectangle(1., 1., range[0], range[1]);
+    const auto       id     = store(session(), BRepBuilderAPI_MakeFace(source, 1.e-7).Face());
+    SurfacePoleSlide slide;
+    slide.direction    = PoleDirection::Normal;
+    slide.distance     = .125;
+    const auto result  = slideSurfacePoles(session(), id, {0, 1}, slide, 1.e-7);
+    const auto surface = occ::down_cast<Geom_BSplineSurface>(
+      BRep_Tool::Surface(TopoDS::Face(get(session(), result.resultId))));
+    ASSERT_FALSE(surface.IsNull());
+    for (int i = 0; i < 2; ++i)
+      for (int j = 0; j < 2; ++j)
+        EXPECT_LT(surface->Pole(i + 1, j + 1).Distance(gp_Pnt(i, j, i == 0 && j == 1 ? .125 : 0.)),
+                  1.e-12);
   }
 }
 } // namespace

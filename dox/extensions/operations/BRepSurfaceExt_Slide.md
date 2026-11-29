@@ -17,7 +17,8 @@ For a positive distance the U+ ray points from the pole to its next U neighbour,
 U− to its previous neighbour. The V rays use the same construction down a column.
 At an end there is one hull segment, whose direction continues past that end.
 A negative distance reverses the chosen ray. Normal uses the unit cross product
-of the surface derivatives at the pole's Greville parameters, as in `surfacePoles`.
+of the two unit tangent directions at the pole's Greville parameters, as in
+`surfacePoles`. Rescaling either knot interval preserves that direction.
 It follows the U,V parameterization. All directions are read before moving any pole.
 The length of the displacement is the absolute distance times the pole's weight.
 These definitions use directed polygon edges and the differential surface normal.
