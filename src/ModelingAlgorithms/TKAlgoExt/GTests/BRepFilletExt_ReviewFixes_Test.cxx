@@ -10,6 +10,10 @@
 #include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 
+#include <BRepAlgoAPI_Fuse.hxx>
+#include <BRepPrimAPI_MakeCylinder.hxx>
+#include <BRepPrimAPI_MakeTorus.hxx>
+
 namespace
 {
 using namespace BRepExt;
@@ -37,6 +41,27 @@ TEST(BRepFilletExt, IsolatedChamferCannotCutAcrossAGap)
   catch (const Failure& failure)
   {
     EXPECT_EQ(failure.reason, no_solution);
+  }
+}
+
+TEST(BRepFilletExt, DefaultFilletRemovalKeepsABentRod)
+{
+  const double major = 5., minor = 1.;
+  const auto bend = BRepPrimAPI_MakeTorus(gp_Ax2(gp::Origin(), gp::DZ(), gp::DX()),
+                                          major, minor, M_PI / 2).Shape();
+  const auto inlet = BRepPrimAPI_MakeCylinder(gp_Ax2({major, 0, 0}, -gp::DY()), minor, 3.).Shape();
+  const auto outlet = BRepPrimAPI_MakeCylinder(gp_Ax2({0, major, 0}, -gp::DX()), minor, 8.).Shape();
+  const auto rod = BRepAlgoAPI_Fuse(BRepAlgoAPI_Fuse(inlet, bend).Shape(), outlet).Shape();
+  const auto body = store(session(), rod);
+  try
+  {
+    const auto result = removeFillets(session(), body, {}, failureHashBound);
+    FAIL() << "nominal bend volume changed from " << volume(rod)
+           << " to " << volume(get(session(), result.resultId));
+  }
+  catch (const Failure& failure)
+  {
+    EXPECT_EQ(failure.reason, nothing_removed);
   }
 }
 } // namespace

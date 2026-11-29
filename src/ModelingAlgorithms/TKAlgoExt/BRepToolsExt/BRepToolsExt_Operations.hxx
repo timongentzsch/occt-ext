@@ -631,7 +631,8 @@ enum class FilletConvexity { Any = 0, Convex = 1, Concave = 2 };
 
 //! Remove the recognised fillet strips and corners of a solid or sheet in one operation.
 //! A positive maximum radius is inclusive, zero disables it. Filtering requires analytic
-//! circular sections. Fails with nothing_removed when no face qualifies.
+//! circular sections. The default selection keeps toroidal bends without a minor-circle
+//! rolling section. Fails with nothing_removed when no face qualifies.
 Standard_EXPORT EvolutionData removeFillets(OcctKernel&             kernel,
                                            uint32_t                shape,
                                            const std::vector<int>& hashes,

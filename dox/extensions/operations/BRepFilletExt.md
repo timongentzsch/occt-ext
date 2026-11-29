@@ -33,11 +33,10 @@ and the fork raises `nothing_removed`.
 
 The fork defaults to Any with the ceiling off. A zero ceiling represents off. A positive
 ceiling compares the section radius in model units and includes equality within the model
-length tolerance of 1e-7, so that a radius still meets its own value after a change of
-units. Negative or nonfinite ceilings and unknown convexities raise `invalid_input`. The
+length tolerance of 1e-7 model units. Negative or nonfinite ceilings and unknown convexities raise `invalid_input`. The
 query uses `blendTopology`: a strip meets two supports tangentially across its section,
-and a corner can close the gap between three or more strips. Without filters, both
-qualify. With filters, a cylinder or sphere has its geometric radius and a torus its minor
+and a corner can close the gap between three or more strips. The default selection
+keeps a toroidal bend without a recognised minor-circle rolling section. With filters, a cylinder or sphere has its geometric radius and a torus its minor
 radius. A torus counts where tangent supports meet it on circles about its axis: the
 rolling ball's section is then the minor circle, whatever the major radius. The elbow of a
 bent rod meets its cylinders on minor circles instead. Its sections between them are major

@@ -27,10 +27,10 @@ bool qualifies(const TopoDS_Face& face,
                FilletConvexity    convexity,
                double             ceiling)
 {
-  if (convexity == FilletConvexity::Any && ceiling == 0.)
-    return true;
-
   const BRepAdaptor_Surface surface(face);
+  if (convexity == FilletConvexity::Any && ceiling == 0.)
+    return surface.GetType() != GeomAbs_Torus || blend.hasMinorSection;
+
   double                    radius;
   bool                      outward; // the parametric normal points away from the section's centre
   switch (surface.GetType())
@@ -62,7 +62,7 @@ bool qualifies(const TopoDS_Face& face,
            "the blend has no recognised circular section for the filter");
   }
   const bool convex = outward != (face.Orientation() == TopAbs_REVERSED);
-  // A radius that went through a change of units still meets its own value as the ceiling.
+  // The ceiling includes the model's absolute length tolerance.
   return (ceiling == 0. || radius <= ceiling + tolerance::length)
          && (convexity == FilletConvexity::Any || convex == (convexity == FilletConvexity::Convex));
 }
