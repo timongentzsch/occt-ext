@@ -51,8 +51,9 @@ Sheets that do not sew into one manifold sheet, free edges that do not close, a 
 Patch refuses, fills that overlap the sheet and a result that encloses no volume
 report `no_solution` or the fill's own refusal. A solid that fails the final check
 reports `invalid_result`. Nothing is stored unless the whole operation succeeds. The
-history relates each selected face and edge to what the solid holds of it and each
-rim edge to the fill it generated.
+history relates each selected face, edge and vertex to its successors in the solid.
+It records the edges and vertices consumed with a window as removed and each capped
+rim edge as a source of the fill it generated.
 
 ## Faces: Single, Minimal, Quality
 

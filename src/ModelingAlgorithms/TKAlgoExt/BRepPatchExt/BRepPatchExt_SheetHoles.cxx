@@ -66,7 +66,9 @@ try
   if (!join.NbFreeEdges())
     fail(op, invalid_input, "the selected sheets have no hole");
   occ::handle<BRepTools_History> history = new BRepTools_History;
-  sewingHistory(join, sources, sheet, {TopAbs_FACE, TopAbs_EDGE, TopAbs_VERTEX}, *history);
+  const auto types = {TopAbs_FACE, TopAbs_EDGE, TopAbs_VERTEX};
+  for (const auto& removed : sewingHistory(join, sources, sheet, types, *history))
+    history->Remove(removed);
 
   // A free inner trim bounds material missing from its own face: without it the face is whole.
   Adjacency owners;
@@ -81,7 +83,15 @@ try
         reshape.Remove(w.Value());
   }
   const TopoDS_Shape whole = reshape.Apply(sheet);
-  history->Merge(reshape.History());
+  auto trimmed = reshape.History();
+  // ReShape stops at a removed wire. Its edges and vertices survive only if used elsewhere.
+  ShapeSet remaining;
+  TopExp::MapShapes(whole, remaining);
+  for (auto type : {TopAbs_EDGE, TopAbs_VERTEX})
+    for (TopExp_Explorer it(sheet, type); it.More(); it.Next())
+      if (!remaining.Contains(it.Current()))
+        trimmed->Remove(it.Current());
+  history->Merge(trimmed);
 
   ShapeAnalysis_FreeBounds free(whole, false, true);
   if (TopExp_Explorer(free.GetOpenWires(), TopAbs_EDGE).More())
@@ -109,7 +119,8 @@ try
   if (!BRepAlgoAPI_Check(solid, false, true).IsValid())
     fail(op, invalid_result, "filling the holes produced an invalid or self-intersecting solid");
   occ::handle<BRepTools_History> sewing = new BRepTools_History;
-  sewingHistory(close, added, solid, {TopAbs_FACE, TopAbs_EDGE, TopAbs_VERTEX}, *sewing);
+  for (const auto& removed : sewingHistory(close, added, solid, types, *sewing))
+    sewing->Remove(removed);
   history->Merge(caps);
   history->Merge(sewing);
   auto out    = stored(kernel, solid);
