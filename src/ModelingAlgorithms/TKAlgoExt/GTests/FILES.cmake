@@ -29,6 +29,7 @@ set(OCCT_TKAlgoExt_GTests_FILES
   BRepPatchExt_Test.cxx
   BRepSkinExt_GuideExtent_Test.cxx
   BRepSkinExt_Pipe_Test.cxx
+  BRepSkinExt_ReviewFixes_Test.cxx
   BRepSkinExt_SweepSimplify_Test.cxx
   BRepSkinExt_BridgeVertices_Test.cxx
   BRepSkinExt_ClosedSections_Test.cxx

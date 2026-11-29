@@ -12,8 +12,15 @@
 #include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
+#include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepCheck_Analyzer.hxx>
+#include <BRepExtrema_DistShapeShape.hxx>
+#include <BRepGProp.hxx>
+#include <BRepLib_FindSurface.hxx>
+#include <GProp_GProps.hxx>
+#include <Geom_Plane.hxx>
 #include <BRepTools.hxx>
+#include <BRepTools_WireExplorer.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <TopExp_Explorer.hxx>
@@ -48,8 +55,6 @@ TopoDS_Wire asWire(const TopoDS_Shape& shape)
 
 gp_Ax2 startFrame(const TopoDS_Wire& path, Vec3 reference)
 {
-  if (!TopExp_Explorer(path, TopAbs_EDGE).More() || !BRepCheck_Analyzer(path).IsValid())
-    fail("pipe", invalid_input, "path must be a nonempty valid wire");
   BRepAdaptor_CompCurve curve(path, true);
   gp_Pnt                origin;
   gp_Vec                tangent;
@@ -63,6 +68,34 @@ gp_Ax2 startFrame(const TopoDS_Wire& path, Vec3 reference)
   if (x.Magnitude() <= gp::Resolution() || gp_Dir(x).IsParallel(normal, Precision::Angular()))
     fail("pipe", invalid_input, "reference direction must project into the start plane");
   return gp_Ax2(origin, normal, gp_Dir(x));
+}
+
+// The framed builder ranks candidate stations by distance to the wire's linear centroid.
+// A unique minimum at the start wins both its nearest-point and its plane-crossing search.
+void checkStartStation(const TopoDS_Wire& wire,
+                       const TopoDS_Wire& path,
+                       const gp_Pnt&      start,
+                       double             tol)
+{
+  GProp_GProps props;
+  BRepGProp::LinearProperties(wire, props);
+  const auto                 centre = BRepBuilderAPI_MakeVertex(props.CentreOfMass()).Vertex();
+  BRepExtrema_DistShapeShape nearest(centre, path);
+  const auto                 first = BRepTools_WireExplorer(path).CurrentVertex();
+  if (!nearest.IsDone() || nearest.NbSolution() != 1 || !nearest.SupportOnShape2(1).IsSame(first))
+    fail("pipe",
+         unsupported_geometry,
+         "the twisted custom boundary needs a unique nearest station at the path start");
+
+  // An open wire can carry a supporting plane different from the authored section plane.
+  BRepLib_FindSurface flat(BRepBuilderAPI_Copy(wire).Shape(), -1, true);
+  if (flat.Found()
+      && occ::down_cast<Geom_Plane>(flat.Surface())
+             ->Pln()
+             .Transformed(flat.Location().Transformation())
+             .Distance(start)
+           > tol)
+    fail("pipe", unsupported_geometry, "the twisted custom boundary plane misses the path start");
 }
 
 TopoDS_Shape difference(const TopoDS_Shape& outside, const TopoDS_Shape& inside)
@@ -164,7 +197,13 @@ EvolutionData pipe(OcctKernel&                  kernel,
     NCollection_List<TopoDS_Shape> results;
     for (const uint32_t id : paths)
     {
-      TopoDS_Wire spine = asWire(get(kernel, id));
+      TopoDS_Wire spine     = asWire(get(kernel, id));
+      int         traversed = 0;
+      bool        usable    = false;
+      for (BRepTools_WireExplorer it(spine); it.More(); it.Next(), ++traversed)
+        usable |= !BRep_Tool::Degenerated(it.Current());
+      if (!usable || traversed != spine.NbChildren() || !BRepCheck_Analyzer(spine).IsValid())
+        fail("pipe", invalid_input, "path must be one valid wire with a nondegenerate edge");
       if (o.start != 0 || o.end != 1)
       {
         const LocalShape full{kernel, store(kernel, spine)};
@@ -189,6 +228,8 @@ EvolutionData pipe(OcctKernel&                  kernel,
       settings.scale  = o.scale;
       settings.corner = o.corner;
       auto swept      = [&](const TopoDS_Wire& wire, bool solid) {
+        if (o.customProfile && o.twist != 0)
+          checkStartStation(wire, spine, frame.Location(), tol);
         const LocalShape profile{kernel, store(kernel, wire)};
         settings.solid = solid;
         return LocalShape{kernel, sweep(kernel, profile.id, path.id, settings, tol).resultId}

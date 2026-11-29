@@ -105,8 +105,9 @@ Project each pick onto the finite edges within the positive finite model
 tolerance. Retain intervening edges whole and trim the end edges at their
 native curve parameters. This preserves circular, spline and composite
 profile geometry. A pick off the wire, coincident bounds, reversed bounds on
-an open wire, picks on different edges at distinct stations, and open contours for
-a solid raise `invalid_input`. A disconnected result raises `no_solution`.
+an open wire, a wire that cannot be traversed in full, and open contours for
+a solid raise `invalid_input`. Picks on different edges retain the intervening
+span. A disconnected trim result raises `no_solution`.
 The operation never substitutes a loft apex for a limit point.
 
 ## Loop through ordered sections
@@ -157,8 +158,9 @@ shows profile tails appearing when **Trim profiles** is switched off.
   the existing open guided-skin construction keeps that family whole and
   ends at the outer curves of the other family, leaving out what those have
   beyond, as the Gordon network does.
-  Exchanging the roles of the two families exchanges the parameter axes.
-  Reversing the resulting face restores the original orientation convention.
+  The first profile direction and the order of profiles set the material side.
+  When guides supply the full-length sections, the order of the outer
+  crossings on both families determines the face orientation.
 * Turning a flag off retains the entire corresponding family. With both
   off, a complete rectangular grid, or a grid with just one family extending
   beyond it, is determined by the same constructions. If both families extend
@@ -217,11 +219,13 @@ The Loft manual gives the setting as a choice between trimmed planar sections
 and uniform geometry, on by default in the application.
 [Loft manual](https://doc.plasticity.xyz/solid/loft)
 
-With it on, every face whose surface lies in a plane within the modelling
-tolerance takes that plane as its surface. The plane faces the way the
+With Simplify on, a B-spline or Bézier face takes a fitted plane when the poles of its
+trimmed parameter range fit within both the modelling and face tolerances.
+Their convex hull bounds the whole surface. The plane faces the way the
 surface did and the face keeps its edges, so it covers the same region.
 Faces that then share a plane merge into one, and edges that share a line
-merge, by stock `ShapeUpgrade_UnifySameDomain`. Curved faces stay as built.
+merge, by stock `ShapeUpgrade_UnifySameDomain`. Edges and vertices on curved
+faces are protected during the merge.
 The manual names the planar result; merging neighbours in one plane is the
 fork's reading of it and needs an export of a loft between two coplanar
 polylines with the setting on and off. An invalid result raises

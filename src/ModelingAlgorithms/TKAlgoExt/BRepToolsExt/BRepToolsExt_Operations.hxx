@@ -1105,7 +1105,7 @@ struct LoftOptions
   bool solid    = false;
   bool ruled    = false;
   bool loop     = false; //!< C2 loop sheet through three or more distinct sections
-  bool simplify = false; //!< flat faces become trimmed planes; same-plane neighbours merge
+  bool simplify = false; //!< coplanar spline control hulls allow plane replacement and merging
 };
 
 //! Crop each ordered section to its picked points, then loft the retained edges.
@@ -1156,7 +1156,8 @@ Standard_EXPORT EvolutionData skinGordon(OcctKernel&                  kernel,
                                          double                       tolerance);
 
 //! A sheet through ordered open profiles and guides. Trim each flagged family at
-//! the outer crossings. A family whose flag is off is kept at its full length.
+//! the outer crossings. Kept guide tails preserve the side set by the first profile and
+//! profile order. Refuses a grid when both retained families overhang.
 Standard_EXPORT EvolutionData skinTrimmed(OcctKernel&                  kernel,
                                           const std::vector<uint32_t>& profiles,
                                           const std::vector<uint32_t>& guides,
@@ -1272,8 +1273,11 @@ struct PipeOptions
   SweepCorner corner = SweepCorner::Right;
 };
 
-//! One pipe per oriented path, separate in a compound for multiple results. The start and end
-//! are arc-length fractions. Open custom sections make sheets. Holes in planar faces are kept.
+//! Sweep each oriented path between its start and end arc-length fractions. Each path needs
+//! a nondegenerate edge. Multiple material regions are separate compound children in path order.
+//! Open custom sections make sheets. End scale and twist require an open path when nondefault.
+//! For a twisted custom section each boundary's linear centroid must have its unique closest
+//! path point at the trimmed start, and any boundary plane used for placement must contain it.
 Standard_EXPORT EvolutionData pipe(OcctKernel&                  kernel,
                                    const std::vector<uint32_t>& paths,
                                    const PipeOptions&           options,
@@ -1291,7 +1295,8 @@ struct SweepOptions
 };
 
 //! A `profile` wire swept along a `path` wire: by sweepFramed with a twist or guides, else by
-//! sweepSection. See dox/extensions/operations/BRepSkinExt_Sweep.md.
+//! sweepSection. A framed solid request fails if capping or the self-interference check fails.
+//! See dox/extensions/operations/BRepSkinExt_Sweep.md.
 Standard_EXPORT EvolutionData sweep(OcctKernel&         kernel,
                                     uint32_t            profile,
                                     uint32_t            path,

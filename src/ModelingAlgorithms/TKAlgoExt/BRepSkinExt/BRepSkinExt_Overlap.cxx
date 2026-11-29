@@ -5,6 +5,9 @@
 #include <BRepToolsExt_Operations.hxx>
 #include <GeomAlgoExt_Failure.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
+#include <BRepAdaptor_CompCurve.hxx>
+#include <BRepBuilderAPI_MakeWire.hxx>
+#include <ShapeAnalysis_Curve.hxx>
 #include <BRep_Tool.hxx>
 #include <TopExp.hxx>
 #include <TopoDS.hxx>
@@ -64,7 +67,36 @@ EvolutionData skinTrimmed(OcctKernel&                  kernel,
   if (guideBounded)
     return stored(kernel, guidedFace(kernel, profiles, guides, tolerance, trimGuides));
   if (profileBounded)
-    return stored(kernel, guidedFace(kernel, guides, profiles, tolerance, trimProfiles).Reversed());
+  {
+    auto face = guidedFace(kernel, guides, profiles, tolerance, trimProfiles);
+    // The transposed U follows the first guide and V follows the order of guides.
+    // Compare both senses with the original profile direction and profile order.
+    const auto advances = [&](uint32_t id, const std::vector<uint32_t>& bounds) {
+      const auto&                 shape = get(kernel, id);
+      const auto                  wire  = shape.ShapeType() == TopAbs_WIRE
+                                            ? TopoDS::Wire(shape)
+                                            : BRepBuilderAPI_MakeWire(TopoDS::Edge(shape)).Wire();
+      const BRepAdaptor_CompCurve curve(wire);
+      const auto                  station = [&](uint32_t other) {
+        BRepExtrema_DistShapeShape gap(shape, get(kernel, other));
+        gp_Pnt                     foot;
+        double                     parameter;
+        if (!gap.IsDone() || gap.NbSolution() != 1 || gap.Value() > tolerance
+            || ShapeAnalysis_Curve()
+                   .Project(curve, gap.PointOnShape1(1), tolerance, foot, parameter)
+                 > tolerance)
+          fail(op, no_solution, "cannot orient the retained grid at its outer crossings");
+        return parameter;
+      };
+      const double first = station(bounds.front()), last = station(bounds.back());
+      if (first == last)
+        fail(op, no_solution, "the outer crossings coincide");
+      return first < last;
+    };
+    if (advances(guides.front(), profiles) == advances(profiles.front(), guides))
+      face.Reverse();
+    return stored(kernel, face);
+  }
   fail(op, unsupported_geometry, "the retained curves extend beyond the bounded grid");
 }
 } // namespace BRepExt

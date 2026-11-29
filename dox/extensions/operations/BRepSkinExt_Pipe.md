@@ -4,7 +4,7 @@
 
 `BRepExt::pipe(kernel, paths, options, tolerance)` sweeps a section along each
 oriented edge or wire. One resulting body is returned directly. Several are
-returned as separate children of a compound, in path order. The operation
+returned as separate children of a compound, one per material region in path order. The operation
 publishes its result after constructing every path. This implements the Pipe
 command's multiple-curve selection and its circular, polygon and custom section
 choices. [Pipe manual](https://doc.plasticity.xyz/solid/pipe)
@@ -13,7 +13,8 @@ choices. [Pipe manual](https://doc.plasticity.xyz/solid/pipe)
 
 Lengths and the required positive tolerance use model units. Start and end
 default to 0 and 1. They are increasing fractions in [0,1] of each path's arc
-length, measured in its oriented direction. The section lies in the plane
+length, measured in its oriented direction. Each path must be fully traversable
+and contain a nondegenerate edge before trimming. The section lies in the plane
 normal to the tangent at the trimmed start. The 20 mm straight-path export
 `pipe-part.obj` spans 5 to 15 mm at settings 0.25 and 0.75. Arc length gives
 the same fraction independently of each edge's curve parameterization.
@@ -36,7 +37,12 @@ to each path's start frame. Angle also applies to custom sections.
 An open curve makes a sheet. A closed wire makes a filled region, and a
 face carries its holes. These placement and closure rules define the kernel
 API for the custom profiles listed in the manual. The placement of arbitrary
-custom profiles in Plasticity awaits a measured export.
+custom profiles in Plasticity awaits a measured export. For a twisted custom
+section the framed sweep ranks possible stations by distance to each boundary
+wire's linear centroid. Its unique closest point on the path must be the
+trimmed start. When the builder finds a support plane for the wire, that
+plane must also contain the start within tolerance. Otherwise Pipe raises
+`unsupported_geometry`. Each boundary of a wall or hole has its own check.
 
 ## Wall and transport
 
@@ -59,7 +65,9 @@ The existing framed sweep distributes it by arc length about the forward
 tangent, with positive angles following the right-hand rule. The operation
 uses the existing section sweep for zero twist and its corner transitions
 (mitre by default). A nonzero twist uses a smooth open path and the framed
-sweep's four-turn limit. A full closed path needs matching end sections.
+sweep's four-turn limit. Twisted solids undergo a global self-interference
+check, including between turns. A full closed path requires unit scale and
+zero twist.
 The manual and measured meshes leave combinations of twist, thickness and
 end scale on curved paths open for comparison.
 

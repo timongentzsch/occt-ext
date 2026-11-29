@@ -12,7 +12,8 @@ guides, corner treatment and Simplify. [Sweep manual](https://doc.plasticity.xyz
 With the default options the operation makes a sheet with Normal alignment,
 mitred corners, zero twist and an end scale of 1. Set `solid` for a closed,
 planar profile. The caller converts the dialog's twist in degrees to radians
-and applies Distance with `trimPath` before sweeping.
+and applies Distance with `trimPath` before sweeping. A framed solid request
+returns one solid. Failed caps and self-interference raise `no_solution`.
 
 A twist or up to three guide wires select `sweepFramed`, which requires a
 smooth open path. The guides determine the section placement and require zero

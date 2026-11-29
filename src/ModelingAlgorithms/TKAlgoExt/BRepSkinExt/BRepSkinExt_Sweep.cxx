@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
 
 #include <BRepToolsExt_Checks.hxx>
+#include <BRepOffsetExt_Parts.hxx>
 #include <BRepToolsExt_Operations.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepTools_ReShape.hxx>
@@ -72,6 +73,9 @@ EvolutionData sweep(OcctKernel&         kernel,
 {
   // Twist and guides need frames of our own; the stock builder has corners and closed paths.
   const bool framed = o.twist != 0 || !o.guides.empty();
+  if (o.corner < SweepCorner::Transformed || o.corner > SweepCorner::Round
+      || o.guideMethod < GuideMethod::Point || o.guideMethod > GuideMethod::Curve)
+    fail("sweep", invalid_input, "invalid corner or guide method");
   if (framed && o.parallel)
     fail("sweep", invalid_input, "twist and guides need normal alignment");
   const EvolutionData made =
@@ -85,13 +89,21 @@ EvolutionData sweep(OcctKernel&         kernel,
                          tolerance,
                          o.solid)
            : sweepSection(kernel, profile, path, o.scale, o.corner, o.parallel, o.solid, tolerance);
-  if (!o.simplify)
+  if (!o.simplify && !(framed && o.solid))
     return made;
   const TopoDS_Shape swept = get(kernel, made.resultId);
   release(kernel, made.resultId);
   try
   {
-    return stored(kernel, withTrimmedPlanes(swept, tolerance));
+    const TopoDS_Shape result = o.simplify ? withTrimmedPlanes(swept, tolerance) : swept;
+    if (framed && o.solid)
+    {
+      if (result.ShapeType() != TopAbs_SOLID)
+        fail("sweep", no_solution, "the framed sweep did not close into one solid");
+      if (intersectsItself(result))
+        fail("sweep", no_solution, "the framed solid intersects itself");
+    }
+    return stored(kernel, result);
   }
   catch (const Standard_Failure& error)
   {

@@ -13,9 +13,12 @@
 #include <BRepTools_WireExplorer.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
-#include <GeomLib_IsPlanarSurface.hxx>
+#include <GProp_PEquation.hxx>
+#include <GeomAdaptor_Surface.hxx>
+#include <GeomConvert.hxx>
 #include <Geom_BSplineSurface.hxx>
 #include <Geom_Plane.hxx>
+#include <gp_Pln.hxx>
 #include <ShapeAnalysis_Curve.hxx>
 #include <ShapeUpgrade_UnifySameDomain.hxx>
 #include <Precision.hxx>
@@ -72,13 +75,13 @@ TopoDS_Wire crop(OcctKernel& kernel, const LoftRange& range, double tolerance)
     wire = TopoDS::Wire(shape);
   else
     fail(op, invalid_input, "a limit profile must be an edge or wire");
+  std::vector<TopoDS_Edge> edges;
+  for (BRepTools_WireExplorer it(wire); it.More(); it.Next())
+    edges.push_back(it.Current());
+  if (edges.empty() || edges.size() != size_t(wire.NbChildren()))
+    fail(op, invalid_input, "a profile must be one traversable wire");
   if (range.startPoint || range.endPoint)
   {
-    std::vector<TopoDS_Edge> edges;
-    for (BRepTools_WireExplorer it(wire); it.More(); it.Next())
-      edges.push_back(it.Current());
-    if (edges.empty())
-      fail(op, invalid_input, "a limit profile is empty");
     const bool closed = BRep_Tool::IsClosed(wire);
     const auto at     = [&](uint32_t id, double fallback) {
       if (!id)
@@ -138,36 +141,43 @@ TopoDS_Shape simplified(const TopoDS_Shape& shape, double tolerance)
     const auto      face = TopoDS::Face(it.Current());
     TopLoc_Location place;
     const auto      surface = BRep_Tool::Surface(face, place);
-    if (surface->IsKind(STANDARD_TYPE(Geom_Plane)))
+    const auto      type    = GeomAdaptor_Surface(surface).GetType();
+    if (type != GeomAbs_BSplineSurface && type != GeomAbs_BezierSurface)
       continue;
     double u0, u1, v0, v1;
     BRepTools::UVBounds(face, u0, u1, v0, v1);
-    // Neighbouring faces can share one spline surface: judge the part under this face.
-    occ::handle<Geom_Surface> part = surface;
-    if (surface->IsKind(STANDARD_TYPE(Geom_BSplineSurface)))
-    {
-      const auto piece = occ::down_cast<Geom_BSplineSurface>(surface->Copy());
-      piece->Segment(u0, u1, v0, v1);
-      part = piece;
-    }
-    const GeomLib_IsPlanarSurface flat(part, tolerance);
+    // The segmented control hull bounds the whole face, including between sample points.
+    const auto piece = GeomConvert::SurfaceToBSplineSurface(surface);
+    piece->Segment(u0, u1, v0, v1);
+    const auto&                      poles = piece->Poles();
+    const NCollection_Array1<gp_Pnt> points(poles(1, 1), 1, poles.Length());
+    const GProp_PEquation            flat(points, std::min(tolerance, BRep_Tool::Tolerance(face)));
     if (!flat.IsPlanar())
       continue;
     gp_Pnt p;
     gp_Vec du, dv;
     surface->D1((u0 + u1) / 2, (v0 + v1) / 2, p, du, dv);
-    gp_Dir       normal = flat.Plan().Axis().Direction();
+    gp_Dir       normal = flat.Plane().Axis().Direction();
     const double facing = du.Crossed(dv).Dot(normal);
     if (facing == 0.)
       continue;
     if (facing < 0.)
       normal.Reverse();
     BRep_Builder().UpdateFace(face,
-                              new Geom_Plane(flat.Plan().Location(), normal),
+                              new Geom_Plane(flat.Plane().Location(), normal),
                               place,
                               BRep_Tool::Tolerance(face));
   }
   ShapeUpgrade_UnifySameDomain merge(shape, true, true, false);
+  merge.SetLinearTolerance(tolerance);
+  for (TopExp_Explorer it(shape, TopAbs_FACE); it.More(); it.Next())
+    if (!BRep_Tool::Surface(TopoDS::Face(it.Current()))->IsKind(STANDARD_TYPE(Geom_Plane)))
+    {
+      for (TopExp_Explorer edge(it.Current(), TopAbs_EDGE); edge.More(); edge.Next())
+        merge.KeepShape(edge.Current());
+      for (TopExp_Explorer vertex(it.Current(), TopAbs_VERTEX); vertex.More(); vertex.Next())
+        merge.KeepShape(vertex.Current());
+    }
   merge.Build();
   if (merge.Shape().IsNull() || !BRepCheck_Analyzer(merge.Shape()).IsValid())
     fail(op, no_solution, "simplifying the loft left an invalid shape");
