@@ -703,7 +703,8 @@ DeformResult deformation::apply(OcctKernel&               kernel,
                                      ? curveCharts(kernel, referenceId, targetId, bodyId, tolerance)
                                      : std::pair{surfacing::faceOf(kernel, op, referenceId),
                                                  surfacing::faceOf(kernel, op, targetId)};
-  const auto targetType          = BRepAdaptor_Surface(target).GetType();
+  const BRepAdaptor_Surface targetSurface(target);
+  const auto                targetType = targetSurface.GetType();
   if (targetType != GeomAbs_Plane && targetType != GeomAbs_Cylinder
       && targetType != GeomAbs_BSplineSurface)
     fail(op,
@@ -711,7 +712,7 @@ DeformResult deformation::apply(OcctKernel&               kernel,
          "V1 targets are planes, open cylinder charts or regular B-splines");
   if (targetType == GeomAbs_BSplineSurface)
   {
-    auto spline                   = occ::down_cast<Geom_BSplineSurface>(BRep_Tool::Surface(target));
+    const auto spline             = targetSurface.BSpline();
     const auto [uBudget, vBudget] = targetBudget(spline, tolerance);
     if (spline->NbUPoles() > uBudget || spline->NbVPoles() > vBudget)
       fail(op, unsupported_geometry, "target has more poles than its bends need at this tolerance");
@@ -741,7 +742,7 @@ DeformResult deformation::apply(OcctKernel&               kernel,
     checkCuboid(map, faces, edges, vertexMap, low, high, tolerance);
   DeformResult result;
   result.minJacobian = checkMap(map, low, high);
-  if (BRepAdaptor_Surface(target).GetType() == GeomAbs_Plane)
+  if (targetType == GeomAbs_Plane)
     return affineDeform(kernel, input, map, faces, edges, solid, tolerance, hashes, bound, result);
   std::vector<occ::handle<Geom_BSplineCurve>>   curves;
   std::vector<occ::handle<Geom_BSplineSurface>> surfaces;
