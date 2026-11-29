@@ -2,12 +2,15 @@
 // SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
 
 #include "BRepExtTest_Support.hxx"
+#include <BRepSurfaceExt_Bridge.hxx>
 #include <BRepSurfaceExt_DeformUvn.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRep_Tool.hxx>
 #include <GeomAlgoExt_Failure.hxx>
 #include <Geom2d_Circle.hxx>
+#include <Geom2dAPI_InterCurveCurve.hxx>
+#include <GeomAPI.hxx>
 #include <Geom_BSplineSurface.hxx>
 #include <Geom_Plane.hxx>
 #include <gp_Circ.hxx>
@@ -101,5 +104,48 @@ TEST(BRepSurfaceExt_ReviewFixes, PlaneNormalIsIndependentOfLengthTolerance)
   const auto line = store(session(), BRepBuilderAPI_MakeEdge(gp_Pnt(), gp_Pnt(1000, 0, 0)).Edge());
   const auto strips = deformSupports(session(), line, line, sheet, 1.);
   EXPECT_EQ(get(session(), strips.resultId).ShapeType(), TopAbs_COMPOUND);
+}
+
+TEST(BRepSurfaceExt_ReviewFixes, SmoothWallBridgeHasNoTransverseLoop)
+{
+  const auto wall = [](double angle) {
+    gp_Ax3 plane(gp_Pnt(), gp_Dir(0, -std::sin(angle), std::cos(angle)), gp::DX());
+    return store(session(), BRepBuilderAPI_MakeFace(gp_Pln(plane), 0, 10, 0, 5).Face());
+  };
+  for (const auto [angle, tension] : {std::pair{M_PI / 2, 10.}, {1.2, 2.5}, {2.4, 3.}})
+  {
+    SCOPED_TRACE(::testing::Message() << "angle " << angle << ", tension " << tension);
+    const BridgeWallPair pair{{wall(0)}, {wall(angle)}};
+    EvolutionData        result;
+    try
+    {
+      result = bridgeWalls(session(),
+                           {pair},
+                           BridgeShape::Smooth,
+                           {std::sqrt(2.), tension, BridgeTrim::None},
+                           1e-6);
+    }
+    catch (const Failure& failure)
+    {
+      EXPECT_STREQ(failure.reason.c_str(), no_solution);
+      EXPECT_NE(angle, 1.2) << "The oblique section at tension 2.5 is regular";
+      continue;
+    }
+    int blends = 0;
+    for (TopExp_Explorer it(get(session(), result.resultId), TopAbs_FACE); it.More(); it.Next())
+    {
+      const auto surface = BRep_Tool::Surface(TopoDS::Face(it.Current()));
+      if (!surface->IsKind(STANDARD_TYPE(Geom_BSplineSurface)))
+        continue;
+      ++blends;
+      const auto                section = surface->UIso(.5);
+      const gp_Pln              plane(section->Value(0), gp::DX());
+      Geom2dAPI_InterCurveCurve intersections(GeomAPI::To2d(section, plane), 1e-8);
+      ASSERT_TRUE(intersections.Intersector().IsDone());
+      EXPECT_EQ(intersections.NbPoints(), 0);
+      EXPECT_EQ(intersections.NbSegments(), 0);
+    }
+    EXPECT_EQ(blends, 1);
+  }
 }
 } // namespace

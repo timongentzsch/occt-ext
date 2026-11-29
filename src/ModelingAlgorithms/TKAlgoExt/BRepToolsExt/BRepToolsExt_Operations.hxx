@@ -1126,6 +1126,8 @@ struct LoftEnd
 
 //! A sheet between two supported boundary edges (independent G0/G1/G2 and tension),
 //! two free positional curves, or a solid between two single-wire planar cap faces.
+//! On parallel, separated straight rails with planar supports, G2 at both ends fails with
+//! no_solution if the tension cannot be certified to give forward travel across the strip.
 Standard_EXPORT EvolutionData skinBetween(OcctKernel& kernel,
                                           LoftEnd     first,
                                           LoftEnd     last,

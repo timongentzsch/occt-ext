@@ -4,7 +4,10 @@
 #include <GeomAlgoExt_ModelTolerance.hxx>
 #include <BRepToolsExt_Checks.hxx>
 #include <BRepSurfaceExt_Bridge.hxx>
+#include <BRepAdaptor_Surface.hxx>
+#include <GeomAdaptor_Curve.hxx>
 #include <GeomAPI_Interpolate.hxx>
+#include <gp_Lin.hxx>
 #include <Geom_BSplineCurve.hxx>
 #include <NCollection_HArray1.hxx>
 
@@ -64,6 +67,36 @@ std::vector<gp_Pnt> section(const char*                op,
   auto left = end(a, orderA, tensionA, false), right = end(b, orderB, tensionB, true);
   left.insert(left.end(), right.rbegin(), right.rend());
   return left;
+}
+
+// A regular section between parallel wall rails must not double back into a loop.
+// Certify forward travel across the gap for every U using the final spline control net.
+void checkWallSections(const char*                       op,
+                       const surfacing::Boundary&        a,
+                       const surfacing::Boundary&        b,
+                       const NCollection_Array2<gp_Pnt>& poles)
+{
+  const GeomAdaptor_Curve first(a.curve), second(b.curve);
+  if (first.GetType() != GeomAbs_Line || second.GetType() != GeomAbs_Line
+      || !first.Line().Direction().IsParallel(second.Line().Direction(), Precision::Angular())
+      || BRepAdaptor_Surface(a.face).GetType() != GeomAbs_Plane
+      || BRepAdaptor_Surface(b.face).GetType() != GeomAbs_Plane)
+    return;
+  const gp_Vec along(first.Line().Direction());
+  gp_Vec across(a.point(.5), b.point(.5));
+  across -= along * across.Dot(along);
+  if (across.Magnitude() <= gp::Resolution())
+    return; // Collinear rails have no transverse gap.
+  across.Normalize();
+  for (int i = 1; i <= poles.NbRows(); ++i)
+  {
+    const auto step = [&](int j) { return gp_Vec(poles(i, j), poles(i, j + 1)).Dot(across); };
+    const double outer = std::min({step(1), step(2), step(3), step(5), step(6), step(7)});
+    // The derivative is 7 times a Bernstein average of the steps. The middle step's
+    // weight 20 v^3 (1-v)^3 peaks at 5/16. U blends these row bounds with positive weights.
+    if (outer < 0 || 11 * outer + 5 * step(4) <= 0)
+      fail(op, no_solution, "tension does not guarantee a regular section across the wall rails");
+  }
 }
 } // namespace
 
@@ -146,6 +179,8 @@ TopoDS_Face surfacing::bridgeFace(const char* op,
       for (int i = 1; i <= u->NbPoles(); ++i)
         poles.SetValue(i, j + 1, curves[j]->Pole(i));
     }
+    if (orderA == 2 && orderB == 2)
+      checkWallSections(op, a, b, poles);
     NCollection_Array1<double> vk(1, 2);
     vk(1) = 0;
     vk(2) = 1;

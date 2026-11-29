@@ -8,6 +8,8 @@ stretch of the line their planes meet in, with sides along and square to that li
 walls can touch, cross or stop short of the line. Width and tolerance are positive model lengths.
 Tension defaults to 1 and uses the range (0, 10] of the bridge between edges, which builds the
 face: Smooth asks it for G2 at both rails, Chamfer for straight sections.
+Smooth raises `no_solution` when the transverse derivative cannot be certified to advance
+from rail to rail. The usable tension therefore depends on the angle between the walls.
 [Bridge Surface manual](https://doc.plasticity.xyz/solid/bridge-surface)
 
 ## Width
