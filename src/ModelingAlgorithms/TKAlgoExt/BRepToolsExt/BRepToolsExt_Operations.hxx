@@ -1216,7 +1216,8 @@ struct BodyImprintResult
 
 //! Divide the faces of `target`, and with `imprintTool` of `tool`, along the edges in which the
 //! faces of the two bodies cross. A completion of Extend carries the loose ends of those edges
-//! on as completeEdges does, within `tolerance`. See BRepBooleanExt_ImprintBodies.md.
+//! on as completeEdges does, within `tolerance`. Each requested body must gain a face edge
+//! or the operation raises no_solution. See BRepBooleanExt_ImprintBodies.md.
 Standard_EXPORT BodyImprintResult imprintBodies(OcctKernel&             kernel,
                                                 uint32_t                target,
                                                 uint32_t                tool,

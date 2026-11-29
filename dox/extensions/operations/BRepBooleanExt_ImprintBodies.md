@@ -19,7 +19,9 @@ Complete target and Complete tool with None or Edge each.
 
 The edges are those of stock `BRepAlgoAPI_Section`, taken once and used for
 both bodies. Only edges are imprinted, so two solids that overlap get no face
-inside either of them. A stock splitter divides each body along them.
+inside either of them. A stock splitter divides each requested body along them.
+Each must gain an edge in a face. A loose interior mark qualifies. A section
+that only follows or subdivides existing edges raises `no_solution` for that body.
 
 With None the edges stay as the section gives them. An edge that ends inside a
 face, because the other body ends there, stays loose in that face. With Extend
