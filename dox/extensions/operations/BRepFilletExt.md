@@ -61,7 +61,9 @@ planar boundary loops that can close a valid solid.
 In a plane normal to a straight selected edge, the two contacts and the old edge
 bound a triangle. Sweeping this triangle along the edge gives one planar bevel tool.
 With propagation disabled its two end planes pass through the edge vertices. A convex
-edge loses the intersection with that tool. A reentrant edge gains the tool only when
+edge loses the intersection with that tool. If that intersection has multiple solid
+pieces, the setback reaches disconnected material and the isolated cut raises
+`no_solution`. A reentrant edge gains the tool only when
 both rectangular legs meet their supports over their entire area. A surviving part of
 a leg after fusion would be exposed beyond its support and raises `no_solution`.
 

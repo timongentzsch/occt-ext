@@ -162,6 +162,20 @@ EvolutionData planarChamfer(OcctKernel&                                         
          no_solution,
          wholeBody ? "support-plane chamfer did not leave a valid solid"
                    : "isolated chamfer did not produce a valid body");
+  if (!wholeBody && operation == BOPAlgo_CUT)
+  {
+    // Reuse the cut's intersections to check the material removed by the finite wedge.
+    BRepAlgoAPI_Common removed(*change.DSFiller());
+    removed.SetArguments(args);
+    removed.SetTools(tools);
+    removed.SetNonDestructive(true);
+    removed.Build();
+    ShapeSet pieces;
+    if (removed.IsDone())
+      TopExp::MapShapes(removed.Shape(), TopAbs_SOLID, pieces);
+    if (pieces.Extent() != 1)
+      fail(op, no_solution, "an isolated chamfer must cut one connected piece of material");
+  }
   // A surviving rectangular leg of an added wedge would hang past its support.
   for (const auto& face : contactFaces)
     if (!change.IsDeleted(face))

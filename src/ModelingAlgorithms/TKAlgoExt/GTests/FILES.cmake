@@ -14,6 +14,7 @@ set(OCCT_TKAlgoExt_GTests_FILES
   BRepCurveExt_Test.cxx
   BRepExtTest_Support.cxx
   BRepExtTest_Support.hxx
+  BRepFilletExt_ReviewFixes_Test.cxx
   BRepFilletExt_Test.cxx
   BRepFilletExt_ChamferSettings_Test.cxx
   BRepFilletExt_ChamferEnds_Test.cxx
