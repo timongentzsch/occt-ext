@@ -1038,6 +1038,8 @@ struct BodyDeformSettings
 };
 struct DeformResult;
 //! Carry a body between two faces or from a straight reference curve to a planar target curve.
+//! Reblend raises unsupported_geometry. Spline targets can also exceed a per-direction pole
+//! limit based on control-net length, turning and fit tolerance (at least 21 poles allowed).
 //! BRepSurfaceExt_DeformUvn.hxx defines the result and its fit diagnostics.
 Standard_EXPORT DeformResult deformBodyWithSupports(OcctKernel&               kernel,
                                                     uint32_t                  body,

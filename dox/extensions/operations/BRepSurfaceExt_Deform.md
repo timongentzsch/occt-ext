@@ -26,3 +26,8 @@ come from the existing normalized UVN map. A mixed curve/face pair or closed
 curve pair reports `invalid_input`. A curved reference, spatial target or
 unsupported body reports a structured failure. An ill-defined frame, singular map,
 or missed fit tolerance also reports failure.
+
+Enabling Reblend raises `unsupported_geometry` because the operation cannot regenerate fillets.
+A B-spline target also raises `unsupported_geometry` if its pole count in either direction
+exceeds the allowance for its control-net length, turning and fit tolerance. Each direction
+allows at least 21 poles. Redundant knots can therefore cause refusal at unchanged geometry.

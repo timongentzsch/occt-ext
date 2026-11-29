@@ -148,4 +148,31 @@ TEST(BRepSurfaceExt_ReviewFixes, SmoothWallBridgeHasNoTransverseLoop)
     EXPECT_EQ(blends, 1);
   }
 }
+
+TEST(BRepSurfaceExt_ReviewFixes, ReblendRefusesPlaneIdentity)
+{
+  const auto flat = store(session(), BRepBuilderAPI_MakeFace(gp_Pln(gp::XOY()), 0, 5, 0, 3).Face());
+  BodyDeformSettings settings;
+  const auto         deform = [&] {
+    return deformBodyWithSupports(session(),
+                                  flat,
+                                  flat,
+                                  flat,
+                                  settings,
+                                  1e-5,
+                                  {},
+                                  failureHashBound);
+  };
+  EXPECT_NEAR(area(get(session(), deform().evolution.resultId)), 15., 1e-7);
+  settings.reblend = true;
+  try
+  {
+    deform();
+    FAIL() << "Reblend must report its refusal";
+  }
+  catch (const Failure& failure)
+  {
+    EXPECT_EQ(failure.reason, unsupported_geometry);
+  }
+}
 } // namespace
