@@ -608,8 +608,9 @@ Standard_EXPORT EvolutionData rebuildCurve(OcctKernel&  kernel,
 
 //! Chamfer the selected edges. A positive `angle` sets the bevel angle in radians from
 //! the reference face at its `distance1` contact. For an isolated straight edge between
-//! planes, the end sections are normal to the edge. An isolated cut that would remove
-//! disconnected pieces raises no_solution. Distances must be positive.
+//! planes, the end sections are normal to the edge. An isolated cut requires the selected
+//! edge inside the face half-spaces of the removed polyhedron, otherwise it raises no_solution.
+//! Both setbacks must be positive.
 Standard_EXPORT EvolutionData chamfer(OcctKernel&                  kernel,
                                       uint32_t                     shape,
                                       const std::vector<uint32_t>& edges,

@@ -14,6 +14,9 @@
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakeTorus.hxx>
 
+#include <BRepAlgoAPI_Cut.hxx>
+#include <BRepPrimAPI_MakeBox.hxx>
+
 namespace
 {
 using namespace BRepExt;
@@ -33,14 +36,17 @@ TEST(BRepFilletExt, IsolatedChamferCannotCutAcrossAGap)
     return chamfer(session(), body, {edge}, d, d, 0, {}, failureHashBound, 0., false);
   };
   EXPECT_NEAR(volume(get(session(), cut(.5).resultId)), 71.5, 1.e-7);
-  try
+  for (double d : {2.5, 8.5})
   {
-    cut(2.5);
-    FAIL() << "the setback reaches the second arm";
-  }
-  catch (const Failure& failure)
-  {
-    EXPECT_EQ(failure.reason, no_solution);
+    try
+    {
+      cut(d);
+      ADD_FAILURE() << "the setback " << d << " reaches the second arm";
+    }
+    catch (const Failure& failure)
+    {
+      EXPECT_EQ(failure.reason, no_solution);
+    }
   }
 }
 
@@ -62,6 +68,31 @@ TEST(BRepFilletExt, DefaultFilletRemovalKeepsABentRod)
   catch (const Failure& failure)
   {
     EXPECT_EQ(failure.reason, nothing_removed);
+  }
+}
+
+TEST(BRepFilletExt, IsolatedChamferRefusesASetbackThatReachesACurvedBore)
+{
+  const auto block = BRepPrimAPI_MakeBox(8., 8., 4.).Shape();
+  const auto bore = BRepPrimAPI_MakeCylinder(gp_Ax2({1.5, 1.5, -1.}, gp::DZ()), .5, 6.).Shape();
+  const auto body = BRepAlgoAPI_Cut(block, bore).Shape();
+  const auto selected = edgesWhere(body, [](const double* b) {
+    return near(b[3], 0.) && near(b[4], 0.) && near(b[5], 4.);
+  });
+  ASSERT_EQ(selected.size(), 1u);
+  const auto id = store(session(), body), edge = store(session(), selected.front());
+  const auto cut = [&](double d) {
+    return chamfer(session(), id, {edge}, d, d, 0, {}, failureHashBound, 0., false);
+  };
+  EXPECT_NEAR(volume(get(session(), cut(1.).resultId)), volume(body) - 2., 1.e-7);
+  try
+  {
+    cut(3.5);
+    FAIL() << "the bevel cuts into the bore";
+  }
+  catch (const Failure& failure)
+  {
+    EXPECT_EQ(failure.reason, no_solution);
   }
 }
 } // namespace

@@ -67,6 +67,25 @@ PlanarSection planarSection(const TopoDS_Face& a,
   return {da, db, turn > 0.};
 }
 
+// Points inside every face half-space can reach the entire polyhedron along straight segments.
+bool insideFacePlanes(const TopoDS_Shape& shape, const ShapeSet& vertices)
+{
+  for (TopExp_Explorer it(shape, TopAbs_FACE); it.More(); it.Next())
+  {
+    const auto face = TopoDS::Face(it.Current());
+    const BRepAdaptor_Surface surface(face);
+    if (surface.GetType() != GeomAbs_Plane)
+      return false;
+    const auto   plane = surface.Plane();
+    const gp_Vec normal(orientedPlaneNormal(plane, face.Orientation()));
+    for (const auto& vertex : vertices)
+      if (gp_Vec(plane.Location(), BRep_Tool::Pnt(TopoDS::Vertex(vertex))).Dot(normal)
+          > tolerance::length)
+        return false;
+  }
+  return true;
+}
+
 // In a convex polyhedron the two support planes contain the whole body in their wedge.
 // A triangle swept over its axial extent therefore cuts exactly the bevel half-space.
 EvolutionData planarChamfer(OcctKernel&                                             kernel,
@@ -85,21 +104,8 @@ EvolutionData planarChamfer(OcctKernel&                                         
   if (wholeBody)
   {
     TopExp::MapShapes(shape, TopAbs_VERTEX, vertices);
-    for (TopExp_Explorer f(shape, TopAbs_FACE); f.More(); f.Next())
-    {
-      const auto          face = TopoDS::Face(f.Current());
-      BRepAdaptor_Surface surface(face);
-      if (surface.GetType() != GeomAbs_Plane)
-        fail(op, no_solution, "builder failed; plane-cut fallback requires a convex polyhedron");
-      const auto   plane = surface.Plane();
-      const gp_Vec normal(orientedPlaneNormal(plane, face.Orientation()));
-      for (const auto& vertex : vertices)
-        if (gp_Vec(plane.Location(), BRep_Tool::Pnt(TopoDS::Vertex(vertex))).Dot(normal)
-            > tolerance::length)
-          fail(op,
-               no_solution,
-               "builder failed; plane-cut fallback cannot change concave topology");
-    }
+    if (!insideFacePlanes(shape, vertices))
+      fail(op, no_solution, "builder failed; plane-cut fallback requires a convex polyhedron");
   }
   NCollection_List<TopoDS_Shape> args, tools, contactFaces;
   BOPAlgo_Operation operation = BOPAlgo_CUT;
@@ -164,17 +170,16 @@ EvolutionData planarChamfer(OcctKernel&                                         
                    : "isolated chamfer did not produce a valid body");
   if (!wholeBody && operation == BOPAlgo_CUT)
   {
-    // Reuse the cut's intersections to check the material removed by the finite wedge.
+    // Check only removed material. Neighbouring faces can gain a split vertex without losing area.
     BRepAlgoAPI_Common removed(*change.DSFiller());
     removed.SetArguments(args);
     removed.SetTools(tools);
     removed.SetNonDestructive(true);
     removed.Build();
-    ShapeSet pieces;
-    if (removed.IsDone())
-      TopExp::MapShapes(removed.Shape(), TopAbs_SOLID, pieces);
-    if (pieces.Extent() != 1)
-      fail(op, no_solution, "an isolated chamfer must cut one connected piece of material");
+    TopExp::MapShapes(edges.front(), TopAbs_VERTEX, vertices);
+    if (!removed.IsDone() || !TopExp_Explorer(removed.Shape(), TopAbs_SOLID).More()
+        || !insideFacePlanes(removed.Shape(), vertices))
+      fail(op, no_solution, "the cut needs planar faces enclosing material visible from the selected edge");
   }
   // A surviving rectangular leg of an added wedge would hang past its support.
   for (const auto& face : contactFaces)
