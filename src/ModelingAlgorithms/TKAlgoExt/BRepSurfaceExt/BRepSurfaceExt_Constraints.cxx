@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Timon Gentzsch
 // SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
 
+#include <GeomAlgoExt_ParameterRectangle.hxx>
 #include <GeomAlgoExt_Resolution.hxx>
 #include <BRepToolsExt_Checks.hxx>
 #include <BRepPatchExt_Inside.hxx>
@@ -106,20 +107,11 @@ occ::handle<Geom_BSplineSurface> editable(const char* op, const TopoDS_Face& fac
          "the Patch fit requires non-rational surfaces of degree at most five");
   if (s->IsUPeriodic() || s->IsVPeriodic())
     fail(op, unsupported_geometry, "periodic surfaces have no editable boundary rows");
-  double u0, u1, v0, v1, a, b, c, d;
-  BRepTools::UVBounds(face, u0, u1, v0, v1);
-  s->Bounds(a, b, c, d);
-  const double slack = BRepExt::tolerance::parameterMerge * std::max(b - a, d - c);
-  if (std::abs(a - u0) + std::abs(b - u1) + std::abs(c - v0) + std::abs(d - v1) > slack)
-    fail(op, unsupported_geometry, "requires an untrimmed rectangular B-spline face");
-  int count = 0, mask = 0;
-  for (TopExp_Explorer it(face, TopAbs_EDGE); it.More(); it.Next())
-  {
-    ++count;
-    mask |= 1 << boundarySide(op, face, TopoDS::Edge(it.Current()));
-  }
-  if (count != 4 || mask != 15)
-    fail(op, unsupported_geometry, "trimmed faces and holes are unsupported");
+  double u0, u1, v0, v1;
+  s->Bounds(u0, u1, v0, v1);
+  if (!GeomAlgoExt::parameterRectangle(face, u0, u1, v0, v1)
+      || BRepTools::OuterWire(face).NbChildren() != 4)
+    fail(op, unsupported_geometry, "requires four complete sides of the natural B-spline rectangle");
   return occ::down_cast<Geom_BSplineSurface>(s->Copy());
 }
 

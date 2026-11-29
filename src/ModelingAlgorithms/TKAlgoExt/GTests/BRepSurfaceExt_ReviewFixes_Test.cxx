@@ -1,0 +1,86 @@
+// Copyright (c) 2026 Timon Gentzsch
+// SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+#include "BRepExtTest_Support.hxx"
+#include <BRepSurfaceExt_Slide.hxx>
+#include <BRepBuilderAPI_MakeEdge.hxx>
+#include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakeWire.hxx>
+#include <BRepCheck_Analyzer.hxx>
+#include <BRepLib.hxx>
+#include <GCE2d_MakeSegment.hxx>
+#include <Geom2d_BSplineCurve.hxx>
+#include <Geom2d_TrimmedCurve.hxx>
+#include <GeomAlgoExt_Failure.hxx>
+#include <Geom_BSplineSurface.hxx>
+#include <gtest/gtest.h>
+
+namespace
+{
+using namespace BRepExt;
+using namespace BRepExtTest;
+
+Handle(Geom_BSplineSurface) rectangle(double width, double height, double uMax, double vMax)
+{
+  NCollection_Array2<gp_Pnt> poles(1, 2, 1, 2);
+  for (int i = 0; i < 2; ++i)
+    for (int j = 0; j < 2; ++j)
+      poles(i + 1, j + 1) = gp_Pnt(i * width, j * height, 0.);
+  const double               u[] = {0., uMax}, v[] = {0., vMax};
+  const int                  m[] = {2, 2};
+  NCollection_Array1<double> uk(u[0], 1, 2), vk(v[0], 1, 2);
+  NCollection_Array1<int>    mult(m[0], 1, 2);
+  return new Geom_BSplineSurface(poles, uk, vk, mult, mult, 1, 1);
+}
+
+TopoDS_Face notchedFace()
+{
+  const auto support = rectangle(100., 100., 1., 1.);
+  // Greville abscissae reproduce x(t) = t. One cubic basis lifts y only on (.01, .05).
+  const double               k[] = {0., .01, .02, .03, .04, .05, 1.};
+  const int                  m[] = {4, 1, 1, 1, 1, 1, 4};
+  NCollection_Array1<double> knots(k[0], 1, 7);
+  NCollection_Array1<int>    mults(m[0], 1, 7);
+  const double               expanded[] = {0., 0., 0., 0., .01, .02, .03, .04, .05, 1., 1., 1., 1.};
+  NCollection_Array1<gp_Pnt2d> poles(1, 9);
+  for (int i = 0; i < 9; ++i)
+    poles(i + 1) =
+      gp_Pnt2d((expanded[i + 1] + expanded[i + 2] + expanded[i + 3]) / 3., i == 4 ? .1 : 0.);
+  Handle(Geom2d_BSplineCurve) bottom = new Geom2d_BSplineCurve(poles, knots, mults, 3);
+  BRepBuilderAPI_MakeWire     wire;
+  wire.Add(BRepBuilderAPI_MakeEdge(bottom, support));
+  const gp_Pnt2d corners[] = {{1., 0.}, {1., 1.}, {0., 1.}, {0., 0.}};
+  for (int i = 0; i < 3; ++i)
+    wire.Add(
+      BRepBuilderAPI_MakeEdge(GCE2d_MakeSegment(corners[i], corners[i + 1]).Value(), support));
+  const auto face = BRepBuilderAPI_MakeFace(support, wire.Wire()).Face();
+  BRepLib::BuildCurves3d(face);
+  return face;
+}
+
+TEST(BRepSurfaceExt, ReviewRefinementAndSlideRefuseANonrectangularTrim)
+{
+  const auto face = notchedFace();
+  ASSERT_TRUE(BRepCheck_Analyzer(face).IsValid());
+  GProp_GProps props;
+  BRepGProp::SurfaceProperties(face, props, 1.e-9);
+  // Integral of the cubic basis is its support width divided by four.
+  ASSERT_NEAR(props.Mass(), 9990., 1.e-4);
+  const auto id = store(session(), face);
+  for (bool slide : {false, true})
+  {
+    try
+    {
+      const auto result = slide
+                            ? slideSurfacePoles(session(), id, {0, 0}, {}, 1.e-7)
+                            : subdivideSurface(session(), id, SurfaceSubdivision::Increment, 1.e-7);
+      ADD_FAILURE() << (slide ? "Slide" : "Subdivide") << " returned area "
+                    << area(get(session(), result.resultId)) << " for input area " << props.Mass();
+    }
+    catch (const Failure& failure)
+    {
+      EXPECT_EQ(failure.reason, unsupported_geometry);
+    }
+  }
+}
+} // namespace

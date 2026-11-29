@@ -240,6 +240,7 @@ Standard_EXPORT EvolutionData rebuildBodyFace(OcctKernel&             kernel,
 Standard_EXPORT std::vector<double> faceSpline(OcctKernel& kernel, uint32_t face);
 struct SurfacePoleSlide;
 //! Slide distinct zero-based U,V pairs on a rectangular spline face along its hull or normal.
+//! Refuses trims that cannot be certified as the four natural sides.
 //! BRepSurfaceExt_Slide.hxx defines direction, proportional influence and construction-plane mirror.
 Standard_EXPORT EvolutionData slideSurfacePoles(OcctKernel&             kernel,
                                                 uint32_t                face,
@@ -253,6 +254,7 @@ enum class SurfaceSubdivision
   Double     //!< double the degree and bisect every span
 };
 //! Exact subdivision of a whole, nonperiodic rectangular spline face.
+//! Refuses trims that cannot be certified as the four natural sides.
 Standard_EXPORT EvolutionData subdivideSurface(OcctKernel&        kernel,
                                               uint32_t           face,
                                               SurfaceSubdivision rule,

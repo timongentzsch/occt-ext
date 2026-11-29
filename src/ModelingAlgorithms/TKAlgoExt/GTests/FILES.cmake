@@ -44,6 +44,7 @@ set(OCCT_TKAlgoExt_GTests_FILES
   BRepSurfaceExt_CurveDeform_Test.cxx
   BRepSurfaceExt_Isoparam_Test.cxx
   BRepSurfaceExt_Refine_Test.cxx
+  BRepSurfaceExt_ReviewFixes_Test.cxx
   BRepSurfaceExt_Slide_Test.cxx
   BRepSurfaceExt_BridgeWalls_Test.cxx
   BRepSurfaceExt_ExtendSheet_Test.cxx

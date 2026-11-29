@@ -9,6 +9,10 @@ nonperiodic B-spline face, including rational faces. The caller invokes the oper
 once per selected surface. CV selection after the edit belongs to the document.
 [Subdivide](https://doc.plasticity.xyz/common/subdivide)
 
+The boundary must be one wire with four edges on the natural sides of the spline.
+Line endpoints and spline control points certify those sides. A hole, a curved
+trim leaving a side, or an uncertifiable boundary reports `unsupported_geometry`.
+
 * `Increment` adds one degree in each direction and bisects the widest active knot
   interval in each direction. In a tie it bisects the first such interval.
 * `Double` doubles each degree and bisects every active interval in both directions.

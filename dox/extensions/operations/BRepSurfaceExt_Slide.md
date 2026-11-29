@@ -6,6 +6,10 @@ most 400 poles. It returns a new face with the input orientation. The existing
 `moveSurfacePoles` operation applies Cartesian offsets and checks the result. Indices are distinct, zero-based U,V
 pairs in selection order. Distance and positive finite tolerance are in model units.
 
+The boundary must be one wire with four edges on the natural sides of the spline.
+Line endpoints and spline control points certify those sides. A hole, a curved
+trim leaving a side, or an uncertifiable boundary reports `unsupported_geometry`.
+
 ## Direction and distance
 
 The manual describes signed hull-relative U and V directions and a normal handle.
