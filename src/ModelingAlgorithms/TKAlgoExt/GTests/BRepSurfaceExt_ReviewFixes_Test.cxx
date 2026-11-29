@@ -87,6 +87,21 @@ TEST(BRepSurfaceExt, ReviewRefinementAndSlideRefuseANonrectangularTrim)
   }
 }
 
+TEST(BRepSurfaceExt, ReviewNaturalSidesRemainDistinctFromCloseParallelTrims)
+{
+  constexpr double height = 1.e8, inset = 5.e-13, tolerance = 1.e-7;
+  const auto       s    = rectangle(1., height, 1., 1.);
+  const auto       face = BRepBuilderAPI_MakeFace(s, 0., 1., inset, 1., tolerance).Face();
+  ASSERT_TRUE(BRepCheck_Analyzer(face).IsValid());
+  double low = height;
+  for (TopExp_Explorer it(face, TopAbs_VERTEX); it.More(); it.Next())
+    low = std::min(low, BRep_Tool::Pnt(TopoDS::Vertex(it.Current())).Y());
+  ASSERT_NEAR(low, inset * height, tolerance);
+  const auto id = store(session(), face);
+  EXPECT_THROW(subdivideSurface(session(), id, SurfaceSubdivision::Double, tolerance), Failure);
+  EXPECT_THROW(slideSurfacePoles(session(), id, {0, 0}, {}, tolerance), Failure);
+}
+
 TEST(BRepSurfaceExt, ReviewIsoparamSubdivideKeepsTheRequestedRailNearAKnot)
 {
   constexpr double span = 1.e8, tolerance = 1.e-5;

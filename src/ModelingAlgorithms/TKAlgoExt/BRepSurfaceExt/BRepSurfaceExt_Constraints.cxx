@@ -109,7 +109,8 @@ occ::handle<Geom_BSplineSurface> editable(const char* op, const TopoDS_Face& fac
     fail(op, unsupported_geometry, "periodic surfaces have no editable boundary rows");
   double u0, u1, v0, v1;
   s->Bounds(u0, u1, v0, v1);
-  if (!GeomAlgoExt::parameterRectangle(face, u0, u1, v0, v1)
+  // Rebuilding the natural rectangle discards any offset, irrespective of its UV size.
+  if (!GeomAlgoExt::parameterRectangle(face, u0, u1, v0, v1, 0., 0.)
       || BRepTools::OuterWire(face).NbChildren() != 4)
     fail(op, unsupported_geometry, "requires four complete sides of the natural B-spline rectangle");
   return occ::down_cast<Geom_BSplineSurface>(s->Copy());

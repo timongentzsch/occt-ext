@@ -18,19 +18,20 @@ namespace GeomAlgoExt
 // covering all four sides of its UV box. Lines are exact; positive-weight spline
 // pole hulls certify constant coordinates without sampling between knots.
 // An unrecognised boundary takes the general trimmed-face path.
-inline bool parameterRectangle(const TopoDS_Face& face, double u0, double u1, double v0, double v1)
+inline bool parameterRectangle(const TopoDS_Face& face,
+                               double             u0,
+                               double             u1,
+                               double             v0,
+                               double             v1,
+                               double             tu,
+                               double             tv)
 {
   int wires = 0;
   for (TopExp_Explorer it(face, TopAbs_WIRE); it.More(); it.Next())
     ++wires;
   if (wires != 1 || !(u1 > u0) || !(v1 > v0))
     return false;
-  const auto allowance = [](double a, double b) {
-    return 64 * std::numeric_limits<double>::epsilon() * std::max(std::abs(a), std::abs(b))
-           + 1e-12 * (b - a);
-  };
-  const double tu = allowance(u0, u1), tv = allowance(v0, v1);
-  unsigned     sides = 0;
+  unsigned sides = 0;
   for (TopExp_Explorer it(face, TopAbs_EDGE); it.More(); it.Next())
   {
     BRepAdaptor_Curve2d curve(TopoDS::Edge(it.Current()), face);
@@ -82,6 +83,15 @@ inline bool parameterRectangle(const TopoDS_Face& face, double u0, double u1, do
     sides |= side;
   }
   return sides == 15;
+}
+
+inline bool parameterRectangle(const TopoDS_Face& face, double u0, double u1, double v0, double v1)
+{
+  const auto allowance = [](double a, double b) {
+    return 64 * std::numeric_limits<double>::epsilon() * std::max(std::abs(a), std::abs(b))
+           + 1e-12 * (b - a);
+  };
+  return parameterRectangle(face, u0, u1, v0, v1, allowance(u0, u1), allowance(v0, v1));
 }
 
 inline bool parameterRectangle(const TopoDS_Face& face)
