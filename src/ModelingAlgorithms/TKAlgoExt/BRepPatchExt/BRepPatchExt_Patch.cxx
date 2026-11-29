@@ -215,12 +215,20 @@ Built constructFill(const Asked& asked, const Frame& frame, PatchMethod method)
   const PatchControls& controls = asked.controls;
   // A plane in the mean-plane coordinates has orthogonal UV everywhere, so all
   // nonquad flow choices described as Normal can be satisfied exactly there.
-  const auto plane = (method == PatchMethod::Auto || method == PatchMethod::Planar)
-                       && controls.quad != PatchQuad::On
+  if (method == PatchMethod::Planar)
+  {
+    // Construct the plane from the rim. Measure the original contacts at their requested orders.
+    Asked rim = asked;
+    for (Side& side : rim.sides)
+      side.order = 0;
+    const auto face = planar(rim, frame);
+    if (!face)
+      fail(op, no_solution, "the boundary cannot be filled by a plane");
+    return {0, *face, measureAll(BRep_Tool::Surface(*face), asked)};
+  }
+  const auto plane = method == PatchMethod::Auto && controls.quad != PatchQuad::On
                        ? planar(asked, frame)
                        : std::nullopt;
-  if (method == PatchMethod::Planar && !plane)
-    fail(op, no_solution, "the boundary and its contacts cannot be filled by a plane");
   // With Quad off, Next and Adjacent refit the natural surface in its conformal chart.
   const bool conformal = controls.flow >= (controls.open ? PatchFlow::Normal : PatchFlow::Next)
                          && controls.quad == PatchQuad::Off && !plane;
@@ -230,11 +238,7 @@ Built constructFill(const Asked& asked, const Frame& frame, PatchMethod method)
          "Next and Adjacent UV flow are not implemented for this boundary; use Natural flow");
   Built built;
   if (plane)
-  {
     built = {0, *plane, measureAll(BRep_Tool::Surface(*plane), asked)};
-    if (method == PatchMethod::Planar)
-      return built;
-  }
   else if (method == PatchMethod::Plate)
   {
     built = plate(asked);
