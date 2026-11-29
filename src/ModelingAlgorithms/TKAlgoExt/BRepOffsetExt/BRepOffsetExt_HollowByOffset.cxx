@@ -40,6 +40,12 @@ EvolutionData hollowByOffset(OcctKernel&                  kernel,
     fail(op,
          invalid_input,
          "closed Hollow requires a solid, a nonzero wall and positive tolerance");
+  const double required = std::abs(distance) - clearanceSlack * tolerance;
+  if (required <= 0.)
+    fail(op,
+         no_solution,
+         "the wall is no larger than the clearance allowance; increase the wall "
+         "thickness or lower the offset tolerance");
   FaceHistory        history(op, hashes, bound);
   Lineage            walls(shape);
   const TopoDS_Shape offset =
@@ -73,7 +79,6 @@ EvolutionData hollowByOffset(OcctKernel&                  kernel,
   walls.through(cut);
   walls.within(cut.Shape());
   // Whole trimmed-face clearance, independently of offset lineage construction.
-  const double required = std::abs(distance) - clearanceSlack * tolerance;
   if (!clearance(walls.all(), shape, {}, 0, required).satisfies(required))
     fail(op, no_solution, "the wall comes out thinner than asked; the inside meets itself");
   walls.generated(history);

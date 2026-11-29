@@ -4,23 +4,26 @@
 
 `matchFace` takes a body, one of its faces, a distinct reference face, a positive finite
 tolerance in model units, the face-history selection and a `FaceGrow` choice that defaults to
-`None`. It returns the body with the moving face lying on the reference's surface and the
-neighbours grown or cut to meet it. The manual describes the command as replacing the selected
+`None`. It moves the face toward the reference support and grows or cuts its neighbours to
+meet it. The manual describes the command as replacing the selected
 face with another and lists Grow and Side. [Match Face manual](https://doc.plasticity.xyz/solid/match-face)
 
 Three classes of reference are accepted. Each follows from what replacing a support means.
 
 - **A constant normal distance**: parallel planes, coaxial cylinders, concentric spheres. The
   reference surface is then the offset of the moving one, so the result is `pushFaceTo` at that
-  distance, with the requested grow rule. Surfaces within tolerance leave the body as it is.
+  distance, with the requested grow rule. With `Fixed`, the moving face can stop at an intervening
+  wall. For spheres and parallel cylinders the centre or axis separation and the absolute radius
+  difference must sum to at most the tolerance to leave the body unchanged.
 - **Another plane.** Only the plane counts, not the reference's trim. The plane is handed to
   `replaceFaceSupport` as a patch that holds the moving face's bounding box projected onto it
   and every point where an edge leaving the face crosses it. Those crossings are where the
   corners go. A planar patch is linear, so any further extension stays in the plane.
-- **A B-spline or Bezier surface.** The reference's whole support is used, as `faceSpline`
+- **A nonperiodic B-spline or Bezier surface.** The reference's whole support is used, as `faceSpline`
   reports it. Where it ends short of the new boundary, `replaceFaceSupport` extends it along its
   boundary rows. That continuation is the fork's rule. The manual does not say what happens
-  beyond the reference.
+  beyond the reference. A support periodic in U or V raises `unsupported_geometry`, including
+  when the reference face is trimmed away from the seam.
 
 For the last two, `replaceFaceSupport` keeps the topology: each corner slides along the edges
 that leave the face and each edge becomes the curve where the new support meets its neighbour.

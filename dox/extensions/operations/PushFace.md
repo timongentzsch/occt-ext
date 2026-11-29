@@ -13,13 +13,18 @@ A single offset reaches the entire reference support for parallel planes, coaxia
 and concentric spheres. For planes the displacement solves `(p + d n − q) · m = 0`, where
 `p, q` are points on the supports and `n, m` are their oriented normals. For the radial
 surfaces it is the difference in radii, with the sign reversed for an inward moving normal.
-The reference boundary and its orientation do not change the distance. The comparisons use
-OCCT's angular resolution and the requested linear tolerance. Coincidence within tolerance
-requires no move. A pair without one supported normal separation raises a typed failure.
+The reference boundary and its orientation do not change the distance. Plane normals and cylinder
+axes must be parallel, since even a small tilt gives a varying separation across the support.
+For spheres and parallel cylinders, the maximum gap before the move is the centre or axis
+separation plus the absolute radius difference. If that sum is within tolerance, no move is
+needed. Otherwise the centre or axis separation consumes part of the tolerance and the offset
+uses the remainder. A pair without a supported offset raises a typed failure. With
+`FaceGrow::Fixed`, contact with a fixed wall can stop the push before the reference.
 
 For an adjacent draft, the moving face must be planar on a solid and must survive as one face.
 Push it first with the selected grow rule, then tilt all edge neighbours about their intersections
-with a neutral plane parallel to the original moving face. `neutralOffset` locates that plane
+with a neutral plane parallel to the original moving face. OCCT can propagate the draft from
+these neighbours across tangent faces. `neutralOffset` locates the neutral plane
 along the original outward normal. `adjacentAngle` is in radians and has magnitude below π/2.
 A positive angle narrows the body on the outward side of that plane. At signed height `h` above
 it each wall moves inward by `h tan(angle)`. This is the geometry of OCCT's neutral-plane draft.

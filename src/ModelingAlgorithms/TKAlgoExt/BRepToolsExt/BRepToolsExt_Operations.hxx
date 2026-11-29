@@ -192,7 +192,8 @@ Standard_EXPORT EvolutionData shell(OcctKernel&                  kernel,
 
 //! Hollow a solid by a signed normal offset in model units: positive outside, negative inside.
 //! With no openings the wall is closed. Intersection joins keep the corners sharp. Local
-//! requires openings. Invalid inputs or an unbuildable wall raise a typed failure.
+//! requires openings and an inward wall. The wall magnitude must exceed 100 times the tolerance
+//! for a positive clearance bound. Invalid inputs or an unbuildable wall raise a typed failure.
 Standard_EXPORT EvolutionData hollowByOffset(OcctKernel&                  kernel,
                                              uint32_t                     body,
                                              const std::vector<uint32_t>& openFaces,
@@ -750,7 +751,7 @@ struct PushFaceOptions
 
 //! Push one face by a signed normal distance. A nonzero adjacent angle drafts the neighbours of a
 //! planar face on a solid, which must be planes or cylinders along its normal. Zero distance
-//! permits draft alone.
+//! permits draft alone. Draft can propagate across tangent faces.
 Standard_EXPORT EvolutionData pushFace(OcctKernel&             kernel,
                                        uint32_t                body,
                                        uint32_t                moving,
@@ -761,7 +762,8 @@ Standard_EXPORT EvolutionData pushFace(OcctKernel&             kernel,
                                        PushFaceOptions         options = {});
 
 //! Push to a reference support at a constant normal distance: parallel planes, coaxial cylinders
-//! or concentric spheres. The reference trim does not limit the moving face. Other pairs fail.
+//! or concentric spheres. Radial coincidence uses the sum of eccentricity and absolute radius
+//! difference. The reference trim does not limit the move. Fixed grow may stop at a wall first.
 Standard_EXPORT EvolutionData pushFaceTo(OcctKernel&             kernel,
                                          uint32_t                body,
                                          uint32_t                moving,
@@ -772,9 +774,9 @@ Standard_EXPORT EvolutionData pushFaceTo(OcctKernel&             kernel,
                                          PushFaceOptions         options = {});
 
 //! Give `moving` the support of `reference`. At a constant normal distance this is pushFaceTo
-//! with `grow`. Otherwise a planar reference's whole plane, or a spline reference's surface,
-//! replaces the support as replaceFaceSupport does, without a change of topology. Other
-//! references fail.
+//! with `grow`, so Fixed can stop at an intervening wall. Otherwise a plane or nonperiodic
+//! spline replaces the support as replaceFaceSupport does, without a change of topology.
+//! A U- or V-periodic spline reference raises unsupported_geometry even if trimmed off the seam.
 Standard_EXPORT EvolutionData matchFace(OcctKernel&             kernel,
                                         uint32_t                body,
                                         uint32_t                moving,

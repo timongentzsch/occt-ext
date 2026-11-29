@@ -23,6 +23,7 @@
 #include <IntTools_Context.hxx>
 #include <TopExp.hxx>
 #include <TopoDS.hxx>
+#include <gp_Lin.hxx>
 
 #include <optional>
 
@@ -49,46 +50,55 @@ std::pair<TopoDS_Face, TopoDS_Face> facePair(OcctKernel& kernel,
   return {face, TopoDS::Face(target)};
 }
 
-// The constant distance from `moving` to the support of `reference` along the moving face's
-// oriented normal, whatever their trims, zero within `tolerance`; none where the supports are
-// not parallel.
-std::optional<double> normalSeparation(const TopoDS_Face& moving,
-                                       const TopoDS_Face& reference,
-                                       double             tolerance)
+struct NormalOffset
+{
+  double distance;
+  double tolerance;
+};
+
+// Offset along the moving normal and the tolerance left for its construction.
+std::optional<NormalOffset> normalSeparation(const TopoDS_Face& moving,
+                                             const TopoDS_Face& reference,
+                                             double             tolerance)
 {
   const BRepAdaptor_Surface a(moving), b(reference);
   if (a.GetType() != b.GetType())
     return {};
-  const auto within = [&](double distance) {
-    return std::abs(distance) <= tolerance ? 0. : distance;
+  // On an unbounded support even a small tilt gives an unbounded separation.
+  const auto parallel = [](const gp_Ax1& from, const gp_Ax1& to) {
+    return from.Direction().XYZ().CrossSquareMagnitude(to.Direction().XYZ()) == 0.;
   };
-  const auto radial = [&](const auto& from, const auto& to) {
+  const auto radial =
+    [&](const auto& from, const auto& to, double eccentricity) -> std::optional<NormalOffset> {
+    const double dr = to.Radius() - from.Radius();
+    if (std::abs(dr) + eccentricity <= tolerance)
+      return NormalOffset{0., tolerance};
+    if (eccentricity >= tolerance)
+      return {};
     const bool outward = from.Direct() != (moving.Orientation() == TopAbs_REVERSED);
-    return within(outward ? to.Radius() - from.Radius() : from.Radius() - to.Radius());
+    return NormalOffset{outward ? dr : -dr, tolerance - eccentricity};
   };
   switch (a.GetType())
   {
     case GeomAbs_Plane: {
       const gp_Pln from = a.Plane(), to = b.Plane();
-      const gp_Dir n = orientedPlaneNormal(from, moving.Orientation());
-      if (n.IsParallel(to.Axis().Direction(), Precision::Angular()))
-        return within(gp_Vec(from.Location(), to.Location()).Dot(n));
+      if (parallel(from.Axis(), to.Axis()))
+      {
+        const gp_Dir n = orientedPlaneNormal(from, moving.Orientation());
+        const double d = gp_Vec(from.Location(), to.Location()).Dot(n);
+        return NormalOffset{std::abs(d) <= tolerance ? 0. : d, tolerance};
+      }
       break;
     }
     case GeomAbs_Cylinder: {
       const auto from = a.Cylinder(), to = b.Cylinder();
-      auto       axis = to.Axis();
-      if (axis.Direction().Dot(from.Axis().Direction()) < 0)
-        axis.Reverse();
-      if (from.Axis().IsCoaxial(axis, Precision::Angular(), tolerance))
-        return radial(from, to);
+      if (parallel(from.Axis(), to.Axis()))
+        return radial(from, to, gp_Lin(from.Axis()).Distance(to.Location()));
       break;
     }
     case GeomAbs_Sphere: {
       const auto from = a.Sphere(), to = b.Sphere();
-      if (from.Location().Distance(to.Location()) <= tolerance)
-        return radial(from, to);
-      break;
+      return radial(from, to, from.Location().Distance(to.Location()));
     }
     default:
       break;
@@ -216,13 +226,13 @@ EvolutionData pushFaceTo(OcctKernel&             kernel,
 {
   const char* op            = "pushFaceTo";
   const auto [face, target] = facePair(kernel, op, body, moving, reference, tolerance);
-  const auto distance       = normalSeparation(face, target, tolerance);
-  if (!distance)
+  const auto offset         = normalSeparation(face, target, tolerance);
+  if (!offset)
     fail(op,
          unsupported_geometry,
          "the two supports must be parallel planes, coaxial cylinders or concentric spheres",
          {face, target});
-  return pushFace(kernel, body, moving, *distance, tolerance, hashes, bound, options);
+  return pushFace(kernel, body, moving, offset->distance, offset->tolerance, hashes, bound, options);
 }
 
 EvolutionData matchFace(OcctKernel&             kernel,
@@ -236,8 +246,17 @@ EvolutionData matchFace(OcctKernel&             kernel,
 {
   const char* op            = "matchFace";
   const auto [face, target] = facePair(kernel, op, body, moving, reference, tolerance);
-  if (const auto distance = normalSeparation(face, target, tolerance))
-    return pushFace(kernel, body, moving, *distance, tolerance, hashes, bound, {grow});
+  if (grow < FaceGrow::None || grow > FaceGrow::Moving)
+    fail(op, invalid_input, "grow must be None, Fixed or Moving");
+  if (const auto offset = normalSeparation(face, target, tolerance))
+    return pushFace(kernel,
+                    body,
+                    moving,
+                    offset->distance,
+                    offset->tolerance,
+                    hashes,
+                    bound,
+                    {grow});
 
   Handle(Geom_BSplineSurface) support;
   const BRepAdaptor_Surface   surface(target);
@@ -281,7 +300,14 @@ EvolutionData matchFace(OcctKernel&             kernel,
   }
   else if (surface.GetType() == GeomAbs_BSplineSurface
            || surface.GetType() == GeomAbs_BezierSurface)
+  {
+    if (surface.IsUPeriodic() || surface.IsVPeriodic())
+      fail(op,
+           unsupported_geometry,
+           "periodic spline reference supports are not supported",
+           {target});
     support = splineFromData(op, faceSpline(kernel, reference));
+  }
   else
     fail(op,
          unsupported_geometry,

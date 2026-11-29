@@ -22,6 +22,7 @@ set(OCCT_TKAlgoExt_GTests_FILES
   BRepOffsetExt_HollowByOffset_Test.cxx
   BRepOffsetExt_MatchFace_Test.cxx
   BRepOffsetExt_PushFace_Test.cxx
+  BRepOffsetExt_ReviewFixes_Test.cxx
   BRepOffsetExt_ThickenSides_Test.cxx
   BRepPatchExt_ConstrainedSurface_Test.cxx
   BRepPatchExt_SheetHoles_Test.cxx
