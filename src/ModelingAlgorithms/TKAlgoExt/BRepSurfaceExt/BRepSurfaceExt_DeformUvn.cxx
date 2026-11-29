@@ -211,22 +211,27 @@ std::pair<TopoDS_Face, TopoDS_Face> deformation::curveCharts(OcctKernel& kernel,
   // Prefer the moving plane when it contains the reference direction. A planar target or
   // the moving body's centre can fix the remaining rotation about a straight reference.
   BRepLib_FindSurface targetPlane(targetWire, tolerance, true);
+  const auto worldNormal = [](const BRepLib_FindSurface& found) {
+    const auto plane = occ::down_cast<Geom_Plane>(found.Surface());
+    return gp_Vec(plane->Axis().Direction().Transformed(found.Location().Transformation()));
+  };
   const auto square = [&](const gp_Vec& n) { return n - gp_Vec(running) * n.Dot(gp_Vec(running)); };
   gp_Vec     normal;
   BRepLib_FindSurface movingPlane(get(kernel, movingId), tolerance, true);
   if (movingPlane.Found())
   {
-    const gp_Vec n(occ::down_cast<Geom_Plane>(movingPlane.Surface())->Pln().Axis().Direction());
+    const gp_Vec n = worldNormal(movingPlane);
     if (std::abs(n.Dot(gp_Vec(running))) <= 1e-9)
       normal = n;
   }
-  if (normal.Magnitude() <= gp::Resolution() && targetPlane.Found())
-    normal =
-      square(gp_Vec(occ::down_cast<Geom_Plane>(targetPlane.Surface())->Pln().Axis().Direction()));
-  if (normal.Magnitude() <= gp::Resolution())
+  if (normal.Magnitude() <= Precision::Angular() && targetPlane.Found())
+    normal = square(worldNormal(targetPlane));
+  if (normal.Magnitude() <= Precision::Angular())
+  {
     normal = gp_Vec(running).Crossed(beside);
-  if (normal.Magnitude() <= tolerance)
-    fail(op, invalid_input, "the reference and what moves do not fix a plane");
+    if (normal.Magnitude() <= tolerance)
+      fail(op, invalid_input, "the reference and what moves do not fix a plane");
+  }
   normal.Normalize();
   if (gp_Vec(running).Crossed(beside).Dot(normal) < 0)
     normal.Reverse();
@@ -246,8 +251,7 @@ std::pair<TopoDS_Face, TopoDS_Face> deformation::curveCharts(OcctKernel& kernel,
   gp_Vec       targetNormal = normal;
   if (targetPlane.Found())
   {
-    targetNormal =
-      gp_Vec(occ::down_cast<Geom_Plane>(targetPlane.Surface())->Pln().Axis().Direction());
+    targetNormal = worldNormal(targetPlane);
     if (targetNormal.Dot(normal) < 0)
       targetNormal.Reverse();
   }
