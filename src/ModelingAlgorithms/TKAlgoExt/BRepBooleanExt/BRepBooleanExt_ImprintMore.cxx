@@ -8,6 +8,7 @@
 #include <BRepToolsExt_Operations.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
 #include <BRepAdaptor_Curve.hxx>
+#include <BRepAlgoAPI_BuilderAlgo.hxx>
 #include <BRepAlgoAPI_Splitter.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepAlgoAPI_Common.hxx>
@@ -339,47 +340,52 @@ EvolutionData imprintCurves(OcctKernel&                  kernel,
     fail(op, no_solution, "nothing of the curves falls on the body");
   if (completion != ImprintCompletion::None)
   {
-    // The ends of the projected edges, and how many edges each is an end of. Two ends are
-    // one where they are no further apart than the tolerances their edges were made with.
+    // Count ends on the union so overlapping projections contribute one edge per span.
+    TopoDS_Shape network = tools.First();
+    if (tools.Size() > 1)
+    {
+      BRepAlgoAPI_BuilderAlgo unite;
+      unite.SetArguments(tools);
+      unite.SetNonDestructive(true);
+      unite.Build();
+      if (!unite.IsDone() || !TopExp_Explorer(unite.Shape(), TopAbs_EDGE).More())
+        fail(op, no_solution, "the projected edges could not be united for completion");
+      network = unite.Shape();
+      tools.Clear();
+      tools.Append(network);
+    }
     struct End
     {
       gp_Pnt at;
-      gp_Vec leaving; // the edge's direction there, out of the edge
+      gp_Vec leaving;
       double tolerance;
-      int    uses;
     };
-
     std::vector<End> ends;
-    for (const auto& projected : tools)
+    Adjacency incident;
+    TopExp::MapShapesAndAncestors(network, TopAbs_VERTEX, TopAbs_EDGE, incident);
+    for (int i = 1; i <= incident.Extent(); ++i)
     {
-      const auto&       edge = TopoDS::Edge(projected);
+      if (incident(i).Size() != 1)
+        continue;
+      const auto edge = TopoDS::Edge(incident(i).First());
+      const auto& vertex = incident.FindKey(i);
+      const bool first = vertex.IsSame(TopExp::FirstVertex(edge));
+      if (!first && !vertex.IsSame(TopExp::LastVertex(edge)))
+        continue;
       BRepAdaptor_Curve c(edge);
-      const double      a = c.FirstParameter(), b = c.LastParameter();
-      const double      tolerance = std::max(BRep_Tool::Tolerance(edge), Precision::Confusion());
-      for (const bool first : {true, false})
-      {
-        gp_Pnt at;
-        gp_Vec leaving;
-        c.D1(first ? a : b, at, leaving);
-        if (first)
-          leaving.Reverse();
-        bool known = false;
-        for (auto& end : ends)
-          if (end.at.Distance(at) <= end.tolerance + tolerance)
-          {
-            ++end.uses;
-            known = true;
-          }
-        if (!known)
-          ends.push_back({at, leaving, tolerance, 1});
-      }
+      End end;
+      c.D1(first ? c.FirstParameter() : c.LastParameter(), end.at, end.leaving);
+      if (first)
+        end.leaving.Reverse();
+      end.tolerance = std::max(BRep_Tool::Tolerance(edge), Precision::Confusion());
+      ends.push_back(end);
     }
     // Boundary crosses the divisions of one support: the ends are carried on over the body's
     // faces united by support, as far as an edge that only one of those has.
     const bool   boundary = completion == ImprintCompletion::Boundary;
     TopoDS_Shape domain   = shape;
     Adjacency    owners;
-    if (boundary && std::any_of(ends.begin(), ends.end(), [](const End& e) { return e.uses == 1; }))
+    if (boundary && !ends.empty())
     {
       // On a copy: unification can change an operand's pcurves in place.
       ShapeUpgrade_UnifySameDomain unify(BRepBuilderAPI_Copy(shape).Shape(), false, true, false);
@@ -400,8 +406,7 @@ EvolutionData imprintCurves(OcctKernel&                  kernel,
       "it goes on";
     for (const auto& end : ends)
     {
-      if (end.uses != 1)
-        continue;
+      bool reached = false;
       for (TopExp_Explorer it(domain, TopAbs_FACE); it.More(); it.Next())
       {
         const TopoDS_Face     face    = TopoDS::Face(it.Current());
@@ -422,12 +427,16 @@ EvolutionData imprintCurves(OcctKernel&                  kernel,
         BRepTopAdaptor_FClass2d inside(face, Precision::Confusion());
         // An end on the face's own boundary is where it should be.
         const TopAbs_State state = inside.Perform(uv);
-        if (boundary && state == TopAbs_ON)
+        if (state == TopAbs_ON)
         {
-          BRepClass_FaceClassifier at(face, uv, Precision::Confusion());
-          if (at.State() != TopAbs_ON || at.Edge().Edge().IsNull()
-              || !perimeter(at.Edge().Edge(), face))
-            fail(op, unsupported_geometry, inward);
+          if (boundary)
+          {
+            BRepClass_FaceClassifier at(face, uv, Precision::Confusion());
+            if (at.State() != TopAbs_ON || at.Edge().Edge().IsNull()
+                || !perimeter(at.Edge().Edge(), face))
+              fail(op, unsupported_geometry, inward);
+          }
+          reached = true;
         }
         if (state != TopAbs_IN)
           continue;
@@ -512,8 +521,11 @@ EvolutionData imprintCurves(OcctKernel&                  kernel,
         TopoDS_Edge edge = carried.Edge();
         BRepLib::BuildCurves3d(edge);
         tools.Append(edge);
+        reached = true;
         break;
       }
+      if (!reached)
+        fail(op, no_solution, "a loose projected end could not be located on its support");
     }
   }
   return splitBy(op, kernel, shape, tools, hashes, bound);

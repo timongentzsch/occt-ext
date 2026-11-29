@@ -20,6 +20,9 @@ end stops on the nearest division. With Boundary each end crosses the divisions
 and stops on the outline of the sheet. That is the origin of the Boundary rule;
 no export of a completed imprint is archived.
 
+Completion counts loose ends on the union of the projected edges. Coincident or
+partly overlapping projections contribute a single trace along their common span.
+
 Boundary is Extend carried out on the body with its faces united by support.
 Stock `ShapeUpgrade_UnifySameDomain` unites the faces on a copy, so the divisions
 between faces of one support are gone and what bounds a united face is either a
@@ -34,8 +37,9 @@ projection.
 
 The manual does not say how an end goes on where the support ends at a crease,
 at a seam of a closed support or at an edge left inside a face, nor what
-Boundary means on a solid, which has no free edge. There Boundary fails with
-`unsupported_geometry` rather than stop early. A support whose faces cannot be
+Boundary means for a loose end on a solid, which has no free edge. Such a
+continuation raises `unsupported_geometry`. A closed projection on a solid
+already has every end joined and is imprinted as projected. A support whose faces cannot be
 united, a singular direction and an end that meets no edge fail with
 `no_solution`, and a completion outside the three values with `invalid_input`.
 Boundary adds no length and no tolerance.
