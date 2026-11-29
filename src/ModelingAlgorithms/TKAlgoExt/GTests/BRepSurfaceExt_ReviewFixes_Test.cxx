@@ -3,6 +3,7 @@
 
 #include "BRepExtTest_Support.hxx"
 #include <BRepSurfaceExt_Slide.hxx>
+#include <BRepAdaptor_Curve.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
@@ -13,6 +14,7 @@
 #include <Geom2d_TrimmedCurve.hxx>
 #include <GeomAlgoExt_Failure.hxx>
 #include <Geom_BSplineSurface.hxx>
+#include <TopExp.hxx>
 #include <gtest/gtest.h>
 
 namespace
@@ -81,6 +83,79 @@ TEST(BRepSurfaceExt, ReviewRefinementAndSlideRefuseANonrectangularTrim)
     {
       EXPECT_EQ(failure.reason, unsupported_geometry);
     }
+  }
+}
+
+TEST(BRepSurfaceExt, ReviewIsoparamSubdivideKeepsTheRequestedRailNearAKnot)
+{
+  constexpr double span = 1.e8, tolerance = 1.e-5;
+  for (bool u : {true, false})
+  {
+    const double knot = u ? .5 : .375;
+    const double cut  = knot + (u ? 5.e-10 : -4.e-10);
+    const auto   s    = rectangle(u ? span : 10., u ? 10. : span, 1., 1.);
+    if (u)
+      s->InsertUKnot(knot, 1, 0.);
+    else
+      s->InsertVKnot(knot, 1, 0.);
+    const auto id     = store(session(), BRepBuilderAPI_MakeFace(s, tolerance).Face());
+    const auto result = isoparamFamily(session(),
+                                       id,
+                                       id,
+                                       u,
+                                       cut,
+                                       1,
+                                       IsoparamOutput::Subdivide,
+                                       tolerance,
+                                       {},
+                                       failureHashBound);
+    NCollection_IndexedDataMap<TopoDS_Shape,
+                               NCollection_List<TopoDS_Shape>,
+                               TopTools_ShapeMapHasher>
+      neighbors;
+    TopExp::MapShapesAndAncestors(get(session(), result.resultId),
+                                  TopAbs_EDGE,
+                                  TopAbs_FACE,
+                                  neighbors);
+    int rails = 0;
+    for (int i = 1; i <= neighbors.Extent(); ++i)
+      if (neighbors(i).Extent() == 2)
+      {
+        ++rails;
+        BRepAdaptor_Curve rail(TopoDS::Edge(neighbors.FindKey(i)));
+        for (double f : {0., .5, 1.})
+        {
+          const auto p =
+            rail.Value(rail.FirstParameter() + f * (rail.LastParameter() - rail.FirstParameter()));
+          EXPECT_NEAR(u ? p.X() : p.Y(), span * cut, tolerance);
+        }
+      }
+    EXPECT_EQ(rails, 1);
+  }
+}
+
+TEST(BRepSurfaceExt, ReviewIsoparamSubdivideRefusesCollapsedCuts)
+{
+  const auto face = BRepBuilderAPI_MakeFace(rectangle(10., 8., 1., 1.), 1.e-7).Face();
+  const auto id   = store(session(), face);
+  try
+  {
+    isoparamFamily(session(),
+                   id,
+                   id,
+                   true,
+                   .5,
+                   2,
+                   IsoparamOutput::Subdivide,
+                   1.e-7,
+                   {},
+                   failureHashBound,
+                   1.e-20);
+    FAIL() << "The two requested cut parameters round to the same double";
+  }
+  catch (const Failure& failure)
+  {
+    EXPECT_EQ(failure.reason, invalid_input);
   }
 }
 } // namespace

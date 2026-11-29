@@ -21,7 +21,11 @@ are checked. Malformed inputs and coincident cut parameters report `invalid_inpu
 
 For subdivision, a bounded plane is exactly bilinear in its original parameters.
 A nonperiodic B-spline can be segmented at the same parameters by exact knot
-insertion. Stock OCCT composes the original trimming wires on this grid of
+insertion. Subdivide requires the cut coordinates and the two ends of the interval
+to be distinct at the kernel's parameter resolution. Each patch is segmented at
+the requested coordinates and its bounds are checked against the model-space
+tolerance using the source spline's U and V resolutions. OCCT composes the
+original trimming wires on this grid of
 patches and replaces the split face and shared edges in a copy of the owner.
 The operation accepts finite planar and nonperiodic B-spline faces on faces,
 shells and solids. Other supports report `unsupported_geometry`. A failed split

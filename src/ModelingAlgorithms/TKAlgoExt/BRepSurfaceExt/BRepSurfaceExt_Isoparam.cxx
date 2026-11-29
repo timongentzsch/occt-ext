@@ -16,7 +16,6 @@
 #include <ShapeExtend_CompositeSurface.hxx>
 #include <ShapeFix.hxx>
 #include <ShapeFix_ComposeShell.hxx>
-#include <ShapeUpgrade_SplitSurface.hxx>
 #include <TopExp.hxx>
 #include <TopoDS.hxx>
 #include <cmath>
@@ -52,31 +51,53 @@ EvolutionData subdivide(OcctKernel&                kernel,
   if (Precision::IsInfinite(u0) || Precision::IsInfinite(u1) || Precision::IsInfinite(v0)
       || Precision::IsInfinite(v1))
     fail(op, unsupported_geometry, "subdivision requires finite face bounds");
+  auto spline = occ::down_cast<Geom_BSplineSurface>(support);
   if (!occ::down_cast<Geom_Plane>(support).IsNull())
-    support = GeomConvert::SurfaceToBSplineSurface(
+    spline = GeomConvert::SurfaceToBSplineSurface(
       new Geom_RectangularTrimmedSurface(support, u0, u1, v0, v1));
-  else if (occ::down_cast<Geom_BSplineSurface>(support).IsNull() || support->IsUPeriodic()
-           || support->IsVPeriodic())
+  else if (spline.IsNull() || spline->IsUPeriodic() || spline->IsVPeriodic())
     fail(op, unsupported_geometry, "subdivision requires a plane or a nonperiodic B-spline");
 
-  ShapeUpgrade_SplitSurface grid;
-  grid.Init(support, u0, u1, v0, v1);
-  Handle(NCollection_HSequence<double>) cuts = new NCollection_HSequence<double>;
-  for (double t : parameters)
-    cuts->Append(alongU ? u0 + (u1 - u0) * t : v0 + (v1 - v0) * t);
-  if (alongU)
-    grid.SetUSplitValues(cuts);
-  else
-    grid.SetVSplitValues(cuts);
-  if (size_t((alongU ? grid.USplitValues() : grid.VSplitValues())->Length())
-      != parameters.size() + 2)
-    fail(op, invalid_input, "the cut parameters coincide within kernel resolution");
-  grid.Build(true);
-  const auto& patches = grid.ResSurfaces();
-  for (int i = 1; i <= patches->NbUPatches(); ++i)
-    for (int j = 1; j <= patches->NbVPatches(); ++j)
-      if (occ::down_cast<Geom_BSplineSurface>(patches->Patch(i, j)).IsNull())
+  const int                  count = int(parameters.size());
+  NCollection_Array1<double> us(1, alongU ? count + 2 : 2), vs(1, alongU ? 2 : count + 2);
+  us.ChangeFirst() = u0;
+  us.ChangeLast()  = u1;
+  vs.ChangeFirst() = v0;
+  vs.ChangeLast()  = v1;
+  auto& joints     = alongU ? us : vs;
+  for (int i = 0; i < count; ++i)
+    joints(i + 2) = joints.First() + parameters[i] * (joints.Last() - joints.First());
+  for (int i = 2; i <= joints.Upper(); ++i)
+    if (joints(i) - joints(i - 1) < Precision::PConfusion())
+      fail(op, invalid_input, "the cut parameters coincide within kernel resolution");
+
+  // Segment without parametric snapping. Bound any remaining knot roundoff in model space.
+  double uTol, vTol;
+  spline->Resolution(tolerance, uTol, vTol);
+  Handle(NCollection_HArray2<Handle(Geom_Surface)>) grid =
+    new NCollection_HArray2<Handle(Geom_Surface)>(1, us.Upper() - 1, 1, vs.Upper() - 1);
+  for (int i = 1; i < us.Upper(); ++i)
+    for (int j = 1; j < vs.Upper(); ++j)
+    {
+      auto part = occ::down_cast<Geom_BSplineSurface>(spline->Copy());
+      try
+      {
+        part->Segment(us(i), us(i + 1), vs(j), vs(j + 1), 0., 0.);
+      }
+      catch (const Standard_Failure&)
+      {
         fail(op, no_solution, "a region could not be segmented into its own spline");
+      }
+      double a, b, c, d;
+      part->Bounds(a, b, c, d);
+      if (std::abs(a - us(i)) > uTol || std::abs(b - us(i + 1)) > uTol || std::abs(c - vs(j)) > vTol
+          || std::abs(d - vs(j + 1)) > vTol)
+        fail(op, no_solution, "a spline boundary moved beyond the requested spatial tolerance");
+      grid->SetValue(i, j, part);
+    }
+  Handle(ShapeExtend_CompositeSurface) patches = new ShapeExtend_CompositeSurface;
+  if (!patches->Init(grid, us, vs))
+    fail(op, no_solution, "the segmented splines do not form a connected parameter grid");
 
   Handle(ShapeBuild_ReShape) context = new ShapeBuild_ReShape;
   ShapeFix_ComposeShell      compose;
