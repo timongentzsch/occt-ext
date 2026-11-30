@@ -33,6 +33,7 @@
 #include <BRepPatchExt_Side.hxx>
 #include <GeomAlgoExt_Failure.hxx>
 
+#include <BRepBuilderAPI_Copy.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepCheck_Analyzer.hxx>
@@ -161,12 +162,14 @@ struct Stats
 };
 
 // Run `work` once to warm up and ten times for the statistics; `work` returns false on a refusal.
-Stats measure(const std::function<bool()>& work)
+Stats measure(const std::function<bool()>& work, const std::function<void()>& prepare = {})
 {
   Stats               s;
   std::vector<double> times;
   for (int i = 0; i < 11; ++i)
   {
+    if (prepare)
+      prepare();
     const std::clock_t begin = std::clock();
     pausedTicks              = 0;
     bool ok                  = false;
@@ -905,32 +908,47 @@ void skin(const char* name, const std::vector<TopoDS_Wire>& sections, bool ruled
 {
   if (std::string(name).find(inputFilter) == std::string::npos)
     return;
-  TopoDS_Shape resultStock, resultExt;
-  const auto   build = [&] {
+  TopoDS_Shape             resultStock, resultExt;
+  std::vector<TopoDS_Wire> wires;
+  std::vector<uint32_t>    ids;
+  // ThruSections can append p-curves to the section edges on every build.
+  const auto prepare = [&] {
+    wires.clear();
+    ids.clear();
+    for (const auto& section : sections)
+    {
+      wires.push_back(TopoDS::Wire(BRepBuilderAPI_Copy(section, false, false).Shape()));
+      ids.push_back(BRepExt::store(session(), wires.back()));
+    }
+  };
+  const auto build = [&] {
     BRepOffsetAPI_ThruSections gen(true, ruled, 1e-6);
-    for (const TopoDS_Wire& wire : sections)
+    for (const TopoDS_Wire& wire : wires)
       gen.AddWire(wire);
     gen.Build();
     return gen.IsDone() ? gen.Shape() : TopoDS_Shape();
   };
-  const Stats           stock   = measure([&] {
-    resultStock = build();
-    return !resultStock.IsNull() && valid(resultStock);
-  });
-  const Stats           checked = measure([&] {
-    const TopoDS_Shape made = build();
-    return !made.IsNull() && validTimed(made, TopoDS_Shape());
-  });
-  std::vector<uint32_t> ids;
-  for (const TopoDS_Wire& wire : sections)
-    ids.push_back(BRepExt::store(session(), wire));
-  const Stats ext = measure([&] {
-    resultExt =
-      BRepExt::get(session(), BRepExt::skinThrough(session(), ids, 0, 0, true, ruled).resultId);
-    return valid(resultExt);
-  });
-  char        q[200];
-  const auto  text = [&](const TopoDS_Shape& result) {
+  const Stats stock = measure(
+    [&] {
+      resultStock = build();
+      return !resultStock.IsNull() && valid(resultStock);
+    },
+    prepare);
+  const Stats checked = measure(
+    [&] {
+      const TopoDS_Shape made = build();
+      return !made.IsNull() && validTimed(made, TopoDS_Shape());
+    },
+    prepare);
+  const Stats ext = measure(
+    [&] {
+      resultExt =
+        BRepExt::get(session(), BRepExt::skinThrough(session(), ids, 0, 0, true, ruled).resultId);
+      return valid(resultExt);
+    },
+    prepare);
+  char       q[200];
+  const auto text = [&](const TopoDS_Shape& result) {
     if (result.IsNull())
     {
       std::snprintf(q, sizeof q, "INVALID");
