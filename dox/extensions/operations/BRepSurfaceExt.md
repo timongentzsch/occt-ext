@@ -2,7 +2,7 @@
 
 # BRepSurfaceExt: surfaces
 
-Part of the [operations reference](../operations.md). Each entry gives the construction, the mathematics it rests on, the sources read, what is not proven, and the stock OCCT facility it relates to. "Unproven" always means a number or rule chosen for the code, not derived; the constants are named in the source next to their use.
+[Operation guides](../operations.md) · [C++ calls and arguments](../cpp-operations.md)
 
 ## Contents
 
@@ -23,6 +23,10 @@ checked on an independent grid; the number of poles a deformation target needs f
 `5 h^4 max|f| / 384` and the end-slope term `h^3 max|f| / 4`; face-separation proofs by Bernstein bounds and, for a
 plane beside a surface of revolution about its normal, in closed form (the surface meets the plane in circles; a band
 of width `gap / sin t`).
+
+A replacement support that falls short of a neighbour continues along its boundary tangent.
+Its trimmed domain spans the exact parameter extent of the intersecting edges. Natural sides
+receive straight parameter curves, so callers can query the replaced face's poles.
 
 When replacing the support of a face, a planar neighbour can meet the new spline along
 an entire natural boundary. The kernel checks that the end knot is clamped, the boundary

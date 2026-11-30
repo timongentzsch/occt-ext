@@ -1,0 +1,73 @@
+<!-- Copyright (c) 2026 Timon Gentzsch. LGPL-2.1-only WITH OCCT-exception-1.0. -->
+
+# Native geometry and fitting utilities
+
+These entry points work with OCCT topology, geometry and spline control nets. The call names are relative to `BRepExt`. Each header gives the parameter and return types, including overloads for 2D and 3D curves. [Session-based modelling operations](cpp-operations.md) · [Algorithms and numerical limits](utilities.md)
+
+## Topology and measurements
+
+| Native calls | Use | Header |
+| --- | --- | --- |
+| `booleanCells(request, attempts = nullptr)` | Compute a verified cell selection on native shapes. If supplied, the attempts vector also receives diagnostics on failure. | [BRepAlgoExt_Cells](../../src/ModelingAlgorithms/TKMesh/BRepAlgoExt/BRepAlgoExt_Cells.hxx) |
+| `simplifyBooleanResult(result, request, angle, kept = {})` | Unify same-domain faces and compose history while retaining protected edges and vertices. | [BRepAlgoExt_Cells](../../src/ModelingAlgorithms/TKMesh/BRepAlgoExt/BRepAlgoExt_Cells.hxx) |
+| `faceBlend(operation, shape, edges, distance, bevel)` | Round or bevel the complete outline of a flat cap against perpendicular walls. | [BRepAlgoExt_FaceBlend](../../src/ModelingAlgorithms/TKMesh/BRepAlgoExt/BRepAlgoExt_FaceBlend.hxx) |
+| `holeOf(wire, owner)` · `holeCap(owner, wire)` | Identify a hole by its winding and build its cap on the owner surface. | [BRepAlgoExt_FillHoles](../../src/ModelingAlgorithms/TKMesh/BRepAlgoExt/BRepAlgoExt_FillHoles.hxx) |
+| `fillHoles(shape, faces)` · `featuresOf(shape, faces)` | Remove or group features joined to their neighbours through whole hole loops. | [BRepAlgoExt_FillHoles](../../src/ModelingAlgorithms/TKMesh/BRepAlgoExt/BRepAlgoExt_FillHoles.hxx) |
+| `parametersAcross(face, lines, context)` | Locate parameters inside trims that a regular grid can miss. | [BRepAlgoExt_Geometry](../../src/ModelingAlgorithms/TKMesh/BRepAlgoExt/BRepAlgoExt_Geometry.hxx) |
+| `tolerance::own(shape)` · `tolerance::largest(shape)` | Read a stored tolerance and the largest stored tolerance in a shape. | [BRepAlgoExt_Tolerance](../../src/ModelingAlgorithms/TKMesh/BRepAlgoExt/BRepAlgoExt_Tolerance.hxx) |
+| `faceMeasure(face, surface, origin, converged, areaEstimate = nullptr)` · `measure(shape, surface, converged = nullptr)` | Integrate area or signed volume. The optional convergence flag on a whole shape covers every face. | [BRepAlgoExt_Properties](../../src/ModelingAlgorithms/TKMesh/BRepAlgoExt/BRepAlgoExt_Properties.hxx) |
+| `faceArea(original)` · `surfaceCentre(shape)` · `faceMeasureBracket(face, origin)` | Measure face area, compute the trimmed area centroid, or obtain a fixed-quadrature volume contribution for Boolean error estimates. | [BRepAlgoExt_Properties](../../src/ModelingAlgorithms/TKMesh/BRepAlgoExt/BRepAlgoExt_Properties.hxx) |
+| `estimatedVolume(shape)` · `estimatedArea(shape)` | Compute stock fixed-quadrature estimates. | [BRepAlgoExt_Properties](../../src/ModelingAlgorithms/TKMesh/BRepAlgoExt/BRepAlgoExt_Properties.hxx) |
+| `trimmedProperties(input, volumeOrigin = nullptr)` · `coordinateExtrema(curve, axis)` | Integrate over the face trim, optionally including signed volume. Find the extrema and endpoints of a rational Bézier coordinate. | [BRepAlgoExt_TrimDomain](../../src/ModelingAlgorithms/TKMesh/BRepAlgoExt/BRepAlgoExt_TrimDomain.hxx) |
+| `unprovenParts(shape, count = nullptr)` | Partition the faces that still require an interference check and optionally collect certified face pairs. | [BRepSurfaceExt_FaceSeparation](../../src/ModelingAlgorithms/TKAlgoExt/BRepSurfaceExt/BRepSurfaceExt_FaceSeparation.hxx) |
+| `invalidity(shape)` · `invalidity(shape, earlier)` | Return an empty string for a valid result. The second overload checks newly built faces and the resulting solids and shells. | [BRepToolsExt_Checks](../../src/ModelingAlgorithms/TKAlgoExt/BRepToolsExt/BRepToolsExt_Checks.hxx) |
+| `subShapes(kernel, operation, owner, ids, type)` | Resolve typed members in their owner's orientation and reject foreign handles. | [BRepToolsExt_Checks](../../src/ModelingAlgorithms/TKAlgoExt/BRepToolsExt/BRepToolsExt_Checks.hxx) |
+| `basisOf(curve)` · `basisOf(surface)` · `fixedFrame(frame)` | Strip trimming wrappers from 2D or 3D curves and surfaces, or stabilize a frame for exchange. | [BRepAlgoExt_ReadBack](../../src/ModelingAlgorithms/TKMesh/BRepAlgoExt/BRepAlgoExt_ReadBack.hxx) |
+| `settle(stored)` · `settleNew(input, result)` | Stabilize 2D or 3D curve geometry for read-back. The shape-level call processes new geometry. | [BRepAlgoExt_ReadBack](../../src/ModelingAlgorithms/TKMesh/BRepAlgoExt/BRepAlgoExt_ReadBack.hxx) |
+
+## Blends and diagnostics
+
+| Native calls | Use | Header |
+| --- | --- | --- |
+| `blendFaces(shape, tolerance)` · `sameBlendSurface(a, b)` | Identify strips, corners and their neighbours or test whether two faces have the same blend support. | [BRepFilletExt_BlendChecks](../../src/ModelingAlgorithms/TKAlgoExt/BRepFilletExt/BRepFilletExt_BlendChecks.hxx) |
+| `tangentBlendEdge(shape, edge)` · `tangentBlendEdge(adjacent, edge)` | Test continuity across the edge. Reuse a prepared adjacency map when checking several edges. | [BRepFilletExt_BlendChecks](../../src/ModelingAlgorithms/TKAlgoExt/BRepFilletExt/BRepFilletExt_BlendChecks.hxx) |
+| `blendBoundaryRoles(before, selected, result, history, generated = {})` · `certifyBlendBoundaries(op, result, roles, scale, angleDegrees = .5, samples = 65)` | Derive seam roles from construction history and check edge placement and the angle at G1 joins. | [BRepFilletExt_BlendChecks](../../src/ModelingAlgorithms/TKAlgoExt/BRepFilletExt/BRepFilletExt_BlendChecks.hxx) |
+| `blendConsumesPrismCap(shape, edges, radius)` · `blendExceedsConvexRadius(shape, edges, radius, supports = nullptr)` | Diagnose a failed blend using cap width and support curvature on recognized prisms. | [BRepAlgoExt_Prism](../../src/ModelingAlgorithms/TKMesh/BRepAlgoExt/BRepAlgoExt_Prism.hxx) |
+| `supportInward(face, edge, t, tangent, inward)` | Resolve the transverse direction pointing into the support at an edge parameter. | [BRepAlgoExt_Prism](../../src/ModelingAlgorithms/TKMesh/BRepAlgoExt/BRepAlgoExt_Prism.hxx) |
+| `recognizeRound(shape, face, tolerance)` | Identify a supported circular fillet face and its bounding geometry. | [BRepAlgoExt_RoundFace](../../src/ModelingAlgorithms/TKMesh/BRepAlgoExt/BRepAlgoExt_RoundFace.hxx) |
+| `failureKindName(kind)` · `failureHash(shape)` | Read a diagnostic kind name or compute the subshape hash used in a failure. | [GeomAlgoExt_Failure](../../src/ModelingAlgorithms/TKGeomAlgo/GeomAlgoExt/GeomAlgoExt_Failure.hxx) |
+
+## Surface constraints and fitting
+
+| Native calls | Use | Header |
+| --- | --- | --- |
+| `surfacing::faceOf(kernel, op, face)` · `surfacing::boundaryOf(kernel, op, edge, face)` | Resolve a face handle or its bounded edge and curve. | [BRepSurfaceExt_Tools](../../src/ModelingAlgorithms/TKAlgoExt/BRepSurfaceExt/BRepSurfaceExt_Tools.hxx) |
+| `surfacing::editable(op, face, fitting = true)` · `surfacing::netOf(surface)` | Copy a supported rectangular spline and read its U-major net. | [BRepSurfaceExt_Tools](../../src/ModelingAlgorithms/TKAlgoExt/BRepSurfaceExt/BRepSurfaceExt_Tools.hxx) |
+| `surfacing::boundaryUV(op, face, edge, end)` · `surfacing::boundarySide(op, face, edge)` | Locate an edge endpoint in surface parameters or identify the whole rectangular side. | [BRepSurfaceExt_Tools](../../src/ModelingAlgorithms/TKAlgoExt/BRepSurfaceExt/BRepSurfaceExt_Tools.hxx) |
+| `surfacing::constraint(op, face, edge, reference, order)` · `surfacing::conditions(op, constraints, surface, tolerance, normalFlow = false)` | Build boundary constraints and sample fit conditions. | [BRepSurfaceExt_Tools](../../src/ModelingAlgorithms/TKAlgoExt/BRepSurfaceExt/BRepSurfaceExt_Tools.hxx) |
+| `surfacing::makeFace(op, surface, tolerance, orientation = TopAbs_FORWARD, useTopologyTolerance = false)` · `surfacing::measure(op, face, constraints, tolerance, normalFlow = false)` | Construct a valid face or check it against positional, angular and curvature conditions. | [BRepSurfaceExt_Tools](../../src/ModelingAlgorithms/TKAlgoExt/BRepSurfaceExt/BRepSurfaceExt_Tools.hxx) |
+| `splineFromData(op, data)` | Reconstruct a spline from packed face data. | [BRepSurfaceExt_Tools](../../src/ModelingAlgorithms/TKAlgoExt/BRepSurfaceExt/BRepSurfaceExt_Tools.hxx) |
+| `splineBasis(operation, knots, degree, t)` · `surfaceOf(net)` | Evaluate the local basis at a parameter or construct a spline surface from a net. | [GeomAlgoExt_PatchFit](../../src/ModelingAlgorithms/TKGeomAlgo/GeomAlgoExt/GeomAlgoExt_PatchFit.hxx) |
+| `fitNet(operation, net, fixed, conditions, energy, density, along = nullptr, jumps = {}, leastSquares = false, again = nullptr, polePrior = nullptr, poleInfluence = 0)` | Fit the free poles with the supplied constraints and energy. Optionally reuse assembled energies or bias poles toward a prior. | [GeomAlgoExt_PatchFit](../../src/ModelingAlgorithms/TKGeomAlgo/GeomAlgoExt/GeomAlgoExt_PatchFit.hxx) |
+| `nearest(surface, uv, point)` · `netOf(surface)` | Find the nearest parameters starting from a local estimate, or read the spline control net. | [GeomAlgoExt_PatchRim](../../src/ModelingAlgorithms/TKGeomAlgo/GeomAlgoExt/GeomAlgoExt_PatchRim.hxx) |
+| `correctRim(operation, net, placesFor, up, within, enough, mostSpans)` | Refine the net and move its poles toward the sampled rim. Return the largest residual. | [GeomAlgoExt_PatchRim](../../src/ModelingAlgorithms/TKGeomAlgo/GeomAlgoExt/GeomAlgoExt_PatchRim.hxx) |
+| `compactPatchSurface(operation, original, maximumDisplacement)` | Reduce a clamped surface subject to a displacement bound over its parameter rectangle. | [GeomAlgoExt_PatchCompact](../../src/ModelingAlgorithms/TKGeomAlgo/GeomAlgoExt/GeomAlgoExt_PatchCompact.hxx) |
+| `measureSurfaceFit(operation, surface, targets, modelScale, referenceArea)` | Measure position and normal residuals, projected Jacobian and bending energy at fixed parameters. | [GeomAlgoExt_FitDiagnostics](../../src/ModelingAlgorithms/TKGeomAlgo/GeomAlgoExt/GeomAlgoExt_FitDiagnostics.hxx) |
+| `patchLoop(sides, tolerance, g1Degrees)` | Fill a closed loop of resolved sides within the requested tolerances. | [BRepAlgoExt_PatchLoop](../../src/ModelingAlgorithms/TKMesh/BRepAlgoExt/BRepAlgoExt_PatchLoop.hxx) |
+| `conformalChart(face, spacing, deflection)` · `triangulateInside(nodes, frontier)` · `layFlat(chart)` | Build a boundary-first chart, triangulate its constrained planar domain or flatten an existing chart. | [BRepAlgoExt_PatchFlow](../../src/ModelingAlgorithms/TKMesh/BRepAlgoExt/BRepAlgoExt_PatchFlow.hxx) |
+
+## Supporting types and header-only utilities
+
+| Purpose | Declarations |
+| --- | --- |
+| Blend section selection and application policy | [BRepBlendExt_Policy](../../src/ModelingAlgorithms/TKAlgoExt/BRepBlendExt/BRepBlendExt_Policy.hxx) · [BRepBlendExt_Request](../../src/ModelingAlgorithms/TKAlgoExt/BRepBlendExt/BRepBlendExt_Request.hxx) |
+| Surface pole movement, proportional influence and mirror settings | [BRepSurfaceExt_Slide](../../src/ModelingAlgorithms/TKAlgoExt/BRepSurfaceExt/BRepSurfaceExt_Slide.hxx) |
+| UVN coordinate mapping, orientation and fit diagnostics | [BRepSurfaceExt_DeformUvn](../../src/ModelingAlgorithms/TKAlgoExt/BRepSurfaceExt/BRepSurfaceExt_DeformUvn.hxx) |
+| Session handles, history, shape sets and membership | [BRepToolsExt_Session](../../src/ModelingAlgorithms/TKAlgoExt/BRepToolsExt/BRepToolsExt_Session.hxx) · [BRepToolsExt_History](../../src/ModelingAlgorithms/TKAlgoExt/BRepToolsExt/BRepToolsExt_History.hxx) · [BRepToolsExt_ShapeContainer](../../src/ModelingAlgorithms/TKAlgoExt/BRepToolsExt/BRepToolsExt_ShapeContainer.hxx) · [BRepToolsExt_GeomUtil](../../src/ModelingAlgorithms/TKAlgoExt/BRepToolsExt/BRepToolsExt_GeomUtil.hxx) |
+| Structured failures, cancellation, progress, timing and phase observers | [GeomAlgoExt_Failure](../../src/ModelingAlgorithms/TKGeomAlgo/GeomAlgoExt/GeomAlgoExt_Failure.hxx) · [GeomAlgoExt_Cancel](../../src/ModelingAlgorithms/TKGeomAlgo/GeomAlgoExt/GeomAlgoExt_Cancel.hxx) · [GeomAlgoExt_Progress](../../src/ModelingAlgorithms/TKGeomAlgo/GeomAlgoExt/GeomAlgoExt_Progress.hxx) · [GeomAlgoExt_Timing](../../src/ModelingAlgorithms/TKGeomAlgo/GeomAlgoExt/GeomAlgoExt_Timing.hxx) · [GeomAlgoExt_Phase](../../src/ModelingAlgorithms/TKGeomAlgo/GeomAlgoExt/GeomAlgoExt_Phase.hxx) |
+| Model tolerances, resolution and coordinate conversion | [GeomAlgoExt_ModelTolerance](../../src/ModelingAlgorithms/TKGeomAlgo/GeomAlgoExt/GeomAlgoExt_ModelTolerance.hxx) · [GeomAlgoExt_Resolution](../../src/ModelingAlgorithms/TKGeomAlgo/GeomAlgoExt/GeomAlgoExt_Resolution.hxx) · [GeomAlgoExt_Coordinates](../../src/ModelingAlgorithms/TKGeomAlgo/GeomAlgoExt/GeomAlgoExt_Coordinates.hxx) |
+| Banded factorization and paired arithmetic | [GeomAlgoExt_Band](../../src/ModelingAlgorithms/TKGeomAlgo/GeomAlgoExt/GeomAlgoExt_Band.hxx) · [GeomAlgoExt_Pair](../../src/ModelingAlgorithms/TKGeomAlgo/GeomAlgoExt/GeomAlgoExt_Pair.hxx) |
+| Bernstein products, interval bounds and surface extrema | [GeomAlgoExt_Bernstein](../../src/ModelingAlgorithms/TKGeomAlgo/GeomAlgoExt/GeomAlgoExt_Bernstein.hxx) · [GeomAlgoExt_Interval](../../src/ModelingAlgorithms/TKGeomAlgo/GeomAlgoExt/GeomAlgoExt_Interval.hxx) · [GeomAlgoExt_SurfaceBounds](../../src/ModelingAlgorithms/TKGeomAlgo/GeomAlgoExt/GeomAlgoExt_SurfaceBounds.hxx) |
+| Spline interpolation, end conditions and knot sequences | [GeomAlgoExt_CubicThrough](../../src/ModelingAlgorithms/TKGeomAlgo/GeomAlgoExt/GeomAlgoExt_CubicThrough.hxx) · [GeomAlgoExt_Hermite](../../src/ModelingAlgorithms/TKGeomAlgo/GeomAlgoExt/GeomAlgoExt_Hermite.hxx) · [GeomAlgoExt_UniformKnots](../../src/ModelingAlgorithms/TKGeomAlgo/GeomAlgoExt/GeomAlgoExt_UniformKnots.hxx) |
+| Surface jets, rectangular trims, planar curves and translating sections | [GeomAlgoExt_SurfaceJet](../../src/ModelingAlgorithms/TKGeomAlgo/GeomAlgoExt/GeomAlgoExt_SurfaceJet.hxx) · [GeomAlgoExt_ParameterRectangle](../../src/ModelingAlgorithms/TKGeomAlgo/GeomAlgoExt/GeomAlgoExt_ParameterRectangle.hxx) · [GeomAlgoExt_PlanarCurve](../../src/ModelingAlgorithms/TKGeomAlgo/GeomAlgoExt/GeomAlgoExt_PlanarCurve.hxx) · [GeomAlgoExt_TranslationSurface](../../src/ModelingAlgorithms/TKGeomAlgo/GeomAlgoExt/GeomAlgoExt_TranslationSurface.hxx) |
+| Contour selection and polynomial integration | [BRepAlgoExt_Contours](../../src/ModelingAlgorithms/TKMesh/BRepAlgoExt/BRepAlgoExt_Contours.hxx) · [BRepAlgoExt_PolynomialFlux](../../src/ModelingAlgorithms/TKMesh/BRepAlgoExt/BRepAlgoExt_PolynomialFlux.hxx) |

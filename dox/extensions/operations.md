@@ -2,13 +2,15 @@
 
 # Operations in TKAlgoExt
 
-The eight pages below cover nine packages. Fillets and chamfers share the blend page.
-Each page describes its inputs, construction, geometric checks and stock OCCT counterpart.
-For callers updating from v0.1.0, see the [v0.2.0 release notes](releases/v0.2.0.md).
+The [C++ operation reference](cpp-operations.md) lists calls by task, with argument order,
+defaults and results. For calls that work directly on OCCT shapes and spline data, see
+[native geometry and fitting utilities](native-utilities.md). The package guides explain the constructions. For source changes
+when updating a caller, see the [v0.2.0 release notes](releases/v0.2.0.md#c-migration).
 
 | Package | Operations | Page |
 | --- | --- | --- |
-| `BRepBlendExt`, `BRepFilletExt` | Rolling-ball blend solver, constant, variable, range and station fillets, chamfer, corners, blend validity checks | [BRepBlendExt.md](operations/BRepBlendExt.md) |
+| `BRepBlendExt` | Rolling-ball blend solver, corners and blend validity checks | [Blend construction](operations/BRepBlendExt.md) |
+| `BRepFilletExt` | Constant, variable, range and station fillets, chamfer and fillet removal | [Fillets and chamfers](operations/BRepFilletExt.md) |
 | `BRepPatchExt` | Fill with G0 / G1 / G2 to neighbouring faces, interior constraints and optional gap completion | [BRepPatchExt.md](operations/BRepPatchExt.md) |
 | `BRepCurveExt` | Planar and 3D curve offset, outline, tangent circles, projection, rebuild, refinement, regions, spiral | [BRepCurveExt.md](operations/BRepCurveExt.md) |
 | `BRepSurfaceExt` | Alignment, bridging, constraint jets, deformation, face support and rebuild, face separation proofs | [BRepSurfaceExt.md](operations/BRepSurfaceExt.md) |
@@ -17,7 +19,7 @@ For callers updating from v0.1.0, see the [v0.2.0 release notes](releases/v0.2.0
 | `BRepBooleanExt` | Cell-based Booleans, selection on either side of an oriented sheet, checked solids and imprints | [BRepBooleanExt.md](operations/BRepBooleanExt.md) |
 | `BRepToolsExt` | Properties, boxes, dimensions, hidden line, shared checks and history; the host interface | [BRepToolsExt.md](operations/BRepToolsExt.md) |
 
-Operations added in v0.2.0 have a page each:
+## Guides by operation
 
 | Area | Pages |
 | --- | --- |

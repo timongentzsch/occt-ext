@@ -2,7 +2,7 @@
 
 # BRepSkinExt: skins, sweeps and drafts
 
-Part of the [operations reference](../operations.md). Each entry gives the construction, the mathematics it rests on, the sources read, what is not proven, and the stock OCCT facility it relates to. "Unproven" always means a number or rule chosen for the code, not derived; the constants are named in the source next to their use.
+[Operation guides](../operations.md) · [C++ calls and arguments](../cpp-operations.md)
 
 ## Contents
 
@@ -108,7 +108,7 @@ guide. Nets whose skin carries weights are outside this correction. Exact interp
 bending energy (a counterexample raised the integral from 0.9364 to 1.2673), so this candidate needs a
 family-wide geometry and fairness review before it replaces accepted results.
 
-#### Pairing of unlike closed sections (open)
+#### Pairing of unlike closed sections
 
 Approximating one conic by non-rational cubic pieces is not the problem of correspondence between unlike
 sections. [Floater97 §2, Thm 3.1] give geometric Hermite interpolants and a Hausdorff bound for positive
@@ -129,7 +129,12 @@ section degree and knots and interpolate the control points (homogeneous for rat
 [EngleitnerJuttler18 §2-4] permit incompatible section spaces through patchwork splines, with existence in the
 chosen space (Thm 3, under shadow-compatibility and smoothness-monotonicity) and a constrained energy
 minimization (§4.3). In every case the sections' parameterizations are given, so none identifies an unknown
-pairing from an output knot pattern. No pairing law is installed.
+pairing from an output knot pattern. For eligible single-edge rings in parallel planes, the first ring supplies three
+landmarks spaced by thirds of its native parameter range. Translate each landmark by the
+displacement of the bounding-box centres and project it onto the next ring. A cyclic cubic
+maps the common parameter to each ring's parameter between the landmarks. The shortest
+landmark chord between successive rings sets their longitudinal spacing. Circular families
+and unresolved fits use compatible wires. [Closed section correspondence](BRepSkinExt_Loft.md#closed-section-correspondence)
 
 #### Solid publication
 

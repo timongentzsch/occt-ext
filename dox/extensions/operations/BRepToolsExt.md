@@ -2,15 +2,20 @@
 
 # BRepToolsExt: shared host interface
 
-Part of the [operations reference](../operations.md). Each entry gives the construction, the mathematics it rests on, the sources read, what is not proven, and the stock OCCT facility it relates to. "Unproven" always means a number or rule chosen for the code, not derived; the constants are named in the source next to their use.
+[Operation guides](../operations.md) · [C++ calls and arguments](../cpp-operations.md)
 
-## Contents
+## Shape handles and history
 
-- [Native test host reference lifetime](#native-test-host-reference-lifetime)
+The host implements `store(kernel, shape)`, `get(kernel, id)` and `release(kernel, id)`.
+A successful modelling call returning `EvolutionData` supplies the new shape handle in
+`resultId`. Its `modified` and `generated` vectors contain records of the form
+`[inputFaceHash, count, resultFaceHash...]`. The `deleted` vector holds the hashes of
+deleted input faces. Pass a positive hash bound. The optional OCCT history can also
+carry edges and vertices when the builder tracks them.
+[Session declarations](../../../src/ModelingAlgorithms/TKAlgoExt/BRepToolsExt/BRepToolsExt_Session.hxx) ·
+[Face history](../../../src/ModelingAlgorithms/TKAlgoExt/BRepToolsExt/BRepToolsExt_History.hxx)
 
-## Notes by topic
-
-### Native test host reference lifetime
+## Native test host reference lifetime
 
 The native test host keeps shape entries in `std::deque`. Its `get()` interface returns a
 reference; an operation can retain that reference while `store()` appends an intermediate

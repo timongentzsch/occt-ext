@@ -65,9 +65,8 @@ positive, dimensionless tension (default 1).
 * Two standalone planar faces, each with a single closed boundary, provide
   caps. With unit tensions their boundaries define a capped two-section
   loft for any requested end orders. There are no adjacent side faces in
-  this selection. In reference exports of two independent rectangular faces (20 × 30
-  and 10 × 15 at heights 0 and 10 mm) the G0, G1 and G2 exports are
-  byte-identical. This cap policy makes no tangency claim to the cap plane.
+  this selection. For two independent rectangular faces (20 × 30 and 10 × 15 mm at heights 0 and 10 mm),
+  the G0, G1 and G2 reference exports are byte-identical. This cap policy makes no tangency claim to the cap plane.
 * Two free edges or wires with positional ends and unit tensions use the
   existing two-section sheet construction.
 

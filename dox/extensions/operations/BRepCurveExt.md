@@ -2,7 +2,7 @@
 
 # BRepCurveExt: curves
 
-Part of the [operations reference](../operations.md). Each entry gives the construction, the mathematics it rests on, the sources read, what is not proven, and the stock OCCT facility it relates to. "Unproven" always means a number or rule chosen for the code, not derived; the constants are named in the source next to their use.
+[Operation guides](../operations.md) · [C++ calls and arguments](../cpp-operations.md)
 
 ## Contents
 
@@ -19,7 +19,9 @@ copy moved to the origin and scaled, so OCCT's absolute 1e-7 lengths do not chan
 The outline of a body along a direction uses the edges and the turning curve `n.v = 0` of curved faces, with the
 places where visibility can change found exactly. Tangent circles are found by Newton in a frame of the curves' own
 extent. Also: projection, rebuild with a prescribed degree and count, refinement, and regions of coplanar curves.
-A spiral is the helix (angle `2 pi t`, radius `R + p t`, height `h t / turns`).
+For a spiral, after `t` turns the angle is ±2πt, the radius is `radius + pitch * t` and
+the rise is `height * t / turns`. Handedness selects the sign of the angle and keeps the start
+point. An endpoint may lie on the axis. An input that would pass through the axis is refused.
 
 ### Coincidence of projected curves
 

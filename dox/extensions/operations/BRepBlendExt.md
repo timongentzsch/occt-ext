@@ -2,7 +2,7 @@
 
 # BRepBlendExt and BRepFilletExt: rolling-ball blends
 
-Part of the [operations reference](../operations.md). Each entry gives the construction, the mathematics it rests on, the sources read, what is not proven, and the stock OCCT facility it relates to. "Unproven" always means a number or rule chosen for the code, not derived; the constants are named in the source next to their use.
+[Operation guides](../operations.md) · [C++ calls and arguments](../cpp-operations.md)
 
 ## Contents
 

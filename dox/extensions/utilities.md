@@ -7,6 +7,8 @@ supplies charts, trim integration and shape properties. `TKAlgoExt` uses both pa
 tables below reproduce the earlier runs in their linked data files. [References](references.md) ·
 [Release verification](releases/v0.2.0.md#verification)
 
+[Native calls and headers](native-utilities.md) · [Modelling operations](operations.md)
+
 ## Boundary-first patch chart
 
 `BRepAlgoExt_PatchFlow` builds a chart of a disc-like boundary loop. It uses `TKMesh` because the chart needs its

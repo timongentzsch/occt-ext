@@ -27,15 +27,11 @@ path and estimates no station from a ratio of their lengths.
 
 ## Reference measurement
 
-In a straight-path reference export with a 16 mm X section,
-a 20 mm +Z path and a guide from (12,0,0) to (9,3,14) mm, the six vertices of
-the recorded `sweep-short-guide-vertices.txt` lie in the sections z = 0, 7
-and 14 mm, and the end section spans (−3,3,14) to (13,3,14) mm: the sweep
-ends in the path-normal plane through the guide's end, not at the path's
-end and not at the fraction 14/√205 of it. The sheet `sweepFramed` builds
-from the archived `sweep-short-guide.step` has the area 16·√205 mm² and
-passes within 1·10⁻¹¹ mm of each of the six vertices; the full guide to
-(9,3,20) mm of `sweep-guides.step` matches its six vertices alike.
+The reference export used a 16 mm X section, a 20 mm +Z path and a guide from (12,0,0)
+to (9,3,14) mm. Its six vertices lie at z = 0, 7 and 14 mm. The end section spans
+(−3,3,14) to (13,3,14) mm in the path-normal plane through the guide endpoint.
+The `sweepFramed` sheet has area 16·√205 mm² and passes within 1·10⁻¹¹ mm of each
+vertex. The full guide to (9,3,20) mm gives the same agreement on its six vertices.
 
 On a curved path the rule is the same condition, by the mathematics above.
 For a circular path and a concentric guide the normal planes are radial, so
