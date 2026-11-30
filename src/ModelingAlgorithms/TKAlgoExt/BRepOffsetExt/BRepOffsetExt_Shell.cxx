@@ -12,13 +12,11 @@
 
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
-#include <BRepAlgoAPI_Defeaturing.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepOffsetAPI_MakeThickSolid.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <NCollection_IndexedDataMap.hxx>
-#include <NCollection_IndexedMap.hxx>
 #include <TopExp.hxx>
 #include <TopoDS.hxx>
 
@@ -117,27 +115,6 @@ bool hasTangentOpening(const TopoDS_Shape& body, const std::vector<TopoDS_Shape>
   return false;
 }
 
-//! The faces of `body` that border none of `openings` and are none of them.
-std::vector<TopoDS_Shape> awayFrom(const TopoDS_Shape&              body,
-                                   const std::vector<TopoDS_Shape>& openings)
-{
-  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>
-    facesOf;
-  TopExp::MapShapesAndAncestors(body, TopAbs_EDGE, TopAbs_FACE, facesOf);
-  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> near;
-  for (const TopoDS_Shape& opening : openings)
-    for (TopExp_Explorer edges(opening, TopAbs_EDGE); edges.More(); edges.Next())
-      for (const TopoDS_Shape& face : facesOf.FindFromKey(edges.Current()))
-        near.Add(face);
-  std::vector<TopoDS_Shape>                                     away;
-  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> faces;
-  TopExp::MapShapes(body, TopAbs_FACE, faces);
-  for (int i = 1; i <= faces.Extent(); i++)
-    if (!near.Contains(faces(i)))
-      away.push_back(faces(i));
-  return away;
-}
-
 } // namespace
 
 EvolutionData shell(OcctKernel&                  kernel,
@@ -147,8 +124,7 @@ EvolutionData shell(OcctKernel&                  kernel,
                     double                       tolerance,
                     OffsetJoin                   join,
                     const std::vector<int>&      hashes,
-                    int                          bound,
-                    bool                         local)
+                    int                          bound)
 {
   const TopoDS_Shape given = singleSolid(get(kernel, id));
   if (given.IsNull() || !std::isfinite(thickness) || thickness == 0 || !std::isfinite(tolerance)
@@ -166,7 +142,7 @@ EvolutionData shell(OcctKernel&                  kernel,
          "the offset tolerance");
   FaceHistory history(op, hashes, bound);
   const auto  picked = subShapes(kernel, op, given, ids, TopAbs_FACE);
-  if (!local && thickness > 0 && !picked.empty() && planarWallContact(given, picked, thickness))
+  if (thickness > 0 && !picked.empty() && planarWallContact(given, picked, thickness))
     return history.finish(store(kernel, given));
   Lineage                   divided(given);
   const TopoDS_Shape        source = dividedAtC0(given, divided);
@@ -176,10 +152,6 @@ EvolutionData shell(OcctKernel&                  kernel,
       removed.push_back(part);
 
   Lineage inner(source);
-  // Loft 417906f3a7 extends the retained neighbours into a closed cutting tool.
-  // Subtracting it from the original preserves material behind the excluded faces.
-  TopoDS_Shape              closed = source;
-  std::vector<TopoDS_Shape> alone, openedInClosed = removed;
   const auto finish = [&](const TopoDS_Shape& tool, Lineage& walls, const ShapeSet& sealed) {
     Untouched<BRepAlgoAPI_Cut> cut(source, tool);
     const TopoDS_Shape         result =
@@ -195,9 +167,7 @@ EvolutionData shell(OcctKernel&                  kernel,
     for (const TopoDS_Shape& face : removed)
       if (!sealed.Contains(face) && outer.of(face).size() == 1 && outer.of(face)[0].IsSame(face))
         fail(op, no_solution, "the inside does not reach a face that is to be opened", {face});
-    // Apart from the kernel's own word: the wall is nowhere thinner than asked. With Local, the
-    // wall is that of the faces round the openings: what lies behind the faces left alone is
-    // the body's own, which may come nearer or meet the inside.
+    // Apart from the kernel's own word: the wall is nowhere thinner than asked.
     // Opening descendants form the rim, not an inward offset wall. They intentionally
     // meet the retained source skin at zero distance. Keep them in the public history,
     // but measure the inward descendants of every retained source face.
@@ -206,13 +176,13 @@ EvolutionData shell(OcctKernel&                  kernel,
     auto         wallFaces = walls.all(removed);
     // Check joins whose edge tolerance exceeds the wall allowance first. A
     // violation is sufficient to refuse the shell, wherever it occurs.
-    if (!openedInClosed.empty())
+    if (!removed.empty())
       std::stable_partition(wallFaces.begin(),
                             wallFaces.end(),
                             [allowance](const TopoDS_Shape& face) {
                               return BRep_Tool::MaxTolerance(face, TopAbs_EDGE) > allowance;
                             });
-    const auto measured = clearance(wallFaces, closed, openedInClosed, thickness, required);
+    const auto measured = clearance(wallFaces, source, removed, thickness, required);
     if (measured.minimum < required)
       fail(op,
            no_solution,
@@ -232,54 +202,16 @@ EvolutionData shell(OcctKernel&                  kernel,
     return history.finish(store(kernel, result));
   };
 
-  if (!local && thickness > 0)
+  if (thickness > 0)
   {
     ShapeSet sealed;
     if (const auto tool = clipConicalWalls(source, removed, thickness, tolerance, join, inner, sealed))
       return tool->IsNull() ? history.finish(store(kernel, given)) : finish(*tool, inner, sealed);
   }
-  if (local)
-  {
-    if (removed.empty())
-      fail(op,
-           invalid_input,
-           "Local hollows round the faces to open; pick the faces to open, or turn Local off");
-    alone = awayFrom(source, removed);
-    if (alone.empty())
-      fail(op,
-           no_solution,
-           "every face borders a face to open, so Local leaves none alone; turn Local off to "
-           "hollow the whole body");
-    BRepAlgoAPI_Defeaturing defeaturing;
-    defeaturing.SetShape(source);
-    for (const TopoDS_Shape& face : alone)
-      defeaturing.AddFaceToRemove(face);
-    defeaturing.SetToFillHistory(true);
-    defeaturing.Build(progress(true)->Start());
-    checkCancelled(op);
-    closed    = defeaturing.IsDone() && !defeaturing.HasErrors() ? singleSolid(defeaturing.Shape())
-                                                                 : TopoDS_Shape();
-    bool gone = !closed.IsNull();
-    for (const TopoDS_Shape& face : alone)
-      gone = gone && defeaturing.IsDeleted(face);
-    if (!gone || !BRepCheck_Analyzer(closed).IsValid())
-      fail(op,
-           no_solution,
-           "the faces round the openings do not close a hollow of their own: it would run into the "
-           "faces "
-           "that Local leaves alone",
-           alone);
-    inner.through(defeaturing);
-    openedInClosed.clear();
-    for (const TopoDS_Shape& face : removed)
-      for (const TopoDS_Shape& image : inner.of(face))
-        openedInClosed.push_back(image);
-  }
-  const TopoDS_Shape work            = withoutVanishing(op, closed, -thickness, inner);
-  const bool         nothingVanishes = work.IsSame(closed);
-  const bool         originalWork    = nothingVanishes && !local;
-  const bool         sourceTangent   = originalWork && hasTangentOpening(source, removed);
-  if (originalWork && !sourceTangent)
+  const TopoDS_Shape work            = withoutVanishing(op, source, -thickness, inner);
+  const bool         nothingVanishes = work.IsSame(source);
+  const bool         sourceTangent   = nothingVanishes && hasTangentOpening(source, removed);
+  if (nothingVanishes && !sourceTangent)
     if (auto quick =
           quickShell(kernel, source, removed, thickness, tolerance, join, divided, history))
       return *quick;
@@ -298,7 +230,7 @@ EvolutionData shell(OcctKernel&                  kernel,
       fail(op, unsupported_geometry, "a face to open is itself gone at this wall", {face});
     openings.push_back(now[0]);
   }
-  const bool   tangent   = originalWork ? sourceTangent : hasTangentOpening(work, openings);
+  const bool   tangent   = nothingVanishes ? sourceTangent : hasTangentOpening(work, openings);
   const double overshoot = std::max(openingOvershoot * thickness, 1e3 * tolerance);
 
   TopoDS_Shape tool;

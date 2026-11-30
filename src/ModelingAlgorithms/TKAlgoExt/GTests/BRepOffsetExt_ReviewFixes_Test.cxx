@@ -100,14 +100,6 @@ TEST(BRepOffsetExt, ReviewClosedHollowRequiresPositiveClearance)
   }
 }
 
-TEST(BRepOffsetExt, ReviewOutwardLocalHollowWithOpeningIsRefused)
-{
-  BRepPrimAPI_MakeBox box(8, 12, 5);
-  const auto          body = store(session(), box.Shape()), lid = store(session(), box.TopFace());
-  EXPECT_THROW(hollowByOffset(session(), body, {lid}, 1., 1e-6, {}, failureHashBound, true),
-               Failure);
-}
-
 TEST(BRepOffsetExt, ReviewMatchRefusesTrimmedPeriodicSplineSupports)
 {
   BRepPrimAPI_MakeBox box(8, 12, 5);

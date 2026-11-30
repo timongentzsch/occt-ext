@@ -105,5 +105,4 @@ TEST(BRepOffsetExt, HollowByOffsetReportsInvalidWallAndForeignOpening)
   const auto foreign = store(session(), TopExp_Explorer(other, TopAbs_FACE).Current());
   EXPECT_THROW(hollowByOffset(session(), box, {}, 0., 1e-6, {}, failureHashBound), Failure);
   EXPECT_THROW(hollowByOffset(session(), box, {foreign}, 1., 1e-6, {}, failureHashBound), Failure);
-  EXPECT_THROW(hollowByOffset(session(), box, {}, 1., 1e-6, {}, failureHashBound, true), Failure);
 }

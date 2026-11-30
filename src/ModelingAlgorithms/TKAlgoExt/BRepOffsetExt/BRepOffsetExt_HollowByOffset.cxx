@@ -19,10 +19,9 @@ EvolutionData hollowByOffset(OcctKernel&                  kernel,
                              double                       distance,
                              double                       tolerance,
                              const std::vector<int>&      hashes,
-                             int                          bound,
-                             bool                         local)
+                             int                          bound)
 {
-  if (local || !openFaces.empty())
+  if (!openFaces.empty())
     return shell(kernel,
                  body,
                  openFaces,
@@ -30,8 +29,7 @@ EvolutionData hollowByOffset(OcctKernel&                  kernel,
                  tolerance,
                  OffsetJoin::Intersection,
                  hashes,
-                 bound,
-                 local);
+                 bound);
 
   const char* const  op    = "hollow";
   const TopoDS_Shape shape = singleSolid(get(kernel, body));

@@ -228,7 +228,7 @@ TEST(BRepOffsetExt, OpenShellRetainsTheSolidAtFirstWallContact)
     ASSERT_EQ(top.size(), 1u);
     const auto make = [&](double wall) {
       return BRepExt::shell(session(), keep(box), keep(top), wall * scale, 1e-6 * scale,
-                            BRepExt::OffsetJoin::Arc, {}, BRepExt::failureHashBound, false);
+                            BRepExt::OffsetJoin::Arc, {}, BRepExt::failureHashBound);
     };
     const auto contact = BRepExt::get(session(), make(4).resultId);
     EXPECT_TRUE(contact.IsSame(box));
@@ -244,7 +244,7 @@ TEST(BRepOffsetExt, OpenShellRetainsTheSolidAtFirstWallContact)
     adjacent.push_back(top.front());
     const auto through = BRepExt::shell(session(), keep(box), keep(adjacent), 4 * scale,
                                         1e-6 * scale, BRepExt::OffsetJoin::Intersection,
-                                        {}, BRepExt::failureHashBound, false);
+                                        {}, BRepExt::failureHashBound);
     EXPECT_NEAR(volume(BRepExt::get(session(), through.resultId)) / (scale * scale * scale),
                 464.0, 1e-7);
   }
@@ -271,7 +271,7 @@ TEST(BRepOffsetExt, OpposingCapsMeetOnlyWhileTheRemainingSupportsIntersect)
     const auto make = [&] {
       return BRepExt::shell(session(), keep(placed), {keep(side.front().Moved(placement))},
                             4, 1e-6, BRepExt::OffsetJoin::Intersection, {},
-                            BRepExt::failureHashBound, false);
+                            BRepExt::failureHashBound);
     };
     if (leg == 30)
       EXPECT_TRUE(BRepExt::get(session(), make().resultId).IsSame(placed));
@@ -295,7 +295,7 @@ TEST(BRepOffsetExt, TangentPlanarOpeningExtendsItsInsetThroughTheWall)
   {
     const auto result = BRepExt::shell(session(), keep(body), keep(front), wall, 1e-6,
                                        BRepExt::OffsetJoin::Intersection, {},
-                                       BRepExt::failureHashBound, false);
+                                       BRepExt::failureHashBound);
     const auto& made = BRepExt::get(session(), result.resultId);
     const double inset = (width - 2 * wall) * (depth - 2 * wall)
                          - (1 - M_PI / 4) * std::pow(radius - wall, 2);
@@ -324,8 +324,7 @@ TEST(BRepOffsetExt, OpenConeRetainsNormalWallThicknessUpToTheNewApex)
                                               1e-7,
                                               BRepExt::OffsetJoin::Intersection,
                                               {},
-                                              BRepExt::failureHashBound,
-                                              false);
+                                              BRepExt::failureHashBound);
       const auto&  made      = BRepExt::get(session(), r.resultId);
       const double innerR    = radius - wall * slant / height;
       const double innerH    = height - wall * slant / radius;
@@ -366,8 +365,7 @@ TEST(BRepOffsetExt, ConicalCavityEndsAtTheAxisWhenTheNarrowOpeningIsUnreachable)
                                                     1e-7,
                                                     BRepExt::OffsetJoin::Intersection,
                                                     {},
-                                                    BRepExt::failureHashBound,
-                                                    false);
+                                                    BRepExt::failureHashBound);
         const TopoDS_Shape& made   = BRepExt::get(session(), result.resultId);
         const double        start  = openBase ? 0 : wall;
         const double        r = std::max(0.0, wide - slope * start - wall * std::hypot(1.0, slope));
@@ -409,7 +407,7 @@ TEST(BRepOffsetExt, ClippedConeAndCylindricalBaseShareTheInwardWall)
           openings.push_back(keep(base.Cylinder().TopFace()));
         const auto result = BRepExt::shell(session(), keep(solid), openings, wall, 1e-7,
                                            BRepExt::OffsetJoin::Intersection, {},
-                                           BRepExt::failureHashBound, false);
+                                           BRepExt::failureHashBound);
         const auto& made = BRepExt::get(session(), result.resultId);
         // Where the two independently translated meridian lines meet.
         const double inner = radius - wall;
@@ -439,7 +437,7 @@ TEST(BRepOffsetExt, RadialOpeningPlanesTrimTheClippedConicalWall)
     {
       const auto result = BRepExt::shell(session(), keep(body), openings, wall, 1e-7,
                                          BRepExt::OffsetJoin::Arc, {},
-                                         BRepExt::failureHashBound, false);
+                                         BRepExt::failureHashBound);
       const auto& made = BRepExt::get(session(), result.resultId);
       const double inner = radius - wall * std::hypot(1.0, radius / height);
       const double cavity = angle * inner * inner * inner * height / (6 * radius);
@@ -471,7 +469,7 @@ TEST(BRepOffsetExt, ClippingAConicalBossPreservesTheWiderPlateBehindIt)
     const int side = hash(conicalFace);
     const auto result = BRepExt::shell(session(), keep(solid), keep(top), wall, 1e-7,
                                        BRepExt::OffsetJoin::Intersection, {side},
-                                       BRepExt::failureHashBound, false);
+                                       BRepExt::failureHashBound);
     const auto& made = BRepExt::get(session(), result.resultId);
     const double slope = (radius - narrow) / height;
     const double innerAtPlate = radius + slope * wall - wall * std::hypot(1.0, slope);
@@ -493,7 +491,7 @@ TEST(BRepOffsetExt, ClippingAConicalBossPreservesTheWiderPlateBehindIt)
     try
     {
       BRepExt::shell(session(), keep(solid), keep(top), wall, 1e-7, BRepExt::OffsetJoin::Arc,
-                     {}, BRepExt::failureHashBound, false);
+                     {}, BRepExt::failureHashBound);
       FAIL() << "the reentrant attachment needs a rounded connecting wall";
     }
     catch (const BRepExt::Failure& failure)
@@ -525,7 +523,7 @@ TEST(BRepOffsetExt, TwoConicalBossesKeepBothUnreachableOpenings)
   ASSERT_EQ(caps.size(), 2u);
   const auto result = BRepExt::shell(session(), keep(body), keep(caps), wall, 1e-7,
                                      BRepExt::OffsetJoin::Intersection, {},
-                                     BRepExt::failureHashBound, false);
+                                     BRepExt::failureHashBound);
   const auto& made = BRepExt::get(session(), result.resultId);
   EXPECT_TRUE(BRepCheck_Analyzer(made).IsValid());
   EXPECT_NEAR(volume(body) - volume(made), inset, 1e-6);
@@ -545,7 +543,7 @@ TEST(BRepOffsetExt, ConicalFirstContactDistinguishesAnEmptyCavityFromAnUnresolve
     const auto shellAt = [&](double wall) {
       const auto result = BRepExt::shell(session(), keep(body), {cap}, wall, 1e-7,
                                          BRepExt::OffsetJoin::Intersection, {},
-                                         BRepExt::failureHashBound, false);
+                                         BRepExt::failureHashBound);
       return BRepExt::get(session(), result.resultId);
     };
     EXPECT_FALSE(shellAt(2.4 - 1e-4).IsSame(body));
@@ -1609,8 +1607,7 @@ TEST(BRepOffsetExt, PocketedBodyOpeningClearance)
                                          1e-6 * scale,
                                          BRepExt::OffsetJoin::Intersection,
                                          hashes,
-                                         BRepExt::failureHashBound,
-                                         false);
+                                         BRepExt::failureHashBound);
         const auto result = BRepExt::get(session(), made.resultId);
         EXPECT_TRUE(BRepCheck_Analyzer(result).IsValid());
         EXPECT_LT(volume(result), 0.45 * volume(input));

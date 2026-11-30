@@ -178,8 +178,8 @@ Standard_EXPORT std::vector<BooleanAttempt> booleanReport(OcctKernel&           
                                                           const std::vector<uint32_t>& tools,
                                                           double                       fuzzy);
 
-//! A solid hollowed to a wall of `thickness` with `openFaces` removed; with `local`, only the wall
-//! round the openings. Fails where the wall is within the clearance allowance of `tolerance`.
+//! A solid hollowed to a wall of `thickness` with `openFaces` removed. Fails where the wall is
+//! within the clearance allowance of `tolerance`.
 Standard_EXPORT EvolutionData shell(OcctKernel&                  kernel,
                                     uint32_t                     body,
                                     const std::vector<uint32_t>& openFaces,
@@ -187,21 +187,19 @@ Standard_EXPORT EvolutionData shell(OcctKernel&                  kernel,
                                     double                       tolerance,
                                     OffsetJoin                   join,
                                     const std::vector<int>&      hashes,
-                                    int                          bound,
-                                    bool                         local);
+                                    int                          bound);
 
 //! Hollow a solid by a signed normal offset in model units: positive outside, negative inside.
-//! With no openings the wall is closed. Intersection joins keep the corners sharp. Local
-//! requires openings and an inward wall. The wall magnitude must exceed 100 times the tolerance
-//! for a positive clearance bound. Invalid inputs or an unbuildable wall raise a typed failure.
+//! With no openings the wall is closed. Intersection joins keep the corners sharp. The wall
+//! magnitude must exceed 100 times the tolerance for a positive clearance bound. Invalid inputs
+//! or an unbuildable wall raise a typed failure.
 Standard_EXPORT EvolutionData hollowByOffset(OcctKernel&                  kernel,
                                              uint32_t                     body,
                                              const std::vector<uint32_t>& openFaces,
                                              double                       distance,
                                              double                       tolerance,
                                              const std::vector<int>&      hashes,
-                                             int                          bound,
-                                             bool                         local = false);
+                                             int                          bound);
 
 //! A B-spline face's degrees and span counts: U degree, V degree, U spans, V spans. Fails on
 //! another surface.

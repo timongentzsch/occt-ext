@@ -5,8 +5,6 @@
 `hollowByOffset` takes one solid, its opening faces, a signed normal distance, a positive tolerance,
 face-history hashes and their bound. Distances and tolerance use the input model's length unit.
 Select the whole solid with an empty list to make a closed wall. Select faces to leave openings.
-`local` defaults to false. It requires openings and an inward wall. An outward Local request
-with an opening raises a construction failure.
 These two selection modes come from the [Hollow manual](https://doc.plasticity.xyz/solid/hollow).
 
 Positive distance puts the wall outside the original solid. Negative distance puts it inside.
