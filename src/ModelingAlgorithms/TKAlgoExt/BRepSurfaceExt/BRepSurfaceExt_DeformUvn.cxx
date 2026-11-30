@@ -77,8 +77,7 @@ gp_Pnt DeformUVN::world(const gp_Pnt& p) const
                                      + gp_Vec(plane.Axis().Direction()) * (p.Z() * up));
 }
 
-// Loft 5ca83f9440 derived these coordinates independently by projecting onto the reference
-// axes, dividing by the trim extents and carrying signed height along the target normal.
+// Normalize the point in the reference trim box, then map it into the target UV box.
 gp_XY DeformUVN::uv(const gp_Pnt& p) const
 {
   auto   r = local(p);

@@ -43,8 +43,8 @@ double distanceTo(const gp_Pnt& point, const TopoDS_Shape& shape)
 
 TEST(BRepPatchExt, ConstrainedRightTrianglePicksMatchTheArchivedExports)
 {
-  // The four corners that constrained-curves-performance.obj and -smoothness.obj share, in
-  // millimetres as written (to 1e-5 mm), and the area the inventory records for both.
+  // The reference exports for both modes have the same area and four corners.
+  // Corner coordinates are rounded to 1e-5 mm.
   const gp_Pnt corners[] = {{6.13998, -9.30011, 0.},
                             {20.06934, -0.01387, 0.},
                             {0.01387, 30.06934, 0.},

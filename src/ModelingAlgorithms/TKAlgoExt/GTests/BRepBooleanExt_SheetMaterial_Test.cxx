@@ -19,7 +19,7 @@ using namespace BRepExtTest;
 TEST(BRepBooleanExt, SheetMaterialSectionsAndComplementaryVolumes)
 {
   using BRepExt::SheetMaterial;
-  // A translated cylinder along +X and the archived axis-aligned box.
+  // A translated cylinder along +X and an axis-aligned box.
   for (bool cylinder : {true, false})
   {
     const double section = cylinder ? 9 * M_PI : 600.;

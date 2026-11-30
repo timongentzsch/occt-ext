@@ -784,7 +784,7 @@ TEST(BRepSkinExt, SmoothTranslatedSectionsFollowTheChordLengthNaturalCubic)
   const auto  result = BRepExt::skinThrough(session(), profiles, 0, 0, false, false);
   const auto& skin   = BRepExt::get(session(), result.resultId);
   ASSERT_TRUE(BRepCheck_Analyzer(skin).IsValid());
-  // Independent tridiagonal solve in measure-lofts.py, with zero second derivatives at the ends.
+  // Expected heights from an independent tridiagonal solve, with zero second derivatives at the ends.
   for (const gp_XY& yz : {gp_XY(3, 3.5015965848), gp_XY(15, 3.8489558845), gp_XY(28, 3.4884370862)})
   {
     BRepExtrema_DistShapeShape d(BRepBuilderAPI_MakeVertex(gp_Pnt(10, yz.X(), yz.Y())).Vertex(),

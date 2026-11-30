@@ -31,7 +31,7 @@ namespace BRepExt::patch_fill
 
 const char* const op = "patch";
 
-//! Measure Continuity chose 129 readings for a visually continuous comb. Patch reuses that count.
+//! Number of interior samples along each edge for the continuity check.
 constexpr int places = 129;
 
 //! Below this share of a G2 limit, as a difference of curvature times the loop's size, two

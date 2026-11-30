@@ -279,8 +279,7 @@ void alignRows(const char* op,
 
 } // namespace
 
-// Loft fb1137a80b reconstructed the collinear pole layout from the public Edge Align manual
-// and its illustrations, using the common direction of the adjacent control rows.
+// Align the adjacent control rows along a common direction.
 EvolutionData alignCollinear(OcctKernel& k,
                              uint32_t    faceId,
                              uint32_t    edgeId,
@@ -367,8 +366,8 @@ EvolutionData alignCollinear(OcctKernel& k,
   const auto partner  = [&](int i) { return opposed ? count + 1 - i : i; };
   const bool rational = moving.surface->IsURational() || moving.surface->IsVRational()
                         || fixed.surface->IsURational() || fixed.surface->IsVRational();
-  // Fork 5819f3ffef derives the zero-skew rational rule from the quotient derivative.
-  // Proportional weight rows cancel its extra term, so a constant pole ratio gives tangency.
+  // Proportional weight rows cancel the weight term in the quotient derivative,
+  // so a constant pole ratio gives tangency.
   if (matchRatio && rational)
   {
     const double weightRatio = fixed.weight(2, 1) / fixed.weight(1, 1);

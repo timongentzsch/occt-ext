@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
 
 // Equally shifted tangent faces share c + d*n along their edge. A sharp edge lies
-// on both offset carriers. Fork a1c2d87d1a derived its parameters by intersecting
-// those carriers with the planes normal to the original edge, one parameter at a time.
+// on both offset carriers. Intersect the carriers with planes normal to the original
+// edge, one parameter at a time.
 // Reconstructed faces may extend past the old trims, so their signed distances
 // are measured against the original unbounded supports.
 

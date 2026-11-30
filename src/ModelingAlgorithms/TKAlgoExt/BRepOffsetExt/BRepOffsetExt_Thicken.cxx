@@ -143,7 +143,7 @@ void checkSheetSweep(const TopoDS_Face& face, double thickness, bool checkSpline
        witnesses, FailureKind::Curvature);
 }
 
-// Fork dc0596466b checked face ownership because BRepCheck can accept a solid plus loose faces.
+// Check face ownership because BRepCheck can accept a solid plus loose faces.
 // A repeated occurrence is allowed when a solid owns it.
 bool solidWall(const TopoDS_Shape& shape)
 {
@@ -201,7 +201,6 @@ ThickenedSide thickenSide(OcctKernel& kernel,
     fail(op, invalid_input, "a finite nonzero thickness and positive tolerance are required");
   if (join != OffsetJoin::Arc && join != OffsetJoin::Intersection)
     fail(op, invalid_input, "sheet thickening requires an arc or intersection join");
-  // The open-cube construction in 203da1de4c gives distinct outward volumes for arc and intersection joins.
   const auto joinType = static_cast<GeomAbs_JoinType>(join);
   const bool sheet    = !TopExp_Explorer(given, TopAbs_SOLID).More();
   if (sheet)

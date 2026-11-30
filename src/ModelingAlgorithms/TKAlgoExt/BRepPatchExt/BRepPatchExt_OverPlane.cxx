@@ -1033,7 +1033,6 @@ PlaneFill::Rung PlaneFill::fitRung(SplineNet&                  net,
   // finer net is then tried in any case.
   // A boundary-only height graph is fitted by its weighted fair objective and corrected onto
   // the original rim: multiplier corrections amplify nearly dependent conditions.
-  // Supported surfaces keep their original tangent/bend fit and correction gate.
   const bool moved =
     (fairRim || order > 0 || reach.g0 > asked.limits.g0)
     && measureAll(surface,

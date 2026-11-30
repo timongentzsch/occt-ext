@@ -277,8 +277,8 @@ EvolutionData rebuildFace(OcctKernel& k,
   const auto&  fitted = fit.surface;
   const double a = fit.a, b = fit.b, c = fit.c, d = fit.d;
   BRepAdaptor_Surface source(face);
-  // Loft a61be1bd3d normalized the source UV box. Mapping the trim spline's poles and keeping its
-  // weights reproduces each loop exactly in the new UV coordinates.
+  // Mapping the trim poles into the normalized UV box while preserving their weights
+  // reproduces each loop exactly in the new coordinates.
   BRep_Builder builder;
   TopoDS_Face  rebuilt;
   builder.MakeFace(rebuilt, fitted, BRepExt::tolerance::length);

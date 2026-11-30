@@ -81,7 +81,7 @@ std::optional<TopoDS_Shape> clipConicalWalls(const TopoDS_Shape&              so
     const auto apex = cone.Apex();
     const double height = apex.Distance(bounds.CornerMin()) + 2 * std::sqrt(bounds.SquareExtent());
     // The parallel meridian has radius R - k*z - t*sqrt(1+k*k). Its positive
-    // branch starts t/abs(sin(angle)) farther along the axis (fork dc0596466b).
+    // branch starts t/abs(sin(angle)) farther along the axis.
     const auto interior = [&](double t) {
       const gp_Ax2 frame(apex.Translated(gp_Vec(axis) * (t / std::abs(sine))), axis,
                          cone.Position().XDirection());

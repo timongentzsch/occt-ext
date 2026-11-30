@@ -151,8 +151,7 @@ void certifyBlendBoundaries(const char*               op,
            {edge},
            FailureKind::InvalidTopology);
     // OCCT can retain a tangent three-face contact on a valid closed solid.
-    // Certify every face pair there, instead of rejecting it by arity or
-    // skipping the junction as the older two-face-only checks did.
+    // Check continuity for every face pair at such a junction.
     std::vector<TopoDS_Face> faces;
     for (const auto& face : pair)
       faces.push_back(TopoDS::Face(face));

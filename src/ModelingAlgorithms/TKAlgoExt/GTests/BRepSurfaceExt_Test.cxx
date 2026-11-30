@@ -149,8 +149,8 @@ TEST(BRepSurfaceExt, CanReadThePolesOfAReplacedFaceWithNaturalSides)
 
 // A pole on the boundary of a face is moved 1 mm away from the neighbour's plane, so the new
 // support ends short of it. The neighbour keeps its plane and the new edge lies in it. The
-// support reaches the plane along its boundary tangent, S(1,v) + t S_u(1,v): the points are those
-// of the edge after the same edit in Plasticity 26.2.9, exported on 30 November 2026.
+// support reaches the plane along its boundary tangent, S(1,v) + t S_u(1,v).
+// The expected edge points are from a reference export of the same edit.
 TEST(BRepSurfaceExt, ReplacedSupportReachesItsNeighbourAlongTheBoundaryTangent)
 {
   const auto pole = [](int i, int j) {

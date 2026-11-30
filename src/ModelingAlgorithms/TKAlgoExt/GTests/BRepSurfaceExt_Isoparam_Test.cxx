@@ -251,8 +251,8 @@ TEST(BRepSurfaceExt, IsoparamSubdividePreservesTrimmedHolesAndRejectsOutOfRangeF
 
 TEST(BRepSurfaceExt, IsoparamSubdivideHasTheVerticesOfTheArchivedRectangleExport)
 {
-  // docs/occt-ext-surfacing-exports.zip, isoparam-subdivide.obj: a 20 x 30 mm rectangle in XY,
-  // U at 0.5, count one, Subdivide on. The mesh has these six vertices and no others.
+  // Reference export of a 20 x 30 mm rectangle in XY, subdivided once at U = 0.5.
+  // Its mesh contains exactly these six vertices.
   const gp_Pnt exported[] = {gp_Pnt(0, 30, 0),
                              gp_Pnt(0, 0, 0),
                              gp_Pnt(10, 0, 0),

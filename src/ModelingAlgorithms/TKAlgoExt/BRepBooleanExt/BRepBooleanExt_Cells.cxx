@@ -63,17 +63,12 @@ namespace BRepExt
 namespace
 {
 
-// T is the largest of confusion, fuzzy, edge and face tolerances, subject to the cap below.
-// Vertex tolerances are local to their own probes.
-// The point and the boundary can each be off by T, giving an on-distance of 2T (Loft 6f32369120).
+// T includes confusion, fuzzy, edge and face tolerances. Vertex tolerances are local to each probe.
+// The point and the boundary can each be off by T, giving an on-distance of 2T.
 constexpr double kOnFactor = 2;
-//! Four on-distances rejected a 1e-6 wall between cylinders. Two kept a usable interior witness
-//! while leaving an on-distance of clearance (Loft 248b73f481).
+//! Minimum depth of an interior witness, in on-distances.
 constexpr double kDepthFactor = 2;
-// Cap T at the larger of the input edge/face tolerance and booleanCeiling. A rotated cylinder
-// acquired 1.18e-3 on an incorrect rim. A valid torus/sphere section acquired 6e-5.
-//! A 3x3 grid misses the annulus of radii 9.9 and 10. Hatch intervals supply interior samples
-//! when the grid is empty (Loft 52fd96128b).
+//! Sample the face on a UV grid. Hatch intervals supply interior points if the grid misses the trim.
 constexpr int kSharedSamples = 3;
 //! How many faces of a cell are tried for a point inside it before the cell is called thin.
 constexpr int kInsideTries = 6;
@@ -617,7 +612,7 @@ void divideSeams(std::vector<Operand>& operands)
 }
 
 //! Cell balance exposes reversed faces and boundary probes expose missing cuts. A sheet ending
-//! inside a solid can legitimately leave faces unused (Loft 6f32369120).
+//! inside a solid can legitimately leave faces unused.
 bool checked(const Handle(Message_Alert)& alert, bool sheets)
 {
   return alert->IsKind(STANDARD_TYPE(BOPAlgo_AlertUnableToOrientTheShape))
@@ -1023,6 +1018,7 @@ void fuse(Partition&            partition,
   builder.AddAllToResult(0, false);
 
   partition.tolerance = std::max({Precision::Confusion(), fuzzy, tubeOf(builder.GetAllParts())});
+  // Allow the input edge and face tolerances to exceed the default ceiling.
   double ceiling      = tolerance::booleanCeiling;
   for (const auto& operand : operands)
     ceiling = std::max(ceiling, tubeOf(operand.original));
@@ -1232,7 +1228,7 @@ void verify(Partition& partition, const BooleanRequest& request, BooleanAttempt&
     booleanPhase("balance", since(balanceStart));
   const double sharedStart = booleanTimingEnabled() ? booleanNow() : 0;
   // A 1e-4 displacement between cylinder rims was lost when the fuse merged them.
-  // Match shared images to each original boundary at input tolerance (Loft 248b73f481).
+  // Match shared images to each original boundary at input tolerance.
   for (const bool faces : {true, false})
   {
     const auto type = faces ? TopAbs_FACE : TopAbs_EDGE;
@@ -1760,7 +1756,7 @@ bool toolNormal(const TopoDS_Face&              face,
 }
 
 //! A solid lies behind its outward boundary. For a sheet, project the displacement from a
-//! shared edge into the face interior onto the oriented tool normal (Loft 417906f3a7).
+//! shared edge into the face interior onto the oriented tool normal.
 Side sideOf(const Cell& cell, const SheetFaces& sheets, Partition& partition)
 {
   Side side = Side::None;

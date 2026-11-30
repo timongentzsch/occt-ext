@@ -69,7 +69,7 @@ struct Section
   bool   reversed = false;
 };
 
-// The three ellipses of the archived closed-section trial.
+// The three ellipses used for the reference export.
 const std::vector<Section> trial{{gp_Pnt(0, 0, 0), 12, 5, 0, 0},
                                  {gp_Pnt(4, 0, 7), 9, 6, std::atan2(1., 3.), 0},
                                  {gp_Pnt(1, 0, 17), 11, 4, M_PI / 4, 0}};
@@ -153,9 +153,7 @@ TEST(BRepSkinExt, UnlikeEllipsesCorrespondByCubicsOfTheirOwnAngle)
   }
 }
 
-// Vertices of the mesh the application exported for the trial, in millimetres. The first was
-// 0.0826 from the sheet while the correspondence ran in the parameter of each ellipse's spline.
-// What is left comes with the place of the middle section along the loft.
+// Mesh vertices from the reference export, in millimetres.
 TEST(BRepSkinExt, UnlikeEllipsesFollowTheExportedClosedSectionTrial)
 {
   std::vector<occ::handle<Geom_Ellipse>> ellipses;

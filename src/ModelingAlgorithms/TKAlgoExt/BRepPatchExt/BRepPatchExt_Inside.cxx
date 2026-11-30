@@ -40,23 +40,14 @@ namespace
 {
 //! The places a face is looked at, each way across its parameters.
 constexpr int grid = 40;
-//! How many times more tightly than its rim a patch may bend inside. A patch that fills a
-//! hole fairly bends about as its rim does (a cap of a ball exactly so; the corner between
-//! three rounds was measured at up to two and a half times, a hole whose rim is a little off
-//! its face at three and a half); the spikes and bulges that this is to catch bend seven to
-//! a hundred times more. Between the two, four is a judgement.
+//! Maximum interior curvature relative to the reference curvature.
 constexpr double tightest = 4;
 
-// A tube-to-plate elbow reached 4.7 times the tube's curvature. The rim-only check
-// refused 36 of 76 measured elbows, motivating a reference for each crossing.
 // A chord-speed Hermite bridge meets a smooth rim squarely in its tangent plane
 // and matches its transverse bend at G2. Its degree is the sum of the end orders plus one.
-// Its boundary jets stay fixed when an interior ripple changes the face. The largest observed
-// curvature ratio was 18 against the rims alone and 2.1 with the crossing reference.
+// Its boundary jets stay fixed when an interior ripple changes the face.
 
-//! How much earlier or later along a crossing, as a share of its length, the face may turn than
-//! its bridge does. Measured over the same elbows: a face at most 5.7 times as tight as the bridge
-//! at the same share, 3.1 times within 0.05 and 2.1 times within this. A judgement.
+//! Allow the face and bridge to turn at different positions within this fraction of a crossing.
 constexpr double bridgeSlack = 0.1;
 
 //! The places a crossing and its bridge are read at.
