@@ -91,6 +91,8 @@ void BRepExtrema_ExtCF::Perform(const TopoDS_Edge& E, const TopoDS_Face& F2)
   }
   else
   {
+    if (myExtCS.NbExt() == 0)
+      return;
     // Exploration of points and classification
     const double            Tol = BRep_Tool::Tolerance(F2);
     BRepTopAdaptor_FClass2d classifier(F2, Tol);
