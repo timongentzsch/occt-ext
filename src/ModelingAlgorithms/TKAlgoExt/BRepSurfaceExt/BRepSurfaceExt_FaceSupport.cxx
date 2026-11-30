@@ -840,6 +840,37 @@ void SupportReplacement::supportFor()
   }
 }
 
+// Keep the edge's parameterization along an isoparametric side. Only its constant
+// coordinate is lost to roundoff when projecting and interpolating the p-curve.
+void straightenNaturalSide(Geom2d_BSplineCurve& curve,
+                           Geom_BSplineSurface& surface,
+                           double               tolerance)
+{
+  double u0, u1, v0, v1, tu, tv;
+  surface.Bounds(u0, u1, v0, v1);
+  surface.Resolution(tolerance, tu, tv);
+  for (int axis : {1, 2})
+  {
+    const double low = axis == 1 ? u0 : v0, high = axis == 1 ? u1 : v1;
+    const double within = std::min(axis == 1 ? tu : tv, BRepExt::tolerance::rounding(high - low));
+    for (double side : {low, high})
+    {
+      const auto& poles = curve.Poles();
+      if (!std::all_of(poles.begin(), poles.end(), [&](const gp_Pnt2d& p) {
+            return std::abs(p.Coord(axis) - side) <= within;
+          }))
+        continue;
+      for (int i = 1; i <= curve.NbPoles(); ++i)
+      {
+        auto p = curve.Pole(i);
+        p.SetCoord(axis, side);
+        curve.SetPole(i, p);
+      }
+      return;
+    }
+  }
+}
+
 occ::handle<Geom2d_Curve> SupportReplacement::laid(const Edge&                      edge,
                                                    const occ::handle<Geom_Surface>& surface,
                                                    const gp_Pnt2d*                  was) const
@@ -873,8 +904,10 @@ occ::handle<Geom2d_Curve> SupportReplacement::laid(const Edge&                  
     interpolate.Perform();
     if (!interpolate.IsDone())
       fail(op, no_solution, "could not lay an edge on its face", at(edge.original));
-    const occ::handle<Geom2d_Curve> curve2d(interpolate.Curve());
-    double                          worst = 0;
+    const auto& curve2d = interpolate.Curve();
+    if (surface == support)
+      straightenNaturalSide(*curve2d, *support, tolerance / 2);
+    double worst = 0;
     for (int i = 0; i < count; ++i)
     {
       const double t  = edge.first + (edge.last - edge.first) * (i + 0.5) / count;

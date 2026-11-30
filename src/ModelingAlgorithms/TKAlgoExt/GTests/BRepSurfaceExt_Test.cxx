@@ -123,6 +123,30 @@ TEST(BRepSurfaceExt, ScaledBoxTopNetExtendsExactlyToItsFourEdges)
   EXPECT_TRUE(GeomAlgoExt::parameterRectangle(tops[0], u0, u1, v0, v1));
 }
 
+TEST(BRepSurfaceExt, CanReadThePolesOfAReplacedFaceWithNaturalSides)
+{
+  BRepPrimAPI_MakeBox box(12., 8., 5.);
+  // The quadratic U coordinate runs at a different speed from the straight box edges.
+  std::vector<double> net{2, 1, 2, 2, 3, 2, 2, 5, 3, 3, -3, 1, 2, 2};
+  for (double x : {0., 4., 12.})
+    for (double y : {0., 8.})
+      net.insert(net.end(), {x, y, 5., 1.});
+  const auto replaced = BRepExt::replaceFaceSupport(session(),
+                                                    BRepExt::store(session(), box.Shape()),
+                                                    BRepExt::store(session(), box.TopFace()),
+                                                    net,
+                                                    1.e-6,
+                                                    {},
+                                                    BRepExt::failureHashBound);
+  const auto tops     = facesWhere(BRepExt::get(session(), replaced.resultId),
+                                   [](const double* bounds) { return bounds[2] > 4.99; });
+  ASSERT_EQ(tops.size(), 1u);
+  const auto poles = BRepExt::surfacePoles(session(), BRepExt::store(session(), tops.front()));
+  ASSERT_GE(poles.size(), 2u);
+  EXPECT_EQ(poles[0], 3.);
+  EXPECT_EQ(poles[1], 2.);
+}
+
 // A pole on the boundary of a face is moved 1 mm away from the neighbour's plane, so the new
 // support ends short of it. The neighbour keeps its plane and the new edge lies in it. The
 // support reaches the plane along its boundary tangent, S(1,v) + t S_u(1,v): the points are those
