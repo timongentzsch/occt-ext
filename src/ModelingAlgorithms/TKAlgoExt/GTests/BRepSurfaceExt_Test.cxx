@@ -12,6 +12,7 @@
 #include <BRepSurfaceExt_Tools.hxx>
 #include <BRepToolsExt_Operations.hxx>
 #include <GeomAlgoExt_Failure.hxx>
+#include <GeomAlgoExt_ParameterRectangle.hxx>
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRep_Tool.hxx>
@@ -96,6 +97,30 @@ TEST(BRepSurfaceExt, ReplacingAPrismCapRetainsItsExactPlanarIntersectionCurves)
     std::sort(degrees.begin(), degrees.end());
     EXPECT_EQ(degrees, (std::vector<int>{du, du, dv, dv}));
   }
+}
+
+TEST(BRepSurfaceExt, ScaledBoxTopNetExtendsExactlyToItsFourEdges)
+{
+  BRepPrimAPI_MakeBox box(12., 8., 5.);
+  // A bilinear top scaled by one half about (6, 4, 5).
+  std::vector<double> net{1, 1, 2, 2, 2, 2, 0, 1, 2, 2, 0, 1, 2, 2};
+  for (double x : {3., 9.})
+    for (double y : {2., 6.})
+      net.insert(net.end(), {x, y, 5., 1.});
+
+  const auto result = BRepExt::replaceFaceSupport(session(),
+                                                  BRepExt::store(session(), box.Shape()),
+                                                  BRepExt::store(session(), box.TopFace()),
+                                                  net,
+                                                  1.e-6,
+                                                  {},
+                                                  BRepExt::failureHashBound);
+  const auto tops   = facesWhere(BRepExt::get(session(), result.resultId),
+                                 [](const double* bounds) { return bounds[2] > 4.99; });
+  ASSERT_EQ(tops.size(), 1u);
+  double u0, u1, v0, v1;
+  BRep_Tool::Surface(tops[0])->Bounds(u0, u1, v0, v1);
+  EXPECT_TRUE(GeomAlgoExt::parameterRectangle(tops[0], u0, u1, v0, v1));
 }
 
 // A pole on the boundary of a face is moved 1 mm away from the neighbour's plane, so the new

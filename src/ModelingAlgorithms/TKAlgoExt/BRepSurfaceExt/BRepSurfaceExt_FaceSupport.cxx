@@ -46,6 +46,8 @@
 #include <Geom_BSplineCurve.hxx>
 #include <Geom_BSplineSurface.hxx>
 #include <Geom_TrimmedCurve.hxx>
+#include <MathOpt_Brent.hxx>
+#include <MathUtils_FunctorScalar.hxx>
 #include <NCollection_DataMap.hxx>
 #include <NCollection_HArray1.hxx>
 #include <Standard_ConstructionError.hxx>
@@ -60,6 +62,8 @@
 #include <math_Matrix.hxx>
 #include <math_Vector.hxx>
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 
@@ -781,33 +785,51 @@ void SupportReplacement::supportFor()
   double u0, u1, v0, v1;
   wanted->Bounds(u0, u1, v0, v1);
   double lowU = u0, highU = u1, lowV = v0, highV = v1;
-  bool   beyond = false;
   GeomAPI_ProjectPointOnSurf projection;
   initProjection(projection, extended);
   for (const auto& edge : edges)
   {
     if (edge.naturalBoundary)
       continue;
-    for (int i = 0; i <= 32; ++i)
-    {
-      projection.Perform(edge.curve->Value(edge.first + (edge.last - edge.first) * i / 32));
+    constexpr int spans   = 32;
+    auto          project = [&](double i) {
+      projection.Perform(edge.curve->Value(edge.first + (edge.last - edge.first) * (i / spans)));
       if (!projection.NbPoints())
         fail(op, no_solution, "an edge left the extended surface", at(edge.original));
       double u, v;
       projection.LowerDistanceParameters(u, v);
-      const double marginU = 1e-9 * (u1 - u0), marginV = 1e-9 * (v1 - v0);
-      if (u < u0 - marginU || u > u1 + marginU || v < v0 - marginV || v > v1 + marginV)
-        beyond = true;
-      lowU = std::min(lowU, u), highU = std::max(highU, u), lowV = std::min(lowV, v),
-      highV = std::max(highV, v);
-    }
+      return gp_Pnt2d(u, v);
+    };
+    std::array<gp_Pnt2d, spans + 1> samples;
+    for (int i = 0; i <= spans; ++i)
+      samples[i] = project(i);
+
+    // A curved edge can turn between samples. Refine each extreme within the adjacent
+    // spans, keeping the sample itself for constant coordinates and extrema at an end.
+    auto extreme = [&](int axis, int sign) {
+      int best = 0;
+      for (int i = 1; i <= spans; ++i)
+        if (sign * samples[i].Coord(axis) < sign * samples[best].Coord(axis))
+          best = i;
+      auto       coordinate = MathUtils::ScalarLambda([&](double i, double& value) {
+        value = sign * project(i).Coord(axis);
+        return true;
+      });
+      const auto minimum =
+        MathOpt::Brent(coordinate, std::max(0, best - 1), std::min(spans, best + 1));
+      if (!minimum.IsDone())
+        fail(op, no_solution, "could not bound an edge on the extended surface", at(edge.original));
+      return sign * std::min(sign * samples[best].Coord(axis), *minimum.Value);
+    };
+    lowU  = std::min(lowU, extreme(1, 1));
+    highU = std::max(highU, extreme(1, -1));
+    lowV  = std::min(lowV, extreme(2, 1));
+    highV = std::max(highV, extreme(2, -1));
   }
-  support = wanted;
-  if (beyond)
+  support           = wanted;
+  const double tolU = 1e-9 * (u1 - u0), tolV = 1e-9 * (v1 - v0);
+  if (lowU < u0 - tolU || highU > u1 + tolU || lowV < v0 - tolV || highV > v1 + tolV)
   {
-    // The samples can miss the furthest point of a curved edge, so the support is given as much
-    // again as they found beyond the surface that was asked for.
-    lowU -= u0 - lowU, highU += highU - u1, lowV -= v0 - lowV, highV += highV - v1;
     support = occ::down_cast<Geom_BSplineSurface>(extended->Copy());
     double e0, e1, f0, f1;
     support->Bounds(e0, e1, f0, f1);
