@@ -1455,8 +1455,16 @@ bool worthProving(const TopoDS_Shape& shape, const ShapeSet& faces)
 
 std::vector<TopoDS_Shape> unprovenParts(const TopoDS_Shape& shape, SeparationCount* count)
 {
-  ShapeSet faces, edges, faceEdges;
+  ShapeSet faces;
   TopExp::MapShapes(shape, TopAbs_FACE, faces);
+  const int n = faces.Extent();
+  if (!worthProving(shape, faces))
+  {
+    if (count)
+      *count = {};
+    return {shape};
+  }
+  ShapeSet edges, faceEdges;
   TopExp::MapShapes(shape, TopAbs_EDGE, edges);
   for (int i = 1; i <= faces.Extent(); ++i)
     TopExp::MapShapes(faces(i), TopAbs_EDGE, faceEdges);
@@ -1466,13 +1474,6 @@ std::vector<TopoDS_Shape> unprovenParts(const TopoDS_Shape& shape, SeparationCou
   for (int i = 1; i <= edges.Extent(); ++i)
     TopExp::MapShapes(edges(i), TopAbs_VERTEX, edgeVertices);
   if (edges.Extent() != faceEdges.Extent() || vertices.Extent() != edgeVertices.Extent())
-  {
-    if (count)
-      *count = {};
-    return {shape};
-  }
-  const int n = faces.Extent();
-  if (!worthProving(shape, faces))
   {
     if (count)
       *count = {};
@@ -1503,7 +1504,8 @@ std::vector<TopoDS_Shape> unprovenParts(const TopoDS_Shape& shape, SeparationCou
         && selfClear(data[i], work))
     {
       ++counted.proven;
-      counted.provenPairs.push_back({i, i});
+      if (count)
+        counted.provenPairs.push_back({i, i});
     }
     else
       needed[i] = 1;
@@ -1550,7 +1552,8 @@ std::vector<TopoDS_Shape> unprovenParts(const TopoDS_Shape& shape, SeparationCou
       if (proven)
       {
         ++counted.proven;
-        counted.provenPairs.push_back({i, j});
+        if (count)
+          counted.provenPairs.push_back({i, j});
       }
       else
       {
