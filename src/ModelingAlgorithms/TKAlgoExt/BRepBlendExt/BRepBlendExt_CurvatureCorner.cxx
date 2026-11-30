@@ -14,8 +14,8 @@ using Coefficients = std::vector<double>;
 
 struct Trace
 {
-  occ::handle<Geom_BSplineCurve>   curve;
-  occ::handle<Geom2d_BSplineCurve> onSheet;
+  occ::handle<Geom_BSplineCurve> curve;
+  occ::handle<Geom2d_Curve>      onSheet;
 };
 
 struct Strip
@@ -245,7 +245,8 @@ void Attach::curvatureCorner(const Corner& at, size_t c)
     if (!translated(*traces[0].curve, *traces[2].curve, within)
         || !translated(*traces[1].curve, *traces[3].curve, within))
       refuse("opposite G2 corner sections do not translate");
-    const auto cap = GeomAlgoExt::translationSurface(*traces[0].curve, *traces[1].curve, points[0]);
+    const occ::handle<Geom_Surface> cap =
+      GeomAlgoExt::translationSurface(*traces[0].curve, *traces[1].curve, points[0]);
     const gp_Pnt2d a[] = {{0, 0}, {0, 0}, {0, 1}, {1, 0}}, b[] = {{1, 0}, {0, 1}, {1, 1}, {1, 1}};
     std::array<TopoDS_Edge, 4> edges;
     for (int i = 0; i < 4; ++i)

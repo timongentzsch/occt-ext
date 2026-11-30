@@ -915,7 +915,7 @@ occ::handle<Geom2d_Curve> SupportReplacement::laid(const Edge&                  
       worst = std::max(worst, surface->Value(uv.X(), uv.Y()).Distance(edge.curve->Value(t)));
     }
     if (worst <= tolerance / 2)
-      return curve2d;
+      return curve2d.get();
     if (count >= 4096)
       fail(op, no_solution, "could not lay an edge on its face closely enough", at(edge.original));
   }

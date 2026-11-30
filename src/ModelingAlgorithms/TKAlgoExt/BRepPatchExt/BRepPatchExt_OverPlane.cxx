@@ -1476,7 +1476,8 @@ std::vector<Built::SpatialRim> spatialRims(const Asked& asked, const std::vector
   {
     const Side& side = asked.sides[i];
     if (!side.free)
-      traces.push_back({side.input, rims[i].onSurface, side.from, side.to, side.originalReversed});
+      traces.push_back(
+        {side.input, rims[i].onSurface.get(), side.from, side.to, side.originalReversed});
   }
   return traces;
 }
@@ -1486,7 +1487,7 @@ std::vector<occ::handle<Geom2d_Curve>> gapCurves(const Asked& asked, const std::
   std::vector<occ::handle<Geom2d_Curve>> gaps;
   if (asked.controls.open)
     for (size_t i = 0; i < rims.size(); ++i)
-      gaps.push_back(asked.sides[i].free ? rims[i].onSurface : occ::handle<Geom2d_Curve>());
+      gaps.emplace_back(asked.sides[i].free ? rims[i].onSurface.get() : nullptr);
   return gaps;
 }
 
