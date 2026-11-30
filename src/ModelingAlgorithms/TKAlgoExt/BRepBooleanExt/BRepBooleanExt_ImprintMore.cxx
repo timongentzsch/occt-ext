@@ -404,8 +404,8 @@ EvolutionData imprintCurves(OcctKernel&                  kernel,
     };
     const char* const inward =
       "Completion Boundary: an edge would be carried on to an edge that is not a free edge of "
-      "the body (a crease, a seam or an edge inside a face), where the manual does not say how "
-      "it goes on";
+      "the body (a crease, a seam or an edge inside a face), which this completion does not "
+      "continue";
     for (const auto& end : ends)
     {
       bool reached = false;
