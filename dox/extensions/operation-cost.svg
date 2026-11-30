@@ -38,96 +38,96 @@ text {fill: currentColor} .bg {fill: #fff} .grid {stroke: #d8dee4}
   <text x="558.0" y="64" text-anchor="end">← faster</text>
   <text x="582.0" y="64" text-anchor="start">slower →</text>
   <text x="308" y="93.5" text-anchor="end">Patch · cubic quad, a=2.00</text>
-  <rect x="433.1293910074859" y="82.5" width="136.87060899251412" height="12" rx="2" class="ext" />
-  <text x="428.1293910074859" y="93.5" text-anchor="end">0.15×</text>
+  <rect x="432.13127603833993" y="82.5" width="137.86872396166007" height="12" rx="2" class="ext" />
+  <text x="427.13127603833993" y="93.5" text-anchor="end">0.15×</text>
   <text x="308" y="118.5" text-anchor="end">Junction · sphere R14 on a box, r=6.0</text>
-  <rect x="526.7317331410399" y="107.5" width="43.268266858960146" height="12" rx="2" class="ext" />
-  <text x="521.7317331410399" y="118.5" text-anchor="end">0.55×</text>
+  <rect x="527.2574711201994" y="107.5" width="42.7425288798006" height="12" rx="2" class="ext" />
+  <text x="522.2574711201994" y="118.5" text-anchor="end">0.55×</text>
   <text x="308" y="143.5" text-anchor="end">Junction · sphere R14 on a box, r=2.0</text>
-  <rect x="530.7088421090481" y="132.5" width="39.29115789095192" height="12" rx="2" class="ext" />
-  <text x="525.7088421090481" y="143.5" text-anchor="end">0.58×</text>
-  <text x="308" y="168.5" text-anchor="end">Round · box, all 12 edges r=6</text>
-  <rect x="547.802831213739" y="157.5" width="22.197168786261045" height="12" rx="2" class="ext" />
-  <text x="542.802831213739" y="168.5" text-anchor="end">0.74×</text>
-  <text x="308" y="193.5" text-anchor="end">Round · box, all 12 edges r=9</text>
-  <rect x="548.0472809801311" y="182.5" width="21.952719019868937" height="12" rx="2" class="ext" />
-  <text x="543.0472809801311" y="193.5" text-anchor="end">0.74×</text>
+  <rect x="527.6744055815819" y="132.5" width="42.32559441841806" height="12" rx="2" class="ext" />
+  <text x="522.6744055815819" y="143.5" text-anchor="end">0.56×</text>
+  <text x="308" y="168.5" text-anchor="end">Round · box, all 12 edges r=9</text>
+  <rect x="548.7555398713168" y="157.5" width="21.24446012868316" height="12" rx="2" class="ext" />
+  <text x="543.7555398713168" y="168.5" text-anchor="end">0.74×</text>
+  <text x="308" y="193.5" text-anchor="end">Round · box, all 12 edges r=6</text>
+  <rect x="548.8113651644696" y="182.5" width="21.188634835530365" height="12" rx="2" class="ext" />
+  <text x="543.8113651644696" y="193.5" text-anchor="end">0.75×</text>
   <text x="308" y="218.5" text-anchor="end">Round · box, three edges at a corner r=7</text>
-  <rect x="549.4225743400518" y="207.5" width="20.577425659948176" height="12" rx="2" class="ext" />
-  <text x="544.4225743400518" y="218.5" text-anchor="end">0.75×</text>
+  <rect x="549.2626697990962" y="207.5" width="20.737330200903784" height="12" rx="2" class="ext" />
+  <text x="544.2626697990962" y="218.5" text-anchor="end">0.75×</text>
   <text x="308" y="243.5" text-anchor="end">Patch · cubic quad, a=0.50</text>
-  <rect x="564.4030998748005" y="232.5" width="5.596900125199454" height="12" rx="2" class="ext" />
-  <text x="559.4030998748005" y="243.5" text-anchor="end">0.93×</text>
+  <rect x="562.5109307526615" y="232.5" width="7.489069247338534" height="12" rx="2" class="ext" />
+  <text x="557.5109307526615" y="243.5" text-anchor="end">0.90×</text>
   <text x="308" y="268.5" text-anchor="end">Thicken · quarter cylinder, +1 and -2</text>
-  <rect x="570.0" y="257.5" width="5.952111500280012" height="12" rx="2" class="ext" />
-  <text x="580.95211150028" y="268.5" text-anchor="start">1.09×</text>
+  <rect x="570.0" y="257.5" width="5.930368516534713" height="12" rx="2" class="ext" />
+  <text x="580.9303685165347" y="268.5" text-anchor="start">1.09×</text>
   <text x="308" y="293.5" text-anchor="end">Skin · 6 circles, smooth</text>
-  <rect x="570.0" y="282.5" width="13.176946643422411" height="12" rx="2" class="ext" />
-  <text x="588.1769466434224" y="293.5" text-anchor="start">1.20×</text>
+  <rect x="570.0" y="282.5" width="14.258092399542193" height="12" rx="2" class="ext" />
+  <text x="589.2580923995422" y="293.5" text-anchor="start">1.22×</text>
   <text x="308" y="318.5" text-anchor="end">Junction · cylinders R10/R6, r=1.0</text>
-  <rect x="570.0" y="307.5" width="20.368619476750382" height="12" rx="2" class="ext" />
-  <text x="595.3686194767504" y="318.5" text-anchor="start">1.33×</text>
-  <text x="308" y="343.5" text-anchor="end">Junction · cylinders R10/R6, r=2.5</text>
-  <rect x="570.0" y="332.5" width="26.126845426230716" height="12" rx="2" class="ext" />
-  <text x="601.1268454262307" y="343.5" text-anchor="start">1.44×</text>
-  <text x="308" y="368.5" text-anchor="end">Round · box, top r=8 then uprights r=3</text>
-  <rect x="570.0" y="357.5" width="28.661141681409845" height="12" rx="2" class="ext" />
-  <text x="603.6611416814098" y="368.5" text-anchor="start">1.49×</text>
-  <text x="308" y="393.5" text-anchor="end">Offset · rectangle, outward d=10.0</text>
-  <rect x="570.0" y="382.5" width="29.156641508203734" height="12" rx="2" class="ext" />
-  <text x="604.1566415082037" y="393.5" text-anchor="start">1.50×</text>
+  <rect x="570.0" y="307.5" width="20.436374551449376" height="12" rx="2" class="ext" />
+  <text x="595.4363745514494" y="318.5" text-anchor="start">1.33×</text>
+  <text x="308" y="343.5" text-anchor="end">Skin · square to circle, ruled</text>
+  <rect x="570.0" y="332.5" width="25.463099062958577" height="12" rx="2" class="ext" />
+  <text x="600.4630990629586" y="343.5" text-anchor="start">1.42×</text>
+  <text x="308" y="368.5" text-anchor="end">Junction · cylinders R10/R6, r=2.5</text>
+  <rect x="570.0" y="357.5" width="25.91347431464726" height="12" rx="2" class="ext" />
+  <text x="600.9134743146473" y="368.5" text-anchor="start">1.43×</text>
+  <text x="308" y="393.5" text-anchor="end">Round · box, top r=8 then uprights r=3</text>
+  <rect x="570.0" y="382.5" width="28.472991695239557" height="12" rx="2" class="ext" />
+  <text x="603.4729916952396" y="393.5" text-anchor="start">1.48×</text>
   <text x="308" y="418.5" text-anchor="end">Offset · rectangle, outward d=2.0</text>
-  <rect x="570.0" y="407.5" width="29.33880355465442" height="12" rx="2" class="ext" />
-  <text x="604.3388035546544" y="418.5" text-anchor="start">1.50×</text>
-  <text x="308" y="443.5" text-anchor="end">Fillet · plate, hole r=1, round r=0.50</text>
-  <rect x="570.0" y="432.5" width="32.24169783492778" height="12" rx="2" class="ext" />
-  <text x="607.2416978349278" y="443.5" text-anchor="start">1.56×</text>
+  <rect x="570.0" y="407.5" width="29.430053889225178" height="12" rx="2" class="ext" />
+  <text x="604.4300538892252" y="418.5" text-anchor="start">1.50×</text>
+  <text x="308" y="443.5" text-anchor="end">Offset · rectangle, outward d=10.0</text>
+  <rect x="570.0" y="432.5" width="29.80088446150762" height="12" rx="2" class="ext" />
+  <text x="604.8008844615076" y="443.5" text-anchor="start">1.51×</text>
   <text x="308" y="468.5" text-anchor="end">Fillet · plate, hole r=1, round r=0.20</text>
-  <rect x="570.0" y="457.5" width="32.799322081538776" height="12" rx="2" class="ext" />
-  <text x="607.7993220815388" y="468.5" text-anchor="start">1.58×</text>
-  <text x="308" y="493.5" text-anchor="end">Skin · square to circle, ruled</text>
-  <rect x="570.0" y="482.5" width="38.80277295254052" height="12" rx="2" class="ext" />
-  <text x="613.8027729525405" y="493.5" text-anchor="start">1.71×</text>
-  <text x="308" y="518.5" text-anchor="end">Skin · 3 circles, smooth</text>
-  <rect x="570.0" y="507.5" width="43.69618377750703" height="12" rx="2" class="ext" />
-  <text x="618.696183777507" y="518.5" text-anchor="start">1.83×</text>
-  <text x="308" y="543.5" text-anchor="end">Hollow · box, open inward wall</text>
-  <rect x="570.0" y="532.5" width="58.90848777132578" height="12" rx="2" class="ext" />
-  <text x="633.9084877713258" y="543.5" text-anchor="start">2.26×</text>
-  <text x="308" y="568.5" text-anchor="end">Skin · 2 circles, ruled (frustum)</text>
-  <rect x="570.0" y="557.5" width="62.88374456286556" height="12" rx="2" class="ext" />
-  <text x="637.8837445628656" y="568.5" text-anchor="start">2.39×</text>
-  <text x="308" y="593.5" text-anchor="end">Push · box top, outward by 3</text>
-  <rect x="570.0" y="582.5" width="66.60826017568775" height="12" rx="2" class="ext" />
-  <text x="641.6082601756877" y="593.5" text-anchor="start">2.52×</text>
-  <text x="308" y="618.5" text-anchor="end">Skin · 6 circles, ruled stack</text>
-  <rect x="570.0" y="607.5" width="74.31955440612023" height="12" rx="2" class="ext" />
-  <text x="649.3195544061202" y="618.5" text-anchor="start">2.80×</text>
+  <rect x="570.0" y="457.5" width="32.305756917048825" height="12" rx="2" class="ext" />
+  <text x="607.3057569170488" y="468.5" text-anchor="start">1.56×</text>
+  <text x="308" y="493.5" text-anchor="end">Fillet · plate, hole r=1, round r=0.50</text>
+  <rect x="570.0" y="482.5" width="32.34324698235321" height="12" rx="2" class="ext" />
+  <text x="607.3432469823532" y="493.5" text-anchor="start">1.57×</text>
+  <text x="308" y="518.5" text-anchor="end">Skin · 6 circles, ruled stack</text>
+  <rect x="570.0" y="507.5" width="35.382828608779164" height="12" rx="2" class="ext" />
+  <text x="610.3828286087792" y="518.5" text-anchor="start">1.63×</text>
+  <text x="308" y="543.5" text-anchor="end">Skin · 2 circles, ruled (frustum)</text>
+  <rect x="570.0" y="532.5" width="37.292684514920325" height="12" rx="2" class="ext" />
+  <text x="612.2926845149203" y="543.5" text-anchor="start">1.68×</text>
+  <text x="308" y="568.5" text-anchor="end">Skin · 3 circles, smooth</text>
+  <rect x="570.0" y="557.5" width="43.750831513609796" height="12" rx="2" class="ext" />
+  <text x="618.7508315136098" y="568.5" text-anchor="start">1.83×</text>
+  <text x="308" y="593.5" text-anchor="end">Hollow · box, open inward wall</text>
+  <rect x="570.0" y="582.5" width="60.95372246952013" height="12" rx="2" class="ext" />
+  <text x="635.9537224695201" y="593.5" text-anchor="start">2.33×</text>
+  <text x="308" y="618.5" text-anchor="end">Push · box top, outward by 3</text>
+  <rect x="570.0" y="607.5" width="66.53759726371845" height="12" rx="2" class="ext" />
+  <text x="641.5375972637185" y="618.5" text-anchor="start">2.52×</text>
   <text x="308" y="643.5" text-anchor="end">Hollow · box, closed outward wall</text>
-  <rect x="570.0" y="632.5" width="78.76093195036822" height="12" rx="2" class="ext" />
-  <text x="653.7609319503682" y="643.5" text-anchor="start">2.98×</text>
+  <rect x="570.0" y="632.5" width="79.39314038194243" height="12" rx="2" class="ext" />
+  <text x="654.3931403819424" y="643.5" text-anchor="start">3.01×</text>
   <text x="308" y="668.5" text-anchor="end">Hollow · box, round r=3.0, wall t=4.0</text>
-  <rect x="570.0" y="657.5" width="90.18220580953027" height="12" rx="2" class="ext" />
-  <text x="665.1822058095303" y="668.5" text-anchor="start">3.49×</text>
+  <rect x="570.0" y="657.5" width="89.76445329567446" height="12" rx="2" class="ext" />
+  <text x="664.7644532956745" y="668.5" text-anchor="start">3.47×</text>
   <text x="308" y="693.5" text-anchor="end">Sweep · disk on a quarter circle</text>
-  <rect x="570.0" y="682.5" width="99.43776214161892" height="12" rx="2" class="ext" />
-  <text x="674.4377621416189" y="693.5" text-anchor="start">3.97×</text>
+  <rect x="570.0" y="682.5" width="100.05686618508491" height="12" rx="2" class="ext" />
+  <text x="675.0568661850849" y="693.5" text-anchor="start">4.00×</text>
   <text x="308" y="718.5" text-anchor="end">Extrude · square, draft 1 in 8</text>
-  <rect x="570.0" y="707.5" width="107.61800759946766" height="12" rx="2" class="ext" />
-  <text x="682.6180075994677" y="718.5" text-anchor="start">4.45×</text>
+  <rect x="570.0" y="707.5" width="109.27669549697032" height="12" rx="2" class="ext" />
+  <text x="684.2766954969703" y="718.5" text-anchor="start">4.55×</text>
   <text x="308" y="743.5" text-anchor="end">Hollow · box, round r=3.0, wall t=2.0</text>
-  <rect x="570.0" y="732.5" width="127.00080095211968" height="12" rx="2" class="ext" />
-  <text x="702.0008009521197" y="743.5" text-anchor="start">5.82×</text>
+  <rect x="570.0" y="732.5" width="125.87658835813681" height="12" rx="2" class="ext" />
+  <text x="700.8765883581368" y="743.5" text-anchor="start">5.73×</text>
   <text x="308" y="768.5" text-anchor="end">Skin · square, circle, square, smooth</text>
-  <rect x="570.0" y="757.5" width="151.37305906084555" height="12" rx="2" class="ext" />
-  <text x="726.3730590608455" y="768.5" text-anchor="start">8.15×</text>
-  <text x="308" y="793.5" text-anchor="end">Extrude · square, distances -2 and +5</text>
-  <rect x="570.0" y="782.5" width="198.04147013596616" height="12" rx="2" class="ext" />
-  <text x="773.0414701359662" y="793.5" text-anchor="start">15.57×</text>
-  <text x="308" y="818.5" text-anchor="end">Pipe · straight tube, radii 3 and 4</text>
-  <rect x="570.0" y="807.5" width="200.9354896185498" height="12" rx="2" class="ext" />
-  <text x="775.9354896185498" y="818.5" text-anchor="start">16.21×</text>
-  <text x="308" y="843.5" text-anchor="end">Loft · square, ellipse, circle</text>
-  <rect x="570.0" y="832.5" width="245.37948161122085" height="12" rx="2" class="ext" />
-  <text x="820.3794816112209" y="843.5" text-anchor="start">30.01×</text>
+  <rect x="570.0" y="757.5" width="130.52021077903782" height="12" rx="2" class="ext" />
+  <text x="705.5202107790378" y="768.5" text-anchor="start">6.11×</text>
+  <text x="308" y="793.5" text-anchor="end">Pipe · straight tube, radii 3 and 4</text>
+  <rect x="570.0" y="782.5" width="149.20145215441084" height="12" rx="2" class="ext" />
+  <text x="724.2014521544108" y="793.5" text-anchor="start">7.91×</text>
+  <text x="308" y="818.5" text-anchor="end">Loft · square, ellipse, circle</text>
+  <rect x="570.0" y="807.5" width="192.82699536669406" height="12" rx="2" class="ext" />
+  <text x="767.8269953666941" y="818.5" text-anchor="start">14.49×</text>
+  <text x="308" y="843.5" text-anchor="end">Extrude · square, distances -2 and +5</text>
+  <rect x="570.0" y="832.5" width="203.3611024406357" height="12" rx="2" class="ext" />
+  <text x="778.3611024406357" y="843.5" text-anchor="start">16.76×</text>
 </svg>
