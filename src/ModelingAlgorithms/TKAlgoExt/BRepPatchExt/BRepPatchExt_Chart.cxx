@@ -92,8 +92,12 @@ std::array<std::vector<gp_XYZ>, 2> halves(const std::vector<gp_XYZ>& c, int n, i
 
 //! The least cosine of the coefficients against their mean direction, cut in four up to `depth`
 //! times where it is not positive; nothing where it is not positive at the last.
-std::optional<double> coneMargin(const std::vector<gp_XYZ>& c, int n, int m, int depth,
- const std::array<double,4>& bounds, const std::function<bool(double,double,double,double)>& used)
+std::optional<double> coneMargin(const std::vector<gp_XYZ>&                                 c,
+                                 int                                                        n,
+                                 int                                                        m,
+                                 int                                                        depth,
+                                 const std::array<double, 4>&                               bounds,
+                                 const std::function<bool(double, double, double, double)>& used)
 {
   gp_XYZ mean(0, 0, 0);
   for (const gp_XYZ& v : c)
@@ -114,18 +118,21 @@ std::optional<double> coneMargin(const std::vector<gp_XYZ>& c, int n, int m, int
   if (depth == 0)
     return std::nullopt;
   double worst = 1;
-  const auto [u0,u1,v0,v1]=bounds;
-  const std::array<double,3> us={u0,(u0+u1)/2,u1},vs={v0,(v0+v1)/2,v1};
-  const auto splitU=halves(c,n,m,true);
-  for(int i=0;i<2;++i)
+  const auto [u0, u1, v0, v1]    = bounds;
+  const std::array<double, 3> us = {u0, (u0 + u1) / 2, u1}, vs = {v0, (v0 + v1) / 2, v1};
+  const auto                  splitU = halves(c, n, m, true);
+  for (int i = 0; i < 2; ++i)
   {
-    const auto splitV=halves(splitU[i],n,m,false);
-    for(int j=0;j<2;++j)
+    const auto splitV = halves(splitU[i], n, m, false);
+    for (int j = 0; j < 2; ++j)
     {
-      if(!used(us[i],us[i+1],vs[j],vs[j+1])) continue;
-      const auto margin=coneMargin(splitV[j],n,m,depth-1,{us[i],us[i+1],vs[j],vs[j+1]},used);
-      if(!margin) return std::nullopt;
-      worst=std::min(worst,*margin);
+      if (!used(us[i], us[i + 1], vs[j], vs[j + 1]))
+        continue;
+      const auto margin =
+        coneMargin(splitV[j], n, m, depth - 1, {us[i], us[i + 1], vs[j], vs[j + 1]}, used);
+      if (!margin)
+        return std::nullopt;
+      worst = std::min(worst, *margin);
     }
   }
   return worst;
@@ -685,19 +692,20 @@ double graphMargin(const std::vector<gp_Vec>& normals, const gp_Vec (&axes)[3])
 // parametrisations (Gravesen, Evgrafov, Nguyen, Nortoft, "Planar parametrization in
 // isogeometric analysis", 2014).
 std::optional<double> regularMargin(const occ::handle<Geom_BSplineSurface>& surface,
-                                    const std::function<bool(double, double, double, double)>& used, int collapsedU)
+                                    const std::function<bool(double, double, double, double)>& used,
+                                    int collapsedU)
 {
   PatchPhase                                phase("regularity");
   // Knot insertion may round coincident poles differently. The original
   // clamped end row establishes the exact factor for every boundary cell.
   if (collapsedU)
   {
-    const int row = collapsedU < 0 ? 1 : surface->NbUPoles();
+    const int row  = collapsedU < 0 ? 1 : surface->NbUPoles();
     const int knot = collapsedU < 0 ? 1 : surface->NbUKnots();
-    if (surface->UMultiplicity(knot) != surface->UDegree()+1)
+    if (surface->UMultiplicity(knot) != surface->UDegree() + 1)
       return {};
-    for(int j=2;j<=surface->NbVPoles();++j)
-      if(surface->Pole(row,j).Distance(surface->Pole(row,1))!=0)
+    for (int j = 2; j <= surface->NbVPoles(); ++j)
+      if (surface->Pole(row, j).Distance(surface->Pole(row, 1)) != 0)
         return {};
   }
   GeomConvert_BSplineSurfaceToBezierSurface cut(surface);
@@ -707,7 +715,8 @@ std::optional<double> regularMargin(const occ::handle<Geom_BSplineSurface>& surf
   NCollection_Array1<double> knotsU(1, cellsU + 1), knotsV(1, cellsV + 1);
   cut.UKnots(knotsU);
   cut.VKnots(knotsV);
-  const std::function<bool(double,double,double,double)> all=[](double,double,double,double){return true;};
+  const std::function<bool(double, double, double, double)> all =
+    [](double, double, double, double) { return true; };
   double worst = 1;
   for (int a = 1; a <= cellsU; ++a)
     for (int b = 1; b <= cellsV; ++b)
@@ -745,19 +754,28 @@ std::optional<double> regularMargin(const occ::handle<Geom_BSplineSurface>& surf
       }
       // A collapsed U boundary contributes a known factor u (or 1-u) to
       // S_u x S_v. Certify the remaining Bernstein polynomial up to the apex.
-      int degreeU=2*p-1;
-      for(int end : {0,1})
+      int degreeU = 2 * p - 1;
+      for (int end : {0, 1})
       {
-        if(collapsedU!=(end?1:-1)) continue;
-        if((end==0 && a!=1) || (end==1 && a!=cellsU)) continue;
-        std::vector<gp_XYZ> divided(degreeU*2*q);
-        for(int i=0;i<degreeU;++i)
-          for(int j=0;j<2*q;++j)
-            divided[i*2*q+j]=normal[(end?i:i+1)*2*q+j]*
-                              (double(degreeU)/(end?degreeU-i:i+1));
-        normal=std::move(divided);--degreeU;break;
+        if (collapsedU != (end ? 1 : -1))
+          continue;
+        if ((end == 0 && a != 1) || (end == 1 && a != cellsU))
+          continue;
+        std::vector<gp_XYZ> divided(degreeU * 2 * q);
+        for (int i = 0; i < degreeU; ++i)
+          for (int j = 0; j < 2 * q; ++j)
+            divided[i * 2 * q + j] = normal[(end ? i : i + 1) * 2 * q + j]
+                                     * (double(degreeU) / (end ? degreeU - i : i + 1));
+        normal = std::move(divided);
+        --degreeU;
+        break;
       }
-      const auto margin=coneMargin(normal,degreeU,2*q-1,coneCuts,{knotsU(a),knotsU(a+1),knotsV(b),knotsV(b+1)},collapsedU ? used : all);
+      const auto margin = coneMargin(normal,
+                                     degreeU,
+                                     2 * q - 1,
+                                     coneCuts,
+                                     {knotsU(a), knotsU(a + 1), knotsV(b), knotsV(b + 1)},
+                                     collapsedU ? used : all);
       if (!margin)
         return std::nullopt;
       worst = std::min(worst, *margin);

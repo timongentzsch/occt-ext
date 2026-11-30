@@ -69,6 +69,7 @@ Standard_EXPORT double graphMargin(const std::vector<gp_Vec>& normals, const gp_
 //! the coefficients against the cell's mean direction; nothing where a cell is not shown regular.
 Standard_EXPORT std::optional<double> regularMargin(
   const occ::handle<Geom_BSplineSurface>&                    surface,
-  const std::function<bool(double, double, double, double)>& used, int collapsedU = 0);
+  const std::function<bool(double, double, double, double)>& used,
+  int                                                        collapsedU = 0);
 
 } // namespace BRepExt

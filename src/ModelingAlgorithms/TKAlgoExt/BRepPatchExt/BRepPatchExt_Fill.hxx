@@ -230,9 +230,8 @@ struct Target
   std::optional<gp_Vec> along  = {};
   std::array<gp_Vec, 3> second = {};
   //! On a blown-up chart the requested second derivative is its normal component.
-  bool normalBend = false;
+  bool                  normalBend     = false;
   std::optional<gp_Vec> positionNormal = {};
-
 };
 
 //! What tangency and bend count for against position, in the units of the loop's size. Where
@@ -605,7 +604,8 @@ TopoDS_Face trimmed(const occ::handle<Geom_BSplineSurface>& surface,
                     const Asked&                            asked,
                     const std::vector<Rim>&                 rims,
                     bool                                    clockwise,
-                    const Measured*                         measured = nullptr, int apexSide = -1);
+                    const Measured*                         measured = nullptr,
+                    int                                     apexSide = -1);
 
 //! Check the p-curves that sewing actually delivers, including its same-parameter repair.
 void verifySewn(Built& built, const Asked& asked);

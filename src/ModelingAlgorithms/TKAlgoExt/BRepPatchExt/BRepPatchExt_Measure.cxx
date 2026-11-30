@@ -527,23 +527,34 @@ std::vector<std::string> freeGuideEnds(const Asked& asked, std::string& forcedTu
           // the surface. Use the one-way bound only for a symmetry plane
           // of the complete request. An offset guide on a tube is free to
           // turn out of this plane while approaching the support.
-          const auto reflect = [&](gp_Vec v){return v-sectionNormal*(2*v.Dot(sectionNormal));};
-          const auto partner = [&](const Side& side,const Side& other){
-            if(side.order!=other.order || side.free!=other.free) return false;
-            for(int k=0;k<=8;++k)
+          const auto reflect = [&](gp_Vec v) {
+            return v - sectionNormal * (2 * v.Dot(sectionNormal));
+          };
+          const auto partner = [&](const Side& side, const Side& other) {
+            if (side.order != other.order || side.free != other.free)
+              return false;
+            for (int k = 0; k <= 8; ++k)
             {
-              const double f=k/8.;
-              if(q.Translated(reflect(gp_Vec(q,side.at(f)))).Distance(other.at(1-f))>asked.limits.g0) return false;
-              if(side.order && k && k<8 &&
-                 reflect(side.faceJet(f).n).Crossed(other.faceJet(1-f).n).Magnitude()>std::sin(asked.limits.g1*M_PI/180)) return false;
+              const double f = k / 8.;
+              if (q.Translated(reflect(gp_Vec(q, side.at(f)))).Distance(other.at(1 - f))
+                  > asked.limits.g0)
+                return false;
+              if (side.order && k && k < 8
+                  && reflect(side.faceJet(f).n).Crossed(other.faceJet(1 - f).n).Magnitude()
+                       > std::sin(asked.limits.g1 * M_PI / 180))
+                return false;
             }
             return true;
           };
-          const bool symmetric=asked.guides.size()==1 && asked.points.empty() &&
-            std::all_of(asked.sides.begin(),asked.sides.end(),[&](const Side& side){
-              return std::any_of(asked.sides.begin(),asked.sides.end(),[&](const Side& other){return partner(side,other);});
-            });
-          if(symmetric) forcedTurn = message + " against the rim ceiling " + number(ceiling);
+          const bool symmetric =
+            asked.guides.size() == 1 && asked.points.empty()
+            && std::all_of(asked.sides.begin(), asked.sides.end(), [&](const Side& side) {
+                 return std::any_of(asked.sides.begin(), asked.sides.end(), [&](const Side& other) {
+                   return partner(side, other);
+                 });
+               });
+          if (symmetric)
+            forcedTurn = message + " against the rim ceiling " + number(ceiling);
         }
       }
       readings.push_back(message);

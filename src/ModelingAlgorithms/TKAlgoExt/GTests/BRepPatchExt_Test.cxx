@@ -2086,9 +2086,9 @@ TEST(BRepPatchExt, RegularityIsShownForASmoothSheetAndNotWhereItsNormalVanishes)
   EXPECT_FALSE(BRepExt::regularMargin(bowl(), all, 1).has_value());
   // A declared apex cannot conceal a fold in the interior. Reflect the
   // remaining U rows back through the middle of the patch.
-  for (int i=4;i<=6;++i)
-    for(int j=1;j<=6;++j)
-      poles(i,j)=poles(7-i,j);
+  for (int i = 4; i <= 6; ++i)
+    for (int j = 1; j <= 6; ++j)
+      poles(i, j) = poles(7 - i, j);
   EXPECT_FALSE(BRepExt::regularMargin(bowl(), all, -1).has_value());
 }
 
@@ -2669,8 +2669,6 @@ TEST(BRepPatchExt, QuadraticAndCircularSectionsThroughAGuidedTriangle)
   ASSERT_TRUE(fault.has_value());
   EXPECT_NE(fault->find("bends"), std::string::npos);
   EXPECT_FALSE(BRepExt::insideFault(window, 2 * a / (m * m)).has_value());
-
-
 }
 
 namespace
@@ -2679,7 +2677,7 @@ void checkSteepCap(const Rounds&           rim,
                    const std::vector<int>& orders,
                    const TopoDS_Edge&      guide,
                    double                  tol,
-                   TopoDS_Face* output = nullptr)
+                   TopoDS_Face*            output = nullptr)
 {
   const auto             request = asking(rim);
   BRepExt::PatchControls controls;
@@ -2699,12 +2697,14 @@ void checkSteepCap(const Rounds&           rim,
                                    BRepExt::PatchMethod::Auto,
                                    -1,
                                    controls);
-  if (!guide.IsNull()) EXPECT_EQ(made.guideEnds.size(),2u);
+  if (!guide.IsNull())
+    EXPECT_EQ(made.guideEnds.size(), 2u);
   const auto&     shape = BRepExt::get(session(), made.evolution.resultId);
   TopExp_Explorer faces(shape, TopAbs_FACE);
   ASSERT_TRUE(faces.More());
   const TopoDS_Face face = TopoDS::Face(faces.Current());
-  if (output) *output = face;
+  if (output)
+    *output = face;
   faces.Next();
   ASSERT_FALSE(faces.More());
   ASSERT_TRUE(BRepCheck_Analyzer(face).IsValid());
@@ -2941,13 +2941,19 @@ TEST(BRepPatchExt, GuidedCapsMeetTaperedSkinsAcrossScalesAndPoses)
       {
         SCOPED_TRACE(testing::Message()
                      << "camber " << cambered << " scale " << scale << " form " << pose.Form());
-        try {wingCap(cambered, pose, true);}
+        try
+        {
+          wingCap(cambered, pose, true);
+        }
         catch (const BRepExt::Failure& failure)
         {
-          EXPECT_NE(failure.message.find("free end projects to rim edge"),std::string::npos)
+          EXPECT_NE(failure.message.find("free end projects to rim edge"), std::string::npos)
             << failure.message;
-          EXPECT_NE(failure.message.find("degrees"),std::string::npos);
-          if (!cambered) { EXPECT_NE(failure.message.find("against the rim ceiling"),std::string::npos); }
+          EXPECT_NE(failure.message.find("degrees"), std::string::npos);
+          if (!cambered)
+          {
+            EXPECT_NE(failure.message.find("against the rim ceiling"), std::string::npos);
+          }
         }
       }
     }
@@ -2963,14 +2969,19 @@ TEST(BRepPatchExt, RoundedGuidesOnTaperedSkinsReportBothEnds)
       for (const gp_Trsf& pose : {scaled, turned(scale)})
       {
         SCOPED_TRACE(testing::Message() << cambered << " " << scale << " " << pose.Form());
-        try {wingCap(cambered, pose, true, true);}
+        try
+        {
+          wingCap(cambered, pose, true, true);
+        }
         catch (const BRepExt::Failure& failure)
         {
-          EXPECT_NE(failure.message.find("first free end projects to rim edge"),std::string::npos) << failure.message;
-          EXPECT_NE(failure.message.find("last free end projects to rim edge"),std::string::npos);
-          EXPECT_TRUE(failure.message.find("boundary edge") !=std::string::npos ||
-                      failure.message.find("supported positional edge") !=std::string::npos ||
-                      failure.message.find("regular over the loop") !=std::string::npos) << failure.message;
+          EXPECT_NE(failure.message.find("first free end projects to rim edge"), std::string::npos)
+            << failure.message;
+          EXPECT_NE(failure.message.find("last free end projects to rim edge"), std::string::npos);
+          EXPECT_TRUE(failure.message.find("boundary edge") != std::string::npos
+                      || failure.message.find("supported positional edge") != std::string::npos
+                      || failure.message.find("regular over the loop") != std::string::npos)
+            << failure.message;
         }
       }
     }
@@ -2982,7 +2993,8 @@ TEST(BRepPatchExt, UnguidedTaperedCapsMeetTheRimCurvatureLimit)
     wingCap(cambered, gp_Trsf(), false);
 }
 
-TEST(BRepPatchExt, GuidedCapStaysInsideThePositionalTubeWall) {
+TEST(BRepPatchExt, GuidedCapStaysInsideThePositionalTubeWall)
+{
   auto curve = occ::handle<Geom_Ellipse>(new Geom_Ellipse(gp_Ax2(gp::Origin(), gp::DZ()), 18, 12));
   auto shell =
     occ::handle<Geom_SurfaceOfLinearExtrusion>(new Geom_SurfaceOfLinearExtrusion(curve, gp::DZ()));

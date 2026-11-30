@@ -81,11 +81,13 @@ std::vector<FitCondition> conditions(const std::vector<Target>&              tar
     const double share = target.watch ? watchShare : fitShare;
     const double angle = std::sin(std::min(90., limits.g1) * M_PI / 180);
     const double near = share * limits.g0, flat = share * std::sin(limits.g1 * M_PI / 180);
-    for (int c=1;c<=(target.positionNormal ? 1:3);++c)
+    for (int c = 1; c <= (target.positionNormal ? 1 : 3); ++c)
     {
-      gp_XYZ axis(0,0,0);
-      if(target.positionNormal) axis=target.positionNormal->XYZ();
-      else axis.SetCoord(c,1);
+      gp_XYZ axis(0, 0, 0);
+      if (target.positionNormal)
+        axis = target.positionNormal->XYZ();
+      else
+        axis.SetCoord(c, 1);
       out.push_back({target.uv.X(),
                      target.uv.Y(),
                      {{0, 0, axis}},
@@ -138,8 +140,8 @@ std::vector<FitCondition> conditions(const std::vector<Target>&              tar
         add(0, 1, t * ty + l * dv, first, flat);
         if (target.order == 2 && !target.normalBend)
         {
-          const double k=std::max({sharpest(jet),target.easing,flatShare/size});
-          const double second=std::pow(limits.g0/(size*k*limits.g2),2);
+          const double k           = std::max({sharpest(jet), target.easing, flatShare / size});
+          const double second      = std::pow(limits.g0 / (size * k * limits.g2), 2);
           const auto& [tt, tn, nn] = target.second;
           const double tol         = share * limits.g2 * k;
           add(2, 0, tt * (tx * tx) + tn * (2 * tx * du) + nn * (du * du), second, tol);
@@ -147,20 +149,31 @@ std::vector<FitCondition> conditions(const std::vector<Target>&              tar
           add(0, 2, tt * (ty * ty) + tn * (2 * ty * dv) + nn * (dv * dv), second, tol);
         }
       }
-      if (target.order==2 && target.normalBend)
+      if (target.order == 2 && target.normalBend)
       {
-        const auto& [tt,tn,nn]=target.second;
-        const gp_Vec su=t*tx+l*du,sv=t*ty+l*dv;
-        const auto curvature=[&](int a,int b,const gp_Vec& rhs,double metric){
-          const double bending=rhs.Dot(jet.n);
-          const double k=std::max(std::abs(bending),std::max(flatShare/size,target.easing)*metric);
-          const double weight=std::pow(limits.g0/(size*k*limits.g2),2);
-          out.push_back({target.uv.X(),target.uv.Y(),{{a,b,n}},1,bending,
-                         target.share*weight,false,share*limits.g2*k,target.watch});
+        const auto& [tt, tn, nn] = target.second;
+        const gp_Vec su = t * tx + l * du, sv = t * ty + l * dv;
+        const auto   curvature = [&](int a, int b, const gp_Vec& rhs, double metric) {
+          const double bending = rhs.Dot(jet.n);
+          const double k =
+            std::max(std::abs(bending), std::max(flatShare / size, target.easing) * metric);
+          const double weight = std::pow(limits.g0 / (size * k * limits.g2), 2);
+          out.push_back({target.uv.X(),
+                         target.uv.Y(),
+                         {{a, b, n}},
+                         1,
+                         bending,
+                         target.share * weight,
+                         false,
+                         share * limits.g2 * k,
+                         target.watch});
         };
-        curvature(2,0,tt*(tx*tx)+tn*(2*tx*du)+nn*(du*du),su.SquareMagnitude());
-        curvature(1,1,tt*(tx*ty)+tn*(tx*dv+ty*du)+nn*(du*dv),su.Magnitude()*sv.Magnitude());
-        curvature(0,2,tt*(ty*ty)+tn*(2*ty*dv)+nn*(dv*dv),sv.SquareMagnitude());
+        curvature(2, 0, tt * (tx * tx) + tn * (2 * tx * du) + nn * (du * du), su.SquareMagnitude());
+        curvature(1,
+                  1,
+                  tt * (tx * ty) + tn * (tx * dv + ty * du) + nn * (du * dv),
+                  su.Magnitude() * sv.Magnitude());
+        curvature(0, 2, tt * (ty * ty) + tn * (2 * ty * dv) + nn * (dv * dv), sv.SquareMagnitude());
       }
       continue;
     }
@@ -356,7 +369,8 @@ occ::handle<Geom_BSplineSurface> fit(SplineNet&                                 
       if (spatialBend)
         for (int c = 1; c <= 2; ++c)
           target.across.SetCoord(c, std::round(target.across.Coord(c) * frameSteps) / frameSteps);
-      if(target.positionNormal) target.positionNormal=vector(*target.positionNormal);
+      if (target.positionNormal)
+        target.positionNormal = vector(*target.positionNormal);
       if (target.perpendicular)
         target.perpendicular = vector(*target.perpendicular);
       if (target.along)

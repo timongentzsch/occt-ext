@@ -449,7 +449,8 @@ Built patchFace(Asked asked, PatchMethod method, std::vector<std::string>* ends 
   }
   catch (const Failure& failure)
   {
-    if (arrivals.empty() || (failure.reason != no_solution && failure.reason != unsupported_geometry))
+    if (arrivals.empty()
+        || (failure.reason != no_solution && failure.reason != unsupported_geometry))
       throw;
     std::string why = failure.message;
     for (const auto& arrival : arrivals)
@@ -508,7 +509,7 @@ PatchResult patchAsAsked(OcctKernel&                  kernel,
     asked.points.emplace_back(points[i], points[i + 1], points[i + 2]);
   }
   PatchResult result;
-  Built built = patchFace(std::move(asked),method,&result.guideEnds);
+  Built       built         = patchFace(std::move(asked), method, &result.guideEnds);
   result.evolution.resultId = store(kernel, built.face);
   int degreeU = 0, degreeV = 0, polesU = 0, polesV = 0;
   if (const auto spline = occ::down_cast<Geom_BSplineSurface>(BRep_Tool::Surface(built.face));

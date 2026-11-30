@@ -230,56 +230,73 @@ bool tooManyPoles(const ConformalChart& chart, const std::vector<double>& spacin
 struct ConeEnd
 {
   size_t side;
-  gp_XY apex;
+  gp_XY  apex;
   gp_Pnt point;
   double reach, sense;
-  std::array<double,3> scale(double u) const
+
+  std::array<double, 3> scale(double u) const
   {
-    const double d = (u-apex.X())*sense/reach;
-    if (d>=1) return {1,0,0};
-    if(d<=.5) return {d/0.75,sense/(.75*reach),0};
-    const double t=2*d-1, t2=t*t,t3=t2*t;
-    const double primitive=t-t3*t*(2.5-3*t+t2);
-    return {(.5+.5*primitive)/.75,
-            (1-t3*(10-15*t+6*t2))*sense/(.75*reach),
-            -60*t2*(1-t)*(1-t)/(.75*reach*reach)};
+    const double d = (u - apex.X()) * sense / reach;
+    if (d >= 1)
+      return {1, 0, 0};
+    if (d <= .5)
+      return {d / 0.75, sense / (.75 * reach), 0};
+    const double t = 2 * d - 1, t2 = t * t, t3 = t2 * t;
+    const double primitive = t - t3 * t * (2.5 - 3 * t + t2);
+    return {(.5 + .5 * primitive) / .75,
+            (1 - t3 * (10 - 15 * t + 6 * t2)) * sense / (.75 * reach),
+            -60 * t2 * (1 - t) * (1 - t) / (.75 * reach * reach)};
   }
-  gp_XY map(const gp_XY& at, double slope=0) const
+
+  gp_XY map(const gp_XY& at, double slope = 0) const
   {
-    const auto [w, first, second]=scale(at.X());
-    return {at.X(),apex.Y()+(std::abs(w)>vanishing ? (at.Y()-apex.Y())/w : slope/first)};
+    const auto [w, first, second] = scale(at.X());
+    return {at.X(), apex.Y() + (std::abs(w) > vanishing ? (at.Y() - apex.Y()) / w : slope / first)};
   }
 };
 
-std::optional<ConeEnd> pointedEnd(const Asked& asked,const Frame& frame,
+std::optional<ConeEnd> pointedEnd(const Asked&              asked,
+                                  const Frame&              frame,
                                   const std::vector<gp_XY>& loop)
 {
-  const auto [low,high]=boundsOf(loop);
-  for(size_t i=0;i<asked.sides.size();++i)
+  const auto [low, high] = boundsOf(loop);
+  for (size_t i = 0; i < asked.sides.size(); ++i)
   {
-    const auto& a=asked.sides[(i+asked.sides.size()-1)%asked.sides.size()];
-    const auto& b=asked.sides[i];
-    if(a.free || b.free || a.order>0 || b.order>0) continue;
-    const gp_Pnt point=b.at(0);
-    const gp_XY apex=frame.project(point);
+    const auto& a = asked.sides[(i + asked.sides.size() - 1) % asked.sides.size()];
+    const auto& b = asked.sides[i];
+    if (a.free || b.free || a.order > 0 || b.order > 0)
+      continue;
+    const gp_Pnt point = b.at(0);
+    const gp_XY  apex  = frame.project(point);
     // Measure the opening at the distance the input tolerance resolves.
-    const double f=std::sqrt(asked.limits.g0/std::max(a.length,b.length));
-    const gp_Vec l(point,a.at(1-f)),r(point,b.at(f));
-    if(l.Dot(r)<=0 || l.Crossed(r).Magnitude()<=std::sin(asked.limits.g1*M_PI/180)*l.Magnitude()*r.Magnitude()) continue;
-    const double sense=std::abs(apex.X()-low.X())<std::abs(apex.X()-high.X()) ? 1 : -1;
-    if(std::abs(apex.X()-(sense>0 ? low.X():high.X()))>asked.limits.g0) continue;
-    const double reach=sense*(sense>0 ? std::min(frame.project(a.at(0)).X(),frame.project(b.at(1)).X())-apex.X()
-                                       : std::max(frame.project(a.at(0)).X(),frame.project(b.at(1)).X())-apex.X());
-    if(reach<=asked.limits.g0) continue;
-    const auto leaves=[&](const gp_Pnt& q){
-      const gp_Vec delta(point,q);
-      const double d=delta.Dot(frame.x)*sense;
-      return d>0 && d<reach && std::abs(delta.Dot(frame.z))>std::max(asked.limits.g0,delta.Magnitude()*std::sin(asked.limits.g1*M_PI/180));
+    const double f = std::sqrt(asked.limits.g0 / std::max(a.length, b.length));
+    const gp_Vec l(point, a.at(1 - f)), r(point, b.at(f));
+    if (l.Dot(r) <= 0
+        || l.Crossed(r).Magnitude()
+             <= std::sin(asked.limits.g1 * M_PI / 180) * l.Magnitude() * r.Magnitude())
+      continue;
+    const double sense = std::abs(apex.X() - low.X()) < std::abs(apex.X() - high.X()) ? 1 : -1;
+    if (std::abs(apex.X() - (sense > 0 ? low.X() : high.X())) > asked.limits.g0)
+      continue;
+    const double reach =
+      sense
+      * (sense > 0 ? std::min(frame.project(a.at(0)).X(), frame.project(b.at(1)).X()) - apex.X()
+                   : std::max(frame.project(a.at(0)).X(), frame.project(b.at(1)).X()) - apex.X());
+    if (reach <= asked.limits.g0)
+      continue;
+    const auto leaves = [&](const gp_Pnt& q) {
+      const gp_Vec delta(point, q);
+      const double d = delta.Dot(frame.x) * sense;
+      return d > 0 && d < reach
+             && std::abs(delta.Dot(frame.z))
+                  > std::max(asked.limits.g0,
+                             delta.Magnitude() * std::sin(asked.limits.g1 * M_PI / 180));
     };
-    bool outside=std::any_of(asked.points.begin(),asked.points.end(),leaves);
-    for(const Side& guide:asked.guides)
+    bool outside = std::any_of(asked.points.begin(), asked.points.end(), leaves);
+    for (const Side& guide : asked.guides)
       outside |= leaves(guide.at(0)) || leaves(guide.at(1));
-    if(outside) return ConeEnd{i,apex,point,reach,sense};
+    if (outside)
+      return ConeEnd{i, apex, point, reach, sense};
   }
   return {};
 }
@@ -307,7 +324,7 @@ public:
         planar(planar),
         layout(count),
         loop(chart.flat.begin(), chart.flat.begin() + rimNodes),
-        cone(planar ? pointedEnd(asked,frame,loop) : std::nullopt),
+        cone(planar ? pointedEnd(asked, frame, loop) : std::nullopt),
         within(loop, 0)
   {
     for (size_t s = 0; s < count; ++s)
@@ -315,13 +332,15 @@ public:
       if (planar)
       {
         const Side& side = asked.sides[s];
-        layout[s] = [this,&side,&frame,&asked](double t) {
-          const auto at=frame.project(side.curve->Value(t));
-          if(!cone) return at;
-          if(std::abs(at.X()-cone->apex.X())>vanishing*asked.size) return cone->map(at);
-          const double into=std::abs(t-side.from)<std::abs(t-side.to) ? 1.e-4 : 1-1.e-4;
-          const gp_XY delta=frame.project(side.at(into))-cone->apex;
-          return cone->map(cone->apex,delta.Y()/delta.X());
+        layout[s]        = [this, &side, &frame, &asked](double t) {
+          const auto at = frame.project(side.curve->Value(t));
+          if (!cone)
+            return at;
+          if (std::abs(at.X() - cone->apex.X()) > vanishing * asked.size)
+            return cone->map(at);
+          const double into  = std::abs(t - side.from) < std::abs(t - side.to) ? 1.e-4 : 1 - 1.e-4;
+          const gp_XY  delta = frame.project(side.at(into)) - cone->apex;
+          return cone->map(cone->apex, delta.Y() / delta.X());
         };
         continue;
       }
@@ -331,11 +350,12 @@ public:
       places.push_back(chart.flat[firstNode[(s + 1) % count]]);
       layout[s] = laidThrough(places, steps[s], asked.sides[s].from, asked.sides[s].to, asked.size);
     }
-    if(cone)
+    if (cone)
     {
       loop.clear();
-      for(size_t s=0;s<count;++s)
-        for(double f:steps[s]) loop.push_back(layout[s](asked.sides[s].parameter(f)));
+      for (size_t s = 0; s < count; ++s)
+        for (double f : steps[s])
+          loop.push_back(layout[s](asked.sides[s].parameter(f)));
     }
     for (const Side& guide : asked.guides)
     {
@@ -376,7 +396,9 @@ private:
 
   // Project a collar of the fitted face onto the rim plane. Return the worst
   // outward excursion on each inward ray of a supported positional edge.
-  std::vector<Target> overhang(const occ::handle<Geom_BSplineSurface>& surface,int& bank,double& miss) const;
+  std::vector<Target> overhang(const occ::handle<Geom_BSplineSurface>& surface,
+                               int&                                    bank,
+                               double&                                 miss) const;
 
   std::vector<Target> placeTargets(double smallest) const;
 
@@ -391,8 +413,8 @@ private:
   const int                                 degree;
   const bool                                planar;
   std::vector<std::function<gp_XY(double)>> layout;
-  std::vector<gp_XY> loop;
-  const std::optional<ConeEnd> cone;
+  std::vector<gp_XY>                        loop;
+  const std::optional<ConeEnd>              cone;
   const Inside                              within;
   std::vector<std::function<gp_XY(double)>> guideLayout;
   std::vector<gp_XY>                        pointPlaces;
@@ -414,33 +436,34 @@ std::optional<Built> DiscFill::run()
   }
   std::vector<double> u, v;
   initialChartBreaks({low.X(), low.Y() * stretch}, {high.X(), high.Y() * stretch}, u, v);
-  if(cone) (cone->sense>0 ? u.front():u.back())=cone->apex.X();
+  if (cone)
+    (cone->sense > 0 ? u.front() : u.back()) = cone->apex.X();
   int       nu = static_cast<int>(u.size()) - 1, nv = static_cast<int>(v.size()) - 1;
   const int finest = std::end(ladder)[-1];
   bool      relaid = false;
   for (double before = HUGE_VAL;;)
   {
-    auto knotsU=clampedKnots(u.front(),u.back(),nu,degree);
-    if(cone)
+    auto knotsU = clampedKnots(u.front(), u.back(), nu, degree);
+    if (cone)
     {
       // Resolve the round end by angle. Give the first interior knot to
       // its extreme projected station: the neighbouring span is outside.
-      const double opposite=cone->sense>0 ? high.X():low.X();
-      const double tail=cone->apex.X();
-      for(int i=1;i<nu;++i)
+      const double opposite = cone->sense > 0 ? high.X() : low.X();
+      const double tail     = cone->apex.X();
+      for (int i = 1; i < nu; ++i)
       {
-        const double f=(i-1.)/(nu-1.);
-        const double x=opposite+(tail-opposite)*(1-std::cos(M_PI_2*f));
-        knotsU[degree+(cone->sense>0 ? nu-i:i)]=x;
+        const double f = (i - 1.) / (nu - 1.);
+        const double x = opposite + (tail - opposite) * (1 - std::cos(M_PI_2 * f));
+        knotsU[degree + (cone->sense > 0 ? nu - i : i)] = x;
       }
     }
-    SplineNet net=flatNet(frame,degree,knotsU,clampedKnots(v.front(),v.back(),nv,degree));
-    std::vector<char> fixed(net.poles.size(),0);
-    if(cone)
+    SplineNet net = flatNet(frame, degree, knotsU, clampedKnots(v.front(), v.back(), nv, degree));
+    std::vector<char> fixed(net.poles.size(), 0);
+    if (cone)
     {
-      const int first=cone->sense>0 ? 0:(net.countU()-1)*net.countV();
-      std::fill_n(fixed.begin()+first,net.countV(),1);
-      std::fill_n(net.poles.begin()+first,net.countV(),cone->point.XYZ());
+      const int first = cone->sense > 0 ? 0 : (net.countU() - 1) * net.countV();
+      std::fill_n(fixed.begin() + first, net.countV(), 1);
+      std::fill_n(net.poles.begin() + first, net.countV(), cone->point.XYZ());
     }
     const double smallest = std::min((u.back() - u.front()) / nu, (v.back() - v.front()) / nv);
     // Express the physical rim derivatives in (u, stretch * v) by the chain rule.
@@ -453,24 +476,25 @@ std::optional<Built> DiscFill::run()
       targets.insert(targets.end(), active.begin(), active.end());
       for (auto& t : targets)
       {
-        const double offset=cone ? t.uv.Y()-cone->apex.Y():0;
-        const auto [w,wp,wpp]=cone ? cone->scale(t.uv.X()) : std::array<double,3>{1,0,0};
+        const double offset     = cone ? t.uv.Y() - cone->apex.Y() : 0;
+        const auto [w, wp, wpp] = cone ? cone->scale(t.uv.X()) : std::array<double, 3>{1, 0, 0};
         t.uv.SetY(t.uv.Y() * stretch);
         if (!t.along || (!cone && stretch == 1))
           continue;
         const auto   forward = *t.along, leave = *t.leave;
         const double du = t.across.X(), dv = t.across.Y(), tx = dv, ty = -du;
         const auto [tt, tn, nn] = t.second;
-        const gp_Vec x=forward*tx+leave*du,y=forward*ty+leave*dv;
-        const gp_Vec xx=tt*(tx*tx)+tn*(2*tx*du)+nn*(du*du);
-        const gp_Vec xy=tt*(tx*ty)+tn*(tx*dv+ty*du)+nn*(du*dv);
-        const gp_Vec yy=tt*(ty*ty)+tn*(2*ty*dv)+nn*(dv*dv);
-        const double xu=offset*wp, yv=w/stretch;
-        t.along=x+y*xu;
-        t.leave=y*yv;
-        t.across={0,1};
-        t.second={xx+xy*(2*xu)+yy*(xu*xu)+y*(offset*wpp),
-                  (xy+yy*xu)*yv+y*(wp/stretch),yy*(yv*yv)};
+        const gp_Vec x = forward * tx + leave * du, y = forward * ty + leave * dv;
+        const gp_Vec xx = tt * (tx * tx) + tn * (2 * tx * du) + nn * (du * du);
+        const gp_Vec xy = tt * (tx * ty) + tn * (tx * dv + ty * du) + nn * (du * dv);
+        const gp_Vec yy = tt * (ty * ty) + tn * (2 * ty * dv) + nn * (dv * dv);
+        const double xu = offset * wp, yv = w / stretch;
+        t.along  = x + y * xu;
+        t.leave  = y * yv;
+        t.across = {0, 1};
+        t.second = {xx + xy * (2 * xu) + yy * (xu * xu) + y * (offset * wpp),
+                    (xy + yy * xu) * yv + y * (wp / stretch),
+                    yy * (yv * yv)};
       }
       surface = fit(
         net,
@@ -493,20 +517,28 @@ std::optional<Built> DiscFill::run()
       built = certify(surface);
       if (!built.measured.within)
         break;
-      int bank=-1;double miss=0;
-      auto outside = overhang(surface,bank,miss);
+      int    bank    = -1;
+      double miss    = 0;
+      auto   outside = overhang(surface, bank, miss);
       if (outside.empty())
         break;
       built.measured.within = false;
-      built.measured.worst="the fitted face projects "+number(miss)+" model units past supported positional edge "+std::to_string(bank+1)+" (limit "+number(asked.limits.g0)+")";
-      built.measured.excess=miss/asked.limits.g0;
-      if(cone && (!refused || built.measured.excess<refused->measured.excess)) { refused=built; refused->measured.unkept=true; }
+      built.measured.worst =
+        "the fitted face projects " + number(miss) + " model units past supported positional edge "
+        + std::to_string(bank + 1) + " (limit " + number(asked.limits.g0) + ")";
+      built.measured.excess = miss / asked.limits.g0;
+      if (cone && (!refused || built.measured.excess < refused->measured.excess))
+      {
+        refused                  = built;
+        refused->measured.unkept = true;
+      }
       active.insert(active.end(), outside.begin(), outside.end());
     }
-    if(cone && !built.measured.within && (!refused || built.measured.excess < refused->measured.excess))
+    if (cone && !built.measured.within
+        && (!refused || built.measured.excess < refused->measured.excess))
     {
-      refused=built;
-      refused->measured.unkept=true;
+      refused                  = built;
+      refused->measured.unkept = true;
     }
     // The first net that meets the curves provides a branch-local projection for
     // each guide. The next fit still checks the original spatial curve.
@@ -574,7 +606,9 @@ std::optional<Built> DiscFill::run()
 gp_XY DiscFill::onDisc(const gp_Pnt& point) const
 {
   double     distance = 0;
-  const auto at = cone ? cone->map(frame.project(point)) : planar ? frame.project(point) : onChart(chart,point,distance);
+  const auto at       = cone     ? cone->map(frame.project(point))
+                        : planar ? frame.project(point)
+                                 : onChart(chart, point, distance);
   if (!inside(loop, at, outsideSlack * asked.size))
     fail(op, invalid_input, "a guide or a point lies outside the boundary");
   return at;
@@ -588,19 +622,20 @@ Built DiscFill::certify(const occ::handle<Geom_BSplineSurface>& surface) const
       asked.sides[s].free
         ? Rim{}
         : preimage(surface, asked.sides[s], frame, asked.limits.g0, asked.size, {}, layout[s]));
-  if(cone)
+  if (cone)
   {
     // Space alone cannot choose an apex parameter. Hold the two one-sided
     // limits of the rim traces at opposite ends of the collapsed segment.
-    const size_t after=cone->side,before=(after+count-1)%count;
-    double u0,u1,v0,v1; surface->Bounds(u0,u1,v0,v1);
-    for(size_t i : {before,after})
+    const size_t after = cone->side, before = (after + count - 1) % count;
+    double       u0, u1, v0, v1;
+    surface->Bounds(u0, u1, v0, v1);
+    for (size_t i : {before, after})
     {
-      const Side& side=asked.sides[i];
-      const double t=i==before ? side.to : side.from;
-      auto& pc=rims[i].onSurface;
-      pc->SetPole(t==std::min(side.from,side.to) ? 1 : pc->NbPoles(),
-                  gp_Pnt2d(cone->sense>0 ? u0:u1,layout[i](t).Y()));
+      const Side&  side = asked.sides[i];
+      const double t    = i == before ? side.to : side.from;
+      auto&        pc   = rims[i].onSurface;
+      pc->SetPole(t == std::min(side.from, side.to) ? 1 : pc->NbPoles(),
+                  gp_Pnt2d(cone->sense > 0 ? u0 : u1, layout[i](t).Y()));
     }
   }
   closeGaps(asked.sides, rims);
@@ -615,7 +650,8 @@ Built DiscFill::certify(const occ::handle<Geom_BSplineSurface>& surface) const
     return Place{guideLayout[&guide - asked.guides.data()](f), false};
   };
   Built built{3, {}, measureAll(surface, asked, guidePlace, rims)};
-  built.face            = trimmed(surface, asked, rims, turning < 0, &built.measured,cone ? int(cone->side):-1);
+  built.face =
+    trimmed(surface, asked, rims, turning < 0, &built.measured, cone ? int(cone->side) : -1);
   built.spatialBoundary = spatialRims(asked, rims);
   built.gaps            = gapCurves(asked, rims);
   measureSpatialBoundary(built, asked, false);
@@ -633,14 +669,15 @@ Built DiscFill::certify(const occ::handle<Geom_BSplineSurface>& surface) const
       return false;
     };
     std::optional<std::string> fault;
-    if (!regularMargin(surface, cone ? possibleTrimCells(built.face) : std::function<bool(double,double,double,double)>(used), cone ? (cone->sense>0 ? -1:1) : 0))
+    if (!regularMargin(surface,
+                       cone ? possibleTrimCells(built.face)
+                            : std::function<bool(double, double, double, double)>(used),
+                       cone ? (cone->sense > 0 ? -1 : 1) : 0))
       fault = "it is not shown regular over the loop's chart";
     else if (!BRepCheck_Analyzer(built.face).IsValid())
       fault = "it is not a valid face";
     else
-      fault = insideFault(built.face,
-                          asked.points.empty() ? rimBend(asked) : 0,
-                          {});
+      fault = insideFault(built.face, asked.points.empty() ? rimBend(asked) : 0, {});
     if (fault)
     {
       built.measured.within = false;
@@ -652,7 +689,9 @@ Built DiscFill::certify(const occ::handle<Geom_BSplineSurface>& surface) const
   return built;
 }
 
-std::vector<Target> DiscFill::overhang(const occ::handle<Geom_BSplineSurface>& surface,int& bank,double& miss) const
+std::vector<Target> DiscFill::overhang(const occ::handle<Geom_BSplineSurface>& surface,
+                                       int&                                    bank,
+                                       double&                                 miss) const
 {
   std::vector<Target> active;
   if (!planar)
@@ -673,8 +712,9 @@ std::vector<Target> DiscFill::overhang(const occ::handle<Geom_BSplineSurface>& s
       double       width = HUGE_VAL;
       for (size_t j = 0; j < chart.flat.size(); ++j)
       {
-        const gp_XY  edge = chart.flat[(j + 1) % chart.flat.size()] - chart.flat[j], offset = chart.flat[j] - start;
-        const double det = ray.Crossed(edge);
+        const gp_XY  edge   = chart.flat[(j + 1) % chart.flat.size()] - chart.flat[j],
+                     offset = chart.flat[j] - start;
+        const double det    = ray.Crossed(edge);
         if (det <= vanishing * edge.Modulus())
           continue;
         const double t = offset.Crossed(ray) / det, d = offset.Crossed(edge) / det;
@@ -688,8 +728,8 @@ std::vector<Target> DiscFill::overhang(const occ::handle<Geom_BSplineSurface>& s
       for (int j = 1; j < 48; ++j)
       {
         const double part = j / 48.;
-        const gp_XY flat=start+ray*(width*part*part);
-        const gp_XY uv=cone ? cone->map(flat) : flat;
+        const gp_XY  flat = start + ray * (width * part * part);
+        const gp_XY  uv   = cone ? cone->map(flat) : flat;
         const gp_Pnt p    = surface->Value(uv.X(), uv.Y());
         double       t    = side.parameter(f);
         gp_Pnt       foot;
@@ -718,15 +758,26 @@ std::vector<Target> DiscFill::overhang(const occ::handle<Geom_BSplineSurface>& s
             && std::abs(gp_Vec(foot, p).Dot(velocity.Normalized())) < asked.limits.g0)
         {
           largest = excess;
-          contact = {p.Translated(normal * (excess + asked.limits.g0)), uv, 0, {}, {}, side.length/(2*places*asked.size)};
-          if(cone) contact.positionNormal=normal;
-          else contact.share=1;
+          contact = {p.Translated(normal * (excess + asked.limits.g0)),
+                     uv,
+                     0,
+                     {},
+                     {},
+                     side.length / (2 * places * asked.size)};
+          if (cone)
+            contact.positionNormal = normal;
+          else
+            contact.share = 1;
         }
       }
-      if(largest>asked.limits.g0)
+      if (largest > asked.limits.g0)
       {
         active.push_back(contact);
-        if(largest>miss) { miss=largest;bank=side.input; }
+        if (largest > miss)
+        {
+          miss = largest;
+          bank = side.input;
+        }
       }
     }
   }
@@ -810,7 +861,7 @@ std::vector<Target> DiscFill::placeTargets(double smallest) const
           const gp_Vec forward = side.tangent(f).Normalized();
           const gp_Vec inward  = frame.z.Crossed(forward);
           target.along         = forward;
-          target.normalBend = cone.has_value();
+          target.normalBend    = cone.has_value();
           target.across        = {inward.Dot(frame.x), inward.Dot(frame.y)};
           if (side.order == 2)
           {

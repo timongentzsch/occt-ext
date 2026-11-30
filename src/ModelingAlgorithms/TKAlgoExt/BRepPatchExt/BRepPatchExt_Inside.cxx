@@ -530,7 +530,8 @@ std::function<bool(double, double, double, double)> possibleTrimCells(const Topo
 {
   auto trim = std::make_shared<FinalTrim>(face);
   return [trim](double u0, double u1, double v0, double v1) {
-    return trim->boundaryMayIntersect(u0,u1,v0,v1) || trim->pointMembership((u0+u1)/2,(v0+v1)/2).value_or(true);
+    return trim->boundaryMayIntersect(u0, u1, v0, v1)
+           || trim->pointMembership((u0 + u1) / 2, (v0 + v1) / 2).value_or(true);
   };
 }
 
@@ -669,34 +670,53 @@ std::optional<std::string> insideFault(const TopoDS_Face&             face,
   // looked at, crossing by crossing (see bridgeBends).
   // On a collapsed U end the circumferential curvature grows as the
   // inverse section width. Read both incident p-curves at the sample's U.
-  std::vector<double> coneBend(grid,0);
+  std::vector<double>      coneBend(grid, 0);
   std::vector<TopoDS_Edge> edges;
-  for(BRepTools_WireExplorer it(BRepTools::OuterWire(face),face);it.More();it.Next()) edges.push_back(it.Current());
-  for(size_t e=0;e<edges.size();++e)
+  for (BRepTools_WireExplorer it(BRepTools::OuterWire(face), face); it.More(); it.Next())
+    edges.push_back(it.Current());
+  for (size_t e = 0; e < edges.size(); ++e)
   {
-    if(!BRep_Tool::Degenerated(edges[e])) continue;
-    double a,b;
-    auto apex=BRep_Tool::CurveOnSurface(edges[e],face,a,b);
-    if(apex.IsNull() || std::abs(apex->Value(a).X()-apex->Value(b).X())>Precision::PConfusion()) continue;
-    for(int i=0;i<grid;++i)
+    if (!BRep_Tool::Degenerated(edges[e]))
+      continue;
+    double a, b;
+    auto   apex = BRep_Tool::CurveOnSurface(edges[e], face, a, b);
+    if (apex.IsNull()
+        || std::abs(apex->Value(a).X() - apex->Value(b).X()) > Precision::PConfusion())
+      continue;
+    for (int i = 0; i < grid; ++i)
     {
-      const double u=u0+(u1-u0)*(i+.5)/grid;
-      gp_Pnt bank[2];
-      bool in=true;
-      for(int k=0;k<2;++k)
+      const double u = u0 + (u1 - u0) * (i + .5) / grid;
+      gp_Pnt       bank[2];
+      bool         in = true;
+      for (int k = 0; k < 2; ++k)
       {
-        auto pc=BRep_Tool::CurveOnSurface(edges[(e+(k?1:edges.size()-1))%edges.size()],face,a,b);
-        if(pc.IsNull()) {in=false;break;}
-        double fa=pc->Value(a).X()-u,fb=pc->Value(b).X()-u;
-        if(fa*fb>0) {in=false;break;}
-        for(int j=0;j<40;++j)
+        auto pc = BRep_Tool::CurveOnSurface(edges[(e + (k ? 1 : edges.size() - 1)) % edges.size()],
+                                            face,
+                                            a,
+                                            b);
+        if (pc.IsNull())
         {
-          double mid=(a+b)/2;
-          if((pc->Value(mid).X()-u)*fa>0) a=mid; else b=mid;
+          in = false;
+          break;
         }
-        bank[k]=surface->Value(u,pc->Value((a+b)/2).Y());
+        double fa = pc->Value(a).X() - u, fb = pc->Value(b).X() - u;
+        if (fa * fb > 0)
+        {
+          in = false;
+          break;
+        }
+        for (int j = 0; j < 40; ++j)
+        {
+          double mid = (a + b) / 2;
+          if ((pc->Value(mid).X() - u) * fa > 0)
+            a = mid;
+          else
+            b = mid;
+        }
+        bank[k] = surface->Value(u, pc->Value((a + b) / 2).Y());
       }
-      if(in && bank[0].Distance(bank[1])>Precision::Confusion()) coneBend[i]=2/bank[0].Distance(bank[1]);
+      if (in && bank[0].Distance(bank[1]) > Precision::Confusion())
+        coneBend[i] = 2 / bank[0].Distance(bank[1]);
     }
   }
   std::vector<double> bridged(grid * grid, 0);
@@ -744,8 +764,7 @@ std::optional<std::string> insideFault(const TopoDS_Face&             face,
       if (at.IsCurvatureDefined())
       {
         const double here = std::max(std::abs(at.MaxCurvature()), std::abs(at.MinCurvature()));
-        const double reference =
-          std::max({rimBend, coneBend[i], bridged[i * grid + j]});
+        const double reference = std::max({rimBend, coneBend[i], bridged[i * grid + j]});
         if (reference > 0)
           tighter = std::max(tighter, here / reference);
       }
@@ -805,7 +824,8 @@ std::optional<std::string> insideFault(const TopoDS_Face&             face,
     char text[160];
     std::snprintf(text,
                   sizeof text,
-                  std::any_of(coneBend.begin(),coneBend.end(),[](double k){return k>0;}) ? "it bends %.0f times more tightly than its rim and local section width allow"
+                  std::any_of(coneBend.begin(), coneBend.end(), [](double k) { return k > 0; })
+                    ? "it bends %.0f times more tightly than its rim and local section width allow"
                   : crossing
                     ? "it bends %.0f times more tightly inside the loop than its rims and the "
                       "bridge between them do"
