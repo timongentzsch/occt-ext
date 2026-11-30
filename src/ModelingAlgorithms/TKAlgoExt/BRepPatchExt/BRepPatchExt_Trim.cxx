@@ -13,7 +13,7 @@
 
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepLib.hxx>
-#include <GCE2d_MakeSegment.hxx>
+#include <GC_MakeSegment2d.hxx>
 #include <BRep_Builder.hxx>
 #include <BSplCLib.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
@@ -672,7 +672,7 @@ TopoDS_Face trimmed(const occ::handle<Geom_BSplineSurface>& surface,
       const gp_Pnt2d from = rims[before].onSurface->Value(last.to);
       const gp_Pnt2d to   = rims[i].onSurface->Value(side.from);
       builder.MakeEdge(degenerate);
-      GCE2d_MakeSegment segment(from, to);
+      GC_MakeSegment2d segment(from, to);
       if (!segment.IsDone())
         fail(op, no_solution, "the apex has no distinct limiting rim parameters");
       const auto line = segment.Value();
