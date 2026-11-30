@@ -472,43 +472,21 @@ arc length. For a single guide in a symmetry section of the supports and rim the
 if the lower bound, allowing two positional tolerances in δ, exceeds the
 rim curvature ceiling. A spatial guide receives the section comparison.
 
-**Local interior curvature reference.** For a free endpoint Q, find a corner C
-in the forward half-space of the outgoing guide tangent. Viewed in the plane
-of the two incident rim tangents, the backward guide direction must lie in
-their opening. At a slow endpoint with velocity v and acceleration a, the
-linear and quadratic Taylor terms have equal lengths after |Δt| = 2|v|/|a|.
-When the linear displacement there is below the positional tolerance, the
-quadratic term gives the resolved inward direction. A smooth split between
-regular rim edges supplies no corner. Project CQ into that plane to obtain the axis from C toward Q.
-Both real rim edges must advance along this axis and meet the plane through Q
-perpendicular to it. Take the first intersection from C on each edge, A and B.
-The perpendicular foot of Q on AB must lie strictly between A and B. If
-several corners qualify, take the one nearest Q.
+**Pointed positional corners.** A sharp corner of two positional edges can carry a
+cone point when the supplied interior data leave their plane. For a planar loop
+with an acute corner at a longitudinal extreme, the transverse chart coordinate
+is divided by distance to the apex. Farther into the face, the slope returns to
+zero over the incident sides, with continuous derivatives through order three.
+The terminal row of poles coincides at the apex. A degenerated edge connects
+the separate limiting parameters of the two rim edges on the same face.
 
-Let l and r be the distances along AB from the foot to A and B, and h the
-distance from Q to its foot. Write x along AB with the foot at zero. The
-quadratic through the section data is h(x+l)(r−x)/(lr). Its second derivative
-has magnitude 2h/(lr), the curvature at its horizontal tangent. The local
-reference is the larger of 2h/(lr) and the spatial curvature of the guide at Q.
-The section height and both half-widths must exceed the positional tolerance.
-
-The region extends from the corner to the endpoint plane. Project the two
-bounded rim arcs CA and CB and the chord AB into the plane spanned by the
-axis and AB. Their enclosed footprint sets the lateral bounds, following
-curved edges at the requested positional deflection. Along the normal to
-that plane directed toward Q, the permitted height at station fraction f
-runs from the plane through CAB to f·h above it, for 0 ≤ f ≤ 1. Straight
-edges give a pyramid. Curved edges can widen or narrow its footprint.
-Outside this volume the usual rim and bridge references apply. Inside,
-the gate permits four times the largest applicable reference. All distances
-and directions defining the volume come from the input. The factor of four
-and the choice of this volume are acceptance policy. The regularity and
-seam checks apply throughout.
-
-The native tests cover tapered skins with and without camber, in two sizes
-and two poses, and a quadratic bulge outside a known guide wedge. Unguided
-tapered caps are checked against the rim alone. Separate circular tube and
-torus caps check the support-derived seam geometry.
+The regularity check removes the known linear factor of the Jacobian only at
+this declared end. It checks the remaining Bernstein polynomial on cells that
+can meet the trim, including the limit at the apex. Along the two incident
+edges the physical distance between banks is the section width. The interior
+curvature check uses twice its reciprocal alongside the rim curvature. This
+allows circumferential curvature proportional to inverse width at a cone.
+The former guide-end volume is no longer used.
 
 #### Chart constants not derived (judgements)
 

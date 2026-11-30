@@ -181,9 +181,7 @@ std::optional<Built> sweptReference(const Asked&                          asked,
       || !BRepCheck_Analyzer(built.face).IsValid()
       || insideFault(built.face,
                      asked.points.empty() ? rimBend(asked) : 0,
-                     built.crossing,
-                     true,
-                     guideBend(asked)))
+                     built.crossing))
     return {};
   return built;
 }
@@ -1207,7 +1205,7 @@ Built PlaneFill::trimmedFill(const occ::handle<Geom_BSplineSurface>& surface,
   if (built.measured.within)
     if (const auto fault =
           BRepCheck_Analyzer(built.face).IsValid()
-            ? insideFault(built.face, asked.points.empty() ? bend : 0, {}, true, guideBend(asked))
+            ? insideFault(built.face, asked.points.empty() ? bend : 0, {})
             : std::optional<std::string>("it is not a valid face"))
     {
       built.measured.within = false;

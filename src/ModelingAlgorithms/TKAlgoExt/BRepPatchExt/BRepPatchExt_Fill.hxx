@@ -229,6 +229,8 @@ struct Target
   //! Along a plane chart, the complete Cartesian first and second derivatives.
   std::optional<gp_Vec> along  = {};
   std::array<gp_Vec, 3> second = {};
+  std::optional<gp_Vec> positionNormal = {};
+
 };
 
 //! What tangency and bend count for against position, in the units of the loop's size. Where
@@ -368,9 +370,6 @@ std::optional<std::string> guideEndHint(const Asked& asked, double size);
 //! The tightest bend on the rim of what is asked: of its curves and guides, of the faces
 //! that it is to run on from, and of a ball as large as the loop.
 double rimBend(const Asked& asked);
-
-//! Reference curvature between a free guide end and the corner it faces.
-Standard_EXPORT std::function<double(const gp_Pnt&)> guideBend(const Asked& asked);
 
 //! The misses in the order of the input: per boundary edge four numbers, then per guide and
 //! per point the distance. `worst` says what the first miss beyond the limits is.
@@ -604,7 +603,7 @@ TopoDS_Face trimmed(const occ::handle<Geom_BSplineSurface>& surface,
                     const Asked&                            asked,
                     const std::vector<Rim>&                 rims,
                     bool                                    clockwise,
-                    const Measured*                         measured = nullptr);
+                    const Measured*                         measured = nullptr, int apexSide = -1);
 
 //! Check the p-curves that sewing actually delivers, including its same-parameter repair.
 void verifySewn(Built& built, const Asked& asked);

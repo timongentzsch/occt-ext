@@ -81,10 +81,11 @@ std::vector<FitCondition> conditions(const std::vector<Target>&              tar
     const double share = target.watch ? watchShare : fitShare;
     const double angle = std::sin(std::min(90., limits.g1) * M_PI / 180);
     const double near = share * limits.g0, flat = share * std::sin(limits.g1 * M_PI / 180);
-    for (int c = 1; c <= 3; ++c)
+    for (int c=1;c<=(target.positionNormal ? 1:3);++c)
     {
-      gp_XYZ axis(0, 0, 0);
-      axis.SetCoord(c, 1);
+      gp_XYZ axis(0,0,0);
+      if(target.positionNormal) axis=target.positionNormal->XYZ();
+      else axis.SetCoord(c,1);
       out.push_back({target.uv.X(),
                      target.uv.Y(),
                      {{0, 0, axis}},
@@ -340,6 +341,7 @@ occ::handle<Geom_BSplineSurface> fit(SplineNet&                                 
       if (spatialBend)
         for (int c = 1; c <= 2; ++c)
           target.across.SetCoord(c, std::round(target.across.Coord(c) * frameSteps) / frameSteps);
+      if(target.positionNormal) target.positionNormal=vector(*target.positionNormal);
       if (target.perpendicular)
         target.perpendicular = vector(*target.perpendicular);
       if (target.along)

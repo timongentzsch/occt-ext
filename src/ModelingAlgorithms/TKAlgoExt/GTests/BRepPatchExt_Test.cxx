@@ -2082,6 +2082,14 @@ TEST(BRepPatchExt, RegularityIsShownForASmoothSheetAndNotWhereItsNormalVanishes)
   for (int j = 1; j <= 6; ++j)
     poles(1, j) = gp_Pnt(1, 3.5, 0);
   EXPECT_FALSE(BRepExt::regularMargin(bowl(), all).has_value());
+  EXPECT_TRUE(BRepExt::regularMargin(bowl(), all, -1).has_value());
+  EXPECT_FALSE(BRepExt::regularMargin(bowl(), all, 1).has_value());
+  // A declared apex cannot conceal a fold in the interior. Reflect the
+  // remaining U rows back through the middle of the patch.
+  for (int i=4;i<=6;++i)
+    for(int j=1;j<=6;++j)
+      poles(i,j)=poles(7-i,j);
+  EXPECT_FALSE(BRepExt::regularMargin(bowl(), all, -1).has_value());
 }
 
 #include <Geom_SurfaceOfLinearExtrusion.hxx>
@@ -2662,53 +2670,7 @@ TEST(BRepPatchExt, QuadraticAndCircularSectionsThroughAGuidedTriangle)
   EXPECT_NE(fault->find("bends"), std::string::npos);
   EXPECT_FALSE(BRepExt::insideFault(window, 2 * a / (m * m)).has_value());
 
-  // The straight sides give a pyramid from the free end at d=1 to the apex.
-  // The very same quadratic bulge in [1,4] must still be refused.
-  const auto side = [](const TopoDS_Edge& e) {
-    BRepExt::patch_side::Side result;
-    result.curve = BRep_Tool::Curve(e, result.from, result.to);
-    return result;
-  };
-  BRepExt::patch_fill::Asked asked{};
-  asked.limits = {1e-4, .1, .05};
-  asked.sides  = {side(BRepBuilderAPI_MakeEdge(apex, left)),
-                  side(BRepBuilderAPI_MakeEdge(left, right)),
-                  side(BRepBuilderAPI_MakeEdge(right, apex))};
-  EXPECT_FALSE(BRepExt::patch_fill::guideBend(asked));
-  asked.guides.push_back(side(guide));
-  const auto local = BRepExt::patch_fill::guideBend(asked);
-  ASSERT_TRUE(local);
-  EXPECT_NEAR(local(gp_Pnt(.5, .25 * a, 0)), 2 * a / (m * m), 1e-10);
-  for (const gp_Pnt& p :
-       {section(1.5), gp_Pnt(.5, .25 * a, m), gp_Pnt(.5, -.1 * a, 0), gp_Pnt(.5, a, 0)})
-    EXPECT_EQ(local(p), 0.);
-  const auto outside = BRepExt::insideFault(window, 2 * a, {}, true, local);
-  ASSERT_TRUE(outside.has_value());
-  EXPECT_NE(outside->find("bends"), std::string::npos);
 
-  // Bow both sides to z = +/-m*d*(2-d/2). At d=.5 the curved side is at
-  // .875m, while a chord from the corner to its end section would give .75m.
-  const auto bowed = [&](int sign) {
-    poles(1) = apex;
-    poles(2) = gp_Pnt(1, 0, sign * 2 * m);
-    poles(3) = gp_Pnt(2, 0, sign * 2 * m);
-    if (sign > 0)
-      std::swap(poles(1), poles(3));
-    return side(BRepBuilderAPI_MakeEdge(new Geom_BezierCurve(poles)));
-  };
-  asked.sides       = {bowed(-1),
-                       side(BRepBuilderAPI_MakeEdge(gp_Pnt(2, 0, -2 * m), gp_Pnt(2, 0, 2 * m))),
-                       bowed(1)};
-  const auto curved = BRepExt::patch_fill::guideBend(asked);
-  ASSERT_TRUE(curved);
-  EXPECT_GT(curved(gp_Pnt(.5, .25 * a, .81 * m)), 0.);
-  EXPECT_EQ(curved(gp_Pnt(.5, .25 * a, .90 * m)), 0.);
-  // Splitting a round rim into arcs creates vertices but no corners.
-  const gp_Circ circle(gp_Ax2(gp::Origin(), gp::DY(), gp::DX()), 14);
-  asked.sides.clear();
-  for (int i = 0; i < 4; ++i)
-    asked.sides.push_back(side(BRepBuilderAPI_MakeEdge(circle, i * M_PI / 2, (i + 1) * M_PI / 2)));
-  EXPECT_FALSE(BRepExt::patch_fill::guideBend(asked));
 }
 
 namespace
@@ -2986,6 +2948,29 @@ TEST(BRepPatchExt, GuidedCapsMeetTaperedSkinsAcrossScalesAndPoses)
             << failure.message;
           EXPECT_NE(failure.message.find("degrees"),std::string::npos);
           if (!cambered) { EXPECT_NE(failure.message.find("against the rim ceiling"),std::string::npos); }
+        }
+      }
+    }
+}
+
+TEST(BRepPatchExt, RoundedGuidesOnTaperedSkinsReportBothEnds)
+{
+  for (bool cambered : {false, true})
+    for (double scale : {1., 2.})
+    {
+      gp_Trsf scaled;
+      scaled.SetScale(gp::Origin(), scale);
+      for (const gp_Trsf& pose : {scaled, turned(scale)})
+      {
+        SCOPED_TRACE(testing::Message() << cambered << " " << scale << " " << pose.Form());
+        try {wingCap(cambered, pose, true, true);}
+        catch (const BRepExt::Failure& failure)
+        {
+          EXPECT_NE(failure.message.find("first free end projects to rim edge"),std::string::npos) << failure.message;
+          EXPECT_NE(failure.message.find("last free end projects to rim edge"),std::string::npos);
+          EXPECT_TRUE(failure.message.find("boundary edge") !=std::string::npos ||
+                      failure.message.find("supported positional edge") !=std::string::npos ||
+                      failure.message.find("regular over the loop") !=std::string::npos) << failure.message;
         }
       }
     }
