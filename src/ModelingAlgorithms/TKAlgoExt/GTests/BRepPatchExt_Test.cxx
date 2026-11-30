@@ -23,6 +23,9 @@
 #include <BRepClass_FaceClassifier.hxx>
 #include <BRepTools.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
+#include <BRepBuilderAPI_Sewing.hxx>
+#include <BRepExtrema_DistShapeShape.hxx>
+#include <Geom_ToroidalSurface.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
@@ -2421,5 +2424,88 @@ TEST(BRepPatchExt, ConformalTrimsMeetClosedAndGappedSplineBoundaries)
       }
     }
     EXPECT_EQ(edgeCount, count);
+  }
+}
+
+TEST(BRepPatchExt, CapsSewToStraightAndCurvedTubeEndsAtTheRequestedCurvature)
+{
+  constexpr double radius = 4, major = 16, tolerance = 1e-3;
+  for (bool bent : {false, true})
+  {
+    SCOPED_TRACE(bent ? "quarter torus" : "cylinder");
+    occ::handle<Geom_Surface> support;
+    if (bent)
+      support = new Geom_ToroidalSurface(gp_Ax3(), major, radius);
+    else
+      support = new Geom_CylindricalSurface(gp_Ax3(), radius);
+    const TopoDS_Face wall =
+      bent ? BRepBuilderAPI_MakeFace(support, 0, M_PI / 2, 0, 2 * M_PI, 1e-7).Face()
+           : BRepBuilderAPI_MakeFace(support, 0, 2 * M_PI, -8, 0, 1e-7).Face();
+    const gp_Pnt centre = bent ? gp_Pnt(0, major, 0) : gp::Origin();
+    const gp_Vec axis   = bent ? gp_Vec(-1, 0, 0) : gp_Vec(0, 0, 1);
+    const gp_Pnt crown  = centre.Translated(axis * 3);
+    Rounds       rim;
+    rim.hold(wall, bent ? gp_Pnt(0, major - radius, 0) : gp_Pnt(-radius, 0, 0));
+    const auto      request = asking(rim);
+    const auto      result  = BRepExt::patch(session(),
+                                             request.edges,
+                                             request.supports,
+                                             {2},
+                                             {},
+                                             {crown.X(), crown.Y(), crown.Z()},
+                                             tolerance,
+                                             0.1,
+                                             0.05,
+                                             BRepExt::PatchMethod::Auto);
+    const auto&     shape   = BRepExt::get(session(), result.evolution.resultId);
+    TopExp_Explorer faces(shape, TopAbs_FACE);
+    ASSERT_TRUE(faces.More());
+    const TopoDS_Face face = TopoDS::Face(faces.Current());
+    faces.Next();
+    ASSERT_FALSE(faces.More());
+    ASSERT_TRUE(BRepCheck_Analyzer(face).IsValid());
+    const auto gap = [&](const gp_Pnt& p) {
+      return BRepExtrema_DistShapeShape(BRepBuilderAPI_MakeVertex(p).Vertex(), face).Value();
+    };
+    EXPECT_LE(gap(crown), tolerance);
+    const auto surface = BRep_Tool::Surface(face);
+    for (int i = 0; i < 64; ++i)
+    {
+      const double a = (i + 0.5) * 2 * M_PI / 64, c = std::cos(a), s = std::sin(a);
+      const gp_Vec radial = bent ? gp_Vec(0, c, s) : gp_Vec(c, s, 0);
+      const gp_Pnt point  = centre.Translated(radial * radius);
+      EXPECT_LE(gap(point), tolerance);
+      const GeomAPI_ProjectPointOnSurf project(point, surface);
+      ASSERT_GT(project.NbPoints(), 0);
+      double u, v;
+      project.LowerDistanceParameters(u, v);
+      GeomLProp_SLProps props(surface, u, v, 2, 1e-9);
+      ASSERT_TRUE(props.IsCurvatureDefined());
+      const double cosAngle = props.Normal().Dot(gp_Dir(radial));
+      EXPECT_GE(std::abs(cosAngle), std::cos(0.1 * M_PI / 180));
+      // Euler's formula in the physical tangent plane. The end circle bends by -1/r.
+      // The tube axis bends by zero or by -cos(a)/(R+r cos(a)) along the torus.
+      gp_Dir maximum, minimum;
+      props.CurvatureDirections(maximum, minimum);
+      const double axialCurvature = bent ? -c / (major + radius * c) : 0;
+      for (int j = 0; j < 16; ++j)
+      {
+        const double angle = M_PI * j / 16, h = std::cos(angle), k = std::sin(angle);
+        const gp_Vec direction = axis * h + radial.Crossed(axis) * k;
+        const double x = direction.Dot(gp_Vec(maximum)), y = direction.Dot(gp_Vec(minimum));
+        const double bend =
+          (props.MaxCurvature() * x * x + props.MinCurvature() * y * y) / (x * x + y * y);
+        EXPECT_NEAR((cosAngle < 0 ? -bend : bend),
+                    h * h * axialCurvature - k * k / radius,
+                    0.05 / radius);
+      }
+    }
+    BRepBuilderAPI_Sewing sewing(tolerance);
+    sewing.Add(wall);
+    sewing.Add(face);
+    sewing.Perform();
+    EXPECT_EQ(sewing.NbContigousEdges(), 1);
+    ASSERT_EQ(sewing.SewedShape().ShapeType(), TopAbs_SHELL);
+    EXPECT_TRUE(BRepCheck_Analyzer(sewing.SewedShape()).IsValid());
   }
 }
