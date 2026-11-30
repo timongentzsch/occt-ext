@@ -2970,9 +2970,9 @@ void wingCap(bool           cambered,
   checkSteepCap(rim, {2, 0, 2, 0}, guide, 1e-3, output);
 }
 
-// Read the positional silhouette across the actual trimmed face at equal
-// physical chord stations, independently of the solver's normal rays.
-void checkWingShoulders(const Rounds& rim, const TopoDS_Face& face)
+// Read the continued ruled skin across the actual trim. At span y its
+// chord and height scale by the same factor as the supplied skin grid.
+void checkWingShoulders(const Rounds& rim, const TopoDS_Face& face, double span)
 {
   std::vector<std::pair<gp_XY, gp_XY>> outline;
   for (TopExp_Explorer it(face, TopAbs_EDGE); it.More(); it.Next())
@@ -3001,7 +3001,8 @@ void checkWingShoulders(const Rounds& rim, const TopoDS_Face& face)
       bank.emplace_back(p.X(), p.Z());
     }
     std::sort(bank.begin(), bank.end());
-    double largest = 0;
+    double largest = 0, angle = 0;
+    int    readings = 0;
     for (int i = 0; i < 1601; ++i)
     {
       const double        u = u0 + (u1 - u0) * (i + .5) / 1601;
@@ -3011,12 +3012,15 @@ void checkWingShoulders(const Rounds& rim, const TopoDS_Face& face)
           cuts.push_back(a.Y() + (b.Y() - a.Y()) * (u - a.X()) / (b.X() - a.X()));
       std::sort(cuts.begin(), cuts.end());
       for (size_t k = 1; k < cuts.size(); k += 2)
-        for (int j = 0; j < 129; ++j)
+        for (int j = -1; j <= 129; ++j)
         {
-          const gp_Pnt p =
-            surface->Value(u, cuts[k - 1] + (cuts[k] - cuts[k - 1]) * (j + .5) / 129);
-          const auto high =
-            std::lower_bound(bank.begin(), bank.end(), p.X(), [](const auto& a, double x) {
+          const double fraction = std::clamp((j + .5) / 129, 0., 1.);
+          const double v        = cuts[k - 1] + (cuts[k] - cuts[k - 1]) * fraction;
+          const gp_Pnt p        = surface->Value(u, v);
+          const double factor   = 1 + .25 * p.Y() / span;
+          const double x        = p.X() / factor;
+          const auto   high =
+            std::lower_bound(bank.begin(), bank.end(), x, [](const auto& a, double x) {
               return a.first < x;
             });
           if (high == bank.end() || high == bank.begin())
@@ -3024,10 +3028,31 @@ void checkWingShoulders(const Rounds& rim, const TopoDS_Face& face)
           const auto   low = high - 1;
           const double z =
             low->second
-            + (high->second - low->second) * (p.X() - low->first) / (high->first - low->first);
-          largest = std::max(largest, (edge == 1 ? 1 : -1) * (p.Z() - z));
+            + (high->second - low->second) * (x - low->first) / (high->first - low->first);
+          const int    sign = edge == 1 ? 1 : -1;
+          const double gap  = p.Z() - factor * z;
+          largest           = std::max(largest, sign * gap);
+          if ((j < 0 || j == 129) && std::abs(gap) < .001)
+          {
+            const double slope = (high->second - low->second) / (high->first - low->first);
+            const gp_Vec outward =
+              gp_Vec(-slope, -.25 / span * (z - x * slope), 1).Normalized() * sign;
+            const gp_Vec along = gp_Vec(1, 0, slope).Normalized();
+            gp_Pnt       at;
+            gp_Vec       du, dv;
+            surface->D1(u, v, at, du, dv);
+            gp_Vec leave = dv - along * dv.Dot(along);
+            if (j == 129)
+              leave.Reverse();
+            angle = std::max(angle,
+                             std::asin(std::clamp(leave.Normalized().Dot(outward), -1., 1.)) * 180
+                               / M_PI);
+            ++readings;
+          }
         }
     }
+    EXPECT_GT(readings, 100);
+    EXPECT_LE(angle, .1) << "positional bank " << edge;
     EXPECT_LE(largest, .001) << "positional bank " << edge;
   }
 }
@@ -3100,7 +3125,7 @@ TEST(BRepPatchExt, UnguidedTaperedCapsMeetTheRimCurvatureLimit)
     TopoDS_Face face;
     wingCap(cambered, gp_Trsf(), false, false, &face);
     ASSERT_FALSE(face.IsNull());
-    checkWingShoulders(taperedRim(cambered, gp_Trsf()), face);
+    checkWingShoulders(taperedRim(cambered, gp_Trsf()), face, cambered ? 60 : 90);
   }
 }
 

@@ -464,6 +464,7 @@ PatchResult patchAsAsked(OcctKernel&                  kernel,
                          const std::vector<uint32_t>& edges,
                          const std::vector<uint32_t>& supports,
                          const std::vector<int>&      orders,
+                         const std::vector<int>&      requested,
                          const std::vector<uint32_t>& guides,
                          const std::vector<double>&   points,
                          double                       tolerance,
@@ -500,7 +501,10 @@ PatchResult patchAsAsked(OcctKernel&                  kernel,
     fail(op, invalid_input, "parameterization, flow, quality and untrim controls use this solver");
   Asked asked{{}, {}, {}, {tolerance, g1Degrees, g2Share}, 0, flatness, controls};
   for (size_t i = 0; i < edges.size(); ++i)
+  {
     asked.sides.push_back(sideOf(kernel, edges[i], supports[i], orders[i], static_cast<int>(i)));
+    asked.sides.back().positionalBank = requested[i] == 0 && supports[i];
+  }
   for (size_t i = 0; i < guides.size(); ++i)
     asked.guides.push_back(sideOf(kernel, guides[i], 0, 0, static_cast<int>(i)));
   for (size_t i = 0; i < points.size(); i += 3)
@@ -558,6 +562,7 @@ PatchResult patch(OcctKernel&                  kernel,
                         edges,
                         supports,
                         contact,
+                        orders,
                         guides,
                         points,
                         tolerance,

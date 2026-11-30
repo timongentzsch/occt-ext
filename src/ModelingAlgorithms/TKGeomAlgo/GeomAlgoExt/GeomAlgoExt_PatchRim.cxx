@@ -65,6 +65,14 @@ std::pair<double, double> spanAt(const std::vector<double>& knots, int degree, d
 
 gp_XY nearest(const occ::handle<Geom_Surface>& surface, gp_XY uv, const gp_Pnt& point)
 {
+  return nearest(surface, uv, point, false);
+}
+
+gp_XY nearest(const occ::handle<Geom_Surface>& surface,
+              gp_XY                            uv,
+              const gp_Pnt&                    point,
+              bool                             continuation)
+{
   double u0, u1, v0, v1;
   surface->Bounds(u0, u1, v0, v1);
   for (int step = 0; step < 8; ++step)
@@ -78,8 +86,10 @@ gp_XY nearest(const occ::handle<Geom_Surface>& surface, gp_XY uv, const gp_Pnt& 
       break;
     const gp_XY move((G * to.Dot(su) - F * to.Dot(sv)) / det,
                      (E * to.Dot(sv) - F * to.Dot(su)) / det);
-    uv.SetCoord(surface->IsUPeriodic() ? uv.X() + move.X() : std::clamp(uv.X() + move.X(), u0, u1),
-                surface->IsVPeriodic() ? uv.Y() + move.Y() : std::clamp(uv.Y() + move.Y(), v0, v1));
+    uv.SetCoord(continuation || surface->IsUPeriodic() ? uv.X() + move.X()
+                                                       : std::clamp(uv.X() + move.X(), u0, u1),
+                continuation || surface->IsVPeriodic() ? uv.Y() + move.Y()
+                                                       : std::clamp(uv.Y() + move.Y(), v0, v1));
     if (move.X() * move.X() * E + move.Y() * move.Y() * G < 1e-28 * (E + G))
       break;
   }

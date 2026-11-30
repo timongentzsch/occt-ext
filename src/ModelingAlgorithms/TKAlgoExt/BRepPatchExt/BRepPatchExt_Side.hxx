@@ -95,6 +95,7 @@ struct Side
   occ::handle<Geom_Surface> held;
   occ::handle<Geom2d_Curve> onHeld;
   bool                      originalReversed = false;
+  bool positionalBank = false; //!< Keep the one-sided check when fitting a smoother contact.
 
   //! Meet the face at its own edge parameter curve, exactly as faceContinuity reads it.
   //! The support's curve may differ from the spatial edge, especially after a Boolean;
