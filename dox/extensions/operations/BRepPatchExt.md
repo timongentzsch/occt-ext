@@ -468,7 +468,7 @@ plane. In the arrival section let α and β be the rim and guide tangents,
 and δ the perpendicular separation of the rim from the end tangent. A
 one-way turn through these tangents needs curvature at least
 (1 − cos(α − β))/|δ|, by integrating the sine of the remaining turn along
-arc length. For a guide lying in that section the solver reports a refusal
+arc length. For a single guide in a symmetry section of the supports and rim the solver reports a refusal
 if the lower bound, allowing two positional tolerances in δ, exceeds the
 rim curvature ceiling. A spatial guide receives the section comparison.
 
