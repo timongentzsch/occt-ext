@@ -12,6 +12,9 @@
 
 namespace BRepExt
 {
+//! Maximum interior curvature relative to its local reference.
+constexpr double interiorBendFactor = 4;
+
 //! A four-sided face of which two opposite sides are rims and the other two gaps of an open
 //! boundary: it crosses from the rim at its lowest V (U, if not `acrossV`) to the rim at its
 //! highest, asked to meet their faces to the orders `first` and `last` (0 to 2).

@@ -608,6 +608,110 @@ std::function<double(const gp_Pnt&)> guideBend(const Asked& asked)
   };
 }
 
+std::vector<std::string> freeGuideEnds(const Asked& asked, std::string& forcedTurn)
+{
+  std::vector<std::string> readings;
+  if (asked.guides.empty())
+    return readings;
+  double perimeter = 0;
+  for (const Side& side : asked.sides)
+    perimeter += side.length;
+  const auto  outline = polygon(asked.sides);
+  const Frame plane   = meanPlane(outline, perimeter);
+  if (std::any_of(outline.begin(), outline.end(), [&](const gp_Pnt& p) {
+        return std::abs(plane.height(p)) > tolerance::exactLength * perimeter;
+      }))
+    return readings;
+  for (const Side& guide : asked.guides)
+    for (int end : {0, 1})
+    {
+      const gp_Pnt q       = guide.at(end);
+      const gp_Vec tangent = guide.tangent(end) * (end ? 1. : -1.);
+      gp_Vec       ray     = tangent - plane.z * tangent.Dot(plane.z);
+      if (ray.Magnitude() <= Precision::Angular() * tangent.Magnitude())
+        continue;
+      ray.Normalize();
+      const gp_Vec                  sectionNormal = ray.Crossed(plane.z);
+      const occ::handle<Geom_Plane> section       = new Geom_Plane(q, sectionNormal);
+      const Side*                   bank          = nullptr;
+      double                        parameter = 0, nearest = HUGE_VAL;
+      for (const Side& side : asked.sides)
+      {
+        if (side.free)
+          continue;
+        const auto take = [&](double t) {
+          const gp_Vec delta(q, side.curve->Value(t));
+          const double distance = delta.Dot(ray);
+          if (std::abs(delta.Dot(sectionNormal)) <= tolerance::exactLength * perimeter
+              && distance >= -asked.limits.g0 && distance < nearest)
+          {
+            bank      = &side;
+            parameter = t;
+            nearest   = distance;
+          }
+        };
+        take(side.from);
+        take(side.to);
+        const occ::handle<Geom_Curve> edge = new Geom_TrimmedCurve(side.curve,
+                                                                   std::min(side.from, side.to),
+                                                                   std::max(side.from, side.to),
+                                                                   true,
+                                                                   false);
+        GeomAPI_IntCS                 hits(edge, section);
+        for (int i = 1; hits.IsDone() && i <= hits.NbPoints(); ++i)
+        {
+          double u, v, t;
+          hits.Parameters(i, u, v, t);
+          take(t);
+        }
+      }
+      if (!bank || q.Distance(bank->curve->Value(parameter)) <= asked.limits.g0)
+        continue;
+      const gp_Vec direction = tangent.Normalized();
+      const double intercept =
+        plane.height(q) + nearest * direction.Dot(plane.z) / direction.Dot(ray);
+      gp_Vec normal = plane.z;
+      if (bank->order > 0)
+        normal = bank
+                   ->faceJet(std::clamp((parameter - bank->from) / (bank->to - bank->from),
+                                        cornerInset,
+                                        1 - cornerInset))
+                   .n;
+      const double angle   = std::asin(std::min(1., std::abs(normal.Dot(direction)))) * 180 / M_PI;
+      std::string  message = "guide " + std::to_string(guide.input + 1) + (end ? " last" : " first")
+                             + " free end projects to rim edge " + std::to_string(bank->input + 1)
+                             + " at height " + number(std::abs(intercept)) + " model units, "
+                             + number(angle) + " degrees to the "
+                             + (bank->order > 0 ? "support tangent plane" : "positional rim plane");
+      gp_Vec       start   = sectionNormal.Crossed(normal);
+      if (bank->order > 0 && start.Magnitude() > Precision::Angular()
+          && std::abs(intercept) > asked.limits.g0)
+      {
+        start.Normalize();
+        if (start.Dot(plane.z) * plane.height(q) < 0)
+          start.Reverse();
+        // Integral of sin(turn) ds from the rim to the guide end. For a
+        // monotone turn with |k| <= K it is at least (1-cos(turn))/K.
+        const double offset = std::abs(intercept * direction.Dot(ray));
+        const double bend   = (1 + start.Dot(direction)) / offset;
+        message += ", one-way section bend at least " + number(bend) + " per model unit";
+        // A planar guide defines this section. For a spatial guide it is
+        // an arrival-section comparison, not a bound on its spatial crest.
+        bool inSection = true;
+        for (int i = 1; i <= 16; ++i)
+          inSection &= std::abs(gp_Vec(q, guide.at(i / 16.)).Dot(sectionNormal)) <= asked.limits.g0;
+        Asked sized = asked;
+        for (const gp_Pnt& p : outline)
+          sized.size = std::max(sized.size, 2 * plane.origin.Distance(p));
+        const double ceiling = interiorBendFactor * rimBend(sized);
+        if (inSection && (1 + start.Dot(direction)) / (offset + 2 * asked.limits.g0) > ceiling)
+          forcedTurn = message + " against the rim ceiling " + number(ceiling);
+      }
+      readings.push_back(message);
+    }
+  return readings;
+}
+
 double rimBend(const Asked& asked)
 {
   double bend  = 2 / asked.size;

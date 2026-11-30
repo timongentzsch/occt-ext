@@ -40,8 +40,6 @@ namespace
 {
 //! The places a face is looked at, each way across its parameters.
 constexpr int grid = 40;
-//! Maximum interior curvature relative to the reference curvature.
-constexpr double tightest = 4;
 
 // A chord-speed Hermite bridge meets a smooth rim squarely in its tangent plane
 // and matches its transverse bend at G2. Its degree is the sum of the end orders plus one.
@@ -770,7 +768,7 @@ std::optional<std::string> insideFault(const TopoDS_Face&             face,
           return "its differential regularity is unresolved inside the loop";
       }
     }
-  if (rimBend > 0 && tighter > tightest)
+  if (rimBend > 0 && tighter > interiorBendFactor)
   {
     char text[160];
     std::snprintf(text,

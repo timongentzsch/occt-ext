@@ -421,12 +421,18 @@ Built fillFace(Asked asked, PatchMethod method)
   return checkedFill(std::move(built), asked, input, eased, method);
 }
 
-Built patchFace(Asked asked, PatchMethod method)
+Built patchFace(Asked asked, PatchMethod method, std::vector<std::string>* ends = nullptr)
 {
   PatchControls& controls = asked.controls;
   orderBoundary(asked.sides, asked.limits.g0, controls.open && method != PatchMethod::Plate);
   controls.open =
     std::any_of(asked.sides.begin(), asked.sides.end(), [](const Side& side) { return side.free; });
+  std::string forcedTurn;
+  const auto  arrivals = freeGuideEnds(asked, forcedTurn);
+  if (ends)
+    *ends = arrivals;
+  if (!forcedTurn.empty())
+    fail(op, no_solution, forcedTurn);
   // A gapped quad leaves its gap-side poles free. If it fails, the open chart can
   // still satisfy the same boundary.
   if (controls.open && controls.quad == PatchQuad::On && quadRuns(asked.sides, asked.limits.g1))
@@ -441,7 +447,19 @@ Built patchFace(Asked asked, PatchMethod method)
     }
   if (controls.open)
     controls.quad = PatchQuad::Off;
-  return fillFace(std::move(asked), method);
+  try
+  {
+    return fillFace(std::move(asked), method);
+  }
+  catch (const Failure& failure)
+  {
+    if (arrivals.empty() || (failure.reason != no_solution && failure.reason != unsupported_geometry))
+      throw;
+    std::string why = failure.message;
+    for (const auto& arrival : arrivals)
+      why += ". " + arrival;
+    fail(op, failure.reason.c_str(), why, failure.shapes, failure.code.c_str(), failure.kind);
+  }
 }
 
 PatchResult patchAsAsked(OcctKernel&                  kernel,
@@ -493,8 +511,8 @@ PatchResult patchAsAsked(OcctKernel&                  kernel,
       fail(op, invalid_input, "points must be finite");
     asked.points.emplace_back(points[i], points[i + 1], points[i + 2]);
   }
-  Built       built = patchFace(std::move(asked), method);
   PatchResult result;
+  Built built = patchFace(std::move(asked),method,&result.guideEnds);
   result.evolution.resultId = store(kernel, built.face);
   int degreeU = 0, degreeV = 0, polesU = 0, polesV = 0;
   if (const auto spline = occ::down_cast<Geom_BSplineSurface>(BRep_Tool::Surface(built.face));

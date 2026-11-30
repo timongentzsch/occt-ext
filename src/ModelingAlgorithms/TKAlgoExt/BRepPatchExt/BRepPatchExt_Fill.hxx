@@ -361,6 +361,8 @@ std::optional<gp_Trsf> localSplineRim(Asked& asked, bool* copyBudgetMiss = nullp
 std::optional<gp_Trsf> rebasedSplineRim(Asked& asked, gp_Trsf& anchor);
 
 //! Endpoint jet information for an already rejected fit; never a feasibility veto.
+std::vector<std::string> freeGuideEnds(const Asked& asked, std::string& forcedTurn);
+
 std::optional<std::string> guideEndHint(const Asked& asked, double size);
 
 //! The tightest bend on the rim of what is asked: of its curves and guides, of the faces

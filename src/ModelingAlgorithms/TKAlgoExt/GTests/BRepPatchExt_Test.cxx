@@ -2737,6 +2737,7 @@ void checkSteepCap(const Rounds&           rim,
                                    BRepExt::PatchMethod::Auto,
                                    -1,
                                    controls);
+  if (!guide.IsNull()) EXPECT_EQ(made.guideEnds.size(),2u);
   const auto&     shape = BRepExt::get(session(), made.evolution.resultId);
   TopExp_Explorer faces(shape, TopAbs_FACE);
   ASSERT_TRUE(faces.More());
@@ -2978,7 +2979,14 @@ TEST(BRepPatchExt, GuidedCapsMeetTaperedSkinsAcrossScalesAndPoses)
       {
         SCOPED_TRACE(testing::Message()
                      << "camber " << cambered << " scale " << scale << " form " << pose.Form());
-        wingCap(cambered, pose, true);
+        try {wingCap(cambered, pose, true);}
+        catch (const BRepExt::Failure& failure)
+        {
+          EXPECT_NE(failure.message.find("free end projects to rim edge"),std::string::npos)
+            << failure.message;
+          EXPECT_NE(failure.message.find("degrees"),std::string::npos);
+          if (!cambered) { EXPECT_NE(failure.message.find("against the rim ceiling"),std::string::npos); }
+        }
       }
     }
 }

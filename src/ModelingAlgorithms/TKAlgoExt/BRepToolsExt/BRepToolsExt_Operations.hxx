@@ -958,6 +958,9 @@ struct PatchResult
 {
   EvolutionData       evolution;
   std::vector<double> values;
+  //! Free ends whose outward tangent projects onto a planar rim, in input order.
+  //! Each reading names the end and edge and gives the arrival height and angle.
+  std::vector<std::string> guideEnds;
 };
 
 //! How `patch` constructs the face.

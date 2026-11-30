@@ -462,6 +462,16 @@ refining the line quadrature preserves the positional condition at the end.
 The fit checks the original spatial guide after laying it out again on the
 first surface that meets the rim.
 
+The result reports where each free end's outgoing tangent projects onto a
+planar boundary, its intercept above the rim, and its angle to the requested
+plane. In the arrival section let α and β be the rim and guide tangents,
+and δ the perpendicular separation of the rim from the end tangent. A
+one-way turn through these tangents needs curvature at least
+(1 − cos(α − β))/|δ|, by integrating the sine of the remaining turn along
+arc length. For a guide lying in that section the solver reports a refusal
+if the lower bound, allowing two positional tolerances in δ, exceeds the
+rim curvature ceiling. A spatial guide receives the section comparison.
+
 **Local interior curvature reference.** For a free endpoint Q, find a corner C
 in the forward half-space of the outgoing guide tangent. Viewed in the plane
 of the two incident rim tangents, the backward guide direction must lie in
