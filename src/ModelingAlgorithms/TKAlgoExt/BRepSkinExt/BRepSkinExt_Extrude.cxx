@@ -94,7 +94,8 @@ EvolutionData extruded(OcctKernel&                  kernel,
     fail(op, unsupported_geometry, "wall thickness together with draft is not defined");
   BRep_Builder    builder;
   TopoDS_Compound parts;
-  builder.MakeCompound(parts);
+  if (profiles.size() > 1)
+    builder.MakeCompound(parts);
   for (const uint32_t id : profiles)
   {
     const TopoDS_Shape& profile = get(kernel, id);

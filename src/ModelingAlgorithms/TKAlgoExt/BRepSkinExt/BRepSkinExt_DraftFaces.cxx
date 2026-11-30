@@ -336,11 +336,12 @@ TopoDS_Shape draftShapeFaces(const TopoDS_Shape&              shape,
   for (size_t i = 0; i < faces.size(); i++)
   {
     const TopoDS_Face& face = TopoDS::Face(faces[i]);
-    const std::string  which =
-      "face " + std::to_string(i + 1) + " of " + std::to_string(faces.size());
     maker.Add(face, pull, angle, neutral);
     if (!maker.AddDone())
+    {
+      const auto which = "face " + std::to_string(i + 1) + " of " + std::to_string(faces.size());
       return tangentChainDraft(shape, faces, face, which, angle, pull, neutral, history);
+    }
   }
   maker.Build();
   // Draft_Modification can report success when a taper runs out of its neighbours.
