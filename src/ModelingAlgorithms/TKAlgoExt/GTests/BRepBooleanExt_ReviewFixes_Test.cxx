@@ -32,15 +32,15 @@ TEST(BRepBooleanExt, BoundaryCompletesCoincidentProjectionsToOppositeEdges)
                             BRepBuilderAPI_MakeEdge(gp_Pnt(end, 1, 3), gp_Pnt(-2, 1, 3)).Edge()})
       curves.push_back(store(session(), BRepBuilderAPI_MakeWire(edge).Wire()));
     const auto  out    = imprintCurves(session(),
-                                       target,
-                                       curves,
-                                       ImprintMethod::Normal,
+                                   target,
+                                   curves,
+                                   ImprintMethod::Normal,
                                        {},
-                                       false,
-                                       false,
-                                       ImprintCompletion::Boundary,
+                                   false,
+                                   false,
+                                   ImprintCompletion::Boundary,
                                        {},
-                                       failureHashBound);
+                                   failureHashBound);
     const auto& result = get(session(), out.resultId);
     const auto  trace =
       edgesWhere(result, [](const double* b) { return near(b[1], 1.) && near(b[4], 1.); });
@@ -69,15 +69,15 @@ TEST(BRepBooleanExt, ClosedProjectionNeedsNoBoundaryExtensionOnASolid)
   const auto  circle = BRepBuilderAPI_MakeEdge(gp_Circ(gp_Ax2({5, 5, 5}, gp::DZ()), 2.)).Edge();
   const auto  curve  = store(session(), BRepBuilderAPI_MakeWire(circle).Wire());
   const auto  out    = imprintCurves(session(),
-                                     target,
+                                 target,
                                      {curve},
-                                     ImprintMethod::Normal,
+                                 ImprintMethod::Normal,
                                      {},
-                                     false,
-                                     false,
-                                     ImprintCompletion::Boundary,
+                                 false,
+                                 false,
+                                 ImprintCompletion::Boundary,
                                      {},
-                                     failureHashBound);
+                                 failureHashBound);
   const auto& result = get(session(), out.resultId);
   const auto  faces  = facesWhere(result, [](const double*) { return true; });
   ASSERT_EQ(faces.size(), 7u);
@@ -123,7 +123,7 @@ TEST(BRepBooleanExt, BodyImprintRequiresANewMarkOnEachRequestedBody)
                          both,
                          ImprintCompletion::None,
                          1.e-6,
-                         {},
+                           {},
                          failureHashBound);
   };
   const auto& sheet = get(session(), imprint(false).target.resultId);
@@ -160,7 +160,7 @@ TEST(BRepBooleanExt, BodyImprintKeepsTheLooseArcInACylindricalFace)
                                     {},
                                     failureHashBound);
   const auto arcs   = edgesWhere(get(session(), result.target.resultId),
-                                 [](const double* b) { return near(b[2], .5) && near(b[5], .5); });
+                               [](const double* b) { return near(b[2], .5) && near(b[5], .5); });
   ASSERT_EQ(arcs.size(), 1u);
   const gp_Pnt a = BRep_Tool::Pnt(TopExp::FirstVertex(arcs.front()));
   const gp_Pnt b = BRep_Tool::Pnt(TopExp::LastVertex(arcs.front()));

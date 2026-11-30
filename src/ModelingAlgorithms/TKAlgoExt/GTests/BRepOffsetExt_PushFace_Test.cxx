@@ -37,14 +37,14 @@ TEST(BRepOffsetExt, PushFaceDraftsTheWallsAboutTheSpecifiedNeutralPlane)
         const auto target =
           BRepBuilderAPI_MakeFace(gp_Pln(gp_Pnt(60, 80, end), gp_Dir(0, 0, -1)), -1., 1., -1., 1.)
             .Face();
-        const auto made = d > 0
-                            ? pushFace(session(), body, cap, d, 1e-6, {}, failureHashBound, options)
-                            : pushFaceTo(session(),
+        const auto  made    = d > 0
+                                ? pushFace(session(), body, cap, d, 1e-6, {}, failureHashBound, options)
+                                : pushFaceTo(session(),
                                          body,
                                          cap,
                                          store(session(), target),
                                          1e-6,
-                                         {},
+                                             {},
                                          failureHashBound,
                                          options);
         const auto& solid   = get(session(), made.resultId);
@@ -121,21 +121,21 @@ TEST(BRepOffsetExt, PushFaceToMatchesCoaxialCylindersAndConcentricSpheres)
       // The reference axis runs in the opposite direction and is displaced along itself.
       BRepPrimAPI_MakeCylinder ref(gp_Ax2(gp_Pnt(0, 0, 31), gp_Dir(0, 0, -1)), target, 2.);
       const auto               cyl = pushFaceTo(session(),
-                                                store(session(), cylinder),
-                                                store(session(), sides[0]),
-                                                store(session(), ref.Face()),
-                                                1e-6,
+                                  store(session(), cylinder),
+                                  store(session(), sides[0]),
+                                  store(session(), ref.Face()),
+                                  1e-6,
                                                 {},
-                                                failureHashBound);
+                                  failureHashBound);
       EXPECT_NEAR(volume(get(session(), cyl.resultId)), M_PI * target * target * h, 1e-6);
       auto       sphere = BRepPrimAPI_MakeSphere(gp_Pnt(3, 7, -2), r).Shape();
       auto       other  = BRepPrimAPI_MakeSphere(gp_Pnt(3, 7, -2), target).Shape();
-      const auto ball = pushFaceTo(session(),
+      const auto ball   = pushFaceTo(session(),
                                    store(session(), sphere),
                                    store(session(), TopExp_Explorer(sphere, TopAbs_FACE).Current()),
                                    store(session(), TopExp_Explorer(other, TopAbs_FACE).Current()),
                                    1e-6,
-                                   {},
+                                     {},
                                    failureHashBound);
       EXPECT_NEAR(volume(get(session(), ball.resultId)),
                   4 * M_PI * target * target * target / 3,

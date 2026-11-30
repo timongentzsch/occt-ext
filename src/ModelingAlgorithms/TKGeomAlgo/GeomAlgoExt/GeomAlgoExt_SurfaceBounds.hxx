@@ -11,7 +11,11 @@ namespace GeomAlgoExt
 {
 //! Split the given UV rectangle into Bezier patches and retain its U and V knot intervals.
 inline GeomConvert_BSplineSurfaceToBezierSurface bezierPatchGrid(
-  const Handle(Geom_BSplineSurface)& surface, double u0, double u1, double v0, double v1)
+  const Handle(Geom_BSplineSurface)& surface,
+  double                             u0,
+  double                             u1,
+  double                             v0,
+  double                             v1)
 {
   auto opened = Handle(Geom_BSplineSurface)::DownCast(surface->Copy());
   opened->SetUNotPeriodic();

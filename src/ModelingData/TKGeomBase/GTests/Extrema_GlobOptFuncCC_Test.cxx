@@ -88,21 +88,21 @@ TEST(Extrema_GlobOptFuncCC, ResolvesTransverseCrossingsOnBothBoundedCurves)
     poles(3).SetCoord(2 * scale, 2 * scale, 0);
     poles(4).SetCoord(5 * scale, -scale, 0);
     const Handle(Geom_BezierCurve) curve = new Geom_BezierCurve(poles);
-    const GeomAdaptor_Curve a(curve);
-    NCollection_Array1<gp_Pnt2d> flat(1, 4);
+    const GeomAdaptor_Curve        a(curve);
+    NCollection_Array1<gp_Pnt2d>   flat(1, 4);
     for (int i = 1; i <= 4; ++i)
       flat(i) = gp_Pnt2d(poles(i).X(), poles(i).Y());
     const Geom2dAdaptor_Curve planar(new Geom2d_BezierCurve(flat));
     for (double u : {.163, .37, .817})
     {
       SCOPED_TRACE(::testing::Message() << scale << " " << u);
-      const auto point = curve->Value(u);
-      const gp_Vec direction(scale, 2 * scale, 10 * scale);
+      const auto                 point = curve->Value(u);
+      const gp_Vec               direction(scale, 2 * scale, 10 * scale);
       NCollection_Array1<gp_Pnt> line(1, 2);
       line(1) = point.Translated(-direction * .31);
       line(2) = point.Translated(direction * .69);
       const GeomAdaptor_Curve guide(new Geom_BezierCurve(line));
-      Extrema_ECC spatial(a, guide);
+      Extrema_ECC             spatial(a, guide);
       spatial.Perform();
       ASSERT_TRUE(spatial.IsDone());
       EXPECT_LT(spatial.SquareDistance(), 1e-20 * scale * scale);
@@ -111,7 +111,7 @@ TEST(Extrema_GlobOptFuncCC, ResolvesTransverseCrossingsOnBothBoundedCurves)
       for (int i = 1; i <= 2; ++i)
         projected(i) = gp_Pnt2d(line(i).X(), line(i).Y());
       const Geom2dAdaptor_Curve guide2d(new Geom2d_BezierCurve(projected));
-      Extrema_ECC2d inPlane(planar, guide2d);
+      Extrema_ECC2d             inPlane(planar, guide2d);
       inPlane.Perform();
       ASSERT_TRUE(inPlane.IsDone());
       EXPECT_LT(inPlane.SquareDistance(), 1e-20 * scale * scale);

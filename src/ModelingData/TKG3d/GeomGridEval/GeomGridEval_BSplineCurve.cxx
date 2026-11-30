@@ -89,7 +89,7 @@ inline int countSpanSize(const NCollection_Array1<double>& theParams,
       return aCount;
     }
     const double aFirstKnot = theFlatKnots.Value(theTargetSpan);
-    const double aNextKnot = theFlatKnots.Value(theTargetSpan + 1);
+    const double aNextKnot  = theFlatKnots.Value(theTargetSpan + 1);
     for (int i = theStartIdx + 1; i < aNb; ++i)
     {
       const double aParam = theParams.Value(aLower + i);

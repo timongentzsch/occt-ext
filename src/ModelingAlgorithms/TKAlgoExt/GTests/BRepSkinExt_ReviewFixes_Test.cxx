@@ -80,10 +80,10 @@ TEST(BRepSkinExt, ReviewGuideTailsKeepTheProfileSide)
         const auto face   = TopoDS::Face(BRepExt::get(session(), result.resultId));
         const BRepAdaptor_Surface surface(face);
         BRepLProp_SLProps         props(surface,
-                                        (surface.FirstUParameter() + surface.LastUParameter()) / 2,
-                                        (surface.FirstVParameter() + surface.LastVParameter()) / 2,
-                                        1,
-                                        1e-9);
+                                (surface.FirstUParameter() + surface.LastUParameter()) / 2,
+                                (surface.FirstVParameter() + surface.LastVParameter()) / 2,
+                                1,
+                                1e-9);
         const auto                normal =
           face.Orientation() == TopAbs_REVERSED ? props.Normal().Reversed() : props.Normal();
         EXPECT_NEAR(normal.Z(), reverseProfile ? -1 : 1, 1e-9);

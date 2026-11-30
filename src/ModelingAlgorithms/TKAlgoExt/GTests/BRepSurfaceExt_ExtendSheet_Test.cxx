@@ -79,7 +79,8 @@ TEST(BRepSurfaceExt_ExtendSheet, OutwardStripPreservesHoleAndTrapezoid)
     const auto  id = BRepExt::store(session(), face), edge = rightEdge(face);
     const auto  before = storedShapeCount();
     const auto& result =
-      BRepExt::get(session(), BRepExt::extendSheetEdge(session(), id, edge, {length}, 1e-6).resultId);
+      BRepExt::get(session(),
+                   BRepExt::extendSheetEdge(session(), id, edge, {length}, 1e-6).resultId);
     EXPECT_EQ(storedShapeCount(), before + 1);
     for (const gp_Pnt inside : {gp_Pnt(1.5, .5, 0), gp_Pnt(12 + length / 2, height / 2, 0)})
       EXPECT_NEAR(normalAt(result, inside).Z(), height > 5 ? -1 : 1, 1e-12);
@@ -174,11 +175,11 @@ TEST(BRepSurfaceExt_ExtendSheet, AllShapesFollowTheNormalSectionOfACylinder)
       const double sign = atStart ? -1 : 1, side = reversed ? -1 : 1;
       const double distance = .55 * radius, height = 2.5;
       auto         face = BRepBuilderAPI_MakeFace(gp_Cylinder(gp::XOY(), radius),
-                                                  atStart ? 0. : -1.,
-                                                  atStart ? 1. : 0.,
-                                                  0.,
-                                                  height)
-                            .Face();
+                                          atStart ? 0. : -1.,
+                                          atStart ? 1. : 0.,
+                                          0.,
+                                          height)
+                    .Face();
       if (reversed)
         face.Reverse();
       const auto edge = edgesWhere(face, [&](const double* b) {
@@ -209,7 +210,7 @@ TEST(BRepSurfaceExt_ExtendSheet, AllShapesFollowTheNormalSectionOfACylinder)
         EXPECT_NEAR(measure.Mass(), height * distance, 1e-6);
         const auto        section = edgesWhere(strip, [](const double* b) {
                                return std::abs(b[2]) < 1e-5 && std::abs(b[5]) < 1e-5;
-                                    }).at(0);
+                             }).at(0);
         BRepAdaptor_Curve curve(section);
         double            join = curve.FirstParameter(), end = curve.LastParameter();
         if (curve.Value(end).Distance({radius, 0, 0}) < curve.Value(join).Distance({radius, 0, 0}))
@@ -295,14 +296,14 @@ TEST(BRepSurfaceExt_ExtendSheet, ChoosesFrontOrBackWallAtTwoSolidThicknesses)
       BRepExt::store(session(), BRepPrimAPI_MakeBox({16, -3, -2}, thickness, 15, 4).Shape());
     for (auto hit : {Hit::First, Hit::Last, Hit::OutsideOnly})
     {
-      const auto& strip =
-        BRepExt::get(session(),
-                     BRepExt::extendSheetEdge(session(),
-                                          id,
-                                          edge,
-                                          {0, solid, BRepExt::CurveExtension::Linear, false, hit},
-                                          1e-6)
-                       .resultId);
+      const auto& strip = BRepExt::get(
+        session(),
+        BRepExt::extendSheetEdge(session(),
+                                 id,
+                                 edge,
+                                 {0, solid, BRepExt::CurveExtension::Linear, false, hit},
+                                 1e-6)
+          .resultId);
       const double dx = hit == Hit::Last ? 4 + thickness : 4;
       EXPECT_NEAR(area(strip), 6 * dx, 1e-7);
       EXPECT_NEAR(pointGap(strip, {12 + dx, 3, 0}), 0., 1e-7);
@@ -359,10 +360,10 @@ TEST(BRepSurfaceExt_ExtendSheet, CircularRimsContinueInTheOutwardRulingDirection
     const auto& strip =
       BRepExt::get(session(),
                    BRepExt::extendSheetEdge(session(),
-                                        id,
-                                        rim,
-                                        {length, 0, BRepExt::CurveExtension::Natural, false},
-                                        1e-6)
+                                            id,
+                                            rim,
+                                            {length, 0, BRepExt::CurveExtension::Natural, false},
+                                            1e-6)
                      .resultId);
     EXPECT_NEAR(area(strip), 1.5 * radius * length, 1e-7);
     for (double u : {.2, 1., 1.7})
@@ -385,10 +386,10 @@ TEST(BRepSurfaceExt_ExtendSheet, RefusesWhatTheSectionLawDoesNotCover)
     try
     {
       BRepExt::extendSheetEdge(session(),
-                           BRepExt::store(session(), face),
-                           BRepExt::store(session(), edges.at(0)),
-                           extent,
-                           1e-6);
+                               BRepExt::store(session(), face),
+                               BRepExt::store(session(), edges.at(0)),
+                               extent,
+                               1e-6);
     }
     catch (const BRepExt::Failure& failure)
     {

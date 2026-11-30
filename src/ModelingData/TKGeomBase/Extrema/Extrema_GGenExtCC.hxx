@@ -661,13 +661,15 @@ void Extrema_GGenExtCC<TheCurve1,
       // candidate with the stationary equations for squared distance. Only accept a
       // crossing on both bounded spans, verified against the geometric tolerance.
       NCollection_DynamicArray<gp_XY> crossings;
-      math_Vector sol(1, 2);
-      const double step = aDiscTol * (aMaxDer1 * (aSecondBorderInterval(1) - aFirstBorderInterval(1))
-                                      + aMaxDer2 * (aSecondBorderInterval(2) - aFirstBorderInterval(2)));
+      math_Vector                     sol(1, 2);
+      const double                    step = aDiscTol
+                          * (aMaxDer1 * (aSecondBorderInterval(1) - aFirstBorderInterval(1))
+                             + aMaxDer2 * (aSecondBorderInterval(2) - aFirstBorderInterval(2)));
       if (aCurrF > Precision::Confusion() && aCurrF <= step)
       {
         using Locator = std::conditional_t<std::is_same_v<ThePOnC, Extrema_POnCurv>,
-                                            Extrema_LocateExtCC, Extrema_LocateExtCC2d>;
+                                           Extrema_LocateExtCC,
+                                           Extrema_LocateExtCC2d>;
         for (k = 1; k <= aFinder.NbExtrema(); ++k)
         {
           aFinder.Points(k, sol);

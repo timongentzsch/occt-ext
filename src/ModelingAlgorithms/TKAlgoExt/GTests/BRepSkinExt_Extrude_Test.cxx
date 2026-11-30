@@ -35,7 +35,7 @@ void expectCorner(const TopoDS_Shape& shape, const gp_Pnt& expected)
 }
 
 // An L in the plane z = 1: area 18, perimeter 22, five convex corners and one reflex corner,
-// so its boundary moved inwards by d bounds the area 18 - 22 d + 4 d².
+// so its boundary moved inwards by d bounds the area 18 - 22 d + 4 d^2.
 TopoDS_Face lProfile()
 {
   BRepBuilderAPI_MakePolygon outline;
@@ -46,7 +46,7 @@ TopoDS_Face lProfile()
 }
 
 // Two half circles of radius r joined by lines of length s, about the origin in the plane z = 0:
-// its boundary moved inwards by d bounds the area pi (r - d)² + 2 (r - d) s.
+// its boundary moved inwards by d bounds the area pi (r - d)^2 + 2 (r - d) s.
 TopoDS_Face stadiumProfile(double r, double s)
 {
   const gp_Pnt a(-s / 2., -r, 0.), b(s / 2., -r, 0.), c(s / 2., r, 0.), d(-s / 2., r, 0.);
@@ -290,7 +290,7 @@ TEST(BRepSkinExt, ExtrudeWallFollowsBothBoundariesOfAnAnnulus)
     for (TopExp_Explorer it(walls, TopAbs_SOLID); it.More(); it.Next())
       ++count;
     EXPECT_EQ(count, 2);
-    // A miter-free circular band contributes pi * abs(R'²-R²) at each rim.
+    // A miter-free circular band contributes pi * abs(R'^2-R^2) at each rim.
     const double band =
       M_PI * (std::abs((7. + t) * (7. + t) - 49.) + std::abs((3. - t) * (3. - t) - 9.));
     EXPECT_NEAR(volume(walls), 5. * band, 1.e-5);
@@ -431,7 +431,7 @@ TEST(BRepSkinExt, ExtrudeDraftAndWallOfSmoothOutlinesHaveSteinerVolumes)
   for (const auto& face : {within(new Geom_Ellipse(gp::XOY(), 6., 4.)), within(spline.Curve())})
   {
     // The area A and the length L of the outline, integrated to a tolerance. A smooth convex
-    // outline moved along its normal by d bounds the area A + L d + pi d² (Steiner).
+    // outline moved along its normal by d bounds the area A + L d + pi d^2 (Steiner).
     GProp_GProps region;
     BRepGProp::SurfaceProperties(face, region, 1.e-10);
     const double A = region.Mass();
@@ -445,7 +445,7 @@ TEST(BRepSkinExt, ExtrudeDraftAndWallOfSmoothOutlinesHaveSteinerVolumes)
         session(),
         BRepExt::extrudeProfiles(session(), {id}, {0., 0., 1.}, 3., {0., angle}).resultId);
       ASSERT_TRUE(BRepCheck_Analyzer(solid).IsValid());
-      // The integral of A - L h t + pi h² t² over the heights h from 0 to 3.
+      // The integral of A - L h t + pi h^2 t^2 over the heights h from 0 to 3.
       const double t = std::tan(angle);
       EXPECT_NEAR(volume(solid), 3. * A - 4.5 * L * t + 9. * M_PI * t * t, 1.e-5);
     }

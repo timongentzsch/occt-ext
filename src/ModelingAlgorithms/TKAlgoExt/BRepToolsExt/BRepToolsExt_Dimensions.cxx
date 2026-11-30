@@ -29,9 +29,9 @@ namespace
 struct Primitive
 {
   PrimitiveKind kind = PrimitiveKind::None;
-  gp_Pnt origin;
-  gp_Dir x{1, 0, 0}, y{0, 1, 0}, z{0, 0, 1};
-  double a = 0, b = 0, c = 0;
+  gp_Pnt        origin;
+  gp_Dir        x{1, 0, 0}, y{0, 1, 0}, z{0, 0, 1};
+  double        a = 0, b = 0, c = 0;
 };
 
 Primitive cylinderDimensions(const gp_Cylinder& cylinder, double first, double last)

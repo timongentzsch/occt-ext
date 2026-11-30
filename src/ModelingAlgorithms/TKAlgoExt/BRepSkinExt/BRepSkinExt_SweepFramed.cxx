@@ -443,25 +443,25 @@ private:
   //! points of the map's cubic applied to the edge's control points.
   void makeFaces(int stations);
 
-  const TopoDS_Wire&           profileWire;
-  const double                 twist, scale;
-  const GuideMethod            method;
-  const double                 tolerance;
-  const std::vector<Piece>     pieces;
-  std::vector<Stretch>         stretches;
-  std::vector<size_t>          firstStretch; // of each piece, and one past the last
-  Station                      station;
-  gp_Pnt                       origin;
-  gp_Vec                       heading;
-  size_t                       stationStretch = 0;
-  std::vector<ProfileCurve>    curves;
-  double                       reach         = 0;
+  const TopoDS_Wire&        profileWire;
+  const double              twist, scale;
+  const GuideMethod         method;
+  const double              tolerance;
+  const std::vector<Piece>  pieces;
+  std::vector<Stretch>      stretches;
+  std::vector<size_t>       firstStretch; // of each piece, and one past the last
+  Station                   station;
+  gp_Pnt                    origin;
+  gp_Vec                    heading;
+  size_t                    stationStretch = 0;
+  std::vector<ProfileCurve> curves;
+  double                    reach = 0;
   std::vector<std::unique_ptr<BRepAdaptor_CompCurve>> guides;
   std::vector<double>                                 crossings;
   double                   twistWeight = 0; // how far a share of the twist moves a point
   std::vector<TopoDS_Face> faces;
-  gp_Vec                                   endNormalBefore;
-  double                                   lengthBefore = -1;
+  gp_Vec                   endNormalBefore;
+  double                   lengthBefore = -1;
   // The round in progress.
   int                fine  = 0;
   size_t             count = 0;
@@ -518,7 +518,7 @@ void FramedSweep::checkSmoothPath()
   }
 }
 
-std::array<double, 2> FramedSweep::followGuides(OcctKernel& kernel,
+std::array<double, 2> FramedSweep::followGuides(OcctKernel&                  kernel,
                                                 const std::vector<uint32_t>& guideIds)
 {
   std::array<double, 2> interval = {0., double(pieces.size())};
@@ -935,10 +935,10 @@ void FramedSweep::makeFaces(int stations)
 {
   for (size_t k = 0; k < pieces.size(); ++k)
   {
-    const size_t     from = firstStretch[k], to = firstStretch[k + 1];
+    const size_t from = firstStretch[k], to = firstStretch[k + 1];
     if (from == to)
       continue;
-    const int spans = int(to - from) * stations;
+    const int        spans = int(to - from) * stations;
     std::vector<Map> control;
     control.reserve(size_t(2 * spans + 2));
     NCollection_Array1<double> vKnots(1, spans + 1);

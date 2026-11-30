@@ -74,113 +74,117 @@ std::map<double, int> breaksOf(const Rail& rail, Stations& stations, bool sought
   // source edge. Its data can cross a support boundary before either contact.
   const int paths = centre && rail.byCentre && rail.spine.IsNull() ? 2 : 1;
   for (int path = 0; path < paths; ++path)
-  for (int side = 0; side < 2; ++side)
-  {
-    const Side& support = path && rail.parameterSupports ? (*rail.parameterSupports)[side]
-                                                        : rail.s[side];
-    std::vector<Line> lines;
-    if (rail.s[side].cliffCurve)
-      continue; // its feet run along an edge, not across a face's knots
-    const Handle(Geom_Surface) surface    = basisOf(support.surface);
-    const auto                 curveLines = [&](const Handle(Geom_Curve)& curve, int parameter) {
-      if (const auto spline = Handle(Geom_BSplineCurve)::DownCast(basisOf(curve)))
-        for (int k = 2; k < spline->NbKnots(); ++k)
-          lines.push_back(
-            {parameter, spline->Knot(k), needed(spline->Degree(), spline->Multiplicity(k))});
-    };
-    if (const auto spline = Handle(Geom_BSplineSurface)::DownCast(surface))
+    for (int side = 0; side < 2; ++side)
     {
-      // Within a knot window the section is C-infinity in the support's coordinate and the
-      // transition's ends are C2 (supportKnotWindows); the feet stay C1 at the knot.
-      const auto knotLine = [&](int parameter, int k, int degree, int multiplicity) {
-        const double value = parameter ? spline->VKnot(k) : spline->UKnot(k);
-        if (!path && rail.knotWindows)
-          for (const auto& window : *rail.knotWindows)
-            if (window.side == side && window.parameter == parameter && window.knot == k)
-            {
-              for (double x : {-window.half, 0.0, window.half})
-                lines.push_back({parameter, value + x, kDegree - 2});
-              return;
-            }
-        lines.push_back({parameter, value, needed(degree, multiplicity)});
+      const Side& support =
+        path && rail.parameterSupports ? (*rail.parameterSupports)[side] : rail.s[side];
+      std::vector<Line> lines;
+      if (rail.s[side].cliffCurve)
+        continue; // its feet run along an edge, not across a face's knots
+      const Handle(Geom_Surface) surface    = basisOf(support.surface);
+      const auto                 curveLines = [&](const Handle(Geom_Curve)& curve, int parameter) {
+        if (const auto spline = Handle(Geom_BSplineCurve)::DownCast(basisOf(curve)))
+          for (int k = 2; k < spline->NbKnots(); ++k)
+            lines.push_back(
+              {parameter, spline->Knot(k), needed(spline->Degree(), spline->Multiplicity(k))});
       };
-      for (int k = 2; k < spline->NbUKnots(); ++k)
-        knotLine(0, k, spline->UDegree(), spline->UMultiplicity(k));
-      for (int k = 2; k < spline->NbVKnots(); ++k)
-        knotLine(1, k, spline->VDegree(), spline->VMultiplicity(k));
-    }
-    else if (const auto extrusion = Handle(Geom_SurfaceOfLinearExtrusion)::DownCast(surface))
-      curveLines(extrusion->BasisCurve(), 0);
-    else if (const auto revolution = Handle(Geom_SurfaceOfRevolution)::DownCast(surface))
-      curveLines(revolution->BasisCurve(), 1);
-    // Where the surface ends and runs on along its tangent (runsOn), it is only G1: a break
-    // where a ball's foot passes it, as marched (a scan asks for stations of its own, so a fit
-    // that needs no such break asks for none).
-    const auto ends = runsOn(support.surface);
-    const auto past = [&](int parameter, double value, int beyond) {
-      for (const auto& [t, station] : stations.known())
-        if ((station.uv[side][parameter] - value) * beyond > 0)
-          return true;
-      return false;
-    };
-    for (int parameter = 0; parameter < 2; ++parameter)
-      if (ends[parameter])
+      if (const auto spline = Handle(Geom_BSplineSurface)::DownCast(surface))
       {
-        if (sought || past(parameter, ends[parameter]->first, -1))
-          lines.push_back({parameter, ends[parameter]->first, needed(1, 0)});
-        if (sought || past(parameter, ends[parameter]->second, 1))
-          lines.push_back({parameter, ends[parameter]->second, needed(1, 0)});
+        // Within a knot window the section is C-infinity in the support's coordinate and the
+        // transition's ends are C2 (supportKnotWindows); the feet stay C1 at the knot.
+        const auto knotLine = [&](int parameter, int k, int degree, int multiplicity) {
+          const double value = parameter ? spline->VKnot(k) : spline->UKnot(k);
+          if (!path && rail.knotWindows)
+            for (const auto& window : *rail.knotWindows)
+              if (window.side == side && window.parameter == parameter && window.knot == k)
+              {
+                for (double x : {-window.half, 0.0, window.half})
+                  lines.push_back({parameter, value + x, kDegree - 2});
+                return;
+              }
+          lines.push_back({parameter, value, needed(degree, multiplicity)});
+        };
+        for (int k = 2; k < spline->NbUKnots(); ++k)
+          knotLine(0, k, spline->UDegree(), spline->UMultiplicity(k));
+        for (int k = 2; k < spline->NbVKnots(); ++k)
+          knotLine(1, k, spline->VDegree(), spline->VMultiplicity(k));
       }
-    lines.erase(
-      std::remove_if(lines.begin(), lines.end(), [](const Line& l) { return l.multiplicity <= 1; }),
-      lines.end());
-    if (lines.empty())
-      continue;
-    // Scan the feet along the rail and bisect each crossing to the parameter's resolution.
-    constexpr int scan   = 256;
-    double first, last;
-    const auto pcurve = path ? BRep_Tool::CurveOnSurface(rail.edge, support.face, first, last)
-                             : Handle(Geom2d_Curve)();
-    if (path && pcurve.IsNull())
-      fail(rail.op, invalid_input, "the station plane has no support parameter curve", {rail.edge});
-    const auto    footAt = [&](double u, Station& s) {
-      if (path)
-      {
-        const auto uv = pcurve->Value(rail.t(u));
-        s.uv[side][0] = uv.X();
-        s.uv[side][1] = uv.Y();
-      }
-      else if (!stations.at(rail.t(u), s))
-        fail(rail.op,
-             no_solution,
-             "the ball cannot roll the length of the edge at this size",
-                {rail.edge},
-             FailureKind::SupportContact);
-      return s.uv[side];
-    };
-    Station previous, current;
-    footAt(0, previous);
-    for (int k = 1; k <= scan; ++k)
-    {
-      footAt(double(k) / scan, current);
-      for (const auto& line : lines)
-      {
-        const bool before = previous.uv[side][line.parameter] > line.value;
-        if (before == (current.uv[side][line.parameter] > line.value))
-          continue;
-        double low = double(k - 1) / scan, high = double(k) / scan;
-        for (int i = 0; i < 60 && high - low > limit::degenerate; ++i)
+      else if (const auto extrusion = Handle(Geom_SurfaceOfLinearExtrusion)::DownCast(surface))
+        curveLines(extrusion->BasisCurve(), 0);
+      else if (const auto revolution = Handle(Geom_SurfaceOfRevolution)::DownCast(surface))
+        curveLines(revolution->BasisCurve(), 1);
+      // Where the surface ends and runs on along its tangent (runsOn), it is only G1: a break
+      // where a ball's foot passes it, as marched (a scan asks for stations of its own, so a fit
+      // that needs no such break asks for none).
+      const auto ends = runsOn(support.surface);
+      const auto past = [&](int parameter, double value, int beyond) {
+        for (const auto& [t, station] : stations.known())
+          if ((station.uv[side][parameter] - value) * beyond > 0)
+            return true;
+        return false;
+      };
+      for (int parameter = 0; parameter < 2; ++parameter)
+        if (ends[parameter])
         {
-          const double middle = (low + high) / 2;
-          Station      at;
-          footAt(middle, at);
-          (at.uv[side][line.parameter] > line.value) == before ? low = middle : high = middle;
+          if (sought || past(parameter, ends[parameter]->first, -1))
+            lines.push_back({parameter, ends[parameter]->first, needed(1, 0)});
+          if (sought || past(parameter, ends[parameter]->second, 1))
+            lines.push_back({parameter, ends[parameter]->second, needed(1, 0)});
         }
-        addBreak(breaks, (low + high) / 2, line.multiplicity);
+      lines.erase(std::remove_if(lines.begin(),
+                                 lines.end(),
+                                 [](const Line& l) { return l.multiplicity <= 1; }),
+                  lines.end());
+      if (lines.empty())
+        continue;
+      // Scan the feet along the rail and bisect each crossing to the parameter's resolution.
+      constexpr int scan = 256;
+      double        first, last;
+      const auto    pcurve = path ? BRep_Tool::CurveOnSurface(rail.edge, support.face, first, last)
+                                  : Handle(Geom2d_Curve)();
+      if (path && pcurve.IsNull())
+        fail(rail.op,
+             invalid_input,
+             "the station plane has no support parameter curve",
+             {rail.edge});
+      const auto footAt = [&](double u, Station& s) {
+        if (path)
+        {
+          const auto uv = pcurve->Value(rail.t(u));
+          s.uv[side][0] = uv.X();
+          s.uv[side][1] = uv.Y();
+        }
+        else if (!stations.at(rail.t(u), s))
+          fail(rail.op,
+               no_solution,
+               "the ball cannot roll the length of the edge at this size",
+               {rail.edge},
+               FailureKind::SupportContact);
+        return s.uv[side];
+      };
+      Station previous, current;
+      footAt(0, previous);
+      for (int k = 1; k <= scan; ++k)
+      {
+        footAt(double(k) / scan, current);
+        for (const auto& line : lines)
+        {
+          const bool before = previous.uv[side][line.parameter] > line.value;
+          if (before == (current.uv[side][line.parameter] > line.value))
+            continue;
+          double low = double(k - 1) / scan, high = double(k) / scan;
+          for (int i = 0; i < 60 && high - low > limit::degenerate; ++i)
+          {
+            const double middle = (low + high) / 2;
+            Station      at;
+            footAt(middle, at);
+            (at.uv[side][line.parameter] > line.value) == before ? low = middle : high = middle;
+          }
+          addBreak(breaks, (low + high) / 2, line.multiplicity);
+        }
+        previous = current;
       }
-      previous = current;
     }
-  }
   return breaks;
 }
 
@@ -212,8 +216,11 @@ std::shared_ptr<const std::vector<Rail::KnotWindow>> supportKnotWindows(const Ra
   auto       windows = std::make_shared<std::vector<Rail::KnotWindow>>();
   const auto station = [&](double u, Station& s) {
     if (!stations.at(rail.t(u), s))
-      fail(rail.op, no_solution, "the ball cannot roll the length of the edge at this size",
-           {rail.edge}, FailureKind::SupportContact);
+      fail(rail.op,
+           no_solution,
+           "the ball cannot roll the length of the edge at this size",
+           {rail.edge},
+           FailureKind::SupportContact);
   };
   for (int side = 0; side < 2; ++side)
   {
@@ -224,9 +231,9 @@ std::shared_ptr<const std::vector<Rail::KnotWindow>> supportKnotWindows(const Ra
       continue;
     for (int parameter = 0; parameter < 2; ++parameter)
     {
-      const int count = parameter ? spline->NbVKnots() : spline->NbUKnots();
-      const int degree = parameter ? spline->VDegree() : spline->UDegree();
-      const auto knot = [&](int k) { return parameter ? spline->VKnot(k) : spline->UKnot(k); };
+      const int  count  = parameter ? spline->NbVKnots() : spline->NbUKnots();
+      const int  degree = parameter ? spline->VDegree() : spline->UDegree();
+      const auto knot   = [&](int k) { return parameter ? spline->VKnot(k) : spline->UKnot(k); };
       for (int k = 2; k < count; ++k)
       {
         if (degree - (parameter ? spline->VMultiplicity(k) : spline->UMultiplicity(k)) != 2)
@@ -239,9 +246,9 @@ std::shared_ptr<const std::vector<Rail::KnotWindow>> supportKnotWindows(const Ra
           station(u, s);
           return s.uv[side][parameter] - value;
         };
-        const size_t firstWindow = windows->size();
-        constexpr int scan   = 256;
-        double        before = coordinate(0);
+        const size_t  firstWindow = windows->size();
+        constexpr int scan        = 256;
+        double        before      = coordinate(0);
         for (int n = 1; n <= scan; ++n)
         {
           const double after = coordinate(double(n) / scan);
@@ -253,10 +260,10 @@ std::shared_ptr<const std::vector<Rail::KnotWindow>> supportKnotWindows(const Ra
           double low = double(n - 1) / scan, high = double(n) / scan;
           for (int i = 0; i < 60 && high - low > limit::degenerate; ++i)
           {
-            const double middle = (low + high) / 2;
+            const double middle                                     = (low + high) / 2;
             ((coordinate(middle) > 0) == (before > 0) ? low : high) = middle;
           }
-          before = after;
+          before             = after;
           const double event = (low + high) / 2;
           // The rate of the coordinate along the fit's u, to place the probes.
           const double step = std::min({1e-6, event, 1 - event});
@@ -267,9 +274,9 @@ std::shared_ptr<const std::vector<Rail::KnotWindow>> supportKnotWindows(const Ra
             continue;
           // The window's ratio of departure to its limit, from both spans at x = -h and h.
           const auto ratio = [&](double h) {
-            double  worst = 0, across = 0, along = 0;
-            gp_Pnt  feet[2];
-            double  places[2];
+            double worst = 0, across = 0, along = 0;
+            gp_Pnt feet[2];
+            double places[2];
             for (int end = 0; end < 2; ++end)
             {
               const double u = event + (end ? h : -h) / rate;
@@ -284,10 +291,10 @@ std::shared_ptr<const std::vector<Rail::KnotWindow>> supportKnotWindows(const Ra
                 return HUGE_VAL;
               double poles = 0;
               for (size_t j = 0; j < pair[0].poles.size(); ++j)
-                poles = std::max(poles,
-                                 pair[0].poles[j].Distance(pair[1].poles[j])
-                                   + std::abs(pair[0].weights[j] - pair[1].weights[j])
-                                       * rail.scale);
+                poles =
+                  std::max(poles,
+                           pair[0].poles[j].Distance(pair[1].poles[j])
+                             + std::abs(pair[0].weights[j] - pair[1].weights[j]) * rail.scale);
               double bend[2];
               for (int branch = 0; branch < 2; ++branch)
               {
@@ -300,12 +307,12 @@ std::shared_ptr<const std::vector<Rail::KnotWindow>> supportKnotWindows(const Ra
               const size_t foot = side ? pair[0].poles.size() - 1 : 0;
               const double apart =
                 std::abs(gp_Vec(pair[0].poles[foot], pair[1].poles[foot]).Dot(s.normal[side]));
-              feet[end]   = s.foot[side];
-              places[end] = x;
-              along       = std::max(along, apart / std::pow(std::abs(x), 3));
+              feet[end]           = s.foot[side];
+              places[end]         = x;
+              along               = std::max(along, apart / std::pow(std::abs(x), 3));
               const double scaled = spread * h / std::abs(x);
-              worst  = std::max(worst, scaled * poles / sectionShare);
-              across = std::max(across, scaled * std::abs(bend[0] - bend[1]));
+              worst               = std::max(worst, scaled * poles / sectionShare);
+              across              = std::max(across, scaled * std::abs(bend[0] - bend[1]));
             }
             const double speed = feet[0].Distance(feet[1]) / std::abs(places[1] - places[0]);
             if (!(speed > 0))
@@ -345,7 +352,7 @@ std::shared_ptr<const std::vector<Rail::KnotWindow>> supportKnotWindows(const Ra
             double low = widest * 1e-9, high = widest;
             for (int i = 0; i < 48 && high > low * (1 + 1e-3); ++i)
             {
-              const double middle = std::sqrt(low * high);
+              const double middle               = std::sqrt(low * high);
               (ratio(middle) <= 1 ? low : high) = middle;
             }
             h = low;
@@ -454,12 +461,14 @@ Fitted fit(const Rail&                      rail,
     if (terminalReference && reparameterizedTerminal)
     {
       const auto& basis = terminalReference->blend;
-      auto curve = sectionCurve(section);
+      auto        curve = sectionCurve(section);
       curve->IncreaseDegree(basis->VDegree());
       curve->InsertKnots(basis->VKnots(), basis->VMultiplicities(), tol::parameter, false);
       section.degree = curve->Degree();
-      section.poles.clear(); section.weights.clear();
-      section.knots.clear(); section.multiplicities.clear();
+      section.poles.clear();
+      section.weights.clear();
+      section.knots.clear();
+      section.multiplicities.clear();
       for (int i = 1; i <= curve->NbPoles(); ++i)
       {
         section.poles.push_back(curve->Pole(i));
@@ -512,8 +521,7 @@ Fitted fit(const Rail&                      rail,
       return false;
     for (const auto& frame : frames)
     {
-      const double distance =
-        railLength(rail, t, frame.t);
+      const double distance = railLength(rail, t, frame.t);
       if (!std::isfinite(distance) || !std::isfinite(frame.reach)
           || !(frame.reach > limit::degenerate * rail.scale))
         fail(rail.op, no_solution, "a section frame has no finite terminal distance", {rail.edge});
@@ -577,25 +585,24 @@ Fitted fit(const Rail&                      rail,
     auto result = referenceRow(u, order);
     if (!reparameterizedTerminal || !order)
       return result;
-    gp_Pnt p;
-    gp_Vec d, dd;
-    const auto& curve = rail.centreParameter->curve;
-    const double t = u == 0 ? rail.from : rail.to;
-    int span = 1;
+    gp_Pnt       p;
+    gp_Vec       d, dd;
+    const auto&  curve = rail.centreParameter->curve;
+    const double t     = u == 0 ? rail.from : rail.to;
+    int          span  = 1;
     while (span + 1 < curve->NbKnots()
            && (u == 0 ? curve->Knot(span + 1) <= t : curve->Knot(span + 1) < t))
       ++span;
     curve->LocalD2(t, span, span + 1, p, d, dd);
     const double speed = d.Magnitude();
-    const double length = rail.centreParameter->length(rail.to)
-                          - rail.centreParameter->length(rail.from);
+    const double length =
+      rail.centreParameter->length(rail.to) - rail.centreParameter->length(rail.from);
     const double rate = length / (speed * (rail.to - rail.from));
-    const double acceleration = -length * length * d.Dot(dd)
-      / (std::pow(speed, 4) * (rail.to - rail.from));
+    const double acceleration =
+      -length * length * d.Dot(dd) / (std::pow(speed, 4) * (rail.to - rail.from));
     const auto first = order == 2 ? referenceRow(u, 1) : std::vector<double>();
     for (size_t i = 0; i < result.size(); ++i)
-      result[i] = order == 1 ? result[i] * rate
-                           : result[i] * rate * rate + first[i] * acceleration;
+      result[i] = order == 1 ? result[i] * rate : result[i] * rate * rate + first[i] * acceleration;
     return result;
   };
   std::vector<double> worst;
@@ -1297,17 +1304,17 @@ public:
   std::optional<std::vector<CreasePlace>> trace(const CreasePlace& seed)
   {
     const CreaseJet j(sheet_, seed);
-    w_      = {std::max(j.ua.Magnitude(), j.ub.Magnitude()),
-               std::max(j.va.Magnitude(), j.vb.Magnitude()),
-               0,
-               0};
-    w_[2]   = w_[0];
-    w_[3]   = w_[1];
+    w_    = {std::max(j.ua.Magnitude(), j.ub.Magnitude()),
+             std::max(j.va.Magnitude(), j.vb.Magnitude()),
+             0,
+             0};
+    w_[2] = w_[0];
+    w_[3] = w_[1];
     if (!(w_[0] > 0 && w_[1] > 0))
       return std::nullopt;
-    share_  = 0.25;
-    reach_  = (seed[2] - seed[0]) * w_[0] / 8;
-    auto t  = creaseDirection(j, w_);
+    share_ = 0.25;
+    reach_ = (seed[2] - seed[0]) * w_[0] / 8;
+    auto t = creaseDirection(j, w_);
     // Towards the gap rb - ra closing, and away.
     const double opening = t[2] / w_[2] - t[0] / w_[0];
     if (opening > 0)
@@ -1460,8 +1467,8 @@ private:
   //! is `narrow` again and closing.
   bool across(std::vector<CreasePlace>& path, CreasePlace t, double narrow)
   {
-    double h = reach_;
-    bool         widest = false;
+    double h      = reach_;
+    bool   widest = false;
     for (int guard = 0;; ++guard)
     {
       checkCancelled(op_);
@@ -1523,14 +1530,14 @@ std::vector<std::shared_ptr<const Crease>> crossings(const Rail&   rail,
     fail(op,
          unsupported_geometry,
          "the blend crosses itself between its contacts, where the balls' path bends more "
-         "tightly than the ball, which the blend does not trim yet",
-         {rail.edge},
+          "tightly than the ball, which the blend does not trim yet",
+          {rail.edge},
          FailureKind::Curvature);
   };
   const Handle(Geom_BSplineSurface)& sheet = fitted.blend;
   const double                       lo = rail.u(rail.first), hi = rail.u(rail.last);
   // Where S_u turns against the way the ball rolls (checkCrossing's samples): the folds.
-  constexpr int                       along = 64, across = 8;
+  constexpr int                               along = 64, across = 8;
   std::vector<std::array<double, across + 1>> turn(along + 1);
   std::vector<bool>                           known(along + 1, false);
   for (int i = 0; i <= along; ++i)
@@ -1547,9 +1554,7 @@ std::vector<std::shared_ptr<const Crease>> crossings(const Rail&   rail,
       turn[i][j] = du.Magnitude() > 0 ? du.Dot(s.along) / du.Magnitude() : 0;
     }
   }
-  const auto folded = [&](int i, int j) {
-    return known[i] && turn[i][j] < -limit::agree - 1e-3;
-  };
+  const auto folded = [&](int i, int j) { return known[i] && turn[i][j] < -limit::agree - 1e-3; };
   std::vector<std::shared_ptr<const Crease>> out;
   std::vector<std::pair<double, double>>     spans; // each crease's [least ra, greatest rb]
   for (int i0 = 0; i0 <= along;)
@@ -1577,7 +1582,7 @@ std::vector<std::shared_ptr<const Crease>> crossings(const Rail&   rail,
           bi = i;
           bj = j;
         }
-    i0 = i1 + 1;
+    i0              = i1 + 1;
     const double u0 = double(bi) / along, v0 = double(bj) / across;
     if (std::any_of(spans.begin(), spans.end(), [&](const auto& s) {
           return s.first < u0 && u0 < s.second;
@@ -1625,7 +1630,7 @@ std::vector<std::shared_ptr<const Crease>> crossings(const Rail&   rail,
     for (CreasePlace* end : {&places.front(), &places.back()})
     {
       const double u = ((*end)[0] + (*end)[2]) / 2, v = ((*end)[1] + (*end)[3]) / 2;
-      *end           = {u, v, u, v};
+      *end = {u, v, u, v};
     }
     if ((places.front()[1] + places.front()[3]) > (places.back()[1] + places.back()[3]))
       std::reverse(places.begin(), places.end());
@@ -1641,9 +1646,9 @@ std::vector<std::shared_ptr<const Crease>> crossings(const Rail&   rail,
           const double u0 = places[i - 1][2 * side], u1 = places[i][2 * side];
           if ((u0 - u) * (u1 - u) >= 0)
             continue;
-          const double at = places[i - 1][2 * side + 1]
-                            + (places[i][2 * side + 1] - places[i - 1][2 * side + 1]) * (u - u0)
-                                / (u1 - u0);
+          const double at =
+            places[i - 1][2 * side + 1]
+            + (places[i][2 * side + 1] - places[i - 1][2 * side + 1]) * (u - u0) / (u1 - u0);
           if (e == 0 ? at < v : at > v)
             refuse();
         }
@@ -1750,8 +1755,8 @@ std::vector<std::shared_ptr<const Crease>> crossings(const Rail&   rail,
         keptCut.push_back(cut[i]);
         params.push_back(s);
       }
-      split      = kept;
-      cut        = keptCut;
+      split       = kept;
+      cut         = keptCut;
       const int m = int(kept.size());
       if (m < 4 || m > 4096)
         refuse();
@@ -1765,11 +1770,11 @@ std::vector<std::shared_ptr<const Crease>> crossings(const Rail&   rail,
           int i1 = i0 + 1;
           while (i1 + 1 < m && !keptCut[i1])
             ++i1;
-          const int n = i1 - i0 + 1;
+          const int                                   n  = i1 - i0 + 1;
           const Handle(NCollection_HArray1<gp_Pnt>)   p3 = new NCollection_HArray1<gp_Pnt>(1, n);
           const Handle(NCollection_HArray1<gp_Pnt2d>) pa = new NCollection_HArray1<gp_Pnt2d>(1, n),
                                                       pb = new NCollection_HArray1<gp_Pnt2d>(1, n);
-          const Handle(NCollection_HArray1<double>)   t  = new NCollection_HArray1<double>(1, n);
+          const Handle(NCollection_HArray1<double>) t    = new NCollection_HArray1<double>(1, n);
           for (int i = 0; i < n; ++i)
           {
             const CreasePlace& q = kept[i0 + i];
@@ -1780,7 +1785,8 @@ std::vector<std::shared_ptr<const Crease>> crossings(const Rail&   rail,
             t->SetValue(i + 1, params[i0 + i]);
           }
           GeomAPI_Interpolate   i3(p3, t, false, tol::parameter);
-          Geom2dAPI_Interpolate ia2(pa, t, false, tol::parameter), ib2(pb, t, false, tol::parameter);
+          Geom2dAPI_Interpolate ia2(pa, t, false, tol::parameter),
+            ib2(pb, t, false, tol::parameter);
           i3.Perform();
           ia2.Perform();
           ib2.Perform();
@@ -1821,9 +1827,9 @@ std::vector<std::shared_ptr<const Crease>> crossings(const Rail&   rail,
           const double   tq = params[i] + (params[i + 1] - params[i]) * q / 4;
           const gp_Pnt   c  = made->curve->Value(tq);
           const gp_Pnt2d a = made->onA->Value(tq), b = made->onB->Value(tq);
-          worst            = std::max({worst,
-                                       c.Distance(sheet->Value(a.X(), a.Y())),
-                                       c.Distance(sheet->Value(b.X(), b.Y()))});
+          worst = std::max({worst,
+                            c.Distance(sheet->Value(a.X(), a.Y())),
+                            c.Distance(sheet->Value(b.X(), b.Y()))});
         }
         if (worst <= tol::length)
           continue;
@@ -1883,8 +1889,8 @@ double CentreParameter::parameter(double distance) const
   if (distance == lengths[i + 1])
     return knots[i + 1];
   GeomAdaptor_Curve    adaptor(curve,
-                               distance < lengths.front() ? curve->FirstParameter() : knots[i],
-                               distance > lengths.back() ? curve->LastParameter() : knots[i + 1]);
+                            distance < lengths.front() ? curve->FirstParameter() : knots[i],
+                            distance > lengths.back() ? curve->LastParameter() : knots[i + 1]);
   GCPnts_AbscissaPoint along(tolerance, adaptor, distance - lengths[i], knots[i]);
   if (!along.IsDone())
     fail("blendEdges", no_solution, "the centre-path length cannot be inverted");
@@ -1893,54 +1899,61 @@ double CentreParameter::parameter(double distance) const
 
 //! Fit only the station centres, retaining the original edge-coordinate breaks.
 //! Arc length is subsequently integrated span by span; no polygonal length is used.
-std::shared_ptr<CentreParameter> centreParameter(
-  const Rail& rail, const std::function<gp_Pnt(double)>& pointAt,
-  const std::vector<double>& joins, const std::map<double, int>& events)
+std::shared_ptr<CentreParameter> centreParameter(const Rail&                          rail,
+                                                 const std::function<gp_Pnt(double)>& pointAt,
+                                                 const std::vector<double>&           joins,
+                                                 const std::map<double, int>&         events)
 {
   if (!rail.spine.IsNull() && !rail.spineArc)
   {
     const auto source = Handle(Geom_BSplineCurve)::DownCast(rail.spine);
     if (source.IsNull())
       fail(rail.op, no_solution, "the station carrier has no spline representation");
-    const double rate = (rail.spineLast - rail.spineFirst)
-                        / (rail.spineParameterLast - rail.spineParameterFirst);
-    const double begin = source->FirstParameter(), period = source->LastParameter()-begin;
-    const auto mapped = [&](double t) {
-      return rail.spineFirst + (t-rail.spineParameterFirst)*rate;
+    const double rate =
+      (rail.spineLast - rail.spineFirst) / (rail.spineParameterLast - rail.spineParameterFirst);
+    const double begin = source->FirstParameter(), period = source->LastParameter() - begin;
+    const auto   mapped = [&](double t) {
+      return rail.spineFirst + (t - rail.spineParameterFirst) * rate;
     };
     std::vector<double> cuts{rail.from, rail.to};
-    const double a = mapped(rail.from), b = mapped(rail.to);
-    for (int turn = int(std::ceil((std::min(a,b)-begin)/period));
-         turn <= int(std::floor((std::max(a,b)-begin)/period)); ++turn)
+    const double        a = mapped(rail.from), b = mapped(rail.to);
+    for (int turn = int(std::ceil((std::min(a, b) - begin) / period));
+         turn <= int(std::floor((std::max(a, b) - begin) / period));
+         ++turn)
     {
-      const double t = rail.spineParameterFirst+(begin+turn*period-rail.spineFirst)/rate;
-      if (t > rail.from && t < rail.to) cuts.push_back(t);
+      const double t = rail.spineParameterFirst + (begin + turn * period - rail.spineFirst) / rate;
+      if (t > rail.from && t < rail.to)
+        cuts.push_back(t);
     }
     std::sort(cuts.begin(), cuts.end());
     GeomConvert_CompCurveToBSplineCurve joined;
-    for (size_t i=1; i<cuts.size(); ++i)
+    for (size_t i = 1; i < cuts.size(); ++i)
     {
-      const double lo=cuts[i-1], hi=cuts[i];
-      const double turn=std::floor((mapped((lo+hi)/2)-begin)/period);
-      const double p=mapped(lo)-turn*period, q=mapped(hi)-turn*period;
-      auto part=Handle(Geom_BSplineCurve)::DownCast(source->Copy());
-      part->Segment(std::min(p,q),std::max(p,q));
-      if (rate<0) part->Reverse();
+      const double lo = cuts[i - 1], hi = cuts[i];
+      const double turn = std::floor((mapped((lo + hi) / 2) - begin) / period);
+      const double p = mapped(lo) - turn * period, q = mapped(hi) - turn * period;
+      auto         part = Handle(Geom_BSplineCurve)::DownCast(source->Copy());
+      part->Segment(std::min(p, q), std::max(p, q));
+      if (rate < 0)
+        part->Reverse();
       NCollection_Array1<double> knots(part->Knots());
-      BSplCLib::Reparametrize(lo,hi,knots);
+      BSplCLib::Reparametrize(lo, hi, knots);
       part->SetKnots(knots);
-      if (!joined.Add(part,rail.resolved(limit::solved),true,false,part->Degree()))
-        fail(rail.op,no_solution,"the station carrier circuit does not join");
+      if (!joined.Add(part, rail.resolved(limit::solved), true, false, part->Degree()))
+        fail(rail.op, no_solution, "the station carrier circuit does not join");
     }
-    auto out=std::make_shared<CentreParameter>();
-    out->curve=joined.BSplineCurve();
-    out->tolerance=rail.resolved(limit::solved);
+    auto out       = std::make_shared<CentreParameter>();
+    out->curve     = joined.BSplineCurve();
+    out->tolerance = rail.resolved(limit::solved);
     GeomAdaptor_Curve adaptor(out->curve);
-    double length=0;
-    for (int k=1; k<=out->curve->NbKnots(); ++k)
+    double            length = 0;
+    for (int k = 1; k <= out->curve->NbKnots(); ++k)
     {
-      if (k>1) length+=GCPnts_AbscissaPoint::Length(adaptor,out->curve->Knot(k-1),
-                                                  out->curve->Knot(k),out->tolerance);
+      if (k > 1)
+        length += GCPnts_AbscissaPoint::Length(adaptor,
+                                               out->curve->Knot(k - 1),
+                                               out->curve->Knot(k),
+                                               out->tolerance);
       out->knots.push_back(out->curve->Knot(k));
       out->lengths.push_back(length);
     }
@@ -1964,12 +1977,12 @@ std::shared_ptr<CentreParameter> centreParameter(
   for (double t : joins)
     addBreak(knots, rail.u(t), kDegree);
   const double tolerance = rail.resolved(limit::solved);
-  const auto exact = [&](double u) { return pointAt(rail.t(u)); };
-  const gp_Pnt origin = exact(0);
+  const auto   exact     = [&](double u) { return pointAt(rail.t(u)); };
+  const gp_Pnt origin    = exact(0);
   for (;;)
   {
-    const auto flat = flatten(knots);
-    const int  n    = int(flat.size()) - kDegree - 1;
+    const auto                 flat = flatten(knots);
+    const int                  n    = int(flat.size()) - kDegree - 1;
     NCollection_Array1<double> full(1, int(flat.size())), parameters(1, n);
     NCollection_Array1<int>    orders(1, n);
     std::vector<double>        poles(3 * n), sites(n);
@@ -2044,7 +2057,7 @@ bool defectiveRailKnot(const Rail& rail, const Fitted& fitted)
 {
   if (rail.curve.GetType() != GeomAbs_BSplineCurve)
     return false;
-  const auto curve = rail.curve.BSpline();
+  const auto curve   = rail.curve.BSpline();
   const auto surface = fitted.blend;
   for (int k = 2; k < surface->NbUKnots(); ++k)
   {
@@ -2075,17 +2088,16 @@ bool defectiveRailKnot(const Rail& rail, const Fitted& fitted)
 Fitted fit(Rail& rail, Stations& stations, bool contactPilot)
 {
   rail.knotWindows = contactPilot ? nullptr : supportKnotWindows(rail, stations);
-  Fitted original = fit(rail, stations, contactPilot, {});
+  Fitted original  = fit(rail, stations, contactPilot, {});
   // Stations walked by the spine's arc length (Rail::spineArc) are already by the centres' path
   // length, which is what a centre parameter gives.
   if (contactPilot || rail.law != Law::G2 || rail.centreParameter || rail.parameterSupports
-      || rail.spineArc || !rail.sizes.places.empty()
-      || rail.s[0].cliffCurve || rail.s[1].cliffCurve
+      || rail.spineArc || !rail.sizes.places.empty() || rail.s[0].cliffCurve || rail.s[1].cliffCurve
       || (rail.spine.IsNull() && !defectiveRailKnot(rail, original)))
     return original;
   try
   {
-    Rail centreRail = rail;
+    Rail centreRail                = rail;
     centreRail.centreInterpolation = true;
     // Preserve delivering stations unless centre fitting extends the source
     // parameter curve: only that domain requires stable endpoint evaluation.
@@ -2093,19 +2105,22 @@ Fitted fit(Rail& rail, Stations& stations, bool contactPilot)
     if (rail.byCentre && rail.spine.IsNull())
       for (int side = 0; side < 2; ++side)
       {
-        double first, last;
+        double     first, last;
         const auto pcurve = BRep_Tool::CurveOnSurface(rail.edge, rail.s[side].face, first, last);
         if (!pcurve.IsNull())
           extrapolated |= rail.from < pcurve->FirstParameter() || rail.to > pcurve->LastParameter();
       }
     std::unique_ptr<Stations> stableStations;
-    Stations* centreStations = &stations;
+    Stations*                 centreStations = &stations;
     if (extrapolated)
     {
       stableStations = std::make_unique<Stations>(centreRail);
       Station anchor;
       if (!stations.at((rail.from + rail.to) / 2, anchor))
-        fail(rail.op, no_solution, "the delivering centre path has no interior station", {rail.edge});
+        fail(rail.op,
+             no_solution,
+             "the delivering centre path has no interior station",
+             {rail.edge});
       stableStations->march(anchor);
       centreStations = stableStations.get();
     }
@@ -2115,7 +2130,7 @@ Fitted fit(Rail& rail, Stations& stations, bool contactPilot)
         fail(rail.op, no_solution, "the centre path cannot be fitted", {rail.edge});
       return s.centre;
     });
-    Fitted candidate = fit(rail, stations, false, {});
+    Fitted candidate     = fit(rail, stations, false, {});
     // A change of parameter can require more interpolation coefficients even
     // when it removes an artificial curvature break. Positional and contact
     // checks in fit remain the acceptance conditions for this construction.

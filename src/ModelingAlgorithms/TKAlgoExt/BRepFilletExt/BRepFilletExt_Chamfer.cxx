@@ -72,7 +72,7 @@ bool insideFacePlanes(const TopoDS_Shape& shape, const ShapeSet& vertices)
 {
   for (TopExp_Explorer it(shape, TopAbs_FACE); it.More(); it.Next())
   {
-    const auto face = TopoDS::Face(it.Current());
+    const auto                face = TopoDS::Face(it.Current());
     const BRepAdaptor_Surface surface(face);
     if (surface.GetType() != GeomAbs_Plane)
       return false;
@@ -108,7 +108,7 @@ EvolutionData planarChamfer(OcctKernel&                                         
       fail(op, no_solution, "builder failed; plane-cut fallback requires a convex polyhedron");
   }
   NCollection_List<TopoDS_Shape> args, tools, contactFaces;
-  BOPAlgo_Operation operation = BOPAlgo_CUT;
+  BOPAlgo_Operation              operation = BOPAlgo_CUT;
   args.Append(shape);
   for (size_t i = 0; i < edges.size(); ++i)
   {
@@ -179,7 +179,9 @@ EvolutionData planarChamfer(OcctKernel&                                         
     TopExp::MapShapes(edges.front(), TopAbs_VERTEX, vertices);
     if (!removed.IsDone() || !TopExp_Explorer(removed.Shape(), TopAbs_SOLID).More()
         || !insideFacePlanes(removed.Shape(), vertices))
-      fail(op, no_solution, "the cut needs planar faces enclosing material visible from the selected edge");
+      fail(op,
+           no_solution,
+           "the cut needs planar faces enclosing material visible from the selected edge");
   }
   // A surviving rectangular leg of an added wedge would hang past its support.
   for (const auto& face : contactFaces)
@@ -233,7 +235,7 @@ bool chamferHasSetbacks(const Adjacency&           beside,
         continue;
       const auto normal   = flat.Plane().Axis().Direction();
       bool       vertical = side.GetType() == GeomAbs_SurfaceOfExtrusion
-                            && normal.IsParallel(side.Direction(), BRepExt::tolerance::angle);
+                      && normal.IsParallel(side.Direction(), BRepExt::tolerance::angle);
       if (side.GetType() == GeomAbs_Cylinder)
         vertical = normal.IsParallel(side.Cylinder().Axis().Direction(), BRepExt::tolerance::angle);
       if (!vertical)
@@ -254,7 +256,7 @@ bool chamferHasSetbacks(const Adjacency&           beside,
       const bool   capFirst     = reference.IsNull() || reference.IsSame(cap);
       const double capDistance  = capFirst ? first : second,
                    wallDistance = capFirst ? second : first;
-      const auto   check        = [&](const TopoDS_Shape& support, bool onCap) {
+      const auto check          = [&](const TopoDS_Shape& support, bool onCap) {
         for (const auto& successor : maker.Modified(support))
         {
           for (TopExp_Explorer e(successor, TopAbs_EDGE); e.More(); e.Next())
@@ -311,14 +313,14 @@ EvolutionData chamfer(OcctKernel&                  kernel,
                       double                       angle,
                       bool                         propagate)
 {
-  const char* op = "chamfer";
+  const char* op    = "chamfer";
   const auto& shape = get(kernel, shapeId);
   if (!std::isfinite(distance1) || !std::isfinite(distance2) || distance1 <= 0 || distance2 <= 0
       || !std::isfinite(angle) || angle < 0 || angle >= M_PI / 2)
     fail(op, invalid_input, "chamfer distances must be positive");
   if (!referenceId && (distance1 != distance2 || angle > 0))
     fail(op, invalid_input, "asymmetric chamfer requires a reference face");
-  auto edges = subShapes(kernel, op, shape, edgeIds, TopAbs_EDGE);
+  auto      edges = subShapes(kernel, op, shape, edgeIds, TopAbs_EDGE);
   Adjacency adjacency;
   TopExp::MapShapesAndUniqueAncestors(shape, TopAbs_EDGE, TopAbs_FACE, adjacency);
   edges.erase(std::remove_if(
@@ -355,8 +357,16 @@ EvolutionData chamfer(OcctKernel&                  kernel,
     supports.emplace_back(a, b);
   }
   const auto bevelPlanes = [&] {
-    return planarChamfer(kernel, shape, edges, supports, distance1, distance2, angle, propagate,
-                         hashes, bound);
+    return planarChamfer(kernel,
+                         shape,
+                         edges,
+                         supports,
+                         distance1,
+                         distance2,
+                         angle,
+                         propagate,
+                         hashes,
+                         bound);
   };
   if (!propagate)
     return bevelPlanes();
@@ -406,7 +416,10 @@ EvolutionData chamfer(OcctKernel&                  kernel,
       {
         wrongSetbacks =
           angle == 0
-          && !chamferHasSetbacks(adjacency, maker, distance1, distance2,
+          && !chamferHasSetbacks(adjacency,
+                                 maker,
+                                 distance1,
+                                 distance2,
                                  referenceId ? get(kernel, referenceId) : TopoDS_Shape());
         if (!wrongSetbacks)
         {
@@ -463,8 +476,11 @@ EvolutionData chamfer(OcctKernel&                  kernel,
       || (angle == 0 && distance1 == distance2 && blendConsumesPrismCap(shape, edges, distance1)))
     fail(op, no_solution, "requested distance consumes the planar cap: top face vanishes");
   if (angle > 0)
-    fail(op, no_solution, nativeError.value_or("distance-angle chamfer builder failed"),
-         edges, FailureKind::NativeBuilder);
+    fail(op,
+         no_solution,
+         nativeError.value_or("distance-angle chamfer builder failed"),
+         edges,
+         FailureKind::NativeBuilder);
   return bevelPlanes();
 }
 

@@ -281,8 +281,8 @@ void Extrema_GenExtSS::Perform(const Adaptor3d_Surface& S1,
 
   double distmin = RealLast(), distmax = 0.0;
 
-  int    N1Umin = 0, N1Vmin = 0, N2Umin = 0, N2Vmin = 0;
-  int    N1Umax = 0, N1Vmax = 0, N2Umax = 0, N2Vmax = 0;
+  int N1Umin = 0, N1Vmin = 0, N2Umin = 0, N2Vmin = 0;
+  int N1Umax = 0, N1Vmax = 0, N2Umax = 0, N2Vmax = 0;
 
   // Bound the samples of each isoparametric row. Visit the remaining pairs in their
   // original order so equal extrema keep the same seed for the continuous solve.
@@ -298,12 +298,12 @@ void Extrema_GenExtSS::Perform(const Adaptor3d_Surface& S1,
   {
     for (int NoV1 = 1; NoV1 <= myvsample; ++NoV1)
     {
-      const gp_Pnt& P1 = mypoints1->Value(NoU1, NoV1);
+      const gp_Pnt&   P1 = mypoints1->Value(NoU1, NoV1);
       const BVH_Vec3d point(P1.X(), P1.Y(), P1.Z());
       for (int NoU2 = 1; NoU2 <= myusample; ++NoU2)
       {
-        const auto d0 = point - rows(NoU2).CornerMin();
-        const auto d1 = rows(NoU2).CornerMax() - point;
+        const auto d0      = point - rows(NoU2).CornerMin();
+        const auto d1      = rows(NoU2).CornerMax() - point;
         const auto nearest = (-d0).cwiseMax(-d1).cwiseMax(BVH_Vec3d(0.0));
         if (nearest.SquareModulus() >= distmin && d0.cwiseMax(d1).SquareModulus() <= distmax)
           continue;

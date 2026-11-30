@@ -68,7 +68,8 @@ namespace
 constexpr double kOnFactor = 2;
 //! Minimum depth of an interior witness, in on-distances.
 constexpr double kDepthFactor = 2;
-//! Sample the face on a UV grid. Hatch intervals supply interior points if the grid misses the trim.
+//! Sample the face on a UV grid. Hatch intervals supply interior points if the grid misses the
+//! trim.
 constexpr int kSharedSamples = 3;
 //! How many faces of a cell are tried for a point inside it before the cell is called thin.
 constexpr int kInsideTries = 6;
@@ -257,10 +258,7 @@ struct Balance
     return true;
   }
 
-  void settle(int     dimension,
-              double  tolerance,
-              double& difference,
-              double& allowed) const
+  void settle(int dimension, double tolerance, double& difference, double& allowed) const
   {
     difference = allowed = 0;
     const auto& counts   = net[dimension];
@@ -471,10 +469,10 @@ struct Partition
   std::unique_ptr<BOPAlgo_CellsBuilder> builder;
   std::vector<Operand>                  operands;
   std::vector<Cell>                     cells;
-  bool                                  represented = false;
+  bool                                  represented     = false;
   bool                                  subShapeHistory = false;
-  double                                tolerance   = 0; // T
-  Handle(IntTools_Context)              context     = new IntTools_Context;
+  double                                tolerance       = 0; // T
+  Handle(IntTools_Context)              context         = new IntTools_Context;
   gp_Pnt origin; // about which every volume of the partition is taken
 };
 
@@ -586,7 +584,7 @@ void divideSeams(std::vector<Operand>& operands)
   {
     if (!surfaces[i].IsUClosed())
       continue;
-    auto& operand = operands[i];
+    auto&                          operand = operands[i];
     BRepBuilderAPI_Copy            copier(operand.original, true, false);
     ShapeUpgrade_ShapeDivideClosed divide(copier.Shape());
     divide.SetNbSplitPoints(1);
@@ -731,14 +729,14 @@ bool pointInside(const TopoDS_Shape&             cell,
   try
   {
     auto faces = skinOf(cell);
-    int tried = 0;
+    int  tried = 0;
     for (const auto& start : faces)
     {
       if (tried == kInsideTries)
         break;
       const auto& face = start.face;
-      gp_Pnt   from;
-      gp_Pnt2d uv;
+      gp_Pnt      from;
+      gp_Pnt2d    uv;
       if (BOPTools_AlgoTools3D::PointInFace(face, from, uv, context) != 0)
         continue;
       BRepAdaptor_Surface surface(face);
@@ -962,13 +960,10 @@ ShapeList sweptCrossings(const std::vector<Operand>& operands)
 
 //! `lines` are given to the fuse beside the operands: they are cut with them and cut them, and
 //! are none of them, so they make no cell.
-void fuse(Partition&            partition,
-          const BooleanRequest& request,
-          double                fuzzy,
-          const ShapeList&      lines)
+void fuse(Partition& partition, const BooleanRequest& request, double fuzzy, const ShapeList& lines)
 {
   partition.subShapeHistory = request.subShapeHistory;
-  const double setup = booleanTimingEnabled() ? booleanNow() : 0;
+  const double setup        = booleanTimingEnabled() ? booleanNow() : 0;
   // Boundary images belong to this rung, while boxes/classifiers belong to immutable inputs.
   for (auto& operand : partition.operands)
   {
@@ -1019,7 +1014,7 @@ void fuse(Partition&            partition,
 
   partition.tolerance = std::max({Precision::Confusion(), fuzzy, tubeOf(builder.GetAllParts())});
   // Allow the input edge and face tolerances to exceed the default ceiling.
-  double ceiling      = tolerance::booleanCeiling;
+  double ceiling = tolerance::booleanCeiling;
   for (const auto& operand : operands)
     ceiling = std::max(ceiling, tubeOf(operand.original));
   partition.tolerance = std::min(partition.tolerance, ceiling);
@@ -1075,7 +1070,7 @@ void verify(Partition& partition, const BooleanRequest& request, BooleanAttempt&
   const double      reach        = kOnFactor * partition.tolerance;
   const std::string inconsistent = BRepExt::inconsistent(request);
 
-  BooleanPhase check("verify");
+  BooleanPhase                       check("verify");
   const double                       interiorStart = booleanTimingEnabled() ? booleanNow() : 0;
   std::vector<std::array<double, 4>> unverified(operands.size(), std::array<double, 4>{});
   for (auto& cell : partition.cells)
@@ -1121,8 +1116,8 @@ void verify(Partition& partition, const BooleanRequest& request, BooleanAttempt&
         ? pointInside(cell.shape, kDepthFactor * reach, partition.context, inside, depth)
         : pointOn(cell.shape, partition.context, inside);
     rung.insideMs += since(timed);
-    timed     = booleanNow();
-    bool thin = !found || depth < kDepthFactor * reach;
+    timed                          = booleanNow();
+    bool                      thin = !found || depth < kDepthFactor * reach;
     std::vector<TopAbs_State> states(operands.size(), TopAbs_OUT);
     if (!thin)
     {
@@ -1329,7 +1324,7 @@ void verify(Partition& partition, const BooleanRequest& request, BooleanAttempt&
 
   if (booleanTimingEnabled())
     booleanPhase("shared", since(sharedStart));
-  BooleanPhase boundary("boundary");
+  BooleanPhase                          boundary("boundary");
   ShapeSet                              elements;
   std::vector<std::vector<signed char>> known; // per element and operand: -1 not asked yet
   std::vector<gp_Pnt>                   points;
@@ -1572,10 +1567,9 @@ TopoDS_Shape sheetOf(const std::vector<TopoDS_Shape>& faces)
 }
 
 //! Group incident faces or edges in input order. A slice can restrict which boundaries join them.
-std::vector<std::vector<TopoDS_Shape>> connected(
-  const std::vector<TopoDS_Shape>& parts,
-  TopAbs_ShapeEnum                 across,
-  const ShapeSet*                  joins = nullptr)
+std::vector<std::vector<TopoDS_Shape>> connected(const std::vector<TopoDS_Shape>& parts,
+                                                 TopAbs_ShapeEnum                 across,
+                                                 const ShapeSet*                  joins = nullptr)
 {
   std::vector<int> group(parts.size());
   std::iota(group.begin(), group.end(), 0);
@@ -1771,7 +1765,7 @@ Side sideOf(const Cell& cell, const SheetFaces& sheets, Partition& partition)
       // A piece of the sheet that hangs inside the cell divides nothing.
       if (face.Orientation() != TopAbs_FORWARD && face.Orientation() != TopAbs_REVERSED)
         return Side::Both;
-      int error = 0;
+      int        error = 0;
       const bool reversed =
         BOPTools_AlgoTools::IsSplitToReverse(face, *tool, partition.context, &error);
       if (error)
@@ -1864,7 +1858,7 @@ Chosen choose(Partition& partition, const BooleanRequest& request, BooleanAttemp
       fail(request.operation, invalid_input, "an automatic Boolean takes solids on both sides");
     // The cells are verified: each knows which operands it lies in, so the clash is read
     // off them instead of being asked of the kernel again.
-    bool overlap = false, touching = false;
+    bool                                            overlap = false, touching = false;
     NCollection_DataMap<TopoDS_Shape, bool, Hasher> faceInSource;
     for (const auto& cell : partition.cells)
     {
@@ -1897,8 +1891,8 @@ Chosen choose(Partition& partition, const BooleanRequest& request, BooleanAttemp
       fail(request.operation,
            invalid_input,
            "a side of a sheet is chosen with sheets as tools, from solids or sheets");
-    const SheetFaces          sheets(partition);
-    const Side                wanted = select == Select::Behind ? Side::Behind : Side::Front;
+    const SheetFaces sheets(partition);
+    const Side       wanted = select == Select::Behind ? Side::Behind : Side::Front;
     for (const auto& cell : partition.cells)
     {
       checkCancelled(request.operation, request.cancellable);
@@ -2239,10 +2233,10 @@ BooleanResult build(Partition& partition, const BooleanRequest& request, Boolean
   }
 
   BooleanResult result;
-  result.shape   = compound;
-  result.decided = chosen.decided;
-  auto families  = familiesOf(partition, compound, roots);
-  const auto sound = [&](const TopoDS_Shape& shape) {
+  result.shape        = compound;
+  result.decided      = chosen.decided;
+  auto       families = familiesOf(partition, compound, roots);
+  const auto sound    = [&](const TopoDS_Shape& shape) {
     if (!accepts(shape))
       return false;
     for (const int dimension : {3, 2})
@@ -2378,7 +2372,7 @@ BooleanResult booleanCells(const BooleanRequest& request, std::vector<BooleanAtt
   if (booleanTimingEnabled())
     booleanPhase("preparation", since(preparation));
   std::vector<BooleanAttempt> rungs;
-  BooleanResult                result;
+  BooleanResult               result;
   for (bool plain : {true, false})
   {
     checkCancelled(request.operation, request.cancellable);
@@ -2401,7 +2395,7 @@ BooleanResult booleanCells(const BooleanRequest& request, std::vector<BooleanAtt
 
     Partition partition;
     partition.operands = std::move(operands);
-    auto start = booleanNow();
+    auto start         = booleanNow();
     try
     {
       fuse(partition, request, rung.fuzzy, lines);

@@ -28,13 +28,13 @@ void Attach::pinchCorner(const Corner& at)
            {pieces[k].rail.edge});
     contactEnd(k, 0, end).vertex = contactEnd(k, 1, end).vertex = point;
     contactEnd(k, 0, end).parameter = contactEnd(k, 1, end).parameter = along;
-    section[k][end]             = degenerateEdge(sheet.sectionUV(sheet.rail(along)),
-                                                 sheet.surface,
-                                                 TopLoc_Location(),
-                                                 point,
-                                                 std::min(sheet.across[0], sheet.across[1]),
-                                                 std::max(sheet.across[0], sheet.across[1]),
-                                                 tolerance);
+    section[k][end] = degenerateEdge(sheet.sectionUV(sheet.rail(along)),
+                                     sheet.surface,
+                                     TopLoc_Location(),
+                                     point,
+                                     std::min(sheet.across[0], sheet.across[1]),
+                                     std::max(sheet.across[0], sheet.across[1]),
+                                     tolerance);
   }
 }
 
@@ -68,17 +68,19 @@ void Attach::ballSections(const Corner&                     at,
     contactEnd(k, 1, end).parameter = ends[1];
     // Where the corner at the blend's other end has the same ball, the blend has no length:
     // the corners share its section.
-    if (const int other = 1 - end; pieces[k].joint[other].meets == Meets::Corner
-                                   && !section[k][other].IsNull()
-                                   && contactEnd(k, 0, other).vertex.IsSame(contactEnd(k, 0, end).vertex)
-                                   && contactEnd(k, 1, other).vertex.IsSame(contactEnd(k, 1, end).vertex))
+    if (const int other = 1 - end;
+        pieces[k].joint[other].meets == Meets::Corner && !section[k][other].IsNull()
+        && contactEnd(k, 0, other).vertex.IsSame(contactEnd(k, 0, end).vertex)
+        && contactEnd(k, 1, other).vertex.IsSame(contactEnd(k, 1, end).vertex))
     {
       section[k][end] = section[k][other];
       continue;
     }
     const double along = (ends[0] + ends[1]) / 2;
-    section[k][end] =
-      isoSection(piece.sheet, piece.sheet.rail(along), contactEnd(k, 0, end).vertex, contactEnd(k, 1, end).vertex);
+    section[k][end]    = isoSection(piece.sheet,
+                                 piece.sheet.rail(along),
+                                 contactEnd(k, 0, end).vertex,
+                                 contactEnd(k, 1, end).vertex);
     builder.UpdateEdge(section[k][end],
                        piece.sheet.sectionUV(piece.sheet.rail(along)),
                        piece.sheet.surface,
@@ -366,7 +368,7 @@ void Attach::cornerPatches()
 }
 
 // The corner of three blends of one law between three planes at any angles: the vertex
-// blend for box-type corners (Várady & Rockwood; Hartmann), a tensor product of the section's
+// blend for box-type corners (Varady & Rockwood; Hartmann), a tensor product of the section's
 // own law. In the basis of the edges' directions e away from the corner V, with Q_ij the
 // corner on the face of edges i and j where their contacts cross, Q_ij = V + p_ij e_i + p_ji
 // e_j, X the section's coordinate along one side (its poles x), Z(u) = X(1 - u) and H a step
@@ -397,10 +399,7 @@ std::pair<TopoDS_Vertex, double> Attach::contactsCross(const Corner& at, int i, 
         sj = t;
       }
   if (si < 0)
-    fail(op,
-         unsupported_geometry,
-         "two blends at a corner have no face in common",
-         {a.rail.edge});
+    fail(op, unsupported_geometry, "two blends at a corner have no face in common", {a.rail.edge});
   const auto [a0, a1] = halfOf(a, ei);
   const auto [b0, b1] = halfOf(b, ej);
   const auto at2      = nearest(meetings(between(a.fitted.contact[si], a0, a1),
@@ -422,8 +421,8 @@ std::pair<TopoDS_Vertex, double> Attach::contactsCross(const Corner& at, int i, 
   TopoDS_Vertex Q;
   builder.MakeVertex(Q, here, std::max(tolerance, gap));
   contactEnd(ki, si, ei).vertex = contactEnd(kj, sj, ej).vertex = Q;
-  contactEnd(ki, si, ei).parameter                           = at2->first;
-  contactEnd(kj, sj, ej).parameter                           = at2->second;
+  contactEnd(ki, si, ei).parameter                              = at2->first;
+  contactEnd(kj, sj, ej).parameter                              = at2->second;
   return {Q, gap};
 }
 
@@ -441,14 +440,14 @@ TopoDS_Face Attach::lawCorner(const Corner& at)
   // The patch's corners on the faces, where each pair's contacts cross.
   double        p[3][3] = {};
   TopoDS_Vertex Q[3][3];
-  double crossingGap = 0;
-  bool planarContacts = true;
+  double        crossingGap    = 0;
+  bool          planarContacts = true;
   for (int i = 0; i < 3; ++i)
     for (int j = i + 1; j < 3; ++j)
     {
-      const Piece& a          = pieces[at.ends[i].first];
+      const Piece& a           = pieces[at.ends[i].first];
       const auto [vertex, gap] = contactsCross(at, i, j);
-      crossingGap             = std::max(crossingGap, gap);
+      crossingGap              = std::max(crossingGap, gap);
       Q[i][j] = Q[j][i] = vertex;
       const gp_Pnt here = BRep_Tool::Pnt(vertex);
       // Its coordinates along e_i and e_j.
@@ -461,7 +460,10 @@ TopoDS_Face Attach::lawCorner(const Corner& at)
       {
         planarContacts = false;
         if (first.rail.law == Law::Chamfer)
-          fail(op, no_solution, "a corner of two blends' contacts is off their face", {a.rail.edge});
+          fail(op,
+               no_solution,
+               "a corner of two blends' contacts is off their face",
+               {a.rail.edge});
       }
     }
   // The affine tensor requires every contact crossing in its incident tangent
@@ -580,13 +582,15 @@ TopoDS_Face Attach::lawCorner(const Corner& at)
     const Piece&   piece = pieces[k];
     const int      side0 = contactEnd(k, 0, end).vertex.IsSame(*sides[i].start) ? 0 : 1;
     const gp_Pnt2d startOnSheet =
-      piece.sheet.uv(piece.sheet.rail(contactEnd(k, side0, end).parameter), piece.sheet.across[side0]);
+      piece.sheet.uv(piece.sheet.rail(contactEnd(k, side0, end).parameter),
+                     piece.sheet.across[side0]);
     // Where the side is the blend's own section at its end (both corners at one place along
     // it, the patch's law there the sheet's), it is the line of the sheet's parameters between
     // them, at the side's own rate; else it is projected onto the sheet.
-    Handle(Geom2d_Curve) onSheet = segment2d(
-      startOnSheet,
-      piece.sheet.uv(piece.sheet.rail(contactEnd(k, 1 - side0, end).parameter), piece.sheet.across[1 - side0]));
+    Handle(Geom2d_Curve) onSheet =
+      segment2d(startOnSheet,
+                piece.sheet.uv(piece.sheet.rail(contactEnd(k, 1 - side0, end).parameter),
+                               piece.sheet.across[1 - side0]));
     for (int j = 1; j < 8; ++j)
     {
       const double   t  = j / 8.0;
@@ -659,53 +663,59 @@ TopoDS_Face Attach::lawCorner(const Corner& at)
   return face;
 }
 
-
 //! A corner bounded by the carried sheets' actual end traces. The supports are
 //! retained as the first- and second-order boundary data of the constrained fill.
-TopoDS_Face Attach::tracedCorner(const Corner& at, const TopoDS_Vertex (&Q)[3][3], double crossingGap)
+TopoDS_Face Attach::tracedCorner(const Corner& at,
+                                 const TopoDS_Vertex (&Q)[3][3],
+                                 double crossingGap)
 {
   const Piece& first = pieces[at.ends[0].first];
   // Each end trace connects the two independently solved contacts in the carried
   // sheet's parameter domain. It is not projected from a proposed corner surface.
-  const TopoDS_Vertex starts[3] = {Q[0][1], Q[1][2], Q[0][2]};
-  const TopoDS_Vertex stops[3]  = {Q[0][2], Q[0][1], Q[1][2]};
-  std::vector<PatchSide> boundary;
+  const TopoDS_Vertex      starts[3] = {Q[0][1], Q[1][2], Q[0][2]};
+  const TopoDS_Vertex      stops[3]  = {Q[0][2], Q[0][1], Q[1][2]};
+  std::vector<PatchSide>   boundary;
   std::vector<TopoDS_Edge> edges;
-  const int order = first.rail.law == Law::G2 ? 2 : 1;
+  const int                order = first.rail.law == Law::G2 ? 2 : 1;
   // A spatial trace and a fitted corner are two approximations. Their errors
   // add, so share the existing allowance after reserving the endpoint mismatch.
-  const double approximation =
-    (first.rail.resolved(limit::together) - crossingGap) / 2;
+  const double approximation = (first.rail.resolved(limit::together) - crossingGap) / 2;
   for (int i = 0; i < 3; ++i)
   {
     const auto& [k, end] = at.ends[i];
-    const Piece& piece = pieces[k];
-    const int    side  = contactEnd(k, 0, end).vertex.IsSame(starts[i]) ? 0 : 1;
-    const gp_Pnt2d from =
-      piece.sheet.uv(piece.sheet.rail(contactEnd(k, side, end).parameter), piece.sheet.across[side]);
-    const gp_Pnt2d to =
-      piece.sheet.uv(piece.sheet.rail(contactEnd(k, 1 - side, end).parameter), piece.sheet.across[1 - side]);
+    const Piece&   piece = pieces[k];
+    const int      side  = contactEnd(k, 0, end).vertex.IsSame(starts[i]) ? 0 : 1;
+    const gp_Pnt2d from  = piece.sheet.uv(piece.sheet.rail(contactEnd(k, side, end).parameter),
+                                         piece.sheet.across[side]);
+    const gp_Pnt2d to    = piece.sheet.uv(piece.sheet.rail(contactEnd(k, 1 - side, end).parameter),
+                                       piece.sheet.across[1 - side]);
     const Handle(Geom2d_Curve) trace = segment2d(from, to);
-    BRepBuilderAPI_MakeEdge make(trace, piece.sheet.surface, starts[i], stops[i], 0, 1);
+    BRepBuilderAPI_MakeEdge    make(trace, piece.sheet.surface, starts[i], stops[i], 0, 1);
     if (!make.IsDone())
-      fail(op, no_solution, "a corner's end trace cannot be bounded on its sheet", {piece.rail.edge});
+      fail(op,
+           no_solution,
+           "a corner's end trace cannot be bounded on its sheet",
+           {piece.rail.edge});
     TopoDS_Edge edge = make.Edge();
     if (!BRepLib::BuildCurve3d(edge, approximation, GeomAbs_C2, 9))
-      fail(op, no_solution, "a corner's carried end trace cannot be approximated", {piece.rail.edge});
+      fail(op,
+           no_solution,
+           "a corner's carried end trace cannot be approximated",
+           {piece.rail.edge});
     TopoDS_Face support;
     builder.MakeFace(support, piece.sheet.surface, tolerance);
     boundary.push_back({edge, support, order});
     edges.push_back(edge);
     section[k][end] = edge;
   }
-  TopoDS_Face made = patchLoop(boundary, approximation, limit::patchDegrees);
+  TopoDS_Face                made    = patchLoop(boundary, approximation, limit::patchDegrees);
   const Handle(Geom_Surface) surface = BRep_Tool::Surface(made);
   // Keep the shared edges and the exact pcurves on the carried sheets. Only their
   // parameter curves on the new corner are obtained from the constrained fit.
   for (const auto& edge : edges)
   {
-    double lo, hi;
-    const auto curve = BRep_Tool::Curve(edge, lo, hi);
+    double     lo, hi;
+    const auto curve   = BRep_Tool::Curve(edge, lo, hi);
     const auto onPatch = GeomProjLib::Curve2d(curve, lo, hi, surface);
     if (onPatch.IsNull())
       fail(op, no_solution, "a carried end trace cannot be laid on its corner", {first.rail.edge});
@@ -722,11 +732,12 @@ TopoDS_Face Attach::tracedCorner(const Corner& at, const TopoDS_Vertex (&Q)[3][3
   if (!face.IsDone())
     fail(op, no_solution, "the corner cannot be bounded by its carried traces", {first.rail.edge});
   TopoDS_Face result = face.Face();
-  gp_Vec outward;
+  gp_Vec      outward;
   for (const auto& [k, end] : at.ends)
     for (int side = 0; side < 2; ++side)
     {
-      const gp_Pnt2d foot = pieces[k].fitted.contact[side]->Value(contactEnd(k, side, end).parameter);
+      const gp_Pnt2d foot =
+        pieces[k].fitted.contact[side]->Value(contactEnd(k, side, end).parameter);
       Jet j;
       if (jetAt(pieces[k].rail.s[side], foot.X(), foot.Y(), j))
         outward += j.n;
@@ -1223,11 +1234,11 @@ struct Attach::CentralSplit
         const double alpha = 1 / Su.Modulus();
         const double along = Sv.Dot(Su) * alpha;
         const double gamma = 1 / std::sqrt(std::max(Sv.SquareModulus() - along * along, 0.0));
-        const double beta  = -gamma * along * alpha;
-        const double s     = std::sqrt(node.area * J);
-        r[3 * i]           = s * alpha * alpha * L;
-        r[3 * i + 1]       = s * M_SQRT2 * alpha * (beta * L + gamma * M);
-        r[3 * i + 2]       = s * (beta * beta * L + 2 * beta * gamma * M + gamma * gamma * Nn);
+        const double beta = -gamma * along * alpha;
+        const double s    = std::sqrt(node.area * J);
+        r[3 * i]          = s * alpha * alpha * L;
+        r[3 * i + 1]      = s * M_SQRT2 * alpha * (beta * L + gamma * M);
+        r[3 * i + 2] = s * (beta * beta * L + 2 * beta * gamma * M + gamma * gamma * Nn);
       }
     };
     const auto energy = [](const std::vector<double>& r) {
@@ -1344,7 +1355,8 @@ void Attach::splitCornerEnds(const Corner& at, CentralSplit& cs)
     const Piece& piece   = pieces[k];
     const int    prev = (i + count - 1) % count, next = (i + 1) % count;
     const int    a = contactEnd(k, 0, end).vertex.IsSame(X[prev]) ? 0 : 1;
-    if (!contactEnd(k, a, end).vertex.IsSame(X[prev]) || !contactEnd(k, 1 - a, end).vertex.IsSame(X[i]))
+    if (!contactEnd(k, a, end).vertex.IsSame(X[prev])
+        || !contactEnd(k, 1 - a, end).vertex.IsSame(X[i]))
       fail(op,
            no_solution,
            "the contacts of the blends at a corner do not cross in turn round it",
@@ -1356,11 +1368,12 @@ void Attach::splitCornerEnds(const Corner& at, CentralSplit& cs)
         fail(op, unsupported_geometry, notYet, {piece.rail.edge});
       outwardAt[i] = j.n;
     }
-    const gp_Pnt2d from = piece.sheet.uv(piece.sheet.rail(contactEnd(k, a, end).parameter), piece.sheet.across[a]);
-    const gp_Pnt2d to =
-      piece.sheet.uv(piece.sheet.rail(contactEnd(k, 1 - a, end).parameter), piece.sheet.across[1 - a]);
-    const auto& conic = profile[i];
-    const bool  reversed =
+    const gp_Pnt2d from =
+      piece.sheet.uv(piece.sheet.rail(contactEnd(k, a, end).parameter), piece.sheet.across[a]);
+    const gp_Pnt2d to    = piece.sheet.uv(piece.sheet.rail(contactEnd(k, 1 - a, end).parameter),
+                                       piece.sheet.across[1 - a]);
+    const auto&    conic = profile[i];
+    const bool     reversed =
       std::abs(from.X() - conic->LastParameter()) < std::abs(from.X() - conic->FirstParameter());
     gp_XYZ p[3];
     double w[3];

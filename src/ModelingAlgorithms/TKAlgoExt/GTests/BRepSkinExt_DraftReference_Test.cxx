@@ -101,11 +101,11 @@ TEST(BRepSkinExt, DraftCurveHoldsTheWallAtTheHeightOfAStraightAnchor)
   const auto          draftAbout = [&](const TopoDS_Shape& anchor, double z) {
     const auto made = BRepExt::draftFacesAboutCurve(session(),
                                                     body,
-                                                    {wall},
+                                                             {wall},
                                                     .14,
                                                     BRepExt::store(session(), anchor),
-                                                    {0., 0., 2.},
-                                                    {},
+                                                             {0., 0., 2.},
+                                                             {},
                                                     1);
     expectBoxDraft(BRepExt::get(session(), made.resultId), 8., 6., 5., z, std::tan(.14));
   };
@@ -133,13 +133,13 @@ TEST(BRepSkinExt, DraftCurveHoldsTheCircularRimOfACylinder)
     const auto               curve  = BRepExt::store(session(), rim);
     const auto               n      = frame.Direction();
     const auto               made   = BRepExt::draftFacesAboutCurve(session(),
-                                                                    body,
+                                                    body,
                                                                     {wall},
-                                                                    angle,
-                                                                    curve,
+                                                    angle,
+                                                    curve,
                                                                     {n.X(), n.Y(), n.Z()},
                                                                     {},
-                                                                    1);
+                                                    1);
     const double             bottom = radius + h * std::tan(angle);
     const auto&              solid  = BRepExt::get(session(), made.resultId);
     EXPECT_NEAR(volume(solid),

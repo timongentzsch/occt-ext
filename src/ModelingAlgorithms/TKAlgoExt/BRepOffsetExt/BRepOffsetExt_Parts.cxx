@@ -157,8 +157,8 @@ OffsetFate classifyForOffset(const TopoDS_Shape& body, double distance)
     {
       const double radius = surface.GetType() == GeomAbs_Sphere ? surface.Sphere().Radius()
                                                                 : surface.Cylinder().Radius();
-      const bool direct = surface.GetType() == GeomAbs_Sphere ? surface.Sphere().Direct()
-                                                             : surface.Cylinder().Direct();
+      const bool   direct = surface.GetType() == GeomAbs_Sphere ? surface.Sphere().Direct()
+                                                                : surface.Cylinder().Direct();
       if ((direct ? -along : along) >= radius)
         fate.vanish.push_back(face);
       continue;
@@ -354,7 +354,7 @@ Clearance clearance(const std::vector<TopoDS_Shape>& faces,
                                                          cell.v1,
                                                          Precision::Confusion())
                                    .Face();
-          stage                = "trim intersection";
+          stage = "trim intersection";
           Untouched<BRepAlgoAPI_Common> common(face, rectangle);
           if (!common.IsDone() || common.HasErrors())
           {

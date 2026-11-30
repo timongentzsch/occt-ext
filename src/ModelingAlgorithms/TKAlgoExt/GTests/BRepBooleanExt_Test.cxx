@@ -52,10 +52,10 @@ TopoDS_Shape combine(BRepExt::Select     operation,
 TEST(BRepBooleanExt, SimplifiedBoxUnionCarriesFaceAndSubshapeHistoryTogether)
 {
   BRepExt::BooleanRequest request;
-  request.sources = {BRepPrimAPI_MakeBox(2, 3, 4).Shape()};
-  request.tools   = {BRepPrimAPI_MakeBox(gp_Pnt(2, 0, 0), 2, 3, 4).Shape()};
+  request.sources         = {BRepPrimAPI_MakeBox(2, 3, 4).Shape()};
+  request.tools           = {BRepPrimAPI_MakeBox(gp_Pnt(2, 0, 0), 2, 3, 4).Shape()};
   request.subShapeHistory = true;
-  auto result = BRepExt::booleanCells(request);
+  auto result             = BRepExt::booleanCells(request);
   BRepExt::simplifyBooleanResult(result, request, 1e-5);
   EXPECT_NEAR(volume(result.shape), 48, 1e-8);
   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> finalFaces;
@@ -64,12 +64,12 @@ TEST(BRepBooleanExt, SimplifiedBoxUnionCarriesFaceAndSubshapeHistoryTogether)
   for (const auto* group : {&request.sources, &request.tools})
     for (TopExp_Explorer it(group->front(), TopAbs_FACE); it.More(); it.Next())
     {
-      const auto& face = it.Current();
-      const auto& successors = result.Modified(face);
-      const auto& journal = result.history->Modified(face);
+      const auto&               face       = it.Current();
+      const auto&               successors = result.Modified(face);
+      const auto&               journal    = result.history->Modified(face);
       const BRepAdaptor_Surface plane(TopoDS::Face(face));
       const bool internalFace = plane.Plane().Axis().Direction().IsParallel(gp::DX(), 1e-10)
-                             && std::abs(plane.Plane().Location().X() - 2) < 1e-10;
+                                && std::abs(plane.Plane().Location().X() - 2) < 1e-10;
       EXPECT_EQ(result.IsDeleted(face), internalFace);
       EXPECT_EQ(result.history->IsRemoved(face), internalFace);
       ASSERT_EQ(successors.Extent(), internalFace ? 0 : 1);
@@ -84,10 +84,10 @@ TEST(BRepBooleanExt, SimplifiedBoxUnionCarriesFaceAndSubshapeHistoryTogether)
 
 TEST(BRepBooleanExt, RegionRejectsCurvesAndMixedDimensionsBeforeReportingAttempts)
 {
-  const auto sheet = BRepExt::store(
-    session(), BRepBuilderAPI_MakeFace(gp_Pln(gp::XOY()), -3, 3, -2, 2).Face());
-  const auto edge = BRepExt::store(
-    session(), BRepBuilderAPI_MakeEdge(gp_Pnt(0, 0, -1), gp_Pnt(0, 0, 1)).Edge());
+  const auto sheet =
+    BRepExt::store(session(), BRepBuilderAPI_MakeFace(gp_Pln(gp::XOY()), -3, 3, -2, 2).Face());
+  const auto edge =
+    BRepExt::store(session(), BRepBuilderAPI_MakeEdge(gp_Pnt(0, 0, -1), gp_Pnt(0, 0, 1)).Edge());
   const auto solid = BRepExt::store(session(), BRepPrimAPI_MakeBox(1, 2, 3).Solid());
   for (const auto tool : {edge, solid})
   {

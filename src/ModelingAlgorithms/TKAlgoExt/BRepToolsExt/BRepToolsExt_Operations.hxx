@@ -240,7 +240,8 @@ Standard_EXPORT std::vector<double> faceSpline(OcctKernel& kernel, uint32_t face
 struct SurfacePoleSlide;
 //! Slide distinct zero-based U,V pairs on a rectangular spline face along its hull or normal.
 //! Refuses trims that cannot be certified as the four natural sides.
-//! BRepSurfaceExt_Slide.hxx defines direction, proportional influence and construction-plane mirror.
+//! BRepSurfaceExt_Slide.hxx defines direction, proportional influence and construction-plane
+//! mirror.
 Standard_EXPORT EvolutionData slideSurfacePoles(OcctKernel&             kernel,
                                                 uint32_t                face,
                                                 const std::vector<int>& indices,
@@ -255,9 +256,9 @@ enum class SurfaceSubdivision
 //! Exact subdivision of a whole, nonperiodic rectangular spline face.
 //! Refuses trims that cannot be certified as the four natural sides.
 Standard_EXPORT EvolutionData subdivideSurface(OcctKernel&        kernel,
-                                              uint32_t           face,
-                                              SurfaceSubdivision rule,
-                                              double             tolerance);
+                                               uint32_t           face,
+                                               SurfaceSubdivision rule,
+                                               double             tolerance);
 //! Raise the degrees of selected planar or B-spline faces in their owner, preserving their trims.
 Standard_EXPORT EvolutionData raiseFaceDegrees(OcctKernel&                  kernel,
                                                uint32_t                     body,
@@ -379,27 +380,32 @@ Standard_EXPORT EvolutionData blendRange(OcctKernel&                  kernel,
                                          int                          bound,
                                          const std::vector<double>&   sizes = {},
                                          std::vector<blending::Join>* joins = nullptr);
+
 namespace blending
 {
 //! Whether a blend may run onto an unselected tangent edge with matching support normals.
-enum class EdgePropagation { SelectedOnly, Tangent };
+enum class EdgePropagation
+{
+  SelectedOnly,
+  Tangent
+};
 
 //! Blend stored edges with an explicit tangent-chain selection. The other arguments are
 //! blendStored's. SelectedOnly refuses a result that rounds an unselected tangent edge.
 Standard_EXPORT Blended blendSelected(const OcctKernel&            kernel,
-                                    const char*                  operation,
-                                    uint32_t                     shape,
-                                    const std::vector<uint32_t>& edges,
-                                    EdgePropagation              propagation,
-                                    double                       first,
-                                    double                       second,
-                                    Law                          law,
-                                    double                       rho,
-                                    uint32_t                     reference,
-                                    const std::vector<int>&      counts      = {},
-                                    const std::vector<double>&   sizes       = {},
-                                    double                       angle       = 0,
-                                    bool                         deferredFit = true);
+                                      const char*                  operation,
+                                      uint32_t                     shape,
+                                      const std::vector<uint32_t>& edges,
+                                      EdgePropagation              propagation,
+                                      double                       first,
+                                      double                       second,
+                                      Law                          law,
+                                      double                       rho,
+                                      uint32_t                     reference,
+                                      const std::vector<int>&      counts      = {},
+                                      const std::vector<double>&   sizes       = {},
+                                      double                       angle       = 0,
+                                      bool                         deferredFit = true);
 } // namespace blending
 
 //! The indices, in the shape's map of edges from 0, of its free boundary edges.
@@ -626,18 +632,23 @@ Standard_EXPORT std::vector<double> blendTopology(OcctKernel& kernel,
                                                   uint32_t    shape,
                                                   double      tolerance);
 //! The side towards which a fillet's section bends, relative to the oriented shell.
-enum class FilletConvexity { Any = 0, Convex = 1, Concave = 2 };
+enum class FilletConvexity
+{
+  Any     = 0,
+  Convex  = 1,
+  Concave = 2
+};
 
 //! Remove the recognised fillet strips and corners of a solid or sheet in one operation.
 //! A positive maximum radius is inclusive, zero disables it. Filtering requires analytic
 //! circular sections. The default selection keeps toroidal bends without a minor-circle
 //! rolling section. Fails with nothing_removed when no face qualifies.
 Standard_EXPORT EvolutionData removeFillets(OcctKernel&             kernel,
-                                           uint32_t                shape,
-                                           const std::vector<int>& hashes,
-                                           int                     bound,
-                                           FilletConvexity         convexity = FilletConvexity::Any,
-                                           double                  maxRadius = 0.);
+                                            uint32_t                shape,
+                                            const std::vector<int>& hashes,
+                                            int                     bound,
+                                            FilletConvexity convexity = FilletConvexity::Any,
+                                            double          maxRadius = 0.);
 
 //! A cylindrical or toroidal fillet face's radius, centre and the face's middle point (x, y, z
 //! each). Empty for another face.
@@ -741,6 +752,7 @@ Standard_EXPORT EvolutionData extrudeAlongNormals(OcctKernel&                  k
                                                   double                       distance,
                                                   const ExtrudeControls&       controls = {},
                                                   const Vec3* neutralPoint              = nullptr);
+
 //! Adjacent draft about a plane parallel to the original moving face. Lengths use model units.
 //! Positive angle (radians) removes material on the outward side of the neutral plane.
 struct PushFaceOptions
@@ -935,7 +947,7 @@ Standard_EXPORT EvolutionData constrainedSurface(OcctKernel&              kernel
                                                  double                   tolerance,
                                                  double                   angleDegrees,
                                                  ConstrainedOptimize      optimize,
-                                                 double                   margin = 0.05,
+                                                 double                   margin    = 0.05,
                                                  Vec3                     direction = {});
 
 //! What `patch` built and how it measures: the construction (0 a plane, 1 the Coons patch of
@@ -989,7 +1001,7 @@ struct PatchControls
   PatchFlow    flow    = PatchFlow::Natural;
   PatchQuality quality = PatchQuality::Auto;
   bool         trim    = true;
-  bool         open = false; //!< Auto/Fitted may bridge free ends, with affine UV gap trims.
+  bool         open    = false; //!< Auto/Fitted may bridge free ends, with affine UV gap trims.
 };
 
 //! One face inside the closed loop of `edges`. `supports[i]` is the face that edge i is to be
@@ -1271,14 +1283,14 @@ Standard_EXPORT EvolutionData filletStations(OcctKernel&                  kernel
 //! Section and transport settings for pipe. Lengths use model units, angles radians.
 struct PipeOptions
 {
-  double      diameter = 1;
+  double      diameter    = 1;
   int         vertexCount = 0; //!< Zero for a circle, otherwise at least three.
-  double      thickness = 0;   //!< Positive grows a wall outward from the nominal section.
+  double      thickness   = 0; //!< Positive grows a wall outward from the nominal section.
   double      angle = 0, twist = 0;
   double      start = 0, end = 1, scale = 1;
   Vec3        referenceDirection{}; //!< Projected start X direction, or zero for OCCT's frame.
   uint32_t    customProfile = 0;    //!< Edge, wire or region in the first trimmed start plane.
-  SweepCorner corner = SweepCorner::Right;
+  SweepCorner corner        = SweepCorner::Right;
 };
 
 //! Sweep each oriented path between its start and end arc-length fractions. Each path needs

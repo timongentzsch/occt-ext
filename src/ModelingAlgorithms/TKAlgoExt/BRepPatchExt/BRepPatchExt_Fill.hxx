@@ -117,7 +117,6 @@ struct Miss
 using patch_side::Rim;
 using patch_side::Side;
 
-
 //! The plane a loop lies nearest to, by the area its polygon encloses seen from every side.
 struct Frame
 {
@@ -385,7 +384,7 @@ struct Measured
 Measured measureAll(const occ::handle<Geom_Surface>& surface,
                     const Asked&                     asked,
                     const Known&                     known = {},
-                    const std::vector<Rim>&          rims = {});
+                    const std::vector<Rim>&          rims  = {});
 
 //! A surface with the face made of it and how it measures.
 struct Built
@@ -433,20 +432,23 @@ SplineNet flatNet(const Frame&        frame,
                   int                 degree,
                   std::vector<double> knotsU,
                   std::vector<double> knotsV);
-double smallestSpan(const std::vector<double>& breaksU, const std::vector<double>& breaksV);
+double    smallestSpan(const std::vector<double>& breaksU, const std::vector<double>& breaksV);
 std::pair<gp_XY, gp_XY> boundsOf(const std::vector<gp_XY>& points);
-void initialChartBreaks(const gp_XY& low, const gp_XY& high,
-                        std::vector<double>& breaksU, std::vector<double>& breaksV);
-int spanIndex(const std::vector<double>& breaks, double at);
+void                    initialChartBreaks(const gp_XY&         low,
+                                           const gp_XY&         high,
+                                           std::vector<double>& breaksU,
+                                           std::vector<double>& breaksV);
+int                     spanIndex(const std::vector<double>& breaks, double at);
 std::vector<double> splitSpans(const std::vector<double>& breaks, const std::vector<char>& marked);
 
 //! A convex cyclic polygon with parabolic sides of common lift. The chart is
 //! perpendicular to the common direction of lift, including for nonlevel vertices.
 struct CyclicPatch
 {
-  Frame frame;
+  Frame                            frame;
   occ::handle<Geom_BSplineSurface> surface;
 };
+
 std::optional<CyclicPatch> cyclicPatch(const Asked& asked, const Frame& flat);
 
 //! A harmonic height polynomial for a free rim, or a quadratic fixed by interior positions.
@@ -584,7 +586,8 @@ Rim preimage(const occ::handle<Geom_BSplineSurface>&    surface,
 
 using patch_side::closeGaps;
 
-void checkInteriorProjection(const Asked& asked, const Frame& frame,
+void checkInteriorProjection(const Asked&              asked,
+                             const Frame&              frame,
                              const std::vector<gp_XY>& loop);
 
 std::vector<Built::SpatialRim> spatialRims(const Asked& asked, const std::vector<Rim>& rims);

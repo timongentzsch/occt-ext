@@ -243,18 +243,18 @@ EvolutionData filletStations(OcctKernel&                  kernel,
     std::vector<bool> kept;
     for (int j = 1; j <= maker.NbEdges(1); ++j)
     {
-      const auto        edge = maker.Edge(1, j);
-      BRepAdaptor_Curve curve(edge);
+      const auto          edge = maker.Edge(1, j);
+      BRepAdaptor_Curve   curve(edge);
       std::vector<double> events{curve.FirstParameter(), curve.LastParameter()};
-      double first, last;
-      const auto geometry = BRep_Tool::Curve(edge, first, last);
+      double              first, last;
+      const auto          geometry = BRep_Tool::Curve(edge, first, last);
       for (const auto& stop : stops)
       {
         // Intersect the boundary of the retained halfspace, including its existing
         // length tolerance. Every root bounds an interval of constant membership.
-        const gp_Pnt boundary = stop.point.Translated(-stop.direction * tolerance::length);
+        const gp_Pnt boundary          = stop.point.Translated(-stop.direction * tolerance::length);
         const Handle(Geom_Plane) plane = new Geom_Plane(gp_Pln(boundary, gp_Dir(stop.direction)));
-        const GeomAPI_IntCS intersection(geometry, plane);
+        const GeomAPI_IntCS      intersection(geometry, plane);
         if (!intersection.IsDone())
           fail(op, no_solution, "a stopping plane's contour crossings could not be located");
         for (int i = 1; i <= intersection.NbPoints(); ++i)
@@ -278,8 +278,8 @@ EvolutionData filletStations(OcctKernel&                  kernel,
         std::reverse(events.begin(), events.end());
       for (size_t i = 1; i < events.size(); ++i)
       {
-        const auto p = curve.Value((events[i - 1] + events[i]) / 2);
-        bool inside = true;
+        const auto p      = curve.Value((events[i - 1] + events[i]) / 2);
+        bool       inside = true;
         for (const auto& stop : stops)
           inside &= gp_Vec(stop.point, p).Dot(stop.direction) > -tolerance::length;
         kept.push_back(inside);
@@ -300,7 +300,8 @@ EvolutionData filletStations(OcctKernel&                  kernel,
     for (const auto& stop : stops)
     {
       const auto plane = BRepBuilderAPI_MakeFace(gp_Pln(stop.point, gp_Dir(stop.direction))).Face();
-      const auto half = BRepPrimAPI_MakeHalfSpace(plane, stop.point.Translated(stop.direction)).Solid();
+      const auto half =
+        BRepPrimAPI_MakeHalfSpace(plane, stop.point.Translated(stop.direction)).Solid();
       for (auto* part : {&take, &give})
       {
         Untouched<BRepAlgoAPI_Common> common(*part, half);

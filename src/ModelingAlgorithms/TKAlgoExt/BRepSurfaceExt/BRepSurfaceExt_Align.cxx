@@ -93,7 +93,7 @@ EvolutionData alignSurface(OcctKernel& k,
       const int from    = side == 0 ? i : side == 1 ? nu - 1 - i : side == 2 ? j : nv - 1 - j;
       fixed[i * nv + j] = from >= rows;
     }
-  auto target = surfacing::constraint(op, face, own.edge, ref, order);
+  auto         target    = surfacing::constraint(op, face, own.edge, ref, order);
   const double whole     = target.reference.last - target.reference.first;
   target.reference.last  = target.reference.first + whole * partialEnd;
   target.reference.first = target.reference.first + whole * partialStart;
@@ -251,8 +251,8 @@ void alignRows(const char* op,
     way.Normalize();
     const gp_Pnt seam   = symmetric ? gp_Pnt((m0.XYZ() + f0.XYZ()) / 2) : f0;
     const double length = matchRatio ? ratio * fixedLength : movingLength;
-    const double f    = (i - 1.0) / std::max(count - 1, 1);
-    const double lean = leanStart * (1 - f) - leanEnd * f;
+    const double f      = (i - 1.0) / std::max(count - 1, 1);
+    const double lean   = leanStart * (1 - f) - leanEnd * f;
     gp_Vec running(moving.pole(1, std::max(1, i - 1)), moving.pole(1, std::min(count, i + 1)));
     gp_Vec leaning = way;
     if (lean != 0 && running.Magnitude() > gp::Resolution())

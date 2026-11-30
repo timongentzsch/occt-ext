@@ -47,10 +47,18 @@ void Attach::ridges()
           const auto within = [](const Handle(Geom2d_BSplineCurve)& contact, double t) {
             return std::clamp(t, contact->FirstParameter(), contact->LastParameter());
           };
-          const double ka = within(one.fitted.contact[sk], std::min(contactEnd(k, sk, 0).parameter, contactEnd(k, sk, 1).parameter)),
-                       kb = within(one.fitted.contact[sk], std::max(contactEnd(k, sk, 0).parameter, contactEnd(k, sk, 1).parameter));
-          const double ma = within(two.fitted.contact[sm], std::min(contactEnd(m, sm, 0).parameter, contactEnd(m, sm, 1).parameter)),
-                       mb = within(two.fitted.contact[sm], std::max(contactEnd(m, sm, 0).parameter, contactEnd(m, sm, 1).parameter));
+          const double ka = within(
+                         one.fitted.contact[sk],
+                         std::min(contactEnd(k, sk, 0).parameter, contactEnd(k, sk, 1).parameter)),
+                       kb = within(
+                         one.fitted.contact[sk],
+                         std::max(contactEnd(k, sk, 0).parameter, contactEnd(k, sk, 1).parameter));
+          const double ma = within(
+                         two.fitted.contact[sm],
+                         std::min(contactEnd(m, sm, 0).parameter, contactEnd(m, sm, 1).parameter)),
+                       mb = within(
+                         two.fitted.contact[sm],
+                         std::max(contactEnd(m, sm, 0).parameter, contactEnd(m, sm, 1).parameter));
           // A blend with no length crosses nothing (its corners' balls are one).
           if (!(kb - ka > tol::parameterMerge) || !(mb - ma > tol::parameterMerge))
             continue;
@@ -70,8 +78,10 @@ void Attach::ridges()
             const auto&  point   = crossing.Intersector().Point(i);
             const gp_Pnt there   = a.surface->Value(point.Value().X(), point.Value().Y());
             bool         corner_ = false;
-            for (const auto& v :
-                 {contactEnd(k, sk, 0).vertex, contactEnd(k, sk, 1).vertex, contactEnd(m, sm, 0).vertex, contactEnd(m, sm, 1).vertex})
+            for (const auto& v : {contactEnd(k, sk, 0).vertex,
+                                  contactEnd(k, sk, 1).vertex,
+                                  contactEnd(m, sm, 0).vertex,
+                                  contactEnd(m, sm, 1).vertex})
               corner_ |= !v.IsNull() && BRep_Tool::Pnt(v).Distance(there) <= near;
             if (!corner_)
               at.emplace_back(point.ParamOnFirst(), point.ParamOnSecond());
@@ -135,8 +145,9 @@ void Attach::notchContact(int k, int side)
   // A notch: the blend's edge on the face beyond, which takes it in the far edge's
   // place; the narrow face goes whole, with its far edge.
   const auto&  trim = trimOf(k, side);
-  const double s0 = sheet.rail(contactEnd(k, side, 0).parameter), s1 = sheet.rail(contactEnd(k, side, 1).parameter);
-  const auto   closed =
+  const double s0   = sheet.rail(contactEnd(k, side, 0).parameter),
+               s1   = sheet.rail(contactEnd(k, side, 1).parameter);
+  const auto closed =
     std::find_if(rolled.begin(), rolled.end(), [&](const auto& r) { return r.first.first == k; });
   if (closed != rolled.end())
     contactEdge(k, side) = rolledEdge(k, side, closed->second);
@@ -145,9 +156,9 @@ void Attach::notchContact(int k, int side)
     checkTrim(k, side, s0, s1);
     const auto [surface, location] = surfaceOf(notch.trim);
     const auto onBeyond            = GeomProjLib::Curve2d(trim.curve,
-                                                          std::min(s0, s1),
-                                                          std::max(s0, s1),
-                                                          BRep_Tool::Surface(notch.trim));
+                                               std::min(s0, s1),
+                                               std::max(s0, s1),
+                                               BRep_Tool::Surface(notch.trim));
     if (onBeyond.IsNull())
       fail(op,
            no_solution,
@@ -228,11 +239,12 @@ void Attach::cliffContact(int k, int side)
   // it; the narrow face goes whole.
   const TopoDS_Face beyond       = beyondCliff(cliff);
   const auto [surface, location] = surfaceOf(beyond);
-  const double s0 = sheet.rail(contactEnd(k, side, 0).parameter), s1 = sheet.rail(contactEnd(k, side, 1).parameter);
-  const auto   onBeyond = GeomProjLib::Curve2d(sheet.contact(side),
-                                               std::min(s0, s1),
-                                               std::max(s0, s1),
-                                               BRep_Tool::Surface(beyond));
+  const double s0                = sheet.rail(contactEnd(k, side, 0).parameter),
+               s1                = sheet.rail(contactEnd(k, side, 1).parameter);
+  const auto onBeyond            = GeomProjLib::Curve2d(sheet.contact(side),
+                                             std::min(s0, s1),
+                                             std::max(s0, s1),
+                                             BRep_Tool::Surface(beyond));
   if (beyond.IsNull() || onBeyond.IsNull())
     fail(op,
          no_solution,
@@ -257,10 +269,12 @@ void Attach::cliffContact(int k, int side)
       return GeomAPI_ProjectPointOnCurve(BRep_Tool::Pnt(v), cliff.cliffCurve, f, l)
         .LowerDistanceParameter();
     };
-    const double         w0 = at(contactEnd(k, side, 0).vertex), w1 = at(contactEnd(k, side, 1).vertex);
-    const TopoDS_Vertex& low  = w0 < w1 ? contactEnd(k, side, 0).vertex : contactEnd(k, side, 1).vertex;
-    const TopoDS_Vertex& high = w0 < w1 ? contactEnd(k, side, 1).vertex : contactEnd(k, side, 0).vertex;
-    TopoDS_Vertex        v0, v1;
+    const double w0 = at(contactEnd(k, side, 0).vertex), w1 = at(contactEnd(k, side, 1).vertex);
+    const TopoDS_Vertex& low =
+      w0 < w1 ? contactEnd(k, side, 0).vertex : contactEnd(k, side, 1).vertex;
+    const TopoDS_Vertex& high =
+      w0 < w1 ? contactEnd(k, side, 1).vertex : contactEnd(k, side, 0).vertex;
+    TopoDS_Vertex v0, v1;
     TopExp::Vertices(TopoDS::Edge(cliff.cliff.Oriented(TopAbs_FORWARD)), v0, v1);
     Edit& onNarrow = editOf(edits, cliff.face);
     Edit& onBeyond = editOf(edits, beyond);
@@ -309,7 +323,7 @@ void Attach::passedContact(int k, int side)
   };
 
   // The places in order from the start's corner to the end's, and the face after each.
-  std::vector<Place>                            places = {{contactEnd(k, side, 0).parameter, contactEnd(k, side, 0).vertex}};
+  std::vector<Place> places = {{contactEnd(k, side, 0).parameter, contactEnd(k, side, 0).vertex}};
   std::vector<std::pair<TopoDS_Face, gp_Vec2d>> on;
   const auto&                                   start = passages[{k, side, 0}];
   for (auto p = start.rbegin(); p != start.rend(); ++p)
@@ -430,17 +444,20 @@ bool Attach::ridgedContact(int                         k,
   return true;
 }
 
-void Attach::plainContact(int k, int side,
+void Attach::plainContact(int                         k,
+                          int                         side,
                           const Handle(Geom_Surface)& support,
-                          const TopLoc_Location& location)
+                          const TopLoc_Location&      location)
 {
   for (auto& interval : contactIntervals[k][side])
     plainInterval(k, side, interval, support, location);
 }
 
-void Attach::plainInterval(int k, int side, ContactInterval& interval,
+void Attach::plainInterval(int                         k,
+                           int                         side,
+                           ContactInterval&            interval,
                            const Handle(Geom_Surface)& support,
-                           const TopLoc_Location& location)
+                           const TopLoc_Location&      location)
 {
   const Piece& piece = pieces[k];
   const Sheet& sheet = piece.sheet;
@@ -474,13 +491,16 @@ void Attach::plainInterval(int k, int side, ContactInterval& interval,
   }
   if (piece.exact())
   {
-    const double s0 = sheet.rail(interval.ends[0].parameter), s1 = sheet.rail(interval.ends[1].parameter);
-    const auto   exact =
+    const double s0 = sheet.rail(interval.ends[0].parameter),
+                 s1 = sheet.rail(interval.ends[1].parameter);
+    const auto exact =
       GeomProjLib::Curve2d(sheet.contact(side), s0, s1, piece.rail.s[side].surface);
     if (!exact.IsNull())
       onSupport = aligned(exact, s0, onSupport->Value(s0), piece.rail.s[side].surface);
   }
-  const double s0 = sheet.rail(interval.ends[0].parameter), s1 = pieces[last].sheet.rail((last == k ? interval.ends[1] : contactEnd(last, side, 1)).parameter);
+  const double s0 = sheet.rail(interval.ends[0].parameter),
+               s1 = pieces[last].sheet.rail(
+                 (last == k ? interval.ends[1] : contactEnd(last, side, 1)).parameter);
   if (piece.rail.parameterSupports && !contactWithinFace(piece.rail.s[side].face, onSupport, s0, s1)
       && !withinMiterExtension(piece.rail.s[side].face, onSupport, k, last, side, s0, s1))
     fail(op,
@@ -489,11 +509,12 @@ void Attach::plainInterval(int k, int side, ContactInterval& interval,
          {piece.rail.edge});
   // Where another blend's contact on this face is this one, the face between them is
   // used up (a box rounded to half its width): the two blends meet along it.
-  if (const auto same = sharedContact(piece.rail.s[side].face,
-                                      interval.ends[0].vertex,
-                                      (last == k ? interval.ends[1] : contactEnd(last, side, 1)).vertex,
-                                      sheet.contact(side)->Value((s0 + s1) / 2),
-                                      piece.rail.scale);
+  if (const auto same =
+        sharedContact(piece.rail.s[side].face,
+                      interval.ends[0].vertex,
+                      (last == k ? interval.ends[1] : contactEnd(last, side, 1)).vertex,
+                      sheet.contact(side)->Value((s0 + s1) / 2),
+                      piece.rail.scale);
       !same.IsNull())
   {
     double     f, l;
@@ -623,7 +644,8 @@ void Attach::contacts()
         int       users = 0;
         for (int m = 0; m < n; ++m)
           for (int t = 0; t < 2; ++t)
-            users += !contactEdge(k, side).IsNull() && contactEdge(m, t).IsSame(contactEdge(k, side));
+            users +=
+              !contactEdge(k, side).IsNull() && contactEdge(m, t).IsSame(contactEdge(k, side));
         gone = vanished(k) || users == 2;
       }
       if (!gone)
@@ -638,7 +660,7 @@ void Attach::contacts()
 
 BoundaryGraph Attach::boundaryGraph(const std::vector<int>& group) const
 {
-  const int  k = group.front(), last = group.back();
+  const int k = group.front(), last = group.back();
   if (retainedBoundaries[k])
     return *retainedBoundaries[k];
   const auto from = [](const TopoDS_Edge& edge, const TopoDS_Vertex& start) {
@@ -831,7 +853,7 @@ void Attach::continuity()
           continue;
         const gp_Pnt2d ua = a.fitted.contact[side]->Value(end),
                        ub = b.fitted.contact[other]->Value(otherEnd);
-        Jet            ja, jb;
+        Jet ja, jb;
         if (!jetAt(a.rail.s[side], ua.X(), ua.Y(), ja)
             || !jetAt(b.rail.s[other], ub.X(), ub.Y(), jb))
           return true;
@@ -846,8 +868,11 @@ void Attach::continuity()
     if (!edge.IsNull())
       joins.push_back({edge, role, order});
   };
-  const auto mark = [&](const TopoDS_Edge& edge, const TopoDS_Face& a,
-                        const TopoDS_Face& b, JoinRole role, GeomAbs_Shape smooth) {
+  const auto mark = [&](const TopoDS_Edge& edge,
+                        const TopoDS_Face& a,
+                        const TopoDS_Face& b,
+                        JoinRole           role,
+                        GeomAbs_Shape      smooth) {
     record(edge, role, smooth == GeomAbs_G2 ? 2 : 1);
     builder.Continuity(edge, a, b, smooth);
   };
@@ -855,14 +880,17 @@ void Attach::continuity()
   {
     if (retainedBoundaries[k] && retainedBoundaries[k]->arcs.empty())
       continue;
-    const Piece& piece = pieces[k];
-    const bool bevel = piece.rail.law == Law::Chamfer;
+    const Piece&        piece  = pieces[k];
+    const bool          bevel  = piece.rail.law == Law::Chamfer;
     const GeomAbs_Shape smooth = piece.rail.law == Law::G2 ? GeomAbs_G2 : GeomAbs_G1;
     if (vanished(k))
     {
       if (!bevel)
-        mark(section[k][0], patches[piece.joint[0].piece],
-             patches[piece.joint[1].piece], JoinRole::Corner, smooth);
+        mark(section[k][0],
+             patches[piece.joint[0].piece],
+             patches[piece.joint[1].piece],
+             JoinRole::Corner,
+             smooth);
       else
         record(section[k][0], JoinRole::Corner, 0);
       continue;
@@ -890,10 +918,13 @@ void Attach::continuity()
           continue;
         if (!bevel && !piece.rail.s[side].cliffCurve
             && (piece.rail.s[side].trim.IsNull() || piece.rail.law == Law::Full))
-          mark(edge, blends[k], partFace.IsBound(edge) ? partFace.Find(edge)
-                 : piece.rail.s[side].trim.IsNull()
-                 ? piece.rail.s[side].face : piece.rail.s[side].trim,
-               JoinRole::Contact, smooth);
+          mark(edge,
+               blends[k],
+               partFace.IsBound(edge)             ? partFace.Find(edge)
+               : piece.rail.s[side].trim.IsNull() ? piece.rail.s[side].face
+                                                  : piece.rail.s[side].trim,
+               JoinRole::Contact,
+               smooth);
         else
           record(edge, JoinRole::Trim, 0);
       }
@@ -939,8 +970,11 @@ void Attach::continuity()
         const bool breaks =
           smooth == GeomAbs_G2
           && supportBreaks(piece, end, pieces[joint.piece], joint.end, joint.swapped);
-        mark(section[k][end], blends[k], blends[joint.piece],
-             breaks ? JoinRole::SupportBreak : JoinRole::Joint, breaks ? GeomAbs_G1 : smooth);
+        mark(section[k][end],
+             blends[k],
+             blends[joint.piece],
+             breaks ? JoinRole::SupportBreak : JoinRole::Joint,
+             breaks ? GeomAbs_G1 : smooth);
       }
       else if (joint.meets == Meets::Fold && !foldAt(k, end).crease.empty())
       {
@@ -961,8 +995,11 @@ void Attach::continuity()
       else if (joint.meets == Meets::Corner && !patches[joint.piece].IsNull())
         mark(section[k][end], blends[k], patches[joint.piece], JoinRole::Corner, smooth);
       else
-        record(section[k][end], joint.meets == Meets::Stop ? JoinRole::Stop
-                             : joint.meets == Meets::Split ? JoinRole::Split : JoinRole::Miter, 0);
+        record(section[k][end],
+               joint.meets == Meets::Stop    ? JoinRole::Stop
+               : joint.meets == Meets::Split ? JoinRole::Split
+                                             : JoinRole::Miter,
+               0);
       for (const auto& edge : chain[k][end])
         record(edge, JoinRole::Stop, 0);
     }
@@ -1010,9 +1047,9 @@ void Attach::tolerances()
           made.push_back({edge,
                           {blends[k],
                            partFace.IsBound(edge) ? partFace.Find(edge)
-                           : !s.trim.IsNull() ? s.trim
-                           : s.cliffCurve   ? beyondCliff(s)
-                                            : s.face}});
+                           : !s.trim.IsNull()     ? s.trim
+                           : s.cliffCurve         ? beyondCliff(s)
+                                                  : s.face}});
     }
     for (int end = 0; end < 2; ++end)
     {
@@ -1128,12 +1165,11 @@ void faceBox(const TopoDS_Face& face, Bnd_Box& box)
       BRepBndLib::Add(face, box);
   }
 }
+
 //! A positive-weight tensor spline lies in the convex hull of its poles. Separating
 //! that hull from the other face's entire supporting plane therefore separates the
 //! faces. Unlike world-axis boxes this test is unchanged by a rigid motion.
-bool separatedByPlane(const TopoDS_Face& splineFace,
-                      const TopoDS_Face& planeFace,
-                      double tolerance)
+bool separatedByPlane(const TopoDS_Face& splineFace, const TopoDS_Face& planeFace, double tolerance)
 {
   const GeomAdaptor_Surface plane(BRep_Tool::Surface(planeFace));
   if (plane.GetType() != GeomAbs_Plane)
@@ -1151,7 +1187,7 @@ bool separatedByPlane(const TopoDS_Face& splineFace,
   tolerance += tol::largest(splineFace) + tol::largest(planeFace);
   const gp_Pln support = plane.Plane();
   const gp_Vec normal(support.Axis().Direction());
-  double low = Precision::Infinite(), high = -Precision::Infinite();
+  double       low = Precision::Infinite(), high = -Precision::Infinite();
   for (int i = 1; i <= spline->NbUPoles(); ++i)
     for (int j = 1; j <= spline->NbVPoles(); ++j)
     {
@@ -1161,11 +1197,10 @@ bool separatedByPlane(const TopoDS_Face& splineFace,
       const gp_Vec delta(support.Location(), pole);
       const double distance = delta.Dot(normal);
       // Resolve subtraction and dot-product roundoff at the coordinates used.
-      const double error = tol::rounding(pole.XYZ().Modulus()
-                                         + support.Location().XYZ().Modulus());
+      const double error = tol::rounding(pole.XYZ().Modulus() + support.Location().XYZ().Modulus());
       if (!std::isfinite(distance) || !std::isfinite(error))
         return false;
-      low = std::min(low, distance - error);
+      low  = std::min(low, distance - error);
       high = std::max(high, distance + error);
       if (low <= tolerance && high >= -tolerance)
         return false;

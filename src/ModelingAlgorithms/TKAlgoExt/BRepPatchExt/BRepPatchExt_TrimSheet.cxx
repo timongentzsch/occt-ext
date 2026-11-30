@@ -31,8 +31,8 @@ constexpr const char* op = "patchTrimToHole";
 bool sameEdges(const ShapeSet& a, const ShapeSet& b)
 {
   return a.Extent() == b.Extent() && std::all_of(a.begin(), a.end(), [&](const TopoDS_Shape& edge) {
-    return b.Contains(edge);
-  });
+           return b.Contains(edge);
+         });
 }
 
 double length(const TopoDS_Shape& shape)

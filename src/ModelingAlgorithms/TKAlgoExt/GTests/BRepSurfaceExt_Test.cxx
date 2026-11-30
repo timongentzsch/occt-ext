@@ -116,7 +116,7 @@ TEST(BRepSurfaceExt, ScaledBoxTopNetExtendsExactlyToItsFourEdges)
                                                   {},
                                                   BRepExt::failureHashBound);
   const auto tops   = facesWhere(BRepExt::get(session(), result.resultId),
-                                 [](const double* bounds) { return bounds[2] > 4.99; });
+                               [](const double* bounds) { return bounds[2] > 4.99; });
   ASSERT_EQ(tops.size(), 1u);
   double u0, u1, v0, v1;
   BRep_Tool::Surface(tops[0])->Bounds(u0, u1, v0, v1);
@@ -139,7 +139,7 @@ TEST(BRepSurfaceExt, CanReadThePolesOfAReplacedFaceWithNaturalSides)
                                                     {},
                                                     BRepExt::failureHashBound);
   const auto tops     = facesWhere(BRepExt::get(session(), replaced.resultId),
-                                   [](const double* bounds) { return bounds[2] > 4.99; });
+                               [](const double* bounds) { return bounds[2] > 4.99; });
   ASSERT_EQ(tops.size(), 1u);
   const auto poles = BRepExt::surfacePoles(session(), BRepExt::store(session(), tops.front()));
   ASSERT_GE(poles.size(), 2u);
@@ -173,12 +173,12 @@ TEST(BRepSurfaceExt, ReplacedSupportReachesItsNeighbourAlongTheBoundaryTangent)
   const auto wall = [](const gp_Pnt& p0, const gp_Pnt& p1, const gp_Pnt& p2, const gp_Pnt& p3) {
     return BRepBuilderAPI_MakeFace(BRepBuilderAPI_MakePolygon(p0, p1, p2, p3, true).Wire()).Face();
   };
-  const gp_Pnt a(0, 0, 0), b(10, 0, 3), c(10, 10, 3), d(0, 10, 0);
-  const gp_Pnt a0(0, 0, -4), b0(10, 0, -4), c0(10, 10, -4), d0(0, 10, -4);
+  const gp_Pnt          a(0, 0, 0), b(10, 0, 3), c(10, 10, 3), d(0, 10, 0);
+  const gp_Pnt          a0(0, 0, -4), b0(10, 0, -4), c0(10, 10, -4), d0(0, 10, -4);
   BRepBuilderAPI_Sewing sew(1.e-7);
-  sew.Add(BRepBuilderAPI_MakeFace(new Geom_BSplineSurface(poles, knots, knots, mults, mults, 3, 3),
-                                  1.e-7)
-            .Face());
+  sew.Add(
+    BRepBuilderAPI_MakeFace(new Geom_BSplineSurface(poles, knots, knots, mults, mults, 3, 3), 1.e-7)
+      .Face());
   for (const TopoDS_Face& face : {wall(a, b, b0, a0),
                                   wall(b, c, c0, b0),
                                   wall(c, d, d0, c0),
@@ -196,12 +196,12 @@ TEST(BRepSurfaceExt, ReplacedSupportReachesItsNeighbourAlongTheBoundaryTangent)
       edited = TopoDS::Face(f.Current());
   ASSERT_FALSE(edited.IsNull());
   const auto          result = BRepExt::replaceFaceSupport(session(),
-                                                           BRepExt::store(session(), solid),
-                                                           BRepExt::store(session(), edited),
-                                                           net,
-                                                           1.e-6,
+                                                  BRepExt::store(session(), solid),
+                                                  BRepExt::store(session(), edited),
+                                                  net,
+                                                  1.e-6,
                                                            {},
-                                                           BRepExt::failureHashBound);
+                                                  BRepExt::failureHashBound);
   const TopoDS_Shape& made   = BRepExt::get(session(), result.resultId);
   EXPECT_TRUE(BRepExt::invalidity(made).empty());
   const auto sides = facesWhere(made, [](const double* box) { return box[0] > 10. - 1.e-3; });
@@ -221,10 +221,10 @@ TEST(BRepSurfaceExt, ReplacedSupportReachesItsNeighbourAlongTheBoundaryTangent)
                                 {7.76119184, 3.03628135},
                                 {9.11303234, 3.00649428}};
   for (const auto& yz : measured)
-    EXPECT_LT(BRepExtrema_DistShapeShape(BRepBuilderAPI_MakeVertex(gp_Pnt(10., yz[0], yz[1])),
-                                         rims[0])
-                .Value(),
-              5.e-6)
+    EXPECT_LT(
+      BRepExtrema_DistShapeShape(BRepBuilderAPI_MakeVertex(gp_Pnt(10., yz[0], yz[1])), rims[0])
+        .Value(),
+      5.e-6)
       << "y = " << yz[0];
 }
 
@@ -245,12 +245,12 @@ TEST(BRepSurfaceExt, RationalQuadraticSupportReachesThePlaneBeforeItsVBoundary)
 
   const auto  wanted = BRepExt::splineFromData("test", net);
   const auto  result = BRepExt::replaceFaceSupport(session(),
-                                                   BRepExt::store(session(), box.Shape()),
-                                                   BRepExt::store(session(), box.TopFace()),
-                                                   net,
-                                                   1.e-6,
+                                                  BRepExt::store(session(), box.Shape()),
+                                                  BRepExt::store(session(), box.TopFace()),
+                                                  net,
+                                                  1.e-6,
                                                    {},
-                                                   BRepExt::failureHashBound);
+                                                  BRepExt::failureHashBound);
   const auto& made   = BRepExt::get(session(), result.resultId);
   EXPECT_TRUE(BRepExt::invalidity(made).empty());
   const auto rims =
@@ -671,39 +671,62 @@ TEST(BRepSurfaceExt, AlignmentPolePriorPreservesTheInputWithoutRelaxingTheSeam)
         NCollection_Array2<gp_Pnt> poles(1, 6, 1, 4);
         for (int i = 1; i <= 6; ++i)
           for (int j = 1; j <= 4; ++j)
-            poles(i, j) = point(10 + 2 * (i - 1), 2 * (j - 1),
-                               0.3 * (i - 1) + 0.04 * (i - 1) * (i - 1)
-                                 + 0.02 * (i - 1) * (j - 1));
+            poles(i, j) =
+              point(10 + 2 * (i - 1),
+                    2 * (j - 1),
+                    0.3 * (i - 1) + 0.04 * (i - 1) * (i - 1) + 0.02 * (i - 1) * (j - 1));
         NCollection_Array1<double> knots(1, 2);
-        NCollection_Array1<int> mu(1, 2), mv(1, 2);
-        knots(1) = 0; knots(2) = 1;
+        NCollection_Array1<int>    mu(1, 2), mv(1, 2);
+        knots(1) = 0;
+        knots(2) = 1;
         mu(1) = mu(2) = 6;
         mv(1) = mv(2) = 4;
         const occ::handle<Geom_BSplineSurface> input =
           new Geom_BSplineSurface(poles, knots, knots, mu, mv, 5, 3);
-        const TopoDS_Face patch = BRepBuilderAPI_MakeFace(input, 1e-8 * scale).Face();
-        const gp_Dir normal = gp_Dir(0, 0, 1).Transformed(pose);
-        const TopoDS_Face floor = planeFace(point(0, 0, 0), normal,
-                                           gp_Dir(1, 0, 0).Transformed(pose),
-                                           0, 10 * scale, 0, 6 * scale);
-        const auto seam = [&](const TopoDS_Face& face) {
+        const TopoDS_Face patch  = BRepBuilderAPI_MakeFace(input, 1e-8 * scale).Face();
+        const gp_Dir      normal = gp_Dir(0, 0, 1).Transformed(pose);
+        const TopoDS_Face floor  = planeFace(point(0, 0, 0),
+                                            normal,
+                                            gp_Dir(1, 0, 0).Transformed(pose),
+                                            0,
+                                            10 * scale,
+                                            0,
+                                            6 * scale);
+        const auto        seam   = [&](const TopoDS_Face& face) {
           for (TopExp_Explorer it(face, TopAbs_EDGE); it.More(); it.Next())
           {
             BRepAdaptor_Curve c(TopoDS::Edge(it.Current()));
-            const gp_Pnt mid = c.Value((c.FirstParameter() + c.LastParameter()) / 2);
+            const gp_Pnt      mid = c.Value((c.FirstParameter() + c.LastParameter()) / 2);
             if (mid.Distance(point(10, 3, 0)) < 1e-6 * scale)
               return TopoDS::Edge(it.Current());
           }
           return TopoDS_Edge();
         };
-        const auto faceId = BRepExt::store(session(), patch),
-                   edgeId = BRepExt::store(session(), seam(patch)),
-                   refId = BRepExt::store(session(), seam(floor)),
+        const auto faceId    = BRepExt::store(session(), patch),
+                   edgeId    = BRepExt::store(session(), seam(patch)),
+                   refId     = BRepExt::store(session(), seam(floor)),
                    supportId = BRepExt::store(session(), floor);
-        const auto run = [&](int extra, double w) {
-          const auto result = BRepExt::alignSurface(session(), faceId, edgeId, refId, supportId,
-            order, 1e-7 * scale, extra, 0, 0, 0, 0, false, 0, 1, false, 0, 0, w);
-          const auto face = TopoDS::Face(BRepExt::get(session(), result.resultId));
+        const auto run       = [&](int extra, double w) {
+          const auto result = BRepExt::alignSurface(session(),
+                                                    faceId,
+                                                    edgeId,
+                                                    refId,
+                                                    supportId,
+                                                    order,
+                                                    1e-7 * scale,
+                                                    extra,
+                                                    0,
+                                                    0,
+                                                    0,
+                                                    0,
+                                                    false,
+                                                    0,
+                                                    1,
+                                                    false,
+                                                    0,
+                                                    0,
+                                                    w);
+          const auto face   = TopoDS::Face(BRepExt::get(session(), result.resultId));
           EXPECT_TRUE(BRepExt::invalidity(face).empty());
           return occ::down_cast<Geom_BSplineSurface>(BRep_Tool::Surface(face));
         };
@@ -715,8 +738,8 @@ TEST(BRepSurfaceExt, AlignmentPolePriorPreservesTheInputWithoutRelaxingTheSeam)
         double first = 0, last = 0;
         for (const double w : {0.0, 0.1, 0.5, 1.0})
         {
-          const auto made = run(1, w);
-          double movement = 0;
+          const auto made     = run(1, w);
+          double     movement = 0;
           for (int i = 1; i <= 6; ++i)
             for (int j = 1; j <= 4; ++j)
             {
@@ -729,7 +752,8 @@ TEST(BRepSurfaceExt, AlignmentPolePriorPreservesTheInputWithoutRelaxingTheSeam)
             }
           EXPECT_LE(movement, previous + 1e-9 * scale * scale);
           previous = movement;
-          if (w == 0) first = movement;
+          if (w == 0)
+            first = movement;
           last = movement;
           for (int j = 0; j <= 32; ++j)
           {
@@ -844,7 +868,7 @@ void checkCollinear(double scale, bool posed, int degree, bool rational, bool sy
   const auto pair = collinearPair(scale, posed, degree, rational);
   ASSERT_TRUE(BRepExt::invalidity(pair.moving).empty());
   ASSERT_TRUE(BRepExt::invalidity(pair.reference).empty());
-  const auto result = BRepExt::alignCollinear(session(),
+  const auto               result = BRepExt::alignCollinear(session(),
                                               BRepExt::store(session(), pair.moving),
                                               BRepExt::store(session(), pair.movingEdge),
                                               BRepExt::store(session(), pair.referenceEdge),
@@ -988,15 +1012,19 @@ TEST(BRepSurfaceExt, ExtendSheetDoesNotDiscardSmallNotchesOnLargeFaces)
 {
   for (const double size : {100.0, 1000.0, 10000.0})
   {
-    const gp_Pnt points[] = {gp_Pnt(0, 0, 0), gp_Pnt(size, 0, 0),
-      gp_Pnt(size, size, 0), gp_Pnt(size / 2 + .01, size, 0),
-      gp_Pnt(size / 2 + .01, size - 1, 0), gp_Pnt(size / 2, size - 1, 0),
-      gp_Pnt(size / 2, size, 0), gp_Pnt(0, size, 0)};
+    const gp_Pnt            points[] = {gp_Pnt(0, 0, 0),
+                                        gp_Pnt(size, 0, 0),
+                                        gp_Pnt(size, size, 0),
+                                        gp_Pnt(size / 2 + .01, size, 0),
+                                        gp_Pnt(size / 2 + .01, size - 1, 0),
+                                        gp_Pnt(size / 2, size - 1, 0),
+                                        gp_Pnt(size / 2, size, 0),
+                                        gp_Pnt(0, size, 0)};
     BRepBuilderAPI_MakeWire wire;
     for (int i = 0; i < 8; ++i)
       wire.Add(BRepBuilderAPI_MakeEdge(points[i], points[(i + 1) % 8]).Edge());
     const auto face = BRepBuilderAPI_MakeFace(wire.Wire(), true).Face();
-    const auto id = BRepExt::store(session(), face);
+    const auto id   = BRepExt::store(session(), face);
     try
     {
       BRepExt::extendSheet(session(), id, BRepExt::SheetBoundary::ULast, 1, 1, 1e-6);
@@ -1011,8 +1039,8 @@ TEST(BRepSurfaceExt, ExtendSheetDoesNotDiscardSmallNotchesOnLargeFaces)
 
 TEST(BRepSurfaceExt, ExtensionStoresOnlyTheReturnedShape)
 {
-  const auto face = BRepBuilderAPI_MakeFace(gp_Pln(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)),
-                                            0, 10, 0, 10).Face();
+  const auto face =
+    BRepBuilderAPI_MakeFace(gp_Pln(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), 0, 10, 0, 10).Face();
   const auto id = BRepExt::store(session(), face);
   for (const auto side : {BRepExt::SheetBoundary::UFirst,
                           BRepExt::SheetBoundary::ULast,
@@ -1029,27 +1057,37 @@ TEST(BRepSurfaceExt, ExtensionStoresOnlyTheReturnedShape)
 TEST(BRepSurfaceExt, ChamferBridgeFollowsSeparatedCircularArcs)
 {
   constexpr double radius = 17., angle = 2.3, height = 6., tolerance = 1e-6;
-  const auto rim = [&](double z) {
-    const gp_Ax2 axes(gp_Pnt(0, 0, z), gp::DZ());
+  const auto       rim = [&](double z) {
+    const gp_Ax2  axes(gp_Pnt(0, 0, z), gp::DZ());
     const gp_Circ circle(axes, radius);
-    const auto arc = BRepBuilderAPI_MakeEdge(circle, 0., angle).Edge();
-    const gp_Pnt start(radius, 0, z), end(radius * std::cos(angle), radius * std::sin(angle), z);
-    BRepBuilderAPI_MakeWire wire(arc, BRepBuilderAPI_MakeEdge(end, axes.Location()).Edge(),
+    const auto    arc = BRepBuilderAPI_MakeEdge(circle, 0., angle).Edge();
+    const gp_Pnt  start(radius, 0, z), end(radius * std::cos(angle), radius * std::sin(angle), z);
+    BRepBuilderAPI_MakeWire wire(arc,
+                                 BRepBuilderAPI_MakeEdge(end, axes.Location()).Edge(),
                                  BRepBuilderAPI_MakeEdge(axes.Location(), start).Edge());
-    const auto face = BRepBuilderAPI_MakeFace(wire.Wire()).Face();
+    const auto              face = BRepBuilderAPI_MakeFace(wire.Wire()).Face();
     return std::pair{BRepExt::store(session(), arc), BRepExt::store(session(), face)};
   };
-  const auto [a, f] = rim(0.);
-  const auto [b, g] = rim(height);
-  const auto made = BRepExt::bridgeSurface(session(), a, f, b, g, 0, 0, 1., 1., tolerance,
+  const auto [a, f]  = rim(0.);
+  const auto [b, g]  = rim(height);
+  const auto made    = BRepExt::bridgeSurface(session(),
+                                           a,
+                                           f,
+                                           b,
+                                           g,
+                                           0,
+                                           0,
+                                           1.,
+                                           1.,
+                                           tolerance,
                                            BRepExt::BridgeShape::Chamfer);
   const auto surface = BRep_Tool::Surface(TopoDS::Face(BRepExt::get(session(), made.resultId)));
   for (int i = 0; i < 43; ++i)
   {
     const double u = (i + .37) / 43;
     for (double v : {0., .38, 1.})
-      EXPECT_LT(surface->Value(u, v).Distance(gp_Pnt(radius * std::cos(u * angle),
-                                                     radius * std::sin(u * angle), height * v)),
+      EXPECT_LT(surface->Value(u, v).Distance(
+                  gp_Pnt(radius * std::cos(u * angle), radius * std::sin(u * angle), height * v)),
                 tolerance);
   }
 }
@@ -1149,7 +1187,7 @@ TEST(BRepSurfaceExt, FittedRingPatchesKeepTheirSubdivisionBoundaryCorners)
       const auto expected = (4 * points[id].XYZ() + points[ring + (id + n - 1) % n].XYZ()
                              + points[ring + (id + 1) % n].XYZ())
                             / 6;
-      const auto actual   = surface->Value(corner == 1 || corner == 2, corner >= 2);
+      const auto actual = surface->Value(corner == 1 || corner == 2, corner >= 2);
       EXPECT_LT(actual.Distance(gp_Pnt(expected)), 1e-8);
     }
   }
@@ -1203,14 +1241,14 @@ TEST(BRepSurfaceExt, BodyRebuildKeepsBothSidesOfACylindricalSeam)
   const auto               body   = BRepExt::store(session(), cylinder.Shape());
   const auto               side   = BRepExt::store(session(), cylinder.Face());
   const auto               result = BRepExt::rebuildBodyFace(session(),
-                                                             body,
-                                                             side,
-                                                             5,
-                                                             3,
-                                                             16,
-                                                             tolerance,
+                                               body,
+                                               side,
+                                               5,
+                                               3,
+                                               16,
+                                               tolerance,
                                                              {},
-                                                             BRepExt::failureHashBound);
+                                               BRepExt::failureHashBound);
   const auto&              solid  = BRepExt::get(session(), result.resultId);
   ASSERT_EQ(solid.ShapeType(), TopAbs_SOLID);
   EXPECT_TRUE(BRepExt::invalidity(solid).empty());
@@ -1368,10 +1406,10 @@ TEST(BRepSurfaceExt, CurveSupportsCarryTheCentrelineByArcLength)
   const auto       arc    = BRepBuilderAPI_MakeEdge(gp_Circ(gp::XOY(), radius), 0., angle).Edge();
   const auto       moving = planeFace(gp_Pnt(), gp::DZ(), gp::DX(), 0., 10., 1., 2.);
   const auto       result = BRepExt::deformSupports(session(),
-                                                    BRepExt::store(session(), line),
-                                                    BRepExt::store(session(), arc),
-                                                    BRepExt::store(session(), moving),
-                                                    tolerance);
+                                              BRepExt::store(session(), line),
+                                              BRepExt::store(session(), arc),
+                                              BRepExt::store(session(), moving),
+                                              tolerance);
   int              strips = 0;
   for (TopExp_Explorer it(BRepExt::get(session(), result.resultId), TopAbs_FACE); it.More();
        it.Next())

@@ -542,9 +542,9 @@ std::pair<double, double> readBeside(const occ::handle<Geom2d_BSplineCurve>& fla
       const gp_Pnt2d uv        = flat->Value(t);
       const gp_Pnt   input     = side.curve->Value(t);
       const gp_XY    best      = nearest(surface,
-                                         parameterLayout ? parameterLayout(t) : uv.XY(),
-                                         side.held.IsNull() ? input : side.meetAt(t));
-      const gp_Pnt   trim      = surface->Value(uv.X(), uv.Y());
+                                 parameterLayout ? parameterLayout(t) : uv.XY(),
+                                 side.held.IsNull() ? input : side.meetAt(t));
+      const gp_Pnt trim = surface->Value(uv.X(), uv.Y());
       const gp_Pnt   projected = surface->Value(best.X(), best.Y());
       error                    = std::max(error, trim.Distance(projected));
       projectedGap             = std::max(projectedGap, input.Distance(projected));

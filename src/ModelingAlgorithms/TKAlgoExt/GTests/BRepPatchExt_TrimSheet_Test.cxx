@@ -90,10 +90,10 @@ TEST(BRepPatchExt, TrimToHoleClosesAnOpenBoxWithAnOversizedPlane)
   // The plane passes the rim on every side, or shares its two long edges with the rim.
   for (const double beyond : {3., 0.})
   {
-    const auto base   = withoutTop(BRepPrimAPI_MakeBox(10., 6., 4.).Shape(), 4.);
-    const auto target = store(session(), flat(4., -5., 15., -beyond, 6. + beyond));
-    const auto out    = patchTrimToHole(session(), base.sheet, base.rim, target, 1.e-6);
-    const auto& solid = get(session(), out.resultId);
+    const auto  base   = withoutTop(BRepPrimAPI_MakeBox(10., 6., 4.).Shape(), 4.);
+    const auto  target = store(session(), flat(4., -5., 15., -beyond, 6. + beyond));
+    const auto  out    = patchTrimToHole(session(), base.sheet, base.rim, target, 1.e-6);
+    const auto& solid  = get(session(), out.resultId);
     EXPECT_EQ(solid.ShapeType(), TopAbs_SOLID);
     EXPECT_TRUE(BRepCheck_Analyzer(solid).IsValid());
     EXPECT_NEAR(volume(solid), 240., 1.e-6);
@@ -134,9 +134,9 @@ TEST(BRepPatchExt, TrimToHoleFillsAWindowAndLeavesTheSheetOpen)
     // An overlapping coplanar sheet is cut to the window; a dome standing on the rim goes in whole.
     const auto target =
       store(session(), whole ? dome(centre.Location(), 3.) : flat(0., -4., 6., -3., 7.));
-    const auto out = patchTrimToHole(session(),
+    const auto  out    = patchTrimToHole(session(),
                                      store(session(), sheet.Face()),
-                                     {store(session(), circle)},
+                                         {store(session(), circle)},
                                      target,
                                      1.e-6);
     const auto& result = get(session(), out.resultId);
@@ -149,11 +149,11 @@ TEST(BRepPatchExt, TrimToHoleFillsAWindowAndLeavesTheSheetOpen)
 
 TEST(BRepPatchExt, TrimToHoleReportsWhyNothingIsInserted)
 {
-  const auto base  = withoutTop(BRepPrimAPI_MakeBox(10., 6., 4.).Shape(), 4.);
-  const auto cover = store(session(), flat(4., -5., 15., -3., 9.));
-  const auto above = store(session(), flat(5., -5., 15., -3., 9.));
-  const auto part  = store(session(), flat(4., 2., 15., -3., 9.));
-  const auto round = withoutTop(BRepPrimAPI_MakeCylinder(3., 7.).Shape(), 7.);
+  const auto  base  = withoutTop(BRepPrimAPI_MakeBox(10., 6., 4.).Shape(), 4.);
+  const auto  cover = store(session(), flat(4., -5., 15., -3., 9.));
+  const auto  above = store(session(), flat(5., -5., 15., -3., 9.));
+  const auto  part  = store(session(), flat(4., 2., 15., -3., 9.));
+  const auto  round = withoutTop(BRepPrimAPI_MakeCylinder(3., 7.).Shape(), 7.);
   TopoDS_Face sphere;
   for (TopExp_Explorer f(BRepPrimAPI_MakeSphere(gp_Pnt(0., 0., 3.), 5.).Shape(), TopAbs_FACE);
        f.More();

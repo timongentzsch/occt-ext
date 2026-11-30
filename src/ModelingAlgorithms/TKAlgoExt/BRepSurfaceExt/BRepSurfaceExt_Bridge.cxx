@@ -83,14 +83,14 @@ void checkWallSections(const char*                       op,
       || BRepAdaptor_Surface(b.face).GetType() != GeomAbs_Plane)
     return;
   const gp_Vec along(first.Line().Direction());
-  gp_Vec across(a.point(.5), b.point(.5));
+  gp_Vec       across(a.point(.5), b.point(.5));
   across -= along * across.Dot(along);
   if (across.Magnitude() <= gp::Resolution())
     return; // Collinear rails have no transverse gap.
   across.Normalize();
   for (int i = 1; i <= poles.NbRows(); ++i)
   {
-    const auto step = [&](int j) { return gp_Vec(poles(i, j), poles(i, j + 1)).Dot(across); };
+    const auto   step  = [&](int j) { return gp_Vec(poles(i, j), poles(i, j + 1)).Dot(across); };
     const double outer = std::min({step(1), step(2), step(3), step(5), step(6), step(7)});
     // The derivative is 7 times a Bernstein average of the steps. The middle step's
     // weight 20 v^3 (1-v)^3 peaks at 5/16. U blends these row bounds with positive weights.
@@ -149,7 +149,8 @@ TopoDS_Face surfacing::bridgeFace(const char* op,
   const int degree = 2 * std::max(orderA, orderB) + 3;
   for (int samples = 17;; samples = 2 * samples - 1)
   {
-    occ::handle<NCollection_HArray1<double>> parameters = new NCollection_HArray1<double>(1, samples);
+    occ::handle<NCollection_HArray1<double>> parameters =
+      new NCollection_HArray1<double>(1, samples);
     std::vector<std::vector<gp_Pnt>> sections;
     for (int i = 1; i <= samples; ++i)
     {
@@ -188,7 +189,8 @@ TopoDS_Face surfacing::bridgeFace(const char* op,
     vm.Init(degree + 1);
     occ::handle<Geom_BSplineSurface> surface =
       new Geom_BSplineSurface(poles, u->Knots(), vk, u->Multiplicities(), vm, u->Degree(), degree);
-    // The convex hull property bounds the whole transverse section by the largest control-curve gap.
+    // The convex hull property bounds the whole transverse section by the largest control-curve
+    // gap.
     double gap = 0;
     for (int i = 0; i < 4 * (samples - 1); ++i)
     {

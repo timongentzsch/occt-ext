@@ -245,9 +245,9 @@ TEST(BRepBlendExt, SharedSectionEnclosesBothParameterCharts)
 
 TEST(BRepBlendExt, BoundaryGraphPreservesOccurrencesAndSeparateSeamPorts)
 {
-  const auto    a       = BRepBuilderAPI_MakeEdge(gp_Pnt(0, 0, 0), gp_Pnt(1, 0, 0)).Edge(),
-                b       = BRepBuilderAPI_MakeEdge(gp_Pnt(1, 0, 0), gp_Pnt(0, 1, 0)).Edge(),
-                c       = BRepBuilderAPI_MakeEdge(gp_Pnt(0, 1, 0), gp_Pnt(0, 0, 0)).Edge();
+  const auto a          = BRepBuilderAPI_MakeEdge(gp_Pnt(0, 0, 0), gp_Pnt(1, 0, 0)).Edge(),
+             b          = BRepBuilderAPI_MakeEdge(gp_Pnt(1, 0, 0), gp_Pnt(0, 1, 0)).Edge(),
+             c          = BRepBuilderAPI_MakeEdge(gp_Pnt(0, 1, 0), gp_Pnt(0, 0, 0)).Edge();
   const auto    reverse = TopoDS::Edge(a.Reversed());
   BoundaryGraph graph{{{a, 4, 5}, {c, 6, 4}, {b, 5, 6}, {a, 9, 10}, {reverse, 10, 9}}};
   const auto    loops = graph.loops();
@@ -282,21 +282,20 @@ TEST(BRepBlendExt, ContactCrossingSelectsTheNearestRootInsideItsInterval)
   for (const auto& [scale, dip] : {std::pair{1., 1.}, std::pair{.001, .001}})
   {
     SCOPED_TRACE(testing::Message() << scale << " " << dip);
-    const TopoDS_Face face =
-      BRepBuilderAPI_MakeFace(gp_Pln(gp::XOY()), 0, 4 * scale, 0, 4 * scale);
-    TopoDS_Edge edge;
+    const TopoDS_Face face = BRepBuilderAPI_MakeFace(gp_Pln(gp::XOY()), 0, 4 * scale, 0, 4 * scale);
+    TopoDS_Edge       edge;
     for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next())
     {
-      double f, l;
+      double     f, l;
       const auto arc = BRep_Tool::CurveOnSurface(TopoDS::Edge(e.Current()), face, f, l);
       if (std::abs(arc->Value((f + l) / 2).Y()) < 1e-12 * scale)
         edge = TopoDS::Edge(e.Current());
     }
     ASSERT_FALSE(edge.IsNull());
     NCollection_Array1<gp_Pnt2d> poles(1, 3);
-    poles(1) = gp_Pnt2d(scale, scale);
-    poles(2) = gp_Pnt2d(2 * scale, -(1 + dip) * scale);
-    poles(3) = gp_Pnt2d(3 * scale, scale);
+    poles(1)                           = gp_Pnt2d(scale, scale);
+    poles(2)                           = gp_Pnt2d(2 * scale, -(1 + dip) * scale);
+    poles(3)                           = gp_Pnt2d(3 * scale, scale);
     const Handle(Geom2d_Curve) contact = new Geom2d_BezierCurve(poles);
     // y(t) / scale = 1 - 2(2 + dip)t(1 - t).
     const double first = .5 - .5 * std::sqrt(dip / (2 + dip)), last = 1 - first;
@@ -334,9 +333,9 @@ TEST(BRepBlendExt, CompleteCarrierRetainsContactChartsAtFiniteRestrictions)
       Piece piece;
       Rail& rail = piece.rail;
       rail.first = rail.from = -scale;
-      rail.last = rail.to = scale;
-      rail.scale = .2 * scale;
-      rail.magnitude = 100 * scale;
+      rail.last = rail.to       = scale;
+      rail.scale                = .2 * scale;
+      rail.magnitude            = 100 * scale;
       Handle(Geom_Curve) source = new Geom_Line(gp::Origin(), gp::DX());
       source->Transform(pose);
       rail.edge = BRepBuilderAPI_MakeEdge(source, -scale, scale);
@@ -345,22 +344,25 @@ TEST(BRepBlendExt, CompleteCarrierRetainsContactChartsAtFiniteRestrictions)
       {
         NCollection_Array2<gp_Pnt> poles(1, 2, 1, 2);
         NCollection_Array1<double> uk(1, 2), vk(1, 2);
-        NCollection_Array1<int> mult(1, 2);
-        uk(1) = -2 * scale; uk(2) = 2 * scale;
-        vk(1) = -scale; vk(2) = scale;
+        NCollection_Array1<int>    mult(1, 2);
+        uk(1) = -2 * scale;
+        uk(2) = 2 * scale;
+        vk(1) = -scale;
+        vk(2) = scale;
         mult.Init(2);
         for (int i = 1; i <= 2; ++i)
           for (int j = 1; j <= 2; ++j)
-            poles(i, j) = (side == 0 ? gp_Pnt(uk(i), vk(j), 0)
-                                      : gp_Pnt(uk(i), 0, vk(j))).Transformed(pose);
-        rail.s[side].surface = new Geom_BSplineSurface(poles, uk, vk, mult, mult, 1, 1);
-        rail.s[side].face = BRepBuilderAPI_MakeFace(rail.s[side].surface, tol::length);
+            poles(i, j) =
+              (side == 0 ? gp_Pnt(uk(i), vk(j), 0) : gp_Pnt(uk(i), 0, vk(j))).Transformed(pose);
+        rail.s[side].surface  = new Geom_BSplineSurface(poles, uk, vk, mult, mult, 1, 1);
+        rail.s[side].face     = BRepBuilderAPI_MakeFace(rail.s[side].surface, tol::length);
         rail.s[side].distance = rail.scale;
         NCollection_Array1<gp_Pnt2d> feet(1, 2);
-        NCollection_Array1<double> knots(1, 2);
-        knots(1) = 0; knots(2) = 1;
-        feet(1) = gp_Pnt2d(-scale, side == 0 ? rail.scale : -rail.scale);
-        feet(2) = gp_Pnt2d(scale, feet(1).Y());
+        NCollection_Array1<double>   knots(1, 2);
+        knots(1)                   = 0;
+        knots(2)                   = 1;
+        feet(1)                    = gp_Pnt2d(-scale, side == 0 ? rail.scale : -rail.scale);
+        feet(2)                    = gp_Pnt2d(scale, feet(1).Y());
         piece.fitted.contact[side] = new Geom2d_BSplineCurve(feet, knots, mult, 1);
       }
       const auto completed = completeCarrier(piece);
@@ -372,24 +374,27 @@ TEST(BRepBlendExt, CompleteCarrierRetainsContactChartsAtFiniteRestrictions)
           const auto uv = completed->fitted.contact[side]->Value(end);
           EXPECT_NEAR(uv.X(), (end ? 2 : -2) * scale, 1e-8 * scale);
           EXPECT_NEAR(uv.Y(), side == 0 ? rail.scale : -rail.scale, 1e-8 * scale);
-          EXPECT_LE(completed->sheet.contact(side)->Value(completed->sheet.rail(end)).Distance(
-                      rail.s[side].surface->Value(uv.X(), uv.Y())), 1e-7);
+          EXPECT_LE(completed->sheet.contact(side)
+                      ->Value(completed->sheet.rail(end))
+                      .Distance(rail.s[side].surface->Value(uv.X(), uv.Y())),
+                    1e-7);
         }
       // The contact builder must preserve a genuine gap between two retained runs.
-      std::vector<Piece> pieces = {*completed};
-      std::vector<Corner> corners;
+      std::vector<Piece>        pieces = {*completed};
+      std::vector<Corner>       corners;
       Handle(BRepTools_History) history = new BRepTools_History;
       Attach attachment(rail.s[0].face, pieces, corners, history, false, nullptr);
-      auto& intervals = attachment.contactIntervals[0][0];
+      auto&  intervals = attachment.contactIntervals[0][0];
       intervals.resize(2);
       const double ends[2][2] = {{.1, .3}, {.6, .9}};
       for (int run = 0; run < 2; ++run)
         for (int end = 0; end < 2; ++end)
         {
-          auto& event = intervals[run].ends[end];
+          auto& event     = intervals[run].ends[end];
           event.parameter = ends[run][end];
-          event.vertex = BRepBuilderAPI_MakeVertex(completed->sheet.contact(0)->Value(
-            completed->sheet.rail(event.parameter))).Vertex();
+          event.vertex    = BRepBuilderAPI_MakeVertex(completed->sheet.contact(0)->Value(
+                                                     completed->sheet.rail(event.parameter)))
+                           .Vertex();
         }
       attachment.plainContact(0, 0, rail.s[0].surface, TopLoc_Location());
       ASSERT_EQ(attachment.sideEdges(0, 0).size(), 2u);
@@ -397,16 +402,16 @@ TEST(BRepBlendExt, CompleteCarrierRetainsContactChartsAtFiniteRestrictions)
       {
         EXPECT_TRUE(TopExp::FirstVertex(interval.edge).IsSame(interval.ends[0].vertex));
         EXPECT_TRUE(TopExp::LastVertex(interval.edge).IsSame(interval.ends[1].vertex));
-        double first, last;
+        double     first, last;
         const auto curve = BRep_Tool::Curve(interval.edge, first, last);
-        const auto pc = BRep_Tool::CurveOnSurface(interval.edge, rail.s[0].face, first, last);
+        const auto pc    = BRep_Tool::CurveOnSurface(interval.edge, rail.s[0].face, first, last);
         ASSERT_FALSE(pc.IsNull());
         for (int i = 0; i <= 16; ++i)
         {
           const double parameter = first + (last - first) * i / 16.;
-          const auto uv = pc->Value(parameter);
-          EXPECT_LE(curve->Value(parameter).Distance(
-                      rail.s[0].surface->Value(uv.X(), uv.Y())), tol::length);
+          const auto   uv        = pc->Value(parameter);
+          EXPECT_LE(curve->Value(parameter).Distance(rail.s[0].surface->Value(uv.X(), uv.Y())),
+                    tol::length);
         }
       }
     }
@@ -421,8 +426,14 @@ TEST(BRepBlendExt, CarrierContinuationRetainsSharedBallAcrossSupportCharts)
         if (law == BRepExt::blending::Law::G2)
         {
           // A build without a supplied section policy has no G2 section to trace.
-          try { (void)BREPBLENDEXT_POLICY::g2Poles(.5); }
-          catch (const BRepExt::Failure&) { continue; }
+          try
+          {
+            (void)BREPBLENDEXT_POLICY::g2Poles(.5);
+          }
+          catch (const BRepExt::Failure&)
+          {
+            continue;
+          }
         }
         SCOPED_TRACE(testing::Message() << scale << " " << moved << " " << int(law));
         gp_Trsf pose;
@@ -434,10 +445,10 @@ TEST(BRepBlendExt, CarrierContinuationRetainsSharedBallAcrossSupportCharts)
         Piece piece;
         Rail& rail = piece.rail;
         rail.first = rail.from = -scale;
-        rail.last = rail.to = scale;
-        rail.scale = .2 * scale;
-        rail.magnitude = 100 * scale;
-        rail.law = law;
+        rail.last = rail.to       = scale;
+        rail.scale                = .2 * scale;
+        rail.magnitude            = 100 * scale;
+        rail.law                  = law;
         Handle(Geom_Curve) source = new Geom_Line(gp::Origin(), gp::DX());
         source->Transform(pose);
         rail.edge = BRepBuilderAPI_MakeEdge(source, -scale, scale);
@@ -445,9 +456,11 @@ TEST(BRepBlendExt, CarrierContinuationRetainsSharedBallAcrossSupportCharts)
         const auto wall = [&](double first, double last) {
           NCollection_Array2<gp_Pnt> poles(1, 2, 1, 2);
           NCollection_Array1<double> uk(1, 2), vk(1, 2);
-          NCollection_Array1<int> mult(1, 2);
-          uk(1) = first; uk(2) = last;
-          vk(1) = -scale; vk(2) = scale;
+          NCollection_Array1<int>    mult(1, 2);
+          uk(1) = first;
+          uk(2) = last;
+          vk(1) = -scale;
+          vk(2) = scale;
           mult.Init(2);
           for (int i = 1; i <= 2; ++i)
             for (int j = 1; j <= 2; ++j)
@@ -455,28 +468,35 @@ TEST(BRepBlendExt, CarrierContinuationRetainsSharedBallAcrossSupportCharts)
           return Handle(Geom_Surface)(new Geom_BSplineSurface(poles, uk, vk, mult, mult, 1, 1));
         };
         rail.s[0].surface = new Geom_Plane(gp_Pln(gp::Origin(), gp::DZ()).Transformed(pose));
-        rail.s[0].face = BRepBuilderAPI_MakeFace(rail.s[0].surface, -6 * scale, 6 * scale,
-                                               -2 * scale, 2 * scale, tol::length);
+        rail.s[0].face    = BRepBuilderAPI_MakeFace(rail.s[0].surface,
+                                                 -6 * scale,
+                                                 6 * scale,
+                                                 -2 * scale,
+                                                 2 * scale,
+                                                 tol::length);
         rail.s[1].surface = wall(-2 * scale, 2 * scale);
-        rail.s[1].face = BRepBuilderAPI_MakeFace(rail.s[1].surface, tol::length);
+        rail.s[1].face    = BRepBuilderAPI_MakeFace(rail.s[1].surface, tol::length);
         for (int side = 0; side < 2; ++side)
         {
           rail.s[side].distance = rail.scale;
           NCollection_Array1<gp_Pnt2d> feet(1, 2);
-          NCollection_Array1<double> knots(1, 2);
-          NCollection_Array1<int> mult(1, 2);
-          knots(1) = 0; knots(2) = 1;
+          NCollection_Array1<double>   knots(1, 2);
+          NCollection_Array1<int>      mult(1, 2);
+          knots(1) = 0;
+          knots(2) = 1;
           mult.Init(2);
-          feet(1) = gp_Pnt2d(-scale, side == 0 ? rail.scale : -rail.scale);
-          feet(2) = gp_Pnt2d(scale, feet(1).Y());
+          feet(1)                    = gp_Pnt2d(-scale, side == 0 ? rail.scale : -rail.scale);
+          feet(2)                    = gp_Pnt2d(scale, feet(1).Y());
           piece.fitted.contact[side] = new Geom2d_BSplineCurve(feet, knots, mult, 1);
         }
         const auto completed = completeCarrier(piece);
         ASSERT_TRUE(completed);
         for (int end = 0; end < 2; ++end)
         {
-          const auto next = BRepBuilderAPI_MakeFace(
-            end ? wall(2 * scale, 4 * scale) : wall(-4 * scale, -2 * scale), tol::length).Face();
+          const auto next =
+            BRepBuilderAPI_MakeFace(end ? wall(2 * scale, 4 * scale) : wall(-4 * scale, -2 * scale),
+                                    tol::length)
+              .Face();
           const auto continued = continueCarrier(*completed, end, 1, next);
           ASSERT_TRUE(continued);
           EXPECT_NEAR(continued->rail.spineLast, 2 * scale, 1e-8 * scale);
@@ -486,16 +506,21 @@ TEST(BRepBlendExt, CarrierContinuationRetainsSharedBallAcrossSupportCharts)
           for (int i = 0; i <= 32; ++i)
           {
             const double w = i / 32.;
-            EXPECT_LE(a->Value((1 - w) * completed->sheet.across[0] + w * completed->sheet.across[1]).Distance(
-              b->Value((1 - w) * continued->sheet.across[0] + w * continued->sheet.across[1])), tol::length);
+            EXPECT_LE(
+              a->Value((1 - w) * completed->sheet.across[0] + w * completed->sheet.across[1])
+                .Distance(
+                  b->Value((1 - w) * continued->sheet.across[0] + w * continued->sheet.across[1])),
+              tol::length);
           }
           Station oldEvent, newEvent;
           for (int side = 0; side < 2; ++side)
           {
-            auto uv = completed->fitted.contact[side]->Value(end);
-            oldEvent.uv[side][0] = uv.X(); oldEvent.uv[side][1] = uv.Y();
-            uv = continued->fitted.contact[side]->Value(1 - end);
-            newEvent.uv[side][0] = uv.X(); newEvent.uv[side][1] = uv.Y();
+            auto uv              = completed->fitted.contact[side]->Value(end);
+            oldEvent.uv[side][0] = uv.X();
+            oldEvent.uv[side][1] = uv.Y();
+            uv                   = continued->fitted.contact[side]->Value(1 - end);
+            newEvent.uv[side][0] = uv.X();
+            newEvent.uv[side][1] = uv.Y();
           }
           ASSERT_TRUE(contactAt(completed->rail, completed->rail.t(end), oldEvent));
           ASSERT_TRUE(contactAt(continued->rail, continued->rail.t(1 - end), newEvent));
@@ -506,8 +531,10 @@ TEST(BRepBlendExt, CarrierContinuationRetainsSharedBallAcrossSupportCharts)
             for (int i = 0; i <= 32; ++i)
             {
               const auto uv = continued->fitted.contact[side]->Value(i / 32.);
-              EXPECT_LE(continued->sheet.contact(side)->Value(continued->sheet.rail(i / 32.)).Distance(
-                continued->rail.s[side].surface->Value(uv.X(), uv.Y())), tol::length);
+              EXPECT_LE(continued->sheet.contact(side)
+                          ->Value(continued->sheet.rail(i / 32.))
+                          .Distance(continued->rail.s[side].surface->Value(uv.X(), uv.Y())),
+                        tol::length);
             }
         }
       }
@@ -528,12 +555,15 @@ TEST(BRepBlendExt, CurvatureAcceptanceIsIndependentOfSeamPartition)
           NCollection_Array2<gp_Pnt> poles(1, 3, 1, 2);
           for (int i = 1; i <= 3; ++i)
             for (int j = 1; j <= 2; ++j)
-              poles(i, j) = gp_Pnt(side * (i - 1) * scale / 2, (j - 1) * scale,
+              poles(i, j) = gp_Pnt(side * (i - 1) * scale / 2,
+                                   (j - 1) * scale,
                                    side > 0 && i == 3 ? bend * scale / 2 : 0);
           NCollection_Array1<double> knots(1, 2);
-          knots(1) = 0; knots(2) = 1;
+          knots(1) = 0;
+          knots(2) = 1;
           NCollection_Array1<int> um(1, 2), vm(1, 2);
-          um.Init(3); vm.Init(2);
+          um.Init(3);
+          vm.Init(2);
           Handle(Geom_BSplineSurface) surface =
             new Geom_BSplineSurface(poles, knots, knots, um, vm, 2, 1);
           sew.Add(BRepBuilderAPI_MakeFace(surface, 1e-7).Face());
@@ -541,27 +571,30 @@ TEST(BRepBlendExt, CurvatureAcceptanceIsIndependentOfSeamPartition)
         sew.Perform();
         const auto body = sew.SewedShape();
         ASSERT_TRUE(BRepCheck_Analyzer(body).IsValid());
-        NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>,
-                                   TopTools_ShapeMapHasher> faces;
+        NCollection_IndexedDataMap<TopoDS_Shape,
+                                   NCollection_List<TopoDS_Shape>,
+                                   TopTools_ShapeMapHasher>
+          faces;
         TopExp::MapShapesAndAncestors(body, TopAbs_EDGE, TopAbs_FACE, faces);
-        int shared = 0;
+        int          shared = 0;
         BRep_Builder builder;
         for (int i = 1; i <= faces.Extent(); ++i)
         {
           const auto& on = faces.FindFromIndex(i);
-          if (on.Extent() != 2) continue;
+          if (on.Extent() != 2)
+            continue;
           ++shared;
-          const auto edge = TopoDS::Edge(faces.FindKey(i));
-          double first, last;
-          const auto old = BRep_Tool::Curve(edge, first, last);
+          const auto                 edge = TopoDS::Edge(faces.FindKey(i));
+          double                     first, last;
+          const auto                 old = BRep_Tool::Curve(edge, first, last);
           NCollection_Array1<gp_Pnt> points(1, spans + 1);
           NCollection_Array1<double> knots(1, spans + 1);
-          NCollection_Array1<int> mult(1, spans + 1);
+          NCollection_Array1<int>    mult(1, spans + 1);
           for (int k = 1; k <= spans + 1; ++k)
           {
-            knots(k) = first + (last - first) * (k - 1) / spans;
+            knots(k)  = first + (last - first) * (k - 1) / spans;
             points(k) = old->Value(knots(k));
-            mult(k) = k == 1 || k == spans + 1 ? 2 : 1;
+            mult(k)   = k == 1 || k == spans + 1 ? 2 : 1;
           }
           Handle(Geom_BSplineCurve) curve = new Geom_BSplineCurve(points, knots, mult, 1);
           builder.UpdateEdge(edge, curve, BRep_Tool::Tolerance(edge));

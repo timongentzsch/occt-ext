@@ -65,8 +65,8 @@ TEST(BRepSurfaceExt, CurveDeformScalesAndTranslatesTwoCuboidsAlongStraightWires)
   {
     const double span = 6. + seed, ratio = 1.25 + .12 * seed, width = 2. + .17 * seed,
                  height = 1. + .15 * seed, z = 3. + seed;
-    const auto   box = BRepPrimAPI_MakeBox(gp_Pnt(0, 1, -height / 2.), span, width, height).Shape();
-    const auto   line =
+    const auto box = BRepPrimAPI_MakeBox(gp_Pnt(0, 1, -height / 2.), span, width, height).Shape();
+    const auto line =
       BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(gp_Pnt(), gp_Pnt(span, 0, 0)).Edge()).Wire();
     const auto target =
       BRepBuilderAPI_MakeWire(
@@ -76,13 +76,13 @@ TEST(BRepSurfaceExt, CurveDeformScalesAndTranslatesTwoCuboidsAlongStraightWires)
     settings.scale.z   = 1.4;
     const double tol   = 2.e-5;
     const auto   out   = deformBodyWithSupports(session(),
-                                                store(session(), box),
-                                                store(session(), line),
-                                                store(session(), target),
-                                                settings,
-                                                tol,
+                                            store(session(), box),
+                                            store(session(), line),
+                                            store(session(), target),
+                                            settings,
+                                            tol,
                                                 {},
-                                                failureHashBound);
+                                            failureHashBound);
     const auto&  solid = get(session(), out.evolution.resultId);
     EXPECT_EQ(solid.ShapeType(), TopAbs_SOLID);
     EXPECT_TRUE(BRepCheck_Analyzer(solid).IsValid());

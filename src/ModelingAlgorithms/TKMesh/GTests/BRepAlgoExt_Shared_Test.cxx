@@ -232,12 +232,12 @@ TEST(BRepAlgoExtShared, HelicalCylinderTrimFluxAboutAnOffAxisOrigin)
   {
     const gp_Pnt2d a(0, 0), b(angle, 0), c(angle, h);
     const auto     wire = BRepBuilderAPI_MakeWire(trimSegment(surface, a, b),
-                                                  trimSegment(surface, b, c),
-                                                  trimSegment(surface, c, a))
-                            .Wire();
-    const auto     face = BRepBuilderAPI_MakeFace(surface, wire, true).Face();
-    const double   sine = std::sin(angle), cosine = std::cos(angle);
-    const double   expected =
+                                              trimSegment(surface, b, c),
+                                              trimSegment(surface, c, a))
+                        .Wire();
+    const auto   face = BRepBuilderAPI_MakeFace(surface, wire, true).Face();
+    const double sine = std::sin(angle), cosine = std::cos(angle);
+    const double expected =
       r * h / 3 * (r * angle / 2 + x * (sine + (cosine - 1) / angle) + y * (sine / angle - cosine));
     bool converged = true;
     EXPECT_NEAR(BRepExt::faceMeasure(face, false, origin, &converged), expected, 1e-10);

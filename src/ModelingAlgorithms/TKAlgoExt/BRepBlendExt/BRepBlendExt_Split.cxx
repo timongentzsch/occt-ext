@@ -104,10 +104,11 @@ static CouplingWindow couplingWindow(const Handle(Geom_BSplineSurface)& surface,
 // A quintic Hermite lift carries their arithmetic mean while vanishing
 // through order two at each window's inner boundary.
 void coupleSplitJets(Handle(Geom_BSplineSurface)& a,
-                            Handle(Geom_BSplineSurface)& b,
-                            const Rail& railA, const Rail& railB,
-                            bool preserveContactJets,
-                            const std::array<double, 4>* rates)
+                     Handle(Geom_BSplineSurface)& b,
+                     const Rail&                  railA,
+                     const Rail&                  railB,
+                     bool                         preserveContactJets,
+                     const std::array<double, 4>* rates)
 {
   if (!commonSections({a, b}))
     fail(railA.op, no_solution, "connected section jets need a common basis");
@@ -120,8 +121,11 @@ void coupleSplitJets(Handle(Geom_BSplineSurface)& a,
   const double speedA = rates ? (*rates)[0] : total(railA), rateA = rates ? (*rates)[1] : 0;
   const double speedB = rates ? (*rates)[2] : total(railB), rateB = rates ? (*rates)[3] : 0;
   // The jets in centre length (chain rule): P_l = P_u / s, P_ll = (P_uu - P_l s') / s^2.
-  const auto inLength = [](const std::array<std::array<double, 4>, 2>& jet, double speed,
-                           double rate, int c, int order) {
+  const auto inLength = [](const std::array<std::array<double, 4>, 2>& jet,
+                           double                                      speed,
+                           double                                      rate,
+                           int                                         c,
+                           int                                         order) {
     const double first = jet[0][c] / speed;
     return order == 0 ? first : (jet[1][c] - first * rate) / (speed * speed);
   };
@@ -130,9 +134,10 @@ void coupleSplitJets(Handle(Geom_BSplineSurface)& a,
     for (int i = 1; i <= s->NbUKnots(); ++i)
       full.insert(full.end(), s->UMultiplicity(i), s->UKnot(i));
     NCollection_Array1<double> flat(1, int(full.size()));
-    for (size_t i = 0; i < full.size(); ++i) flat(int(i) + 1) = full[i];
+    for (size_t i = 0; i < full.size(); ++i)
+      flat(int(i) + 1) = full[i];
     math_Matrix basis(1, 3, 1, s->UDegree() + 1);
-    int first = 0;
+    int         first = 0;
     BSplCLib::EvalBsplineBasis(2, s->UDegree() + 1, flat, last ? 1 : 0, first, basis);
     std::vector<std::array<std::array<double, 4>, 2>> result(s->NbVPoles());
     const double scale = s->Weight(last ? s->NbUPoles() : 1, 1);
@@ -141,7 +146,7 @@ void coupleSplitJets(Handle(Geom_BSplineSurface)& a,
         for (int k = 1; k <= s->UDegree() + 1; ++k)
           for (int c = 0; c < 4; ++c)
           {
-            const int i = first + k - 1;
+            const int    i     = first + k - 1;
             const double value = c == 3 ? 1 : s->Pole(i, j).Coord(c + 1);
             result[j - 1][d - 1][c] += value * s->Weight(i, j) * basis(d + 1, k) / scale;
           }
@@ -162,10 +167,14 @@ void coupleSplitJets(Handle(Geom_BSplineSurface)& a,
       for (int c = 0; c < 4; ++c)
       {
         const double unit = c == 3 ? std::max(railA.scale, railB.scale) : 1;
-        e1 += std::pow((inLength(ja[j-1], speedA, rateA, c, 0)
-                        - inLength(jb[j-1], speedB, rateB, c, 0)) * unit, 2);
-        e2 += std::pow((inLength(ja[j-1], speedA, rateA, c, 1)
-                        - inLength(jb[j-1], speedB, rateB, c, 1)) * unit, 2);
+        e1 += std::pow(
+          (inLength(ja[j - 1], speedA, rateA, c, 0) - inLength(jb[j - 1], speedB, rateB, c, 0))
+            * unit,
+          2);
+        e2 += std::pow(
+          (inLength(ja[j - 1], speedA, rateA, c, 1) - inLength(jb[j - 1], speedB, rateB, c, 1))
+            * unit,
+          2);
       }
       d1 = std::max(d1, std::sqrt(e1) / 2);
       d2 = std::max(d2, std::sqrt(e2) / 2);
@@ -176,8 +185,13 @@ void coupleSplitJets(Handle(Geom_BSplineSurface)& a,
     if (share > 0 && (p > 0 || q > 0))
       reach = q > 0 ? (std::sqrt(p * p + 4 * q * share) - p) / (2 * q) : share / p;
   }
-  const auto apply = [&](const Handle(Geom_BSplineSurface)& s, const Rail& rail,
-                         bool last, double speed, double rate, double scale, const auto& own) {
+  const auto apply = [&](const Handle(Geom_BSplineSurface)& s,
+                         const Rail&                        rail,
+                         bool                               last,
+                         double                             speed,
+                         double                             rate,
+                         double                             scale,
+                         const auto&                        own) {
     const double radius = std::max(std::abs(rail.s[0].distance), std::abs(rail.s[1].distance));
     const auto   window = couplingWindow(s, rail, last, reach > 0 ? std::min(reach, radius) : 0);
     if (window.derivative.empty())
@@ -185,15 +199,15 @@ void coupleSplitJets(Handle(Geom_BSplineSurface)& a,
     std::vector<double> full;
     for (int i = 1; i <= s->NbUKnots(); ++i)
       full.insert(full.end(), s->UMultiplicity(i), s->UKnot(i));
-    const auto sites = GeomAlgoExt::hermiteSites(s->UDegree(), full, 2, 2);
+    const auto          sites = GeomAlgoExt::hermiteSites(s->UDegree(), full, 2, 2);
     std::vector<gp_Vec> second(sites.size());
     for (size_t i = 0; i < sites.size(); ++i)
     {
-      const auto& site = sites[i];
-      const double x = last ? 1 + (site.parameter - 1) / window.width
-                            : 1 - site.parameter / window.width;
+      const auto&  site = sites[i];
+      const double x =
+        last ? 1 + (site.parameter - 1) / window.width : 1 - site.parameter / window.width;
       if (site.order == 0 && x > 0 && x < 1)
-        second[i].SetX(.5 * window.width * window.width * x*x*x * (1-x)*(1-x));
+        second[i].SetX(.5 * window.width * window.width * x * x * x * (1 - x) * (1 - x));
       else if (site.order == 2 && site.parameter == (last ? 1 : 0))
         second[i].SetX(1);
     }
@@ -206,31 +220,33 @@ void coupleSplitJets(Handle(Geom_BSplineSurface)& a,
     // The remaining split residual in these preserved ribbons is not removed
     // by this construction; its caller must measure it independently.
     const int firstColumn = preserveContactJets ? 4 : 1;
-    const int lastColumn = s->NbVPoles() - (preserveContactJets ? 3 : 0);
+    const int lastColumn  = s->NbVPoles() - (preserveContactJets ? 3 : 0);
     for (int j = firstColumn; j <= lastColumn; ++j)
     {
       std::array<double, 4> first{}, bend{};
       for (int c = 0; c < 4; ++c)
       {
         // The mean jets in centre length, back in this part's u (chain rule).
-        const double sum1 = inLength(ja[j-1], speedA, rateA, c, 0)
-                            + inLength(jb[j-1], speedB, rateB, c, 0);
-        const double sum2 = inLength(ja[j-1], speedA, rateA, c, 1)
-                            + inLength(jb[j-1], speedB, rateB, c, 1);
-        first[c] = (sum1 * (.5 * speed) - own[j-1][0][c]) * scale;
-        bend[c]  = (sum2 * (.5 * speed * speed) + sum1 * (.5 * rate) - own[j-1][1][c]) * scale;
+        const double sum1 =
+          inLength(ja[j - 1], speedA, rateA, c, 0) + inLength(jb[j - 1], speedB, rateB, c, 0);
+        const double sum2 =
+          inLength(ja[j - 1], speedA, rateA, c, 1) + inLength(jb[j - 1], speedB, rateB, c, 1);
+        first[c] = (sum1 * (.5 * speed) - own[j - 1][0][c]) * scale;
+        bend[c]  = (sum2 * (.5 * speed * speed) + sum1 * (.5 * rate) - own[j - 1][1][c]) * scale;
       }
       for (int i = 1; i <= s->NbUPoles(); ++i)
       {
         const double oldWeight = s->Weight(i, j);
-        const double weight = oldWeight + first[3] * window.derivative[i-1]
-                              + bend[3] * second[i-1].X();
+        const double weight =
+          oldWeight + first[3] * window.derivative[i - 1] + bend[3] * second[i - 1].X();
         if (!(weight > 0))
           fail(rail.op, no_solution, "a connected second jet has a nonpositive weight");
         gp_XYZ xyz;
         for (int c = 0; c < 3; ++c)
-          xyz.SetCoord(c + 1, (s->Pole(i,j).Coord(c+1) * oldWeight
-            + first[c] * window.derivative[i-1] + bend[c] * second[i-1].X()) / weight);
+          xyz.SetCoord(c + 1,
+                       (s->Pole(i, j).Coord(c + 1) * oldWeight + first[c] * window.derivative[i - 1]
+                        + bend[c] * second[i - 1].X())
+                         / weight);
         s->SetPole(i, j, gp_Pnt(xyz), weight);
       }
     }
@@ -403,16 +419,16 @@ static bool coupleSplitNormals(const char*                  op,
       gp_Vec railSpeedA, railSpeedB;
       railA.curve.D1(railA.to, ratePoint, railSpeedA);
       railB.curve.D1(railB.from, ratePoint, railSpeedB);
-      rateA = railSpeedA.Magnitude() * std::abs(railA.to - railA.from);
-      rateB = railSpeedB.Magnitude() * std::abs(railB.to - railB.from);
+      rateA                 = railSpeedA.Magnitude() * std::abs(railA.to - railA.from);
+      rateB                 = railSpeedB.Magnitude() * std::abs(railB.to - railB.from);
       const auto centreRate = [](const Rail& rail, double t, double edgeSpeed) {
         if (!rail.centreParameter)
           return edgeSpeed * std::abs(rail.to - rail.from);
         gp_Pnt p;
         gp_Vec d;
         rail.centreParameter->curve->D1(t, p, d);
-        const double length = rail.centreParameter->length(rail.to)
-                              - rail.centreParameter->length(rail.from);
+        const double length =
+          rail.centreParameter->length(rail.to) - rail.centreParameter->length(rail.from);
         return edgeSpeed * length / d.Magnitude();
       };
       rateA = centreRate(railA, railA.to, railSpeedA.Magnitude());
@@ -636,9 +652,8 @@ static bool sectionJetBreak(const Rail& a,
                             Stations&   atB,
                             double      radius)
 {
-  const double length = std::min({railLength(a, a.first, a.last),
-                                  railLength(b, b.first, b.last),
-                                  radius});
+  const double length =
+    std::min({railLength(a, a.first, a.last), railLength(b, b.first, b.last), radius});
   if (!(length > limit::degenerate * std::max(a.scale, b.scale)))
     return false;
   const auto endA = sectionAtDistance(a, atA, a.last, 0);
@@ -649,11 +664,11 @@ static bool sectionJetBreak(const Rail& a,
   int    stable   = 0;
   for (int refinement = 0; refinement < 6; ++refinement)
   {
-    const double h = length * .005 / std::pow(2.0, refinement);
-    const auto a1 = sectionAtDistance(a, atA, a.last, -h);
-    const auto a2 = sectionAtDistance(a, atA, a.last, -2 * h);
-    const auto b1 = sectionAtDistance(b, atB, b.first, h);
-    const auto b2 = sectionAtDistance(b, atB, b.first, 2 * h);
+    const double h  = length * .005 / std::pow(2.0, refinement);
+    const auto   a1 = sectionAtDistance(a, atA, a.last, -h);
+    const auto   a2 = sectionAtDistance(a, atA, a.last, -2 * h);
+    const auto   b1 = sectionAtDistance(b, atB, b.first, h);
+    const auto   b2 = sectionAtDistance(b, atB, b.first, 2 * h);
     if (a1.IsNull() || a2.IsNull() || b1.IsNull() || b2.IsNull())
       return false;
     double worst = 0;
@@ -802,8 +817,7 @@ static SplitRequirements splitFrames(const char*                                
           > 1)
       {
         const auto& rail = pieces[index].rail;
-        frame.reach      = std::min(frame.reach,
-                               railLength(rail, rail.first, rail.last) / 2);
+        frame.reach      = std::min(frame.reach, railLength(rail, rail.first, rail.last) / 2);
       }
     }
   return requirements;
@@ -917,8 +931,8 @@ static double lawBreak(const Rail& a,
                        double      tb,
                        double      radius)
 {
-  const double h = radius * .005;
-  const auto a0 = sectionAtDistance(a, atA, ta, 0), a1 = sectionAtDistance(a, atA, ta, -h),
+  const double h  = radius * .005;
+  const auto   a0 = sectionAtDistance(a, atA, ta, 0), a1 = sectionAtDistance(a, atA, ta, -h),
              a2 = sectionAtDistance(a, atA, ta, -2 * h);
   const auto b0 = sectionAtDistance(b, atB, tb, 0), b1 = sectionAtDistance(b, atB, tb, h),
              b2 = sectionAtDistance(b, atB, tb, 2 * h);
@@ -990,15 +1004,16 @@ static void sheetJoins(const char*                                op,
       const auto   before = holding(w, false), after = holding(w, true);
       if (!before || !after)
         continue;
-      const Piece& p = pieces[before->first];
-      const Piece& q = pieces[after->first];
-      double tilt = 0, bent = 0;
+      const Piece& p    = pieces[before->first];
+      const Piece& q    = pieces[after->first];
+      double       tilt = 0, bent = 0;
       for (int j = 2; j <= surface->NbVKnots(); ++j)
         for (int sample = 0; sample < (continued ? 17 : 3); ++sample)
         {
           const double share = continued ? (sample + 0.5) / 17 : (sample + 1) / 4.0;
-          const double v = surface->VKnot(j - 1) + (surface->VKnot(j) - surface->VKnot(j - 1)) * share;
-          SurfaceJet   a{op}, b{op};
+          const double v =
+            surface->VKnot(j - 1) + (surface->VKnot(j) - surface->VKnot(j - 1)) * share;
+          SurfaceJet a{op}, b{op};
           surfaceD2OnUSpan(surface, w, v, i - 1, i, a);
           surfaceD2OnUSpan(surface, w, v, i, i + 1, b);
           a.orient(false);
@@ -1334,7 +1349,7 @@ void joinedRows(const char*                                          op,
       fail(op,
            no_solution,
            "the parts of a blend split onto the next face do not join",
-           {pieces[k].rail.edge});
+            {pieces[k].rail.edge});
     };
     // Sharing one row is valid only for clamped, equally parameterised sections.
     // Never replace a section by another merely because its pole count agrees.

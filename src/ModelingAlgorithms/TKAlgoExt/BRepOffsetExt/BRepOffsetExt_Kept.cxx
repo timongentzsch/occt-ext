@@ -85,10 +85,10 @@ const char* const op = "offsetFaces";
 //! within `accuracy`, or where it stalls within `stalled`. A step that does not reduce
 //! |f| is halved until it does (at most 30 times), so that a start further out than Newton's own
 //! basin still comes in.
-bool newton(math_Vector&                                                       z,
+bool newton(math_Vector&                                                               z,
             const std::function<void(const math_Vector&, math_Vector&, math_Matrix&)>& eval,
-            double                                                             accuracy,
-            double                                                             stalled)
+            double                                                                     accuracy,
+            double                                                                     stalled)
 {
   const int   n = z.Length();
   math_Vector f(1, n), step(1, n), trial(1, n), g(1, n);
@@ -215,11 +215,11 @@ struct Moved
 //! curves on the faces where they are new (none where it keeps them).
 struct NewEdge
 {
-  Handle(Geom_Curve)                                                                 curve;
-  double                                                                             first = 0.0;
-  double                                                                             last  = 0.0;
-  double                                                                             tolerance = 0.0;
-  bool                                                                               crossing = false;
+  Handle(Geom_Curve) curve;
+  double             first     = 0.0;
+  double             last      = 0.0;
+  double             tolerance = 0.0;
+  bool               crossing  = false;
   // Only present when a seam needs both pcurves extended beyond their old domains.
   Handle(Geom2d_Curve) seamOther;
   TopAbs_Orientation   seamOrientation = TopAbs_FORWARD;
@@ -229,7 +229,7 @@ struct NewEdge
 struct NewVertex
 {
   gp_Pnt point;
-  double tolerance = 0.0;
+  double tolerance      = 0.0;
   double endpointBudget = 0.0; //!< Assigned from the input before any incident edge is fitted.
 };
 
@@ -295,7 +295,7 @@ public:
       return false;
     const Handle(Geom2d_Curve)* onFace = made->onFace.Seek(face);
     double                      first, last;
-    curve     = onFace ? *onFace : BRep_Tool::CurveOnSurface(edge, face, first, last);
+    curve = onFace ? *onFace : BRep_Tool::CurveOnSurface(edge, face, first, last);
     if (!made->seamOther.IsNull() && edge.Orientation() != made->seamOrientation)
       curve = made->seamOther;
     // Not shared with the input's edge: the result's geometry is its own.
@@ -347,7 +347,11 @@ bool facesOf(const NCollection_List<TopoDS_Shape>& list, TopoDS_Face& one, TopoD
 
 //! The point of `face` after the move at the parameter t of its curve of `edge`, with its
 //! derivative in t.
-gp_Pnt along(const Plan& plan, const TopoDS_Edge& edge, const TopoDS_Face& face, double t, gp_Vec* d)
+gp_Pnt along(const Plan&        plan,
+             const TopoDS_Edge& edge,
+             const TopoDS_Face& face,
+             double             t,
+             gp_Vec*            d)
 {
   double                     first, last;
   const Handle(Geom2d_Curve) curve = BRep_Tool::CurveOnSurface(edge, face, first, last);
@@ -372,8 +376,8 @@ bool section(const Handle(Geom_Curve)&   curve,
              double                      accuracy,
              std::optional<double>       endpoint = {})
 {
-  gp_Pnt c;
-  gp_Vec tangent;
+  gp_Pnt       c;
+  gp_Vec       tangent;
   const double base = endpoint.value_or(t);
   curve->D1(base, c, tangent);
   if (base != t)
@@ -502,16 +506,16 @@ Handle(Curve) joined(const std::vector<Handle(Curve)>& pieces)
 //! point and its parameters on each face, false where there is none; `lift(f, uv)` the point of
 //! face f at uv. Interpolated apart between `breaks`, where the curve is less smooth than a cubic
 //! spline, and joined there. Fit one pcurve for each requested face.
-bool interpolate(double                                                        first,
-                 double                                                        last,
-                 const std::vector<double>&                                    breaks,
+bool interpolate(double                                                              first,
+                 double                                                              last,
+                 const std::vector<double>&                                          breaks,
                  const std::function<bool(double, gp_Pnt&, std::vector<gp_Pnt2d>&)>& at,
-                 const std::function<gp_Pnt(size_t, const gp_Pnt2d&)>&         lift,
-                 size_t                                                        faces,
-                 double                                                        bound,
-                 Handle(Geom_Curve)&                                           curve,
-                 std::vector<Handle(Geom2d_Curve)>&                            onFaces,
-                 double&                                                       error)
+                 const std::function<gp_Pnt(size_t, const gp_Pnt2d&)>&               lift,
+                 size_t                                                              faces,
+                 double                                                              bound,
+                 Handle(Geom_Curve)&                                                 curve,
+                 std::vector<Handle(Geom2d_Curve)>&                                  onFaces,
+                 double&                                                             error)
 {
   struct Sample
   {
@@ -519,6 +523,7 @@ bool interpolate(double                                                        f
     gp_Pnt                point;
     std::vector<gp_Pnt2d> uvs;
   };
+
   // Breaks nearer each other or an end than a millionth of the range are one.
   const double        apart = 1e-6 * (last - first);
   std::vector<double> ends{first};
@@ -542,9 +547,9 @@ bool interpolate(double                                                        f
       }
       samples.push_back(s);
     }
-    Handle(Geom_BSplineCurve)              fitted;
+    Handle(Geom_BSplineCurve)                fitted;
     std::vector<Handle(Geom2d_BSplineCurve)> fitted2;
-    double                                 worst = 0.0;
+    double                                   worst = 0.0;
     // Judgement: 16 halvings of the first spacing or 4096 samples is where the refinement gives
     // up: a curve that a cubic still cannot follow there has a kink between the breaks.
     for (int round = 0;; ++round)
@@ -630,7 +635,7 @@ void knotCrossings(const Handle(Geom_Surface)&                   surface,
                    std::vector<double>&                          out,
                    GeomAbs_Shape                                 continuity = GeomAbs_C2)
 {
-  const GeomAdaptor_Surface adaptor(surface);
+  const GeomAdaptor_Surface           adaptor(surface);
   std::vector<std::pair<int, double>> lines;
   if (adaptor.GetType() == GeomAbs_BSplineSurface || adaptor.GetType() == GeomAbs_OffsetSurface
       || adaptor.GetType() == GeomAbs_SurfaceOfExtrusion
@@ -709,7 +714,8 @@ double largestOnPieces(std::vector<double>& pieces, double last, const F& f)
   const double golden  = 0.5 * (std::sqrt(5.0) - 1.0);
   for (size_t k = 0; k < ts.size(); ++k)
   {
-    if ((k > 0 && sampled[k - 1] > sampled[k]) || (k + 1 < ts.size() && sampled[k + 1] > sampled[k]))
+    if ((k > 0 && sampled[k - 1] > sampled[k])
+        || (k + 1 < ts.size() && sampled[k + 1] > sampled[k]))
       continue;
     double a = ts[k > 0 ? k - 1 : k], b = ts[k + 1 < ts.size() ? k + 1 : k];
     double x = b - golden * (b - a), y = a + golden * (b - a);
@@ -822,9 +828,9 @@ double largestApart(const TopoDS_Edge& edge, const TopoDS_Face& face)
       pieces,
       GeomAbs_CN);
     largest = std::max(largest, largestOnPieces(pieces, last, [&](double t) {
-      const gp_Pnt2d uv = on->Value(t);
-      return curve->Value(t).Distance(surface->Value(uv.X(), uv.Y()));
-    }));
+                         const gp_Pnt2d uv = on->Value(t);
+                         return curve->Value(t).Distance(surface->Value(uv.X(), uv.Y()));
+                       }));
   }
   return largest;
 }
@@ -891,12 +897,13 @@ bool exactCrossing(const Handle(Geom_Surface)& s1,
     if (c->IsPeriodic())
     {
       const double period = c->Period();
-      first = mid - std::fmod(std::fmod(mid - first, period) + period, period);
-      last  = closed ? first + period : mid + std::fmod(std::fmod(last - mid, period) + period, period);
+      first               = mid - std::fmod(std::fmod(mid - first, period) + period, period);
+      last =
+        closed ? first + period : mid + std::fmod(std::fmod(last - mid, period) + period, period);
     }
     if (!(first < mid && mid < last))
       return false;
-    Handle(Geom2d_Curve) curves[2];
+    Handle(Geom2d_Curve)       curves[2];
     const Handle(Geom_Surface) surfaces[2] = {s1, s2};
     const gp_Pnt2d             uvs[2]      = {uv1, uv2};
     for (int k = 0; k < 2; ++k)
@@ -928,7 +935,7 @@ bool exactCrossing(const Handle(Geom_Surface)& s1,
 //! axis moves so). Null unless q is that curve within `accuracy` at 17 parameters of
 //! [first, last]. Display meshes and Booleans then see the same line or circle the input had, not
 //! a spline through it.
-Handle(Geom_Curve) movedLineOrCircle(const TopoDS_Edge&                     edge,
+Handle(Geom_Curve) movedLineOrCircle(const TopoDS_Edge&                   edge,
                                      const std::function<gp_Pnt(double)>& q,
                                      double                               first,
                                      double                               last,
@@ -940,11 +947,10 @@ Handle(Geom_Curve) movedLineOrCircle(const TopoDS_Edge&                     edge
     old = Handle(Geom_TrimmedCurve)::DownCast(old)->BasisCurve();
   Handle(Geom_Curve) moved;
   if (const Handle(Geom_Line) line = Handle(Geom_Line)::DownCast(old))
-    moved = Handle(Geom_Curve)::DownCast(
-      line->Translated(gp_Vec(line->Value(first), q(first))));
+    moved = Handle(Geom_Curve)::DownCast(line->Translated(gp_Vec(line->Value(first), q(first))));
   else if (const Handle(Geom_Circle) circle = Handle(Geom_Circle)::DownCast(old))
   {
-    const gp_Ax2 axes   = circle->Position();
+    const gp_Ax2 axes = circle->Position();
     const gp_Vec offset(axes.Location(), q(first));
     const double height = offset.Dot(gp_Vec(axes.Direction()));
     const double radius = (offset - gp_Vec(axes.Direction()) * height).Magnitude();
@@ -968,8 +974,8 @@ Handle(Geom_Curve) movedLineOrCircle(const TopoDS_Edge&                     edge
 //! `made`, a face of `shape` on `exact`, put on a spline over its box in its parameters within
 //! `bound` of `exact` (GeomConvert_ApproxSurface), so that its edges' curves on it stay: they, the
 //! vertices' points on them and the edges' records of how smoothly two faces meet across them are
-//! moved onto the spline, and the edges' and vertices' tolerances grow by the error. False, the face
-//! untouched, where no spline is within `bound`.
+//! moved onto the spline, and the edges' and vertices' tolerances grow by the error. False, the
+//! face untouched, where no spline is within `bound`.
 bool asSpline(const TopoDS_Shape&         shape,
               const TopoDS_Face&          made,
               const Handle(Geom_Surface)& exact,
@@ -1004,6 +1010,7 @@ bool asSpline(const TopoDS_Shape&         shape,
   }
   if (spline.IsNull() || !(error <= bound))
     return false;
+
   // The edges' curves on the face are kept by its surface: read them off before the surface
   // changes, and put them back on the new one (a seam's two).
   struct OnFace
@@ -1012,6 +1019,7 @@ bool asSpline(const TopoDS_Shape&         shape,
     Handle(Geom2d_Curve) one, two;
     double               first, last;
   };
+
   std::vector<OnFace> curves;
   for (TopExp_Explorer e(made, TopAbs_EDGE); e.More(); e.Next())
   {
@@ -1044,11 +1052,13 @@ bool asSpline(const TopoDS_Shape&         shape,
   // So do the vertices' points on its curves (where an edge has no curve of its own, a pole),
   // and the edges' records of how smoothly two faces meet across them.
   const Handle(Geom_Surface) old = BRep_Tool::Surface(made);
+
   struct Smooth
   {
     TopoDS_Edge   edge;
     GeomAbs_Shape continuity;
   };
+
   std::vector<Smooth> smooth;
   for (const OnFace& on : curves)
   {
@@ -1177,13 +1187,13 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape&           body,
                                        std::optional<OffsetRecovery> recovery,
                                        bool&                         separatedContact)
 {
-  separatedContact = false;
-  Handle(Plan) plan = new Plan;
+  separatedContact      = false;
+  Handle(Plan) plan     = new Plan;
   const double accuracy = 1e-3 * tolerance;
 
   const bool joinCreases  = recovery.has_value();
   const bool continueEnds = recovery == OffsetRecovery::ContinueEnds;
-  bool joined = false;
+  bool       joined       = false;
   bool       usedEnd      = false;
   // Faces.
   for (TopExp_Explorer all(body, TopAbs_FACE); all.More(); all.Next())
@@ -1216,9 +1226,9 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape&           body,
         if (joinCreases && status == BRepOffset_Good && !m.surface.IsNull())
           if (const auto spline = offsetAcrossKnots(face, basis, along, tolerance))
           {
-            m.surface = spline;
+            m.surface     = spline;
             m.approximate = false;
-            joined = true;
+            joined        = true;
           }
       }
       if (status != BRepOffset_Good || m.surface.IsNull())
@@ -1240,10 +1250,11 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape&           body,
 
   // Edges that keep their curves on their faces: the faces' points of each parameter agree after
   // the move, within the tolerance or the edge's own, whichever is the larger: two faces tangent
-  // along an edge only to an angle theta (an input that is G1 to a few 1e-5 rad, its edges' tolerances
-  // that wide) come apart by |d| theta more, and the result is held to no more than the input
-  // held. A degenerate edge (a pole) must stay a point. `spread` is |d| theta_max (largestAngle).
-  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>         keeps;
+  // along an edge only to an angle theta (an input that is G1 to a few 1e-5 rad, its edges'
+  // tolerances that wide) come apart by |d| theta more, and the result is held to no more than the
+  // input held. A degenerate edge (a pole) must stay a point. `spread` is |d| theta_max
+  // (largestAngle).
+  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>             keeps;
   NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher> spread;
   for (int i = 1; i <= facesOfEdge.Extent(); ++i)
   {
@@ -1261,21 +1272,25 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape&           body,
     double gap = 0.0;
     for (int k = 0; k <= 8; ++k)
     {
-      const double t = first + (last - first) * k / 8;
-      double       c0, c1;
-      const gp_Pnt2d w1 = BRep_Tool::CurveOnSurface(edge, one, c0, c1)->Value(t);
-      const gp_Pnt2d w2 = BRep_Tool::CurveOnSurface(edge, other, c0, c1)->Value(t);
-      const double   before =
-        BRep_Tool::Surface(one)->Value(w1.X(), w1.Y()).Distance(BRep_Tool::Surface(other)->Value(w2.X(), w2.Y()));
-      gap = std::max(gap,
-                     along(*plan, edge, one, t, nullptr).Distance(along(*plan, edge, other, t, nullptr))
-                       - before);
+      const double   t = first + (last - first) * k / 8;
+      double         c0, c1;
+      const gp_Pnt2d w1     = BRep_Tool::CurveOnSurface(edge, one, c0, c1)->Value(t);
+      const gp_Pnt2d w2     = BRep_Tool::CurveOnSurface(edge, other, c0, c1)->Value(t);
+      const double   before = BRep_Tool::Surface(one)
+                              ->Value(w1.X(), w1.Y())
+                              .Distance(BRep_Tool::Surface(other)->Value(w2.X(), w2.Y()));
+      gap =
+        std::max(gap,
+                 along(*plan, edge, one, t, nullptr).Distance(along(*plan, edge, other, t, nullptr))
+                   - before);
     }
     if (BRep_Tool::Degenerated(edge))
     {
       for (int k = 1; k <= 8; ++k)
-        gap = std::max(gap, along(*plan, edge, one, first, nullptr)
-                              .Distance(along(*plan, edge, one, first + (last - first) * k / 8, nullptr)));
+        gap =
+          std::max(gap,
+                   along(*plan, edge, one, first, nullptr)
+                     .Distance(along(*plan, edge, one, first + (last - first) * k / 8, nullptr)));
       if (gap > tolerance)
       {
         why = "a pole of a face would open into a curve";
@@ -1285,7 +1300,8 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape&           body,
     if (gap <= std::max(tolerance, BRep_Tool::Tolerance(edge)) || one.IsSame(other))
     {
       keeps.Add(edge);
-      spread.Bind(edge, one.IsSame(other) ? 0.0 : std::abs(distance) * largestAngle(edge, one, other));
+      spread.Bind(edge,
+                  one.IsSame(other) ? 0.0 : std::abs(distance) * largestAngle(edge, one, other));
     }
   }
 
@@ -1322,8 +1338,8 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape&           body,
       any = any || plan->faces.Find(face).by != 0.0;
     if (!any)
       continue;
-    gp_Pnt       point;
-    bool         found = false;
+    gp_Pnt point;
+    bool   found = false;
     // On an edge that keeps its curves, crossed with the face it crosses most steeply of those that
     // meet another at a sharp edge here: a face tangent to the others at the vertex has their
     // normal there and adds nothing. Where all are tangent, the vertex moves along that normal.
@@ -1369,12 +1385,12 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape&           body,
         found = true;
         break;
       }
-      const gp_Pnt2d       uv      = BRep_Tool::Parameters(vertex, steepest);
+      const gp_Pnt2d              uv      = BRep_Tool::Parameters(vertex, steepest);
       const Handle(Geom_Surface)& crossed = plan->faces.Find(steepest).surface;
-      math_Vector          z(1, 3);
-      z(1) = t0;
-      z(2) = uv.X();
-      z(3) = uv.Y();
+      math_Vector                 z(1, 3);
+      z(1)  = t0;
+      z(2)  = uv.X();
+      z(3)  = uv.Y();
       found = newton(
         z,
         [&](const math_Vector& at, math_Vector& f, math_Matrix& j) {
@@ -1405,8 +1421,9 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape&           body,
           continue;
         const TopoDS_Face one   = TopoDS::Face(around.First());
         const TopoDS_Face other = TopoDS::Face(around.Last());
-        const gp_Pnt2d    w1 = BRep_Tool::Parameters(vertex, one), w2 = BRep_Tool::Parameters(vertex, other);
-        math_Vector       z(1, 4);
+        const gp_Pnt2d    w1    = BRep_Tool::Parameters(vertex, one),
+                       w2       = BRep_Tool::Parameters(vertex, other);
+        math_Vector z(1, 4);
         z(1)  = w1.X();
         z(2)  = w1.Y();
         z(3)  = w2.X();
@@ -1514,7 +1531,7 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape&           body,
           || at.Distance(point) > std::max(tolerance, carried))
       {
         // Recovery changes incidence, never the support or the assigned tolerance.
-        bool splitFound = false;
+        bool splitFound  = false;
         separatedContact = true;
         if (around.Size() == 3)
           for (const auto& candidate : edgesOfVertex.FindFromKey(vertex))
@@ -1612,8 +1629,8 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape&           body,
     const TopoDS_Edge& edge = TopoDS::Edge(facesOfEdge.FindKey(i));
     TopoDS_Face        one, other;
     facesOf(facesOfEdge(i), one, other);
-    const Moved& a = plan->faces.Find(one);
-    const Moved& b = plan->faces.Find(other);
+    const Moved&  a = plan->faces.Find(one);
+    const Moved&  b = plan->faces.Find(other);
     TopoDS_Vertex start, end;
     TopExp::Vertices(edge, start, end);
     const bool startMoves = !start.IsNull() && plan->vertices.IsBound(start);
@@ -1691,10 +1708,10 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape&           body,
           made.last,
           {},
           [&](double t, gp_Pnt& p, std::vector<gp_Pnt2d>& uvs) {
-            const double   w     = (t - made.first) / (made.last - made.first);
+            const double   w = (t - made.first) / (made.last - made.first);
             const gp_Vec2d shift = correction[0] * (1.0 - w) + correction[1] * w;
             uvs = {on->Value(t).Translated(shift), opposite->Value(t).Translated(shift)};
-            p   = a.surface->Value(uvs[0].X(), uvs[0].Y());
+            p = a.surface->Value(uvs[0].X(), uvs[0].Y());
             return p.Distance(a.surface->Value(uvs[1].X(), uvs[1].Y())) <= tolerance;
           },
           [&](size_t, const gp_Pnt2d& uv) { return a.surface->Value(uv.X(), uv.Y()); },
@@ -1719,14 +1736,15 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape&           body,
       // interpolated too, through their own continuation.
       double                     c0, c1;
       const Handle(Geom2d_Curve) onOne   = BRep_Tool::CurveOnSurface(edge, one, c0, c1);
-      Handle(Geom2d_Curve) onOther = BRep_Tool::CurveOnSurface(edge, other, c0, c1);
+      Handle(Geom2d_Curve)       onOther = BRep_Tool::CurveOnSurface(edge, other, c0, c1);
       const auto                 within  = [&](const Handle(Geom2d_Curve)& c) {
         return c->IsPeriodic()
                || (c->FirstParameter() <= made.first + Precision::PConfusion()
                    && made.last <= c->LastParameter() + Precision::PConfusion());
       };
-      const Handle(Geom2d_Curve) opposite = one.IsSame(other)
-        ? BRep_Tool::CurveOnSurface(TopoDS::Edge(edge.Reversed()), other, c0, c1) : onOther;
+      const Handle(Geom2d_Curve) opposite =
+        one.IsSame(other) ? BRep_Tool::CurveOnSurface(TopoDS::Edge(edge.Reversed()), other, c0, c1)
+                          : onOther;
       const bool refit = !within(onOne) || !within(opposite);
       if (refit)
         onOther = opposite;
@@ -1761,26 +1779,29 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape&           body,
           const double t = made.first + (made.last - made.first) * k / 16;
           gap = std::max(gap, made.curve->Value(t).Distance(along(*plan, edge, other, t, nullptr)));
         }
-      const bool fitted = !made.curve.IsNull() || interpolate(
-        made.first,
-        made.last,
-        breaks,
-        [&](double t, gp_Pnt& p, std::vector<gp_Pnt2d>& uvs) {
-          p   = along(*plan, edge, one, t, nullptr);
-          uvs = {onOne->Value(t), onOther->Value(t)};
-          const gp_Pnt otherPoint = refit && one.IsSame(other)
-            ? b.surface->Value(uvs[1].X(), uvs[1].Y()) : along(*plan, edge, other, t, nullptr);
-          gap = std::max(gap, p.Distance(otherPoint));
-          return true;
-        },
-        [&](size_t f, const gp_Pnt2d& uv) {
-          return plan->faces.Find(f == 0 ? one : other).surface->Value(uv.X(), uv.Y());
-        },
-        refit ? 2 : 0,
-        0.1 * tolerance,
-        made.curve,
-        curves,
-        error);
+      const bool fitted =
+        !made.curve.IsNull()
+        || interpolate(
+          made.first,
+          made.last,
+          breaks,
+          [&](double t, gp_Pnt& p, std::vector<gp_Pnt2d>& uvs) {
+            p                       = along(*plan, edge, one, t, nullptr);
+            uvs                     = {onOne->Value(t), onOther->Value(t)};
+            const gp_Pnt otherPoint = refit && one.IsSame(other)
+                                        ? b.surface->Value(uvs[1].X(), uvs[1].Y())
+                                        : along(*plan, edge, other, t, nullptr);
+            gap                     = std::max(gap, p.Distance(otherPoint));
+            return true;
+          },
+          [&](size_t f, const gp_Pnt2d& uv) {
+            return plan->faces.Find(f == 0 ? one : other).surface->Value(uv.X(), uv.Y());
+          },
+          refit ? 2 : 0,
+          0.1 * tolerance,
+          made.curve,
+          curves,
+          error);
       if (!fitted)
       {
         why = "the offset of a tangent edge could not be fitted within the tolerance";
@@ -1791,14 +1812,13 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape&           body,
         made.onFace.Bind(one, curves[0]);
         if (one.IsSame(other))
         {
-          made.seamOther = curves[1];
+          made.seamOther       = curves[1];
           made.seamOrientation = edge.Orientation();
         }
         else
           made.onFace.Bind(other, curves[1]);
       }
-      made.tolerance =
-        std::max({BRep_Tool::Tolerance(edge) + spread.Find(edge), error, gap});
+      made.tolerance = std::max({BRep_Tool::Tolerance(edge) + spread.Find(edge), error, gap});
     }
     else
     {
@@ -1943,39 +1963,39 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape&           body,
       if (curves.empty())
         curveBreaks(GeomAdaptor_Curve(old), GeomAbs_C3, breaks);
       for (int f = 0; f < 2 && curves.empty(); ++f)
-        knotCrossings(
-          (f == 0 ? a : b).surface,
-          [&](double t, gp_Pnt2d& uv) {
-            math_Vector z(1, 4);
-            if (!station(t, z))
-              return false;
-            uv = gp_Pnt2d(z(2 * f + 1), z(2 * f + 2));
-            return true;
-          },
-          made.first,
-          made.last,
-          breaks);
+        knotCrossings((f == 0 ? a : b).surface,
+                      [&](double t, gp_Pnt2d& uv) {
+                        math_Vector z(1, 4);
+                        if (!station(t, z))
+                          return false;
+                        uv = gp_Pnt2d(z(2 * f + 1), z(2 * f + 2));
+                        return true;
+                      },
+                      made.first,
+                      made.last,
+                      breaks);
       std::sort(breaks.begin(), breaks.end());
-      const bool                        fitted = !curves.empty() || interpolate(
-        made.first,
-        made.last,
-        breaks,
-        [&](double t, gp_Pnt& p, std::vector<gp_Pnt2d>& uvs) {
-          math_Vector z(1, 4);
-          if (!station(t, z))
-            return false;
-          p   = a.surface->Value(z(1), z(2));
-          uvs = {gp_Pnt2d(z(1), z(2)), gp_Pnt2d(z(3), z(4))};
-          return true;
-        },
-        [&](size_t f, const gp_Pnt2d& uv) {
-          return (f == 0 ? a : b).surface->Value(uv.X(), uv.Y());
-        },
-        2,
-        0.1 * tolerance,
-        made.curve,
-        curves,
-        error);
+      const bool fitted = !curves.empty()
+                          || interpolate(
+                            made.first,
+                            made.last,
+                            breaks,
+                            [&](double t, gp_Pnt& p, std::vector<gp_Pnt2d>& uvs) {
+                              math_Vector z(1, 4);
+                              if (!station(t, z))
+                                return false;
+                              p   = a.surface->Value(z(1), z(2));
+                              uvs = {gp_Pnt2d(z(1), z(2)), gp_Pnt2d(z(3), z(4))};
+                              return true;
+                            },
+                            [&](size_t f, const gp_Pnt2d& uv) {
+                              return (f == 0 ? a : b).surface->Value(uv.X(), uv.Y());
+                            },
+                            2,
+                            0.1 * tolerance,
+                            made.curve,
+                            curves,
+                            error);
       if (!fitted)
       {
         why = "the crossing of two faces after the move could not be followed along their edge";
@@ -1988,8 +2008,8 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape&           body,
       double off = error;
       for (int k = 0; k <= 64; ++k)
       {
-        const double t = made.first + (made.last - made.first) * k / 64;
-        const gp_Pnt p = made.curve->Value(t);
+        const double   t  = made.first + (made.last - made.first) * k / 64;
+        const gp_Pnt   p  = made.curve->Value(t);
         const gp_Pnt2d w1 = curves[0]->Value(t), w2 = curves[1]->Value(t);
         off = std::max({off,
                         p.Distance(a.surface->Value(w1.X(), w1.Y())),
@@ -2000,7 +2020,8 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape&           body,
     plan->edges.Bind(edge, made);
   }
   // A vertex's tolerance covers the ends of its edges.
-  for (NCollection_DataMap<TopoDS_Shape, NewEdge, TopTools_ShapeMapHasher>::Iterator it(plan->edges);
+  for (NCollection_DataMap<TopoDS_Shape, NewEdge, TopTools_ShapeMapHasher>::Iterator it(
+         plan->edges);
        it.More();
        it.Next())
   {
@@ -2011,9 +2032,10 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape&           body,
     TopExp::Vertices(TopoDS::Edge(it.Key()), start, end);
     for (const auto& [vertex, t] : {std::pair(start, made.first), std::pair(end, made.last)})
       if (NewVertex* v = plan->vertices.ChangeSeek(vertex))
-        v->tolerance = std::max({v->tolerance,
-                                 made.tolerance,
-                                 1.001 * endpoint(vertex, TopoDS::Edge(it.Key())).Distance(made.curve->Value(t))});
+        v->tolerance = std::max(
+          {v->tolerance,
+           made.tolerance,
+           1.001 * endpoint(vertex, TopoDS::Edge(it.Key())).Distance(made.curve->Value(t))});
   }
 
   BRepTools_Modifier modifier(body, plan);
@@ -2024,7 +2046,8 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape&           body,
   }
   TopoDS_Shape result = modifier.ModifiedShape(body);
   BRep_Builder builder;
-  for (NCollection_DataMap<TopoDS_Shape, NewEdge, TopTools_ShapeMapHasher>::Iterator it(plan->edges);
+  for (NCollection_DataMap<TopoDS_Shape, NewEdge, TopTools_ShapeMapHasher>::Iterator it(
+         plan->edges);
        it.More();
        it.Next())
   {
@@ -2286,11 +2309,11 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape&           body,
                 madeVertex = split.made[k];
         madeVertex.Orientation(sourceVertex.Orientation());
         const NewVertex* assigned = plan->vertices.Seek(sourceVertex);
-        const double     bound = assigned ? assigned->endpointBudget
-                                          : std::max(tolerance, BRep_Tool::Tolerance(sourceVertex));
-        const double     t     = BRep_Tool::Parameter(madeVertex, madeEdge);
-        const auto       point = BRep_Tool::Pnt(madeVertex);
-        const auto       uv    = pcurve->Value(t);
+        const double     bound    = assigned ? assigned->endpointBudget
+                                             : std::max(tolerance, BRep_Tool::Tolerance(sourceVertex));
+        const double     t        = BRep_Tool::Parameter(madeVertex, madeEdge);
+        const auto       point    = BRep_Tool::Pnt(madeVertex);
+        const auto       uv       = pcurve->Value(t);
         if ((!curve.IsNull() && point.Distance(curve->Value(t)) > bound)
             || point.Distance(surface->Value(uv.X(), uv.Y())) > bound)
         {
@@ -2305,9 +2328,9 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape&           body,
   // every strip edge, including its collapsed end, against the operation bound.
   for (const auto& split : splits)
     for (const auto& face : {split.patch,
-                            TopoDS::Face(modified(split.sides[0])),
-                            TopoDS::Face(modified(split.sides[1])),
-                            TopoDS::Face(modified(split.third))})
+                             TopoDS::Face(modified(split.sides[0])),
+                             TopoDS::Face(modified(split.sides[1])),
+                             TopoDS::Face(modified(split.third))})
       for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next())
       {
         const auto edge = TopoDS::Edge(e.Current());
@@ -2388,33 +2411,31 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape&           body,
     return {};
   }
   // Within the tolerance, or a result edge's own where it carries an input's (above).
-  const auto atDistance = [&](const TopoDS_Face& source,
-                              const gp_Pnt&      p,
-                              double             u,
-                              double             v,
-                              double             carried = 0.0) {
-    const double within = std::max(tolerance, carried);
-    const Moved& m = plan->faces.Find(source);
-    const Handle(Geom_Surface) surface = BRep_Tool::Surface(source);
-    gp_Pnt       at;
-    if (!nearest(surface, p, u, v, at))
-    {
-      return false;
-    }
-    gp_Vec su, sv;
-    gp_Pnt s;
-    surface->D1(u, v, s, su, sv);
-    gp_Vec normal = su.Crossed(sv);
-    if (source.Orientation() == TopAbs_REVERSED)
-      normal.Reverse();
-    // At a pole S_u x S_v vanishes against the derivatives' own size and its direction is
-    // rounding (GeomLProp's limit there can point either way): the distance alone is checked.
-    // Judgement: a millionth of |S_u|^2 + |S_v|^2 counts as vanished.
-    const bool   pole    = normal.Magnitude() <= 1e-6 * (su.SquareMagnitude() + sv.SquareMagnitude());
-    const double signed_ = pole ? std::copysign(at.Distance(p), m.by)
-                                : gp_Vec(at, p).Dot(normal.Normalized());
-    return std::abs(signed_ - m.by) <= within && std::abs(at.Distance(p) - std::abs(m.by)) <= within;
-  };
+  const auto atDistance =
+    [&](const TopoDS_Face& source, const gp_Pnt& p, double u, double v, double carried = 0.0) {
+      const double               within  = std::max(tolerance, carried);
+      const Moved&               m       = plan->faces.Find(source);
+      const Handle(Geom_Surface) surface = BRep_Tool::Surface(source);
+      gp_Pnt                     at;
+      if (!nearest(surface, p, u, v, at))
+      {
+        return false;
+      }
+      gp_Vec su, sv;
+      gp_Pnt s;
+      surface->D1(u, v, s, su, sv);
+      gp_Vec normal = su.Crossed(sv);
+      if (source.Orientation() == TopAbs_REVERSED)
+        normal.Reverse();
+      // At a pole S_u x S_v vanishes against the derivatives' own size and its direction is
+      // rounding (GeomLProp's limit there can point either way): the distance alone is checked.
+      // Judgement: a millionth of |S_u|^2 + |S_v|^2 counts as vanished.
+      const bool pole = normal.Magnitude() <= 1e-6 * (su.SquareMagnitude() + sv.SquareMagnitude());
+      const double signed_ =
+        pole ? std::copysign(at.Distance(p), m.by) : gp_Vec(at, p).Dot(normal.Normalized());
+      return std::abs(signed_ - m.by) <= within
+             && std::abs(at.Distance(p) - std::abs(m.by)) <= within;
+    };
   for (TopExp_Explorer all(body, TopAbs_FACE); all.More(); all.Next())
   {
     const TopoDS_Face source = TopoDS::Face(all.Current());
@@ -2424,8 +2445,8 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape&           body,
     const BRepAdaptor_Surface  box(made, false);
     BRepTopAdaptor_FClass2d    inside(made, Precision::PConfusion());
     const Handle(Geom_Surface) movedSurface = BRep_Tool::Surface(made);
-    const double u0 = box.FirstUParameter(), u1 = box.LastUParameter(),
-                 v0 = box.FirstVParameter(), v1 = box.LastVParameter();
+    const double u0 = box.FirstUParameter(), u1 = box.LastUParameter(), v0 = box.FirstVParameter(),
+                 v1 = box.LastVParameter();
     for (int i = 0; i < 5; ++i)
       for (int j = 0; j < 5; ++j)
       {
@@ -2444,13 +2465,13 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape&           body,
     const TopoDS_Edge& edge = TopoDS::Edge(facesOfEdge.FindKey(i));
     if (BRep_Tool::Degenerated(edge))
       continue;
-    const TopoDS_Edge made = TopoDS::Edge(modified(edge));
-    double            first, last;
+    const TopoDS_Edge        made = TopoDS::Edge(modified(edge));
+    double                   first, last;
     const Handle(Geom_Curve) curve = BRep_Tool::Curve(made, first, last);
     for (const TopoDS_Shape& f : facesOfEdge(i))
     {
-      const TopoDS_Face source = TopoDS::Face(f);
-      double            c0, c1;
+      const TopoDS_Face          source = TopoDS::Face(f);
+      double                     c0, c1;
       const Handle(Geom2d_Curve) onFace =
         BRep_Tool::CurveOnSurface(made, TopoDS::Face(modified(source)), c0, c1);
       for (int k = 0; k <= 16 && !onFace.IsNull(); ++k)
@@ -2461,10 +2482,10 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape&           body,
                         curve->Value(t),
                         uv.X(),
                         uv.Y(),
-                        keeps.Contains(edge) ? (fittedTolerance.IsBound(made)
-                                                  ? fittedTolerance(made)
-                                                  : BRep_Tool::Tolerance(made))
-                                             : 0.0))
+                        keeps.Contains(edge)
+                          ? (fittedTolerance.IsBound(made) ? fittedTolerance(made)
+                                                           : BRep_Tool::Tolerance(made))
+                          : 0.0))
         {
           why = "an edge of the result is not at the distance from both its faces' sources";
           return {};
@@ -2494,11 +2515,12 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape&           body,
     std::vector<TopoDS_Shape> skin;
     for (TopExp_Explorer all(result, TopAbs_FACE); all.More(); all.Next())
       skin.push_back(all.Current());
-    const auto measured=clearance(skin, body, {}, 0, std::abs(distance)-clearanceSlack*tolerance);
-    if (!measured.satisfies(std::abs(distance)-clearanceSlack*tolerance))
+    const auto measured =
+      clearance(skin, body, {}, 0, std::abs(distance) - clearanceSlack * tolerance);
+    if (!measured.satisfies(std::abs(distance) - clearanceSlack * tolerance))
     {
-      why = "the offset clearance is unresolved or too small: "+std::to_string(measured.minimum)
-            +"; "+measured.issue;
+      why = "the offset clearance is unresolved or too small: " + std::to_string(measured.minimum)
+            + "; " + measured.issue;
       return {};
     }
   }
@@ -2533,16 +2555,9 @@ TopoDS_Shape recoverKeptOffset(const TopoDS_Shape& body,
                                Lineage&            lineage,
                                OffsetRecovery      recovery)
 {
-  bool separated = false;
+  bool        separated = false;
   std::string why;
-  return offsetWithContacts(body,
-                            moved,
-                            distance,
-                            tolerance,
-                            lineage,
-                            why,
-                            recovery,
-                            separated);
+  return offsetWithContacts(body, moved, distance, tolerance, lineage, why, recovery, separated);
 }
 
 TopoDS_Shape keptOffset(const TopoDS_Shape& body,
@@ -2555,7 +2570,8 @@ TopoDS_Shape keptOffset(const TopoDS_Shape& body,
   bool separatedContact = false;
   try
   {
-    auto result = offsetWithContacts(body, moved, distance, tolerance, lineage, why, {}, separatedContact);
+    auto result =
+      offsetWithContacts(body, moved, distance, tolerance, lineage, why, {}, separatedContact);
     if (separatedContact && !result.IsNull())
       why.clear();
     return result;

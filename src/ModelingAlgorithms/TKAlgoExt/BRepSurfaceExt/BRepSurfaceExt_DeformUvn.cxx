@@ -126,6 +126,7 @@ void DeformUVN::checkChart(double umin, double umax, double vmin, double vmax) c
   if (surface->Continuity() < GeomAbs_C2)
     fail(op, unsupported_geometry, "target continuity breaks require separate charts");
 }
+
 namespace
 {
 bool followsLine(const BRepAdaptor_CompCurve& curve, const gp_Lin& line, double tolerance)
@@ -210,7 +211,7 @@ std::pair<TopoDS_Face, TopoDS_Face> deformation::curveCharts(OcctKernel& kernel,
   // Prefer the moving plane when it contains the reference direction. A planar target or
   // the moving body's centre can fix the remaining rotation about a straight reference.
   BRepLib_FindSurface targetPlane(targetWire, tolerance, true);
-  const auto worldNormal = [](const BRepLib_FindSurface& found) {
+  const auto          worldNormal = [](const BRepLib_FindSurface& found) {
     const auto plane = occ::down_cast<Geom_Plane>(found.Surface());
     return gp_Vec(plane->Axis().Direction().Transformed(found.Location().Transformation()));
   };
@@ -235,7 +236,7 @@ std::pair<TopoDS_Face, TopoDS_Face> deformation::curveCharts(OcctKernel& kernel,
   if (gp_Vec(running).Crossed(beside).Dot(normal) < 0)
     normal.Reverse();
   const gp_Vec across = normal.Crossed(gp_Vec(running));
-  double reach = 0;
+  double       reach  = 0;
   for (const double x : {x0, x1})
     for (const double y : {y0, y1})
       for (const double z : {z0, z1})
@@ -257,7 +258,7 @@ std::pair<TopoDS_Face, TopoDS_Face> deformation::curveCharts(OcctKernel& kernel,
   else if (!followsLine(target, gp_Lin(targetStart, targetChord), tolerance))
     fail(op, unsupported_geometry, "the target curve has to lie in a plane");
   const bool against = targetChord.Dot(gp_Vec(running)) < 0;
-  const auto placed = [&](double share) {
+  const auto placed  = [&](double share) {
     GCPnts_AbscissaPoint place(target,
                                (against ? 1 - share : share) * targetLength,
                                target.FirstParameter(),

@@ -54,7 +54,7 @@ TopoDS_Edge uprightAtFarCorner(const TopoDS_Shape& box, double a, double b)
 
 TEST(BRepFilletExt, RoundedBoxHasTwelveStripsAndEightThreeWayCorners)
 {
-  const auto box = BRepPrimAPI_MakeBox(14, 11, 9).Shape();
+  const auto               box = BRepPrimAPI_MakeBox(14, 11, 9).Shape();
   BRepFilletAPI_MakeFillet round(box);
   for (const auto& edge : edgesWhere(box, [](const double*) { return true; }))
     round.Add(1.5, edge);
@@ -63,9 +63,9 @@ TEST(BRepFilletExt, RoundedBoxHasTwelveStripsAndEightThreeWayCorners)
   for (bool spline : {false, true})
   {
     SCOPED_TRACE(spline);
-    const auto body = spline ? BRepBuilderAPI_NurbsConvert(round.Shape()).Shape() : round.Shape();
-    const auto rows = BRepExt::blendTopology(session(), BRepExt::store(session(), body), 1e-6);
-    int strips = 0, corners = 0;
+    const auto body   = spline ? BRepBuilderAPI_NurbsConvert(round.Shape()).Shape() : round.Shape();
+    const auto rows   = BRepExt::blendTopology(session(), BRepExt::store(session(), body), 1e-6);
+    int        strips = 0, corners = 0;
     for (size_t i = 0; i < rows.size();)
     {
       ASSERT_GE(rows.size() - i, 3u);
@@ -92,14 +92,14 @@ TEST(BRepFilletExt, FaceBevelSharesEndSectionsAroundTheCap)
   {
     const auto body = circular ? BRepPrimAPI_MakeCylinder(radius, height).Shape()
                                : BRepPrimAPI_MakeBox(width, length, height).Shape();
-    const auto rim = subShapesWhere(body, TopAbs_EDGE, [&](const double* b) {
+    const auto rim  = subShapesWhere(body, TopAbs_EDGE, [&](const double* b) {
       return near(b[2], height) && near(b[5], height);
     });
     ASSERT_EQ(rim.size(), circular ? 1u : 4u);
     const auto made = BRepExt::faceBlend("faceBlend", body, rim, d, true).shape;
     // Integrate the disk or rectangle shrinking by the bevel setback through the top layer.
-    const double removed = circular ? M_PI * d * d * (radius - d / 3)
-                                    : d * d * (width + length - 4 * d / 3);
+    const double removed =
+      circular ? M_PI * d * d * (radius - d / 3) : d * d * (width + length - 4 * d / 3);
     EXPECT_TRUE(BRepExt::invalidity(made).empty());
     EXPECT_NEAR(volume(body) - volume(made), removed, 1e-5 * removed);
   }
@@ -110,14 +110,14 @@ TEST(BRepFilletExt, LimitedBlendCarriesContactsAndSharpStops)
   for (bool circular : {false, true})
     for (bool variable : {false, true})
     {
-      const TopoDS_Shape body = circular ? BRepPrimAPI_MakeCylinder(10, 20).Shape()
-                                         : BRepPrimAPI_MakeBox(20, 20, 20).Shape();
-      const auto candidates = circular
-        ? edgesWhere(body, [](const double* b) { return b[2] > 19.999; })
-        : std::vector<TopoDS_Edge>{uprightAtFarCorner(body, 20, 20)};
+      const TopoDS_Shape body       = circular ? BRepPrimAPI_MakeCylinder(10, 20).Shape()
+                                               : BRepPrimAPI_MakeBox(20, 20, 20).Shape();
+      const auto         candidates = circular
+                                        ? edgesWhere(body, [](const double* b) { return b[2] > 19.999; })
+                                        : std::vector<TopoDS_Edge>{uprightAtFarCorner(body, 20, 20)};
       ASSERT_FALSE(candidates.empty());
-      const auto source = BRepExt::store(session(), body);
-      const auto picked = BRepExt::store(session(), candidates.front());
+      const auto                           source = BRepExt::store(session(), body);
+      const auto                           picked = BRepExt::store(session(), candidates.front());
       std::vector<BRepExt::blending::Join> joins;
       const auto                           output =
         BRepExt::blendRange(session(),
@@ -139,15 +139,22 @@ TEST(BRepFilletExt, LimitedBlendCarriesContactsAndSharpStops)
                             &joins);
       const auto& made = BRepExt::get(session(), output.resultId);
       EXPECT_TRUE(BRepExt::invalidity(made).empty());
-      NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> adjacent;
+      NCollection_IndexedDataMap<TopoDS_Shape,
+                                 NCollection_List<TopoDS_Shape>,
+                                 TopTools_ShapeMapHasher>
+        adjacent;
       TopExp::MapShapesAndAncestors(made, TopAbs_EDGE, TopAbs_FACE, adjacent);
       int contacts = 0, stops = 0;
       for (const auto& join : joins)
       {
         EXPECT_TRUE(adjacent.Contains(join.edge));
-        if (join.role == BRepExt::blending::JoinRole::Contact) ++contacts;
+        if (join.role == BRepExt::blending::JoinRole::Contact)
+          ++contacts;
         if (join.role == BRepExt::blending::JoinRole::Stop)
-        { ++stops; EXPECT_EQ(join.order, 0); }
+        {
+          ++stops;
+          EXPECT_EQ(join.order, 0);
+        }
       }
       EXPECT_GE(contacts, 2);
       EXPECT_GE(stops, 2);
@@ -158,12 +165,15 @@ TEST(BRepFilletExt, LimitedBlendCarriesContactsAndSharpStops)
         {
           bool old = false;
           for (TopExp_Explorer f(body, TopAbs_FACE); f.More(); f.Next())
-            old |= BRep_Tool::Surface(TopoDS::Face(face)) == BRep_Tool::Surface(TopoDS::Face(f.Current()));
+            old |= BRep_Tool::Surface(TopoDS::Face(face))
+                   == BRep_Tool::Surface(TopoDS::Face(f.Current()));
           constructed |= !old;
         }
-        if (!constructed) continue;
+        if (!constructed)
+          continue;
         bool recorded = false;
-        for (const auto& join : joins) recorded |= join.edge.IsSame(adjacent.FindKey(i));
+        for (const auto& join : joins)
+          recorded |= join.edge.IsSame(adjacent.FindKey(i));
         EXPECT_TRUE(recorded) << "unclassified constructed edge " << i;
       }
     }
@@ -236,15 +246,15 @@ TEST(BRepFilletExt, DistanceAngleChamferStartsOnTheReferenceAndEndsOnTheSphere)
     ASSERT_FALSE(cap.IsNull());
     const auto   edge   = TopExp_Explorer(cap, TopAbs_EDGE).Current();
     const auto   result = BRepExt::chamfer(session(),
-                                           BRepExt::store(session(), body),
+                                         BRepExt::store(session(), body),
                                            {BRepExt::store(session(), edge)},
-                                           setback,
-                                           setback,
-                                           BRepExt::store(session(), cap),
+                                         setback,
+                                         setback,
+                                         BRepExt::store(session(), cap),
                                            {},
-                                           BRepExt::failureHashBound,
-                                           angle,
-                                           true);
+                                         BRepExt::failureHashBound,
+                                         angle,
+                                         true);
     const auto&  made   = BRepExt::get(session(), result.resultId);
     const double c = std::cos(angle), s = std::sin(angle);
     // Intersect the chamfer's line in a meridian with the sphere. Add the
@@ -260,14 +270,15 @@ TEST(BRepFilletExt, DistanceAngleChamferStartsOnTheReferenceAndEndsOnTheSphere)
 
 TEST(BRepFilletExt, ChamferOfRoundedCapStopsOrFollowsItsRim)
 {
-  const double width = 12, depth = 9, height = 6, corner = .8, d = 1.2;
-  const auto box = BRepPrimAPI_MakeBox(width, depth, height).Shape();
+  const double             width = 12, depth = 9, height = 6, corner = .8, d = 1.2;
+  const auto               box = BRepPrimAPI_MakeBox(width, depth, height).Shape();
   BRepFilletAPI_MakeFillet round(box);
-  for (const auto& edge : edgesWhere(box, [&](const double* b) { return near(b[5] - b[2], height); }))
+  for (const auto& edge :
+       edgesWhere(box, [&](const double* b) { return near(b[5] - b[2], height); }))
     round.Add(corner, edge);
   round.Build();
   ASSERT_TRUE(round.IsDone());
-  const auto body = round.Shape();
+  const auto body     = round.Shape();
   const auto straight = edgesWhere(body, [&](const double* b) {
     return near(b[2], height) && near(b[5], height) && near(b[1], 0) && near(b[4], 0);
   });
@@ -276,18 +287,25 @@ TEST(BRepFilletExt, ChamferOfRoundedCapStopsOrFollowsItsRim)
   const auto edge   = BRepExt::store(session(), straight.front());
   for (bool propagate : {false, true})
   {
-    const auto result = BRepExt::chamfer(session(), source, {edge}, d, d, 0, {},
-                                         BRepExt::failureHashBound, 0, propagate);
-    const auto& made = BRepExt::get(session(), result.resultId);
+    const auto  result = BRepExt::chamfer(session(),
+                                         source,
+                                          {edge},
+                                         d,
+                                         d,
+                                         0,
+                                          {},
+                                         BRepExt::failureHashBound,
+                                         0,
+                                         propagate);
+    const auto& made   = BRepExt::get(session(), result.resultId);
     // At inset t the rounded rectangle has corner radius max(corner - t, 0).
-    const double whole = (width + depth) * d * d - 4 * d * d * d / 3
-                         - (4 - M_PI) * corner * corner * (d - corner / 3);
+    const double whole =
+      (width + depth) * d * d - 4 * d * d * d / 3 - (4 - M_PI) * corner * corner * (d - corner / 3);
     const double segment = .5 * d * d * (width - 2 * corner);
     EXPECT_TRUE(BRepExt::invalidity(made).empty());
     EXPECT_NEAR(volume(body) - volume(made), propagate ? whole : segment, 1e-6);
   }
 }
-
 
 TEST(BRepFilletExt, IsolatedChamferStopsNormalToAnEdgeWithSlopingEnds)
 {
@@ -299,14 +317,22 @@ TEST(BRepFilletExt, IsolatedChamferStopsNormalToAnEdgeWithSlopingEnds)
                                        gp_Pnt(width, depth, slope * width),
                                        gp_Pnt(0, depth, 0),
                                        true);
-    const auto body = BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(outline.Wire()).Face(),
-                                             gp_Vec(0, 0, height)).Shape();
+    const auto                 body =
+      BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(outline.Wire()).Face(), gp_Vec(0, 0, height))
+        .Shape();
     const auto edge = uprightAtFarCorner(body, 0, 0);
     ASSERT_FALSE(edge.IsNull());
-    const auto result = BRepExt::chamfer(session(), BRepExt::store(session(), body),
-                                         {BRepExt::store(session(), edge)}, d, d, 0, {},
-                                         BRepExt::failureHashBound, 0, false);
-    const auto& made = BRepExt::get(session(), result.resultId);
+    const auto  result = BRepExt::chamfer(session(),
+                                         BRepExt::store(session(), body),
+                                          {BRepExt::store(session(), edge)},
+                                         d,
+                                         d,
+                                         0,
+                                          {},
+                                         BRepExt::failureHashBound,
+                                         0,
+                                         false);
+    const auto& made   = BRepExt::get(session(), result.resultId);
     // Normal ends bound the wedge to [0, height]. Its overlap with the body at x has
     // height - |slope| x, and the triangle's centroid is at x = d / 3.
     const double removed = .5 * d * d * (height - std::abs(slope) * d / 3);
@@ -333,15 +359,15 @@ TEST(BRepFilletExt, IsolatedDistanceAngleChamferOfAnObliquePrism)
     ASSERT_EQ(edges.size(), 1u);
     ASSERT_EQ(faces.size(), 1u);
     const auto   result  = BRepExt::chamfer(session(),
-                                            BRepExt::store(session(), body),
+                                         BRepExt::store(session(), body),
                                             {BRepExt::store(session(), edges.front())},
-                                            setback,
-                                            setback,
-                                            BRepExt::store(session(), faces.front()),
+                                         setback,
+                                         setback,
+                                         BRepExt::store(session(), faces.front()),
                                             {},
-                                            BRepExt::failureHashBound,
-                                            angle,
-                                            false);
+                                         BRepExt::failureHashBound,
+                                         angle,
+                                         false);
     const auto&  made    = BRepExt::get(session(), result.resultId);
     const double toOther = setback * std::sin(angle) / std::sin(theta + angle);
     EXPECT_TRUE(BRepExt::invalidity(made).empty());
@@ -375,15 +401,15 @@ TEST(BRepFilletExt, IsolatedChamferFillsTheReentrantCornerOfAPrism)
   for (const double angle : {0., .49})
   {
     const auto   result = BRepExt::chamfer(session(),
-                                           source,
+                                         source,
                                            {BRepExt::store(session(), edges.front())},
-                                           1.,
-                                           1.3,
-                                           BRepExt::store(session(), faces.front()),
+                                         1.,
+                                         1.3,
+                                         BRepExt::store(session(), faces.front()),
                                            {},
-                                           BRepExt::failureHashBound,
-                                           angle,
-                                           false);
+                                         BRepExt::failureHashBound,
+                                         angle,
+                                         false);
     const auto&  made   = BRepExt::get(session(), result.resultId);
     const double second = angle > 0. ? std::tan(angle) : 1.3;
     EXPECT_TRUE(BRepExt::invalidity(made).empty());
@@ -520,17 +546,28 @@ TEST(BRepFilletExt, EndLimitedChamferPreservesTheSignedChange)
   {
     TopoDS_Shape body = BRepPrimAPI_MakeBox(12, 10, height).Shape();
     if (reentrant)
-      body = BRepAlgoAPI_Cut(body, BRepPrimAPI_MakeBox(gp_Pnt(5, 5, -1), gp_Pnt(14, 12, 11))).Shape();
+      body =
+        BRepAlgoAPI_Cut(body, BRepPrimAPI_MakeBox(gp_Pnt(5, 5, -1), gp_Pnt(14, 12, 11))).Shape();
     const auto edge = uprightAtFarCorner(body, reentrant ? 5 : 12, reentrant ? 5 : 10);
     ASSERT_FALSE(edge.IsNull());
     const auto source = BRepExt::store(session(), body), picked = BRepExt::store(session(), edge);
     for (const auto& [start, end] : {std::pair{0., .37}, std::pair{.23, 1.}})
     {
-      const auto output = BRepExt::blendRange(session(), source, picked, setback, 0,
-                                              BRepExt::blending::Law::Chamfer, .5, 0, 0,
-                                              start, end, {}, BRepExt::failureHashBound);
-      const auto& made = BRepExt::get(session(), output.resultId);
-      const double wedge = .5 * setback * setback * height * (end - start);
+      const auto   output = BRepExt::blendRange(session(),
+                                              source,
+                                              picked,
+                                              setback,
+                                              0,
+                                              BRepExt::blending::Law::Chamfer,
+                                              .5,
+                                              0,
+                                              0,
+                                              start,
+                                              end,
+                                                {},
+                                              BRepExt::failureHashBound);
+      const auto&  made   = BRepExt::get(session(), output.resultId);
+      const double wedge  = .5 * setback * setback * height * (end - start);
       EXPECT_TRUE(BRepExt::invalidity(made).empty());
       EXPECT_NEAR(volume(made) - volume(body), reentrant ? wedge : -wedge, 1e-8);
     }
@@ -558,30 +595,45 @@ TEST(BRepFilletExt, LimitedBlendTakesTheRangeShareOfTheChange)
         {
           SCOPED_TRACE(testing::Message() << "rim " << rim << " cavity " << cavity << " law "
                                           << static_cast<int>(law) << " scale " << scale);
-          TopoDS_Shape body = rim ? BRepPrimAPI_MakeCylinder(10, 20).Shape()
-                                  : BRepPrimAPI_MakeBox(20, 20, 20).Shape();
-          const auto onEdge = [&](const double* b) {
+          TopoDS_Shape body   = rim ? BRepPrimAPI_MakeCylinder(10, 20).Shape()
+                                    : BRepPrimAPI_MakeBox(20, 20, 20).Shape();
+          const auto   onEdge = [&](const double* b) {
             return rim ? b[2] > 19.999 && b[5] < 20.001
-                       : near(b[0], 0) && near(b[3], 0) && near(b[1], 0) && near(b[4], 0) && b[5] - b[2] > 19;
+                         : near(b[0], 0) && near(b[3], 0) && near(b[1], 0) && near(b[4], 0)
+                           && b[5] - b[2] > 19;
           };
           if (cavity)
-            body = BRepAlgoAPI_Cut(BRepPrimAPI_MakeBox(gp_Pnt(-30, -30, -10), gp_Pnt(30, 30, 30)).Shape(), body)
+            body = BRepAlgoAPI_Cut(
+                     BRepPrimAPI_MakeBox(gp_Pnt(-30, -30, -10), gp_Pnt(30, 30, 30)).Shape(),
+                     body)
                      .Shape();
           const auto edges = edgesWhere(body, onEdge);
           ASSERT_EQ(edges.size(), 1u);
           gp_Trsf scaling;
           scaling.SetScale(gp_Pnt(0, 0, 0), scale);
           BRepBuilderAPI_Transform transform(body, scaling, true);
-          body             = transform.Shape();
-          const auto edge  = transform.ModifiedShape(edges[0]);
-          double loosest = 0;
+          body               = transform.Shape();
+          const auto edge    = transform.ModifiedShape(edges[0]);
+          double     loosest = 0;
           for (TopExp_Explorer v(body, TopAbs_VERTEX); v.More(); v.Next())
             loosest = std::max(loosest, BRep_Tool::Tolerance(TopoDS::Vertex(v.Current())));
-          const uint32_t id = BRepExt::store(session(), body), picked = BRepExt::store(session(), edge);
-          const double   before = exactVolume(body);
-          const auto     whole  = BRepExt::blendRange(session(), id, picked, scale, 0, law, .5, 0, 0, 0, 1, {},
+          const uint32_t id     = BRepExt::store(session(), body),
+                         picked = BRepExt::store(session(), edge);
+          const double before   = exactVolume(body);
+          const auto   whole    = BRepExt::blendRange(session(),
+                                                 id,
+                                                 picked,
+                                                 scale,
+                                                 0,
+                                                 law,
+                                                 .5,
+                                                 0,
+                                                 0,
+                                                 0,
+                                                 1,
+                                                      {},
                                                  BRepExt::failureHashBound);
-          const double change = exactVolume(BRepExt::get(session(), whole.resultId)) - before;
+          const double change   = exactVolume(BRepExt::get(session(), whole.resultId)) - before;
           // The quarter points land exactly at endpoints of the sampled brackets.
           for (const auto [first, last] : {std::pair{.17, .63}, std::pair{.25, .75}})
           {
@@ -662,16 +714,21 @@ TEST(BRepFilletExt, StationLimitsClipConvexAndReentrantRounds)
     TopoDS_Shape body = BRepPrimAPI_MakeBox(6, 6, height).Shape();
     if (reentrant)
       body = BRepAlgoAPI_Cut(body, BRepPrimAPI_MakeBox(gp_Pnt(3, 3, -1), gp_Pnt(7, 7, 9))).Shape();
-    const double xy = reentrant ? 3 : 6;
-    const auto edge = uprightAtFarCorner(body, xy, xy);
+    const double xy   = reentrant ? 3 : 6;
+    const auto   edge = uprightAtFarCorner(body, xy, xy);
     ASSERT_FALSE(edge.IsNull());
-    const auto id = BRepExt::store(session(), body), picked = BRepExt::store(session(), edge);
-    const auto result = BRepExt::filletStations(session(), id, {picked}, radius, {picked, picked},
-                                                {xy, xy, 2., radius, xy, xy, 5., radius},
-                                                {picked, picked},
-                                                {xy, xy, hi, 0, 0, -3, xy, xy, lo, 0, 0, 2},
-                                                {}, BRepExt::failureHashBound);
-    const auto& made = BRepExt::get(session(), result.resultId);
+    const auto   id = BRepExt::store(session(), body), picked = BRepExt::store(session(), edge);
+    const auto   result = BRepExt::filletStations(session(),
+                                                id,
+                                                  {picked},
+                                                radius,
+                                                  {picked, picked},
+                                                  {xy, xy, 2., radius, xy, xy, 5., radius},
+                                                  {picked, picked},
+                                                  {xy, xy, hi, 0, 0, -3, xy, xy, lo, 0, 0, 2},
+                                                  {},
+                                                BRepExt::failureHashBound);
+    const auto&  made   = BRepExt::get(session(), result.resultId);
     const double change = radius * radius * (1 - M_PI / 4) * (hi - lo);
     EXPECT_TRUE(BRepExt::invalidity(made).empty());
     EXPECT_NEAR(volume(made) - volume(body), reentrant ? change : -change, 1e-8);
@@ -684,28 +741,41 @@ TEST(BRepFilletExt, OpenLimitedContourCannotRetainTwoRuns)
 {
   for (double level : {1.0, 5.0, 9.0})
   {
-  SCOPED_TRACE(level);
-  NCollection_Array1<gp_Pnt> poles(1, 3);
-  poles(1) = gp_Pnt(0, 10, 0); poles(2) = gp_Pnt(10, -10, 0); poles(3) = gp_Pnt(20, 10, 0);
-  const Handle(Geom_BezierCurve) curve = new Geom_BezierCurve(poles);
-  BRepBuilderAPI_MakeWire wire;
-  wire.Add(BRepBuilderAPI_MakeEdge(curve).Edge());
-  wire.Add(BRepBuilderAPI_MakeEdge(gp_Pnt(20, 10, 0), gp_Pnt(20, 20, 0)).Edge());
-  wire.Add(BRepBuilderAPI_MakeEdge(gp_Pnt(20, 20, 0), gp_Pnt(0, 20, 0)).Edge());
-  wire.Add(BRepBuilderAPI_MakeEdge(gp_Pnt(0, 20, 0), gp_Pnt(0, 10, 0)).Edge());
-  const TopoDS_Shape body = BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(wire.Wire()).Face(), gp_Vec(0,0,10));
-  const auto selected = edgesWhere(body, [](const double* b) { return near(b[2],10) && near(b[5],10) && b[1]<1; });
-  ASSERT_EQ(selected.size(), 1);
-  const auto id = BRepExt::store(session(), body), edge = BRepExt::store(session(), selected[0]);
-  try
-  {
-    BRepExt::filletStations(session(), id, {edge}, .5, {}, {}, {edge},
-      {10 * (1 - std::sqrt(level / 10)), level, 10, 0, 1, 0}, {}, BRepExt::failureHashBound);
-    ADD_FAILURE() << "an open limited contour retained two disconnected runs";
+    SCOPED_TRACE(level);
+    NCollection_Array1<gp_Pnt> poles(1, 3);
+    poles(1)                             = gp_Pnt(0, 10, 0);
+    poles(2)                             = gp_Pnt(10, -10, 0);
+    poles(3)                             = gp_Pnt(20, 10, 0);
+    const Handle(Geom_BezierCurve) curve = new Geom_BezierCurve(poles);
+    BRepBuilderAPI_MakeWire        wire;
+    wire.Add(BRepBuilderAPI_MakeEdge(curve).Edge());
+    wire.Add(BRepBuilderAPI_MakeEdge(gp_Pnt(20, 10, 0), gp_Pnt(20, 20, 0)).Edge());
+    wire.Add(BRepBuilderAPI_MakeEdge(gp_Pnt(20, 20, 0), gp_Pnt(0, 20, 0)).Edge());
+    wire.Add(BRepBuilderAPI_MakeEdge(gp_Pnt(0, 20, 0), gp_Pnt(0, 10, 0)).Edge());
+    const TopoDS_Shape body =
+      BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(wire.Wire()).Face(), gp_Vec(0, 0, 10));
+    const auto selected = edgesWhere(body, [](const double* b) {
+      return near(b[2], 10) && near(b[5], 10) && b[1] < 1;
+    });
+    ASSERT_EQ(selected.size(), 1);
+    const auto id = BRepExt::store(session(), body), edge = BRepExt::store(session(), selected[0]);
+    try
+    {
+      BRepExt::filletStations(session(),
+                              id,
+                              {edge},
+                              .5,
+                              {},
+                              {},
+                              {edge},
+                              {10 * (1 - std::sqrt(level / 10)), level, 10, 0, 1, 0},
+                              {},
+                              BRepExt::failureHashBound);
+      ADD_FAILURE() << "an open limited contour retained two disconnected runs";
+    }
+    catch (const BRepExt::Failure& failure)
+    {
+      EXPECT_EQ(failure.reason, BRepExt::unsupported_geometry) << failure.what();
+    }
   }
-  catch (const BRepExt::Failure& failure)
-  {
-    EXPECT_EQ(failure.reason, BRepExt::unsupported_geometry) << failure.what();
-  }
-}
 }

@@ -38,15 +38,15 @@ TEST(BRepFilletExt, OffsetChamferPlacesBothContactsOnTheChosenSupports)
         SCOPED_TRACE(::testing::Message()
                      << opening << ", reversed reference " << swap << ", angle " << angle);
         const auto   made  = BRepExt::chamfer(session(),
-                                              body,
+                                           body,
                                               {edge},
-                                              first,
-                                              second,
-                                              ref,
+                                           first,
+                                           second,
+                                           ref,
                                               {},
-                                              BRepExt::failureHashBound,
-                                              angle,
-                                              true);
+                                           BRepExt::failureHashBound,
+                                           angle,
+                                           true);
         const auto&  shape = BRepExt::get(session(), made.resultId);
         const double opposite =
           angle ? first * std::sin(angle) / std::sin(opening + angle) : second;

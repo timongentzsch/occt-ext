@@ -57,9 +57,9 @@
 namespace BRepExt
 {
 //! Carry intent through Boolean edge modifications, retaining only final edges.
-template<class Maker>
+template <class Maker>
 static std::vector<blending::Join> rangeJoins(const std::vector<blending::Join>& before,
-                                            Maker& maker)
+                                              Maker&                             maker)
 {
   ShapeSet retained;
   TopExp::MapShapes(maker.Shape(), TopAbs_EDGE, retained);
@@ -154,7 +154,7 @@ static RangeDelta localDelta(const char*              op,
     }
   }
   NCollection_List<TopoDS_Shape> patches;
-  const auto retained = reshape.Apply(shape);
+  const auto                     retained = reshape.Apply(shape);
   for (TopExp_Explorer face(retained, TopAbs_FACE); face.More(); face.Next())
     patches.Append(face.Current());
   for (TopExp_Explorer face(newOnly.Shape(), TopAbs_FACE); face.More(); face.Next())
@@ -206,12 +206,12 @@ static bool insideSlab(const Limit (&limit)[2], const gp_Pnt& p, double tol)
 //! What the direct limited application is built from (see directPremise).
 struct DirectPlan
 {
-  TopoDS_Face faces[2];    //!< the edge's two faces in the body, as its shell holds them
-  TopoDS_Face images[2];   //!< their one image each in the blended body
-  TopoDS_Face sheet;       //!< the blend's one new face, as the blended body holds it
-  TopoDS_Edge contacts[2]; //!< the sheet's edge on images[i]
-  double      crossing[2][2]; //!< contacts[i]'s parameter on limit k
-  TopoDS_Shape shell;      //!< the body's shell holding both faces, as the body holds it
+  TopoDS_Face  faces[2];       //!< the edge's two faces in the body, as its shell holds them
+  TopoDS_Face  images[2];      //!< their one image each in the blended body
+  TopoDS_Face  sheet;          //!< the blend's one new face, as the blended body holds it
+  TopoDS_Edge  contacts[2];    //!< the sheet's edge on images[i]
+  double       crossing[2][2]; //!< contacts[i]'s parameter on limit k
+  TopoDS_Shape shell;          //!< the body's shell holding both faces, as the body holds it
 };
 
 //! Root of the plane's signed distance along `curve` within [lo, hi], where it changes sign:
@@ -265,7 +265,7 @@ static bool directPremise(const TopoDS_Shape&      shape,
                           double                   start,
                           double                   end,
                           const Limit (&limit)[2],
-                          DirectPlan&              plan)
+                          DirectPlan& plan)
 {
   if (start <= 0 || end >= 1 || !BRep_Tool::SameParameter(edge))
     return false;
@@ -326,14 +326,15 @@ static bool directPremise(const TopoDS_Shape&      shape,
   for (const TopoDS_Face& face : {plan.sheet, plan.images[0], plan.images[1]})
     for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next())
       if (!kept.Contains(e.Current()) && !e.Current().IsSame(plan.contacts[0])
-          && !e.Current().IsSame(plan.contacts[1]) && !BRep_Tool::Degenerated(TopoDS::Edge(e.Current()))
-          && !outside(e.Current()))
+          && !e.Current().IsSame(plan.contacts[1])
+          && !BRep_Tool::Degenerated(TopoDS::Edge(e.Current())) && !outside(e.Current()))
         return false;
   // Each contact runs through the slab once, the way the edge does.
   BRepAdaptor_Curve along(edge);
-  const double      middle = along.FirstParameter() + (along.LastParameter() - along.FirstParameter())
-                                                   * (edge.Orientation() == TopAbs_REVERSED ? 1 - (start + end) / 2
-                                                                                            : (start + end) / 2);
+  const double      middle =
+    along.FirstParameter()
+    + (along.LastParameter() - along.FirstParameter())
+        * (edge.Orientation() == TopAbs_REVERSED ? 1 - (start + end) / 2 : (start + end) / 2);
   gp_Pnt mid;
   gp_Vec forward;
   along.D1(middle, mid, forward);
@@ -360,10 +361,10 @@ static bool directPremise(const TopoDS_Shape&      shape,
     gp_Pnt p;
     gp_Vec d;
     contact.D1(f + (l - f) * (first + last) / 2 / samples, p, d);
-    const bool codirected = d.Dot(forward) > 0;
-    const int  entry = codirected ? 0 : 1;
-    const double into[2] = {f + (l - f) * (first - 1) / samples, f + (l - f) * first / samples};
-    const double outof[2] = {f + (l - f) * last / samples, f + (l - f) * (last + 1) / samples};
+    const bool   codirected = d.Dot(forward) > 0;
+    const int    entry      = codirected ? 0 : 1;
+    const double into[2]    = {f + (l - f) * (first - 1) / samples, f + (l - f) * first / samples};
+    const double outof[2]   = {f + (l - f) * last / samples, f + (l - f) * (last + 1) / samples};
     for (const auto& [k, bracket] : {std::pair{entry, into}, std::pair{1 - entry, outof}})
     {
       const auto crossing = crossingOf(contact, limit[k], bracket[0], bracket[1]);
@@ -373,7 +374,8 @@ static bool directPremise(const TopoDS_Shape&      shape,
     }
   }
   // The faces as the body's shell holds them (an unplaced shell: faces are put back in it).
-  for (TopExp_Explorer shell(shape, TopAbs_SHELL); shell.More() && plan.shell.IsNull(); shell.Next())
+  for (TopExp_Explorer shell(shape, TopAbs_SHELL); shell.More() && plan.shell.IsNull();
+       shell.Next())
   {
     int held = 0;
     for (TopoDS_Iterator face(shell.Current().Oriented(TopAbs_FORWARD)); face.More(); face.Next())
@@ -402,7 +404,8 @@ static bool solveAcross(const Adaptor3d_Surface& surface,
     gp_Pnt p;
     gp_Vec du, dv;
     surface.D1(q.X() + lambda * across.X(), q.Y() + lambda * across.Y(), p, du, dv);
-    const double g = offPlane(limit, p), slope = (du * across.X() + dv * across.Y()).Dot(gp_Vec(limit.normal));
+    const double g     = offPlane(limit, p),
+                 slope = (du * across.X() + dv * across.Y()).Dot(gp_Vec(limit.normal));
     if (std::abs(g) <= BRepExt::tolerance::rounding(gp_Vec(p.XYZ()).Magnitude()))
       return true;
     if (slope == 0)
@@ -440,7 +443,7 @@ static Section planeSection(const char*                    op,
   if (across.Magnitude() == 0)
     fail(op, no_solution, "a limit's section has no extent");
   across.Normalize();
-  Section section;
+  Section    section;
   const auto onSurface = [&](const occ::handle<Geom_Surface>& support) {
     // On a plane OCCT projects B-spline poles and preserves weights, knots and parameters.
     const auto curve = GeomProjLib::Curve2d(section.curve, section.first, section.last, support);
@@ -456,7 +459,8 @@ static Section planeSection(const char*                    op,
       const auto   p  = section.curve->Value(t);
       const auto   uv = section.onFace->Value(t);
       const auto   w  = section.onPlane->Value(t);
-      gap = std::max({gap, p.Distance(adaptor.Value(uv.X(), uv.Y())), p.Distance(plane->Value(w.X(), w.Y()))});
+      gap             = std::max(
+        {gap, p.Distance(adaptor.Value(uv.X(), uv.Y())), p.Distance(plane->Value(w.X(), w.Y()))});
     }
     return gap;
   };
@@ -478,8 +482,8 @@ static Section planeSection(const char*                    op,
     section.onPlane = onSurface(plane);
   };
   const auto type = adaptor.GetType();
-  if (type == GeomAbs_Plane || type == GeomAbs_Cylinder || type == GeomAbs_Cone || type == GeomAbs_Sphere
-      || type == GeomAbs_Torus)
+  if (type == GeomAbs_Plane || type == GeomAbs_Cylinder || type == GeomAbs_Cone
+      || type == GeomAbs_Sphere || type == GeomAbs_Torus)
   {
     // A meridian on a torus can be returned by IntSS as a closed, nonperiodic
     // spline. The two endpoints then also bound the complementary arc. Keep the
@@ -519,10 +523,10 @@ static Section planeSection(const char*                    op,
       const double off = std::max(onA.LowerDistance(), onB.LowerDistance());
       if (off < best)
       {
-        best           = off;
-        section.curve  = line;
-        section.first  = onA.LowerDistanceParameter();
-        section.last   = onB.LowerDistanceParameter();
+        best          = off;
+        section.curve = line;
+        section.first = onA.LowerDistanceParameter();
+        section.last  = onB.LowerDistanceParameter();
       }
     }
     if (section.curve.IsNull())
@@ -531,13 +535,14 @@ static Section planeSection(const char*                    op,
     {
       // The arc through the section's middle, found by the solve across from the middle of
       // the parameter segment.
-      const double period = section.curve->Period();
-      double       lambda = 0;
+      const double   period = section.curve->Period();
+      double         lambda = 0;
       const gp_Pnt2d q((a.X() + b.X()) / 2, (a.Y() + b.Y()) / 2);
       if (!solveAcross(adaptor, limit, q, across, lambda))
         fail(op, no_solution, "a limit's section does not converge");
-      GeomAPI_ProjectPointOnCurve onMiddle(adaptor.Value(q.X() + lambda * across.X(), q.Y() + lambda * across.Y()),
-                                           section.curve);
+      GeomAPI_ProjectPointOnCurve onMiddle(
+        adaptor.Value(q.X() + lambda * across.X(), q.Y() + lambda * across.Y()),
+        section.curve);
       double middle = onMiddle.LowerDistanceParameter();
       auto   above  = [&](double t, double base) {
         while (t < base)
@@ -586,7 +591,8 @@ static Section planeSection(const char*                    op,
         w(k + 1) = gp_Pnt2d(u, v);
         continue;
       }
-      const gp_Pnt2d q(a.X() + (b.X() - a.X()) * k / samples, a.Y() + (b.Y() - a.Y()) * k / samples);
+      const gp_Pnt2d q(a.X() + (b.X() - a.X()) * k / samples,
+                       a.Y() + (b.Y() - a.Y()) * k / samples);
       if (!solveAcross(adaptor, limit, q, across, lambda))
         fail(op, no_solution, "a limit's section does not converge");
       uv(k + 1) = gp_Pnt2d(q.X() + lambda * across.X(), q.Y() + lambda * across.Y());
@@ -598,21 +604,22 @@ static Section planeSection(const char*                    op,
     // rounding (the ends are the contacts' points, which their tolerance covers).
     for (const bool alongV : {false, true})
     {
-      const double iso = alongV ? (a.X() + b.X()) / 2 : (a.Y() + b.Y()) / 2;
+      const double iso  = alongV ? (a.X() + b.X()) / 2 : (a.Y() + b.Y()) / 2;
       bool         flat = true;
       for (int k = 2; k <= samples && flat; ++k)
       {
         const auto p = alongV ? adaptor.Value(iso, uv(k).Y()) : adaptor.Value(uv(k).X(), iso);
-        flat = p.Distance(adaptor.Value(uv(k).X(), uv(k).Y()))
+        flat         = p.Distance(adaptor.Value(uv(k).X(), uv(k).Y()))
                <= BRepExt::tolerance::rounding(gp_Vec(p.XYZ()).Magnitude());
       }
       if (!flat)
         continue;
       isoSection(alongV, iso, alongV ? surface->UIso(iso) : surface->VIso(iso));
-      section.gap     = measure(2 * samples);
+      section.gap = measure(2 * samples);
       return section;
     }
-    auto pointsOn = new NCollection_HArray1<gp_Pnt2d>(uv), pointsIn = new NCollection_HArray1<gp_Pnt2d>(w);
+    auto pointsOn = new NCollection_HArray1<gp_Pnt2d>(uv),
+         pointsIn = new NCollection_HArray1<gp_Pnt2d>(w);
     Geom2dAPI_Interpolate onFace(pointsOn, params, false, Precision::PConfusion()),
       onPlane(pointsIn, params, false, Precision::PConfusion());
     onFace.Perform();
@@ -646,64 +653,81 @@ static TopoDS_Shape directRange(const char*              op,
                                 const blending::Blended& made,
                                 const TopoDS_Edge&       edge,
                                 const Limit (&limit)[2],
-                                const DirectPlan&        plan,
-                                FaceHistory&             history,
+                                const DirectPlan&            plan,
+                                FaceHistory&                 history,
                                 std::vector<blending::Join>* joins)
 {
   BRep_Builder builder;
   const double length = BRepExt::tolerance::length;
-  auto vertex = [&](const gp_Pnt& p) {
+  auto         vertex = [&](const gp_Pnt& p) {
     TopoDS_Vertex v;
     builder.MakeVertex(v, p, length);
     return v;
   };
-  auto bounded = [&](TopoDS_Edge e, const TopoDS_Vertex& v0, const TopoDS_Vertex& v1, double f, double l) {
-    builder.Add(e, v0.Oriented(TopAbs_FORWARD));
-    builder.Add(e, v1.Oriented(TopAbs_REVERSED));
-    builder.Range(e, f, l);
-    return e;
-  };
+  auto bounded =
+    [&](TopoDS_Edge e, const TopoDS_Vertex& v0, const TopoDS_Vertex& v1, double f, double l) {
+      builder.Add(e, v0.Oriented(TopAbs_FORWARD));
+      builder.Add(e, v1.Oriented(TopAbs_REVERSED));
+      builder.Range(e, f, l);
+      return e;
+    };
   // The edge's pieces outside the slab, on the faces' own curves.
-  const auto   forwardEdge = TopoDS::Edge(edge.Oriented(TopAbs_FORWARD));
-  double       ef, el;
+  const auto forwardEdge = TopoDS::Edge(edge.Oriented(TopAbs_FORWARD));
+  double     ef, el;
   BRep_Tool::Range(forwardEdge, ef, el);
   TopoDS_Vertex ev0, ev1;
   TopExp::Vertices(forwardEdge, ev0, ev1);
-  const int    low = limit[0].parameter < limit[1].parameter ? 0 : 1; // the limit nearer the first end
+  const int low = limit[0].parameter < limit[1].parameter ? 0 : 1; // the limit nearer the first end
   TopoDS_Vertex onEdge[2] = {vertex(limit[0].point), vertex(limit[1].point)};
-  const auto   before = bounded(TopoDS::Edge(forwardEdge.EmptyCopied()), ev0, onEdge[low], ef, limit[low].parameter);
-  const auto   after  = bounded(TopoDS::Edge(forwardEdge.EmptyCopied()), onEdge[1 - low], ev1, limit[1 - low].parameter, el);
+  const auto    before =
+    bounded(TopoDS::Edge(forwardEdge.EmptyCopied()), ev0, onEdge[low], ef, limit[low].parameter);
+  const auto after = bounded(TopoDS::Edge(forwardEdge.EmptyCopied()),
+                             onEdge[1 - low],
+                             ev1,
+                             limit[1 - low].parameter,
+                             el);
   // The contacts between the limits, on their curves from the blend.
   TopoDS_Vertex onContact[2][2];
   TopoDS_Edge   contact[2];
   for (int i = 0; i < 2; ++i)
   {
-    double     f, l;
-    TopLoc_Location location;
-    const auto curve = BRep_Tool::Curve(plan.contacts[i], location, f, l);
+    double            f, l;
+    TopLoc_Location   location;
+    const auto        curve = BRep_Tool::Curve(plan.contacts[i], location, f, l);
     BRepAdaptor_Curve along(plan.contacts[i]);
     for (int k = 0; k < 2; ++k)
       onContact[i][k] = vertex(along.Value(plan.crossing[i][k]));
     const int first = plan.crossing[i][0] < plan.crossing[i][1] ? 0 : 1;
     builder.MakeEdge(contact[i], curve, location, BRep_Tool::Tolerance(plan.contacts[i]));
-    builder.UpdateEdge(contact[i], BRep_Tool::CurveOnSurface(plan.contacts[i], plan.sheet, f, l), plan.sheet,
+    builder.UpdateEdge(contact[i],
+                       BRep_Tool::CurveOnSurface(plan.contacts[i], plan.sheet, f, l),
+                       plan.sheet,
                        BRep_Tool::Tolerance(plan.contacts[i]));
-    builder.UpdateEdge(contact[i], BRep_Tool::CurveOnSurface(plan.contacts[i], plan.images[i], f, l), plan.faces[i],
+    builder.UpdateEdge(contact[i],
+                       BRep_Tool::CurveOnSurface(plan.contacts[i], plan.images[i], f, l),
+                       plan.faces[i],
                        BRep_Tool::Tolerance(plan.contacts[i]));
     const auto regularity = BRep_Tool::Continuity(plan.contacts[i], plan.sheet, plan.images[i]);
     if (regularity != GeomAbs_C0)
       builder.Continuity(contact[i], plan.sheet, plan.faces[i], regularity);
-    bounded(contact[i], onContact[i][first], onContact[i][1 - first], plan.crossing[i][first], plan.crossing[i][1 - first]);
+    bounded(contact[i],
+            onContact[i][first],
+            onContact[i][1 - first],
+            plan.crossing[i][first],
+            plan.crossing[i][1 - first]);
   }
   // The caps' planes and the sections across the faces and the sheet.
   occ::handle<Geom_Plane> planes[2] = {new Geom_Plane(gp_Pln(limit[0].point, limit[0].normal)),
                                        new Geom_Plane(gp_Pln(limit[1].point, limit[1].normal))};
-  TopoDS_Face caps[2];
+  TopoDS_Face             caps[2];
   for (int k = 0; k < 2; ++k)
     builder.MakeFace(caps[k], planes[k], length);
-  auto sectionEdge = [&](const Section& s, const TopoDS_Face& face, const TopoDS_Face& cap, const TopoDS_Vertex& v0,
+  auto sectionEdge = [&](const Section&       s,
+                         const TopoDS_Face&   face,
+                         const TopoDS_Face&   cap,
+                         const TopoDS_Vertex& v0,
                          const TopoDS_Vertex& v1) {
-    TopoDS_Edge e;
+    TopoDS_Edge  e;
     const double tol = std::max(length, s.gap);
     builder.MakeEdge(e, s.curve, tol);
     builder.UpdateEdge(e, s.onFace, face, tol);
@@ -715,19 +739,41 @@ static TopoDS_Shape directRange(const char*              op,
   {
     for (int i = 0; i < 2; ++i)
     {
-      double f, l;
-      const auto onFace = BRep_Tool::CurveOnSurface(forwardEdge, plan.faces[i], f, l)->Value(limit[k].parameter);
-      const auto onImage = BRep_Tool::CurveOnSurface(plan.contacts[i], plan.images[i], f, l)->Value(plan.crossing[i][k]);
-      across[k][i] = sectionEdge(planeSection(op, plan.faces[i], limit[k], planes[k], onFace, onImage,
-                                              limit[k].point, BRep_Tool::Pnt(onContact[i][k])),
-                                 plan.faces[i], caps[k], onEdge[k], onContact[i][k]);
+      double     f, l;
+      const auto onFace =
+        BRep_Tool::CurveOnSurface(forwardEdge, plan.faces[i], f, l)->Value(limit[k].parameter);
+      const auto onImage = BRep_Tool::CurveOnSurface(plan.contacts[i], plan.images[i], f, l)
+                             ->Value(plan.crossing[i][k]);
+      across[k][i] = sectionEdge(planeSection(op,
+                                              plan.faces[i],
+                                              limit[k],
+                                              planes[k],
+                                              onFace,
+                                              onImage,
+                                              limit[k].point,
+                                              BRep_Tool::Pnt(onContact[i][k])),
+                                 plan.faces[i],
+                                 caps[k],
+                                 onEdge[k],
+                                 onContact[i][k]);
     }
-    double f, l;
-    const auto a = BRep_Tool::CurveOnSurface(plan.contacts[0], plan.sheet, f, l)->Value(plan.crossing[0][k]);
-    const auto b = BRep_Tool::CurveOnSurface(plan.contacts[1], plan.sheet, f, l)->Value(plan.crossing[1][k]);
-    sections[k] = sectionEdge(planeSection(op, plan.sheet, limit[k], planes[k], a, b, BRep_Tool::Pnt(onContact[0][k]),
+    double     f, l;
+    const auto a =
+      BRep_Tool::CurveOnSurface(plan.contacts[0], plan.sheet, f, l)->Value(plan.crossing[0][k]);
+    const auto b =
+      BRep_Tool::CurveOnSurface(plan.contacts[1], plan.sheet, f, l)->Value(plan.crossing[1][k]);
+    sections[k] = sectionEdge(planeSection(op,
+                                           plan.sheet,
+                                           limit[k],
+                                           planes[k],
+                                           a,
+                                           b,
+                                           BRep_Tool::Pnt(onContact[0][k]),
                                            BRep_Tool::Pnt(onContact[1][k])),
-                              plan.sheet, caps[k], onContact[0][k], onContact[1][k]);
+                              plan.sheet,
+                              caps[k],
+                              onContact[0][k],
+                              onContact[1][k]);
   }
   // Orient a loop: from `first` as given, each next edge starts where the last one ended.
   auto loop = [&](std::vector<TopoDS_Edge> edges, const TopoDS_Edge& first, bool closed = true) {
@@ -735,7 +781,9 @@ static TopoDS_Shape directRange(const char*              op,
     builder.MakeWire(wire);
     builder.Add(wire, first);
     auto at = TopExp::LastVertex(first, true);
-    edges.erase(std::remove_if(edges.begin(), edges.end(), [&](const TopoDS_Edge& e) { return e.IsSame(first); }),
+    edges.erase(std::remove_if(edges.begin(),
+                               edges.end(),
+                               [&](const TopoDS_Edge& e) { return e.IsSame(first); }),
                 edges.end());
     while (!edges.empty())
     {
@@ -744,8 +792,9 @@ static TopoDS_Shape directRange(const char*              op,
       });
       if (next == edges.end())
         fail(op, no_solution, "the limited change does not close");
-      const auto base     = TopoDS::Edge(next->Oriented(TopAbs_FORWARD));
-      const auto oriented = TopExp::FirstVertex(base).IsSame(at) ? base : TopoDS::Edge(base.Reversed());
+      const auto base = TopoDS::Edge(next->Oriented(TopAbs_FORWARD));
+      const auto oriented =
+        TopExp::FirstVertex(base).IsSame(at) ? base : TopoDS::Edge(base.Reversed());
       builder.Add(wire, oriented);
       at = TopExp::LastVertex(oriented, true);
       edges.erase(next);
@@ -760,7 +809,7 @@ static TopoDS_Shape directRange(const char*              op,
   for (int i = 0; i < 2; ++i)
   {
     const auto contactSide = BRepTools::OriEdgeInFace(plan.contacts[i], plan.images[i]);
-    changed[i] = TopoDS::Face(plan.faces[i].Oriented(TopAbs_FORWARD).EmptyCopied());
+    changed[i]             = TopoDS::Face(plan.faces[i].Oriented(TopAbs_FORWARD).EmptyCopied());
     for (TopoDS_Iterator w(plan.faces[i].Oriented(TopAbs_FORWARD)); w.More(); w.Next())
     {
       bool holds = false;
@@ -783,9 +832,13 @@ static TopoDS_Shape directRange(const char*              op,
         const bool forward = e.Value().Orientation() == TopAbs_FORWARD;
         // Forward: first end, low limit, contact, high limit, last end.
         const auto pieceLow = forward ? before : TopoDS::Edge(after.Reversed());
-        auto       path     = loop({pieceLow, across[forward ? low : 1 - low][i], contact[i],
-                                    across[forward ? 1 - low : low][i], forward ? after : TopoDS::Edge(before.Reversed())},
-                                   pieceLow, false);
+        auto       path     = loop({pieceLow,
+                                    across[forward ? low : 1 - low][i],
+                                    contact[i],
+                                    across[forward ? 1 - low : low][i],
+                          forward ? after : TopoDS::Edge(before.Reversed())},
+                         pieceLow,
+                         false);
         for (TopoDS_Iterator p(path); p.More(); p.Next())
         {
           if (p.Value().IsSame(contact[i]) && p.Value().Orientation() != contactSide)
@@ -806,17 +859,19 @@ static TopoDS_Shape directRange(const char*              op,
       sheetSide = f.Current().Orientation();
   auto piece = TopoDS::Face(plan.sheet.Oriented(TopAbs_FORWARD).EmptyCopied());
   {
-    const auto first = BRepTools::OriEdgeInFace(plan.contacts[0], plan.sheet) == TopAbs_FORWARD ? contact[0]
-                                                                                    : TopoDS::Edge(contact[0].Reversed());
-    const auto wire = loop({first, sections[0], contact[1], sections[1]}, first);
+    const auto first = BRepTools::OriEdgeInFace(plan.contacts[0], plan.sheet) == TopAbs_FORWARD
+                         ? contact[0]
+                         : TopoDS::Edge(contact[0].Reversed());
+    const auto wire  = loop({first, sections[0], contact[1], sections[1]}, first);
     for (TopoDS_Iterator p(wire); p.More(); p.Next())
-      if (p.Value().IsSame(contact[1]) && p.Value().Orientation() != BRepTools::OriEdgeInFace(plan.contacts[1], plan.sheet))
+      if (p.Value().IsSame(contact[1])
+          && p.Value().Orientation() != BRepTools::OriEdgeInFace(plan.contacts[1], plan.sheet))
         fail(op, no_solution, "the sheet's contacts run against each other");
     builder.Add(piece, wire);
   }
   // The body's shell orientation: faces are placed relative to it.
   const auto shellSide = plan.shell.Orientation();
-  auto relative = [&](TopAbs_Orientation absolute) {
+  auto       relative  = [&](TopAbs_Orientation absolute) {
     return shellSide == TopAbs_REVERSED ? TopAbs::Reverse(absolute) : absolute;
   };
   piece.Orientation(relative(sheetSide));
@@ -825,12 +880,14 @@ static TopoDS_Shape directRange(const char*              op,
   for (int k = 0; k < 2; ++k)
   {
     const auto sheetUse = BRepTools::OriEdgeInFace(sections[k], piece);
-    const auto absoluteSheetUse = sheetSide == TopAbs_REVERSED ? TopAbs::Reverse(sheetUse) : sheetUse;
-    const auto first = absoluteSheetUse == TopAbs_FORWARD ? TopoDS::Edge(sections[k].Reversed()) : sections[k];
-    auto wire = loop({first, across[k][0], across[k][1]}, first);
-    double area = 0;
+    const auto absoluteSheetUse =
+      sheetSide == TopAbs_REVERSED ? TopAbs::Reverse(sheetUse) : sheetUse;
+    const auto first =
+      absoluteSheetUse == TopAbs_FORWARD ? TopoDS::Edge(sections[k].Reversed()) : sections[k];
+    auto     wire = loop({first, across[k][0], across[k][1]}, first);
+    double   area = 0;
     gp_Pnt2d previous;
-    bool started = false;
+    bool     started = false;
     for (TopoDS_Iterator p(wire); p.More(); p.Next())
     {
       const auto e = TopoDS::Edge(p.Value());
@@ -838,8 +895,9 @@ static TopoDS_Shape directRange(const char*              op,
       const auto pc = BRep_Tool::CurveOnSurface(e, caps[k], f, l);
       for (int s = 0; s <= 16; ++s)
       {
-        const double t = e.Orientation() == TopAbs_FORWARD ? f + (l - f) * s / 16 : l - (l - f) * s / 16;
-        const auto   w = pc->Value(t);
+        const double t =
+          e.Orientation() == TopAbs_FORWARD ? f + (l - f) * s / 16 : l - (l - f) * s / 16;
+        const auto w = pc->Value(t);
         if (started)
           area += previous.X() * w.Y() - w.X() * previous.Y();
         previous = w;
@@ -852,11 +910,19 @@ static TopoDS_Shape directRange(const char*              op,
   }
   // Tolerances from the real gaps: each new vertex covers the ends of its edges' curves.
   double allowed = length;
-  for (const auto& e : {contact[0], contact[1], sections[0], sections[1], across[0][0], across[0][1],
-                        across[1][0], across[1][1], before, after})
+  for (const auto& e : {contact[0],
+                        contact[1],
+                        sections[0],
+                        sections[1],
+                        across[0][0],
+                        across[0][1],
+                        across[1][0],
+                        across[1][1],
+                        before,
+                        after})
     allowed = std::max(allowed, BRep_Tool::Tolerance(e));
   auto cover = [&](const TopoDS_Edge& e, const std::vector<TopoDS_Face>& faces) {
-    double f, l;
+    double        f, l;
     TopoDS_Vertex v[2];
     TopExp::Vertices(e, v[0], v[1]);
     const auto curve = BRep_Tool::Curve(e, f, l);
@@ -869,7 +935,7 @@ static TopoDS_Shape directRange(const char*              op,
         double     pf, pl;
         const auto pc = BRep_Tool::CurveOnSurface(e, face, pf, pl);
         const auto uv = pc->Value(end ? pl : pf);
-        gap = std::max(gap, p.Distance(BRep_Tool::Surface(face)->Value(uv.X(), uv.Y())));
+        gap           = std::max(gap, p.Distance(BRep_Tool::Surface(face)->Value(uv.X(), uv.Y())));
       }
       // The ends meet within the tolerances the curves already carry (the contacts' and the
       // sections'); a wider gap is a construction that does not close.
@@ -952,11 +1018,11 @@ static EvolutionData withinRange(OcctKernel&                     kernel,
                                  double                          end,
                                  const std::vector<TopoDS_Edge>& others,
                                  FaceHistory&                    history,
-                                 std::vector<blending::Join>*     joins = nullptr,
-                                 const blending::Blended*         provenance = nullptr)
+                                 std::vector<blending::Join>*    joins      = nullptr,
+                                 const blending::Blended*        provenance = nullptr)
 {
   BRepAdaptor_Curve curve(edge);
-  double a = curve.FirstParameter(), b = curve.LastParameter();
+  double            a = curve.FirstParameter(), b = curve.LastParameter();
   if (edge.Orientation() == TopAbs_REVERSED)
     std::swap(a, b);
   gp_Pnt p0, p1;
@@ -983,7 +1049,8 @@ static EvolutionData withinRange(OcctKernel&                     kernel,
       if (!insideSlab(limit, p, -BRepExt::tolerance::length))
         fail(op, unsupported_geometry, "range crosses its normal stopping planes");
     }
-    else if ((f < start - 1e-8 || f > end + 1e-8) && insideSlab(limit, p, BRepExt::tolerance::length))
+    else if ((f < start - 1e-8 || f > end + 1e-8)
+             && insideSlab(limit, p, BRepExt::tolerance::length))
       fail(op, unsupported_geometry, "range returns inside its normal stopping planes");
   }
   for (const TopoDS_Edge& onward : others)
@@ -1012,15 +1079,15 @@ static EvolutionData withinRange(OcctKernel&                     kernel,
   // Use the explicit boundary provenance where the blend owns it and the
   // signed-shell ownership is proven. Otherwise, and for the stock builder,
   // the two differences share one safe intersection data structure.
-  TopoDS_Shape removedShape, addedShape;
+  TopoDS_Shape                removedShape, addedShape;
   std::vector<blending::Join> removedIntent, addedIntent;
   if (provenance && !provenance->unchanged.empty() && oneShell(shape) && oneShell(made))
   {
     const auto delta = localDelta(op, shape, *provenance);
-    removedShape = delta.removed;
-    addedShape = delta.added;
-    removedIntent = delta.joins;
-    addedIntent = delta.joins;
+    removedShape     = delta.removed;
+    addedShape       = delta.added;
+    removedIntent    = delta.joins;
+    addedIntent      = delta.joins;
   }
   else
   {
@@ -1036,11 +1103,11 @@ static EvolutionData withinRange(OcctKernel&                     kernel,
     if (!removed.IsDone() || !added.IsDone())
       fail(op, no_solution, "could not isolate fillet volume");
     removedShape = removed.Shape();
-    addedShape = added.Shape();
+    addedShape   = added.Shape();
     if (joins)
     {
       removedIntent = rangeJoins(*joins, removed);
-      addedIntent = rangeJoins(*joins, added);
+      addedIntent   = rangeJoins(*joins, added);
     }
   }
   auto clip = [&](TopoDS_Shape tool, std::vector<blending::Join>& intent) {
@@ -1221,6 +1288,16 @@ EvolutionData blendRange(OcctKernel&                  kernel,
     history.collect(*blended.history, shape);
     return history.finish(store(kernel, blended.shape));
   }
-  return withinRange(kernel, op, shape, blended.shape, edge, start, end, {}, history, joins, &blended);
+  return withinRange(kernel,
+                     op,
+                     shape,
+                     blended.shape,
+                     edge,
+                     start,
+                     end,
+                     {},
+                     history,
+                     joins,
+                     &blended);
 }
 } // namespace BRepExt

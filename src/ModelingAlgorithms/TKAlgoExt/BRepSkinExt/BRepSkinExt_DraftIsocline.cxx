@@ -80,7 +80,7 @@ double heightOf(const gp_Pnt& point, const gp_Pln& neutral, const gp_Dir& pull)
 //! one level to another, between straight ends.
 Wall wallOf(const TopoDS_Face& face, const gp_Pln& neutral, const gp_Dir& pull, double tolerance)
 {
-  Wall wall;
+  Wall                      wall;
   const BRepAdaptor_Surface surface(face);
   gp_Dir                    outward;
   for (int i = 0; i < 5; i++)

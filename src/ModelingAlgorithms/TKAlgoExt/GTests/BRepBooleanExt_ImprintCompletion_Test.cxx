@@ -30,18 +30,18 @@ TopoDS_Shape imprint(const TopoDS_Shape&        sheet,
 {
   const gp_Vec up(plane.Axis().Direction());
   auto         line   = BRepBuilderAPI_MakeEdge(ElSLib::Value(from, v, plane).Translated(up * 3),
-                                                ElSLib::Value(to, v, plane).Translated(up * 3));
+                                      ElSLib::Value(to, v, plane).Translated(up * 3));
   const auto   curve  = BRepExt::store(session(), BRepBuilderAPI_MakeWire(line.Edge()).Wire());
   const auto   result = BRepExt::imprintCurves(session(),
-                                               BRepExt::store(session(), sheet),
+                                             BRepExt::store(session(), sheet),
                                                {curve},
-                                               method,
+                                             method,
                                                {-up.X(), -up.Y(), -up.Z()},
-                                               false,
-                                               false,
-                                               completion,
+                                             false,
+                                             false,
+                                             completion,
                                                {},
-                                               10000);
+                                             10000);
   return BRepExt::get(session(), result.resultId);
 }
 

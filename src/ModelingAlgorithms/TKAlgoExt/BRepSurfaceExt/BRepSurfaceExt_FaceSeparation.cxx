@@ -499,8 +499,8 @@ std::optional<Side> sideOf(const TopoDS_Edge& edge, const FaceData& f)
 void bezierGrid(FaceData& f, const Handle(Geom_BSplineSurface)& surface)
 {
   auto convert = GeomAlgoExt::bezierPatchGrid(surface, f.u0, f.u1, f.v0, f.v1);
-  f.nu = convert.NbUPatches();
-  f.nv = convert.NbVPatches();
+  f.nu         = convert.NbUPatches();
+  f.nv         = convert.NbVPatches();
   NCollection_Array1<double> uk(1, f.nu + 1), vk(1, f.nv + 1);
   convert.UKnots(uk);
   convert.VKnots(vk);
@@ -631,7 +631,7 @@ FaceData faceData(const TopoDS_Face& face)
     BRepTools::UVBounds(face, f.u0, f.u1, f.v0, f.v1);
     BRepAdaptor_Surface surface(face);
     const auto          type = surface.GetType();
-    auto own = BRep_Tool::Surface(face);
+    auto                own  = BRep_Tool::Surface(face);
     while (own->IsKind(STANDARD_TYPE(Geom_RectangularTrimmedSurface)))
       own = Handle(Geom_RectangularTrimmedSurface)::DownCast(own)->BasisSurface();
     const auto spline = Handle(Geom_BSplineSurface)::DownCast(own);
@@ -836,10 +836,10 @@ struct BlockBound
 
 BlockBound block(const Chart& chart, int c, int r, long& work)
 {
-  BlockBound out;
+  BlockBound                      out;
   std::vector<const Derivatives*> cells;
-  const int cs = chart.wrapS || c + 1 < chart.columns ? 2 : 1,
-            rs = chart.wrapT || r + 1 < chart.rows ? 2 : 1;
+  const int                       cs = chart.wrapS || c + 1 < chart.columns ? 2 : 1,
+            rs                       = chart.wrapT || r + 1 < chart.rows ? 2 : 1;
   for (int dc = 0; dc < cs; ++dc)
     for (int dr = 0; dr < rs; ++dr)
       cells.push_back(&chart.at(chart.column(c + dc), chart.row(r + dr)).derivatives);
@@ -944,8 +944,8 @@ bool farCellsApart(const Chart& chart, double gap, double finest, long& work)
       const int p = std::min(order[a], order[b]), q = std::max(order[a], order[b]);
       if (--work < 0)
         return false;
-      const bool sameSide = chart.split >= 0
-                            && (p / chart.rows < chart.split) == (q / chart.rows < chart.split);
+      const bool sameSide =
+        chart.split >= 0 && (p / chart.rows < chart.split) == (q / chart.rows < chart.split);
       if (sameSide || neighbours(chart, p, q) || boxes[p].apart(boxes[q], gap))
         continue;
       if (!apart(chart.cells[p].patch, chart.cells[q].patch, gap, finest, work))
@@ -1299,9 +1299,9 @@ bool planeClear(const FaceData& plane, const FaceData& f, const ShapeSet& shared
     if (single)
     {
       // Turned so that the shared side is t = 0.
-      const int side = job.touching == 1 ? 0 : job.touching == 2 ? 1 : job.touching == 4 ? 2 : 3;
-      const auto q = oriented(p, side < 2, false, side == 1 || side == 3);
-      const auto d = derivatives(q, work);
+      const int  side = job.touching == 1 ? 0 : job.touching == 2 ? 1 : job.touching == 4 ? 2 : 3;
+      const auto q    = oriented(p, side < 2, false, side == 1 || side == 3);
+      const auto d    = derivatives(q, work);
       // Distance d = H / w with H = sum w_ij d_ij; its t derivative's numerator is
       // H_t w - H w_t, here from the same homogeneous algebra.
       std::vector<double> h, w;

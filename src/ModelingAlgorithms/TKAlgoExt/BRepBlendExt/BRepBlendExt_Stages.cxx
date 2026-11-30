@@ -138,9 +138,9 @@ static std::optional<Far> farEdge(const Rail& rail, int side, Inside& inside)
     if (e.IsSame(rail.edge) || e.IsSame(out.edge))
       continue;
     TopoDS_Vertex shared;
-    const bool atRail = TopExp::CommonVertex(e, rail.edge, shared);
-    out.whole         = out.whole && atRail;
-    out.ends          = out.ends || (atRail && TopExp::CommonVertex(e, out.edge, shared));
+    const bool    atRail = TopExp::CommonVertex(e, rail.edge, shared);
+    out.whole            = out.whole && atRail;
+    out.ends             = out.ends || (atRail && TopExp::CommonVertex(e, out.edge, shared));
   }
   return out;
 }
@@ -184,10 +184,10 @@ struct Blend
     rail.law        = request.law;
     rail.edge       = edge;
     rail.curve.Initialize(edge);
-    rail.first      = rail.curve.FirstParameter();
-    rail.last       = rail.curve.LastParameter();
-    rail.magnitude  = magnitudeOf(edge);
-    rail.closed     = BRep_Tool::IsClosed(edge);
+    rail.first     = rail.curve.FirstParameter();
+    rail.last      = rail.curve.LastParameter();
+    rail.magnitude = magnitudeOf(edge);
+    rail.closed    = BRep_Tool::IsClosed(edge);
     return rail;
   }
 
@@ -215,7 +215,8 @@ struct Blend
     Stop
   };
 
-  //! First crossing of a support boundary. `at` is the fit parameter and `overAt` the edge parameter.
+  //! First crossing of a support boundary. `at` is the fit parameter and `overAt` the edge
+  //! parameter.
   struct Crossing
   {
     int         side = -1;
@@ -279,8 +280,8 @@ struct Blend
   //! The edges of each chain whose blends end in different balls at a joint, where the balls
   //! found through the edge's points fold back (Rail::byCentre); empty where every joint agrees.
   std::vector<TopoDS_Shape> foldedJoints() const;
-  Blended result();
-  void    splitMeeting(Blended& out);
+  Blended                   result();
+  void                      splitMeeting(Blended& out);
   //! Which points of a face's surface lie off it: made once for each face, as a face of many
   //! holes takes long to make it for.
   Inside& inside(const TopoDS_Face& face);
@@ -443,8 +444,8 @@ const std::optional<Far>& Blend::farOf(const Rail& rail, int side)
 //! trimmed where it crosses itself (Farouki and Neff, *Analytic properties of plane offset
 //! curves*, CAGD 7 (1990), on the trimmed offset): its creases are returned (crossings). Other
 //! laws' sections are not the balls', and are refused there.
-static std::vector<std::shared_ptr<const Crease>> checkCrossing(const Rail& rail,
-                                                                Stations&   stations,
+static std::vector<std::shared_ptr<const Crease>> checkCrossing(const Rail&   rail,
+                                                                Stations&     stations,
                                                                 const Fitted& fitted)
 {
   if (fitted.blend.IsNull())
@@ -454,9 +455,9 @@ static std::vector<std::shared_ptr<const Crease>> checkCrossing(const Rail& rail
   Dips dips{rail, fitted};
   if (runsBack(dips))
     return {};
-  const bool round = rail.law == Law::Conic && std::abs(rail.rho - 0.5) < limit::equal
-                     && std::abs(rail.s[0].distance - rail.s[1].distance)
-                          < limit::equal * rail.scale;
+  const bool round =
+    rail.law == Law::Conic && std::abs(rail.rho - 0.5) < limit::equal
+    && std::abs(rail.s[0].distance - rail.s[1].distance) < limit::equal * rail.scale;
   constexpr int along = 64, across = 8;
   for (int i = 0; i <= along; ++i)
   {
@@ -588,8 +589,8 @@ void Blend::rails()
     if (!facesOfEdge.Contains(edge) || facesOfEdge.FindFromKey(edge).Extent() != 2)
       fail(op, invalid_input, "a blended edge must lie between two faces", {edge});
     Rail& rail = addRail(edge);
-    rail.rho = request.law == Law::Chordal ? 0.5 : request.rho;
-    int i    = 0;
+    rail.rho   = request.law == Law::Chordal ? 0.5 : request.rho;
+    int i      = 0;
     for (const auto& face : facesOfEdge.FindFromKey(edge))
     {
       rail.s[i].face    = TopoDS::Face(face);
@@ -614,8 +615,8 @@ void Blend::rails()
       pieces.pop_back();
       continue;
     }
-    rail.sigma  = kind;
-    rail.halves = turnsWide(rail);
+    rail.sigma    = kind;
+    rail.halves   = turnsWide(rail);
     rail.byCentre = centred(edge);
   }
 }
@@ -652,7 +653,7 @@ void Blend::fullRail(const std::vector<TopoDS_Shape>& asked)
   edges = {rails[0]};
   pieces.reserve(8);
   Rail& rail = addRail(rails[0]);
-  rail.s[0] = sideOf(beside[0]);
+  rail.s[0]  = sideOf(beside[0]);
   rail.s[1] = rail.middle = sideOf(between);
   Inside     onStrip(rail.s[1].face);
   const auto far = farEdge(rail, 1, onStrip);
@@ -967,11 +968,11 @@ void Blend::vertexBlend(const TopoDS_Vertex&                    vertex,
     if (pieces.size() >= pieces.capacity())
       refuse(parted);
     Piece piece;
-    Rail& rail = piece.rail;
-    rail.op    = op;
+    Rail& rail      = piece.rail;
+    rail.op         = op;
     rail.boundedFit = request.fitWork == FitWork::Bounded;
     rail.reads      = request.reads;
-    rail.edge  = edgeBetween(line, va, ta, vb, tb, on, tol::length);
+    rail.edge       = edgeBetween(line, va, ta, vb, tb, on, tol::length);
     rail.curve.Initialize(rail.edge);
     rail.s[0]     = sides[i];
     rail.s[1]     = sides[j];
@@ -1107,9 +1108,15 @@ static bool continuesTerminal(const Rail& rail)
          && rail.law == Law::Conic && !rail.s[0].cliffCurve && !rail.s[1].cliffCurve;
 }
 
-static void continueTerminal(Piece& piece, Stations& stations,
-                             const NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>& facesOfEdge,
-                             const NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>& edgesOfVertex)
+static void continueTerminal(
+  Piece&                                                     piece,
+  Stations&                                                  stations,
+  const NCollection_IndexedDataMap<TopoDS_Shape,
+                                   NCollection_List<TopoDS_Shape>,
+                                   TopTools_ShapeMapHasher>& facesOfEdge,
+  const NCollection_IndexedDataMap<TopoDS_Shape,
+                                   NCollection_List<TopoDS_Shape>,
+                                   TopTools_ShapeMapHasher>& edgesOfVertex)
 {
   Rail& rail = piece.rail;
   if (!continuesTerminal(rail))
@@ -1126,8 +1133,8 @@ static void continueTerminal(Piece& piece, Stations& stations,
       for (const auto& face : facesOfEdge.FindFromKey(edge))
       {
         if (face.IsSame((*rail.parameterSupports)[0].face)
-            || face.IsSame((*rail.parameterSupports)[1].face)
-            || face.IsSame(rail.s[0].face) || face.IsSame(rail.s[1].face))
+            || face.IsSame((*rail.parameterSupports)[1].face) || face.IsSame(rail.s[0].face)
+            || face.IsSame(rail.s[1].face))
           continue;
         TopoDS_Edge found[2];
         for (int side = 0; side < 2; ++side)
@@ -1137,100 +1144,135 @@ static void continueTerminal(Piece& piece, Stations& stations,
                 found[side] = TopoDS::Edge(e.Current());
         if (!found[0].IsNull() && !found[1].IsNull())
         {
-          stop = TopoDS::Face(face);
-          arcs[0] = found[0]; arcs[1] = found[1];
+          stop    = TopoDS::Face(face);
+          arcs[0] = found[0];
+          arcs[1] = found[1];
         }
       }
     if (stop.IsNull())
       continue;
-    const auto surface = BRep_Tool::Surface(stop);
+    const auto surface  = BRep_Tool::Surface(stop);
     const auto distance = [&](const Station& s, int side) {
       GeomAPI_ProjectPointOnSurf onto(s.foot[side], surface);
-      if (onto.NbPoints() == 0) return std::numeric_limits<double>::quiet_NaN();
-      double u,v; onto.LowerDistanceParameters(u,v);
-      gp_Pnt p; gp_Vec du,dv; surface->D1(u,v,p,du,dv);
+      if (onto.NbPoints() == 0)
+        return std::numeric_limits<double>::quiet_NaN();
+      double u, v;
+      onto.LowerDistanceParameters(u, v);
+      gp_Pnt p;
+      gp_Vec du, dv;
+      surface->D1(u, v, p, du, dv);
       const gp_Vec n = du.Crossed(dv);
-      return n.Magnitude() > 0 ? gp_Vec(p,s.foot[side]).Dot(n.Normalized())
-                              : std::numeric_limits<double>::quiet_NaN();
+      return n.Magnitude() > 0 ? gp_Vec(p, s.foot[side]).Dot(n.Normalized())
+                               : std::numeric_limits<double>::quiet_NaN();
     };
     const double start = end == 0 ? rail.from : rail.to;
-    Station current;
-    if (!stations.at(start,current)) continue;
-    double before[2] = {distance(current,0),distance(current,1)};
+    Station      current;
+    if (!stations.at(start, current))
+      continue;
+    double before[2] = {distance(current, 0), distance(current, 1)};
     // March in length units; preserve orientation of the original parameter.
-    const double sign = end == 0 ? -1 : 1;
-    const double step = rail.scale / 16;
-    const auto original = rail.terminalCarrier[end];
+    const double         sign     = end == 0 ? -1 : 1;
+    const double         step     = rail.scale / 16;
+    const auto           original = rail.terminalCarrier[end];
     std::vector<Station> trace{current};
-    bool crossed[2] = {rail.s[0].face.IsSame((*rail.parameterSupports)[0].face),
-                       rail.s[1].face.IsSame((*rail.parameterSupports)[1].face)};
+    bool                 crossed[2] = {rail.s[0].face.IsSame((*rail.parameterSupports)[0].face),
+                                       rail.s[1].face.IsSame((*rail.parameterSupports)[1].face)};
     std::optional<Piece::TerminalContact> witnesses[2];
     // A finite exploration policy; reaching it is not a geometric nonexistence claim.
     for (int count = 0; count < 256 && !(crossed[0] && crossed[1]); ++count)
     {
       gp_Vec tangent = current.along;
-      gp_Pnt p; gp_Vec oldDirection;
-      rail.stationD1(current.t,p,oldDirection);
-      if (tangent.Dot(oldDirection) < 0) tangent.Reverse();
+      gp_Pnt p;
+      gp_Vec oldDirection;
+      rail.stationD1(current.t, p, oldDirection);
+      if (tangent.Dot(oldDirection) < 0)
+        tangent.Reverse();
       tangent.Normalize();
-      bool solved = false;
+      bool    solved = false;
       Station next;
-      double h = step;
+      double  h = step;
       for (int cut = 0; cut < 24; ++cut, h /= 2)
       {
-        const double t = current.t + sign*h;
-        const gp_Pnt origin = current.centre.Translated(tangent * (-current.t));
-        const Handle(Geom_Curve) line = new Geom_Line(origin,gp_Dir(tangent));
+        const double             t      = current.t + sign * h;
+        const gp_Pnt             origin = current.centre.Translated(tangent * (-current.t));
+        const Handle(Geom_Curve) line   = new Geom_Line(origin, gp_Dir(tangent));
         // The finite restriction keeps the carrier's active side explicit.
-        rail.terminalCarrier[end] = new Geom_TrimmedCurve(line,
-                                     std::min(start,t),std::max(start,t));
+        rail.terminalCarrier[end] =
+          new Geom_TrimmedCurve(line, std::min(start, t), std::max(start, t));
         next = current;
-        if (contactAt(rail,t,next) && next.along.Dot(current.along) > 0
-            && next.centre.Distance(current.centre) <= 2*h)
-        { solved = true; break; }
+        if (contactAt(rail, t, next) && next.along.Dot(current.along) > 0
+            && next.centre.Distance(current.centre) <= 2 * h)
+        {
+          solved = true;
+          break;
+        }
       }
-      if (!solved) break;
-      double after[2] = {distance(next,0),distance(next,1)};
+      if (!solved)
+        break;
+      double after[2] = {distance(next, 0), distance(next, 1)};
       for (int side = 0; side < 2; ++side)
-        if (!crossed[side] && before[side]*after[side] <= 0)
+        if (!crossed[side] && before[side] * after[side] <= 0)
         {
           Station a = current, b = next, root;
-          double da = before[side];
+          double  da = before[side];
           for (int iteration = 0; iteration < 64; ++iteration)
           {
-            const double t = (a.t+b.t)/2;
-            root = a;
-            if (!contactAt(rail,t,root)) break;
-            const double d = distance(root,side);
-            if (std::abs(d) <= rail.resolved(limit::solved)) break;
-            if (da*d <= 0) b=root;
-            else { a=root; da=d; }
+            const double t = (a.t + b.t) / 2;
+            root           = a;
+            if (!contactAt(rail, t, root))
+              break;
+            const double d = distance(root, side);
+            if (std::abs(d) <= rail.resolved(limit::solved))
+              break;
+            if (da * d <= 0)
+              b = root;
+            else
+            {
+              a  = root;
+              da = d;
+            }
           }
-          double f,l; const auto arc = BRep_Tool::Curve(arcs[side],f,l);
-          GeomAPI_ProjectPointOnCurve on(root.foot[side],arc,f,l);
-          crossed[side] = std::abs(distance(root,side)) <= rail.resolved(limit::solved)
+          double                      f, l;
+          const auto                  arc = BRep_Tool::Curve(arcs[side], f, l);
+          GeomAPI_ProjectPointOnCurve on(root.foot[side], arc, f, l);
+          crossed[side] = std::abs(distance(root, side)) <= rail.resolved(limit::solved)
                           && on.NbPoints() && on.LowerDistance() <= rail.resolved(limit::together);
           if (crossed[side])
-            witnesses[side] = Piece::TerminalContact{
-              rail.s[side].face, arcs[side], on.LowerDistanceParameter(), root.t};
+            witnesses[side] = Piece::TerminalContact{rail.s[side].face,
+                                                     arcs[side],
+                                                     on.LowerDistanceParameter(),
+                                                     root.t};
         }
-      trace.push_back(next); current = next;
-      before[0]=after[0];before[1]=after[1];
+      trace.push_back(next);
+      current   = next;
+      before[0] = after[0];
+      before[1] = after[1];
     }
     rail.terminalCarrier[end] = original;
-    if (!(crossed[0] && crossed[1]) || trace.size() < 3) continue;
-    if (end == 0) std::reverse(trace.begin(),trace.end());
-    Handle(NCollection_HArray1<gp_Pnt>) points = new NCollection_HArray1<gp_Pnt>(1,int(trace.size()));
-    Handle(NCollection_HArray1<double>) parameters = new NCollection_HArray1<double>(1,int(trace.size()));
-    for (int i=0;i<int(trace.size());++i)
-    { points->SetValue(i+1,trace[i].centre); parameters->SetValue(i+1,trace[i].t); }
-    GeomAPI_Interpolate fit(points,parameters,false,rail.resolved(limit::solved));
+    if (!(crossed[0] && crossed[1]) || trace.size() < 3)
+      continue;
+    if (end == 0)
+      std::reverse(trace.begin(), trace.end());
+    Handle(NCollection_HArray1<gp_Pnt>) points =
+      new NCollection_HArray1<gp_Pnt>(1, int(trace.size()));
+    Handle(NCollection_HArray1<double>) parameters =
+      new NCollection_HArray1<double>(1, int(trace.size()));
+    for (int i = 0; i < int(trace.size()); ++i)
+    {
+      points->SetValue(i + 1, trace[i].centre);
+      parameters->SetValue(i + 1, trace[i].t);
+    }
+    GeomAPI_Interpolate fit(points, parameters, false, rail.resolved(limit::solved));
     fit.Perform();
-    if (!fit.IsDone()) continue;
+    if (!fit.IsDone())
+      continue;
     rail.terminalCarrier[end] = fit.Curve();
     for (int side = 0; side < 2; ++side)
       piece.terminalContact[end][side] = witnesses[side];
-    if (end == 0) rail.from = trace.front().t; else rail.to = trace.back().t;
+    if (end == 0)
+      rail.from = trace.front().t;
+    else
+      rail.to = trace.back().t;
   }
 }
 
@@ -1355,9 +1397,9 @@ bool Blend::continueWholeSupport(int k, int side, Stations& stations)
       onto.LowerDistanceParameters(seed.uv[side][0], seed.uv[side][1]);
       // Projection is only a Newton seed. The offset equations must put the
       // contact on the finite destination, rather than its carrier extension.
-      Rail transferredRail = piece.rail;
+      Rail transferredRail              = piece.rail;
       transferredRail.parameterSupports = std::array<Side, 2>{piece.rail.s[0], piece.rail.s[1]};
-      transferredRail.s[side] = next;
+      transferredRail.s[side]           = next;
       if (!contactAt(transferredRail, seed.t, seed)
           || inside(next.face).out(gp_Pnt2d(seed.uv[side][0], seed.uv[side][1])))
         continue;
@@ -1368,11 +1410,11 @@ bool Blend::continueWholeSupport(int k, int side, Stations& stations)
           && (edge.Current().IsSame(piece.rail.edge) || edge.Current().IsSame(beyondEdge->edge));
       if (consumed)
         piece.rail.consumedSupports.push_back(piece.rail.s[side].face);
-      piece.rail.parameterSupports = std::array<Side, 2>{piece.rail.s[0], piece.rail.s[1]};
-      piece.rail.s[side]           = next;
+      piece.rail.parameterSupports        = std::array<Side, 2>{piece.rail.s[0], piece.rail.s[1]};
+      piece.rail.s[side]                  = next;
       piece.rail.wholeSupportContinuation = true;
-      seeds[k]                     = seed;
-      transferred                  = true;
+      seeds[k]                            = seed;
+      transferred                         = true;
       break;
     }
   return transferred;
@@ -1508,9 +1550,9 @@ bool Blend::fitSheet(int                                         k,
   // A conic's corner patch takes its weights from fitted sheets: none extruded there (a
   // chamfer's corner takes none). The corner of more than three conics other than rounds is
   // split from their extruded sheets (Attach::splitCorner).
-  const bool round   = piece.rail.law == Law::Conic && std::abs(piece.rail.rho - 0.5) < limit::equal
-                       && std::abs(piece.rail.s[0].distance - piece.rail.s[1].distance)
-                            < limit::equal * piece.rail.scale;
+  const bool round = piece.rail.law == Law::Conic && std::abs(piece.rail.rho - 0.5) < limit::equal
+                     && std::abs(piece.rail.s[0].distance - piece.rail.s[1].distance)
+                          < limit::equal * piece.rail.scale;
   const auto patched = [&](int end) {
     return piece.joint[end].meets == Meets::Corner
            && (round || corners[piece.joint[end].piece].ends.size() <= 3);
@@ -1527,9 +1569,9 @@ bool Blend::fitSheet(int                                         k,
   // so fitting a curvature-dependent section across it before splitting cannot converge.
   // The circular pilot uses the same balls and contact parameters. It is always replaced
   // by the requested G2 section after crossing discovery, and never reaches attachment.
-  out.contactPilot = !contacts && piece.rail.law == Law::G2
-                     && !piece.rail.s[0].cliffCurve && !piece.rail.s[1].cliffCurve
-                     && piece.rail.s[0].trim.IsNull() && piece.rail.s[1].trim.IsNull();
+  out.contactPilot = !contacts && piece.rail.law == Law::G2 && !piece.rail.s[0].cliffCurve
+                     && !piece.rail.s[1].cliffCurve && piece.rail.s[0].trim.IsNull()
+                     && piece.rail.s[1].trim.IsNull();
   if (contacts)
   {
     piece.fitted = *contacts;
@@ -1692,7 +1734,7 @@ bool Blend::smoothOver(const Piece&       piece,
     beyond.outward       = next.Orientation() == TopAbs_REVERSED ? -1 : 1;
     const gp_Pnt2d here  = pc->Value(found.second),
                    there = piece.fitted.contact[s2]->Value(found.first);
-    Jet            a, b;
+    Jet a, b;
     smooth = jetAt(beyond, here.X(), here.Y(), a)
              && jetAt(piece.rail.s[s2], there.X(), there.Y(), b)
              && SectionPolicy::tangentFor(a.n.Angle(b.n), piece.rail.scale);
@@ -1965,7 +2007,7 @@ void Blend::crossingOverSeam(int k, double u0, double u1, Crossing& c)
         continue;
       const gp_Pnt2d off      = within(ahead) ? behind : ahead;
       const double   tu       = surface->IsUPeriodic() ? surface->UPeriod() : 0,
-                     tv       = surface->IsVPeriodic() ? surface->VPeriod() : 0;
+                   tv         = surface->IsVPeriodic() ? surface->VPeriod() : 0;
       const gp_Vec2d shifts[] = {{tu, 0}, {-tu, 0}, {0, tv}, {0, -tv}};
       for (const auto& shift : shifts)
         if (shift.SquareMagnitude() > 0 && within(off.Translated(shift)))
@@ -2582,9 +2624,10 @@ Blended Blend::result()
 {
   Blended                         out;
   const Handle(BRepTools_History) made = new BRepTools_History;
-  out.shape = pieces.empty() ? body
-                             : attach(body, pieces, corners, made, &out.joins,
-                                      request.refineContacts, request.reads);
+  out.shape =
+    pieces.empty()
+      ? body
+      : attach(body, pieces, corners, made, &out.joins, request.refineContacts, request.reads);
   // The input's history: into the copy, then through the blends.
   out.history = new BRepTools_History({request.body}, copy);
   out.history->Merge(made);

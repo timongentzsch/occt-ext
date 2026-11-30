@@ -71,16 +71,16 @@ void Attach::miters()
              unsupported_geometry,
              "two blended edges that meet at an angle have no edge between their other faces",
              {a.rail.edge});
-      const auto aRange   = halfOf(a, ea);
-      const auto bRange   = halfOf(b, eb);
-      const auto q        = commonCrossing(k, ea, sa);
-      const auto pa       = crossing(a.fitted.contact[oa],
+      const auto aRange = halfOf(a, ea);
+      const auto bRange = halfOf(b, eb);
+      const auto q      = commonCrossing(k, ea, sa);
+      const auto pa     = crossing(a.fitted.contact[oa],
                                aRange.first,
                                aRange.second,
                                a.uAt(ea),
                                third,
                                a.rail.s[oa].face);
-      const auto pb       = crossing(b.fitted.contact[ob],
+      const auto pb     = crossing(b.fitted.contact[ob],
                                bRange.first,
                                bRange.second,
                                b.uAt(eb),
@@ -111,8 +111,8 @@ void Attach::miters()
       TopoDS_Vertex vq;
       builder.MakeVertex(vq, Q, std::max(tolerance, gapQ));
       contactEnd(k, sa, ea).vertex = contactEnd(j, sb, eb).vertex = vq;
-      contactEnd(k, sa, ea).parameter                          = q->first;
-      contactEnd(j, sb, eb).parameter                          = q->second;
+      contactEnd(k, sa, ea).parameter                             = q->first;
+      contactEnd(j, sb, eb).parameter                             = q->second;
       // Between cylinders and tori the meeting is a conic OpenCascade finds exactly; between
       // fitted sheets it is marched, as they touch at the inner corner. Chamfers do not touch
       // there: they cross, and OpenCascade intersects them.
@@ -183,8 +183,8 @@ void Attach::miters()
         TopoDS_Vertex vp;
         builder.MakeVertex(vp, P, std::max(tolerance, gapP));
         contactEnd(k, oa, ea).vertex = contactEnd(j, ob, eb).vertex = vp;
-        contactEnd(k, oa, ea).parameter                          = pa->first;
-        contactEnd(j, ob, eb).parameter                          = pb->first;
+        contactEnd(k, oa, ea).parameter                             = pa->first;
+        contactEnd(j, ob, eb).parameter                             = pb->first;
         cut(third, vertex, vp, pa->second);
         const gp_Pnt2d aP = a.sheet.uv(a.sheet.rail(pa->first), a.sheet.across[oa]),
                        bP = b.sheet.uv(b.sheet.rail(pb->first), b.sheet.across[ob]);
@@ -241,10 +241,10 @@ void Attach::miters()
                                   onSheet(p[w], at[w], BRep_Tool::Pnt(vr)),
                                   w == 0 ? aQ : bQ,
                                   vr);
-      contactEnd(p[w], far[w], at[w]).vertex = vx;
-      contactEnd(p[w], far[w], at[w]).parameter      = crosses[w].first;
-      contactEnd(p[l], far[l], at[l]).vertex = vr;
-      contactEnd(p[l], far[l], at[l]).parameter      = *r;
+      contactEnd(p[w], far[w], at[w]).vertex    = vx;
+      contactEnd(p[w], far[w], at[w]).parameter = crosses[w].first;
+      contactEnd(p[l], far[l], at[l]).vertex    = vr;
+      contactEnd(p[l], far[l], at[l]).parameter = *r;
       cut(third, vertex, vx, crosses[w].second);
       editOf(edits, face).bridges.push_back(*along);
       Notch notch{p[w], *along, face};
@@ -421,15 +421,16 @@ void Attach::rollRound(int                  k,
   builder.MakeVertex(ta, Ta, tolerance);
   builder.MakeVertex(tb, Tb, tolerance);
   contactEnd(k, oa, ea).vertex = contactEnd(j, ob, eb).vertex = roll.X;
-  contactEnd(k, sa, ea).vertex                     = ta;
-  contactEnd(j, sb, eb).vertex                     = tb;
+  contactEnd(k, sa, ea).vertex                                = ta;
+  contactEnd(j, sb, eb).vertex                                = tb;
   contactEnd(k, oa, ea).parameter = contactEnd(k, sa, ea).parameter = pa.first;
   contactEnd(j, ob, eb).parameter = contactEnd(j, sb, eb).parameter = pb.first;
   cut(third, vertex, roll.X, pa.second);
   for (const auto& [m, end, at] : {std::tuple{k, ea, pa.first}, std::tuple{j, eb, pb.first}})
   {
     const Sheet& sheet = pieces[m].sheet;
-    section[m][end]    = isoSection(sheet, sheet.rail(at), contactEnd(m, 0, end).vertex, contactEnd(m, 1, end).vertex);
+    section[m][end] =
+      isoSection(sheet, sheet.rail(at), contactEnd(m, 0, end).vertex, contactEnd(m, 1, end).vertex);
     builder.UpdateEdge(section[m][end],
                        sheet.sectionUV(sheet.rail(at)),
                        sheet.surface,

@@ -38,12 +38,11 @@ struct SurfaceJet
                  det = E * G - F * F;
     // Independent column scaling removes parameter units from the rank test.
     // Cross-product dual coordinates avoid cancellation in E*G-F*F.
-    const double lu = std::hypot(u.X(), u.Y(), u.Z()),
-                 lv = std::hypot(v.X(), v.Y(), v.Z());
+    const double lu = std::hypot(u.X(), u.Y(), u.Z()), lv = std::hypot(v.X(), v.Y(), v.Z());
     if (!(lu > 0) || !(lv > 0) || !std::isfinite(lu) || !std::isfinite(lv))
       fail(operation, no_solution, "singular surface differential");
-    const gp_Vec x = u / lu, y = v / lv, z = x.Crossed(y);
-    const double sine2 = z.SquareMagnitude();
+    const gp_Vec     x = u / lu, y = v / lv, z = x.Crossed(y);
+    const double     sine2         = z.SquareMagnitude();
     constexpr double rankTolerance = 8 * std::numeric_limits<double>::epsilon();
     if (!(sine2 > rankTolerance * rankTolerance))
       fail(operation, no_solution, "singular surface differential");
@@ -63,15 +62,14 @@ struct SurfaceJet
 
   void orient(bool reversed)
   {
-    const double lu = std::hypot(u.X(), u.Y(), u.Z()),
-                 lv = std::hypot(v.X(), v.Y(), v.Z());
+    const double lu = std::hypot(u.X(), u.Y(), u.Z()), lv = std::hypot(v.X(), v.Y(), v.Z());
     if (!(lu > 0) || !(lv > 0) || !std::isfinite(lu) || !std::isfinite(lv))
       fail(operation, no_solution, "surface normal is singular");
     const gp_Vec scaled = (u / lu).Crossed(v / lv);
-    const double sine = scaled.Magnitude();
+    const double sine   = scaled.Magnitude();
     if (!(sine > 8 * std::numeric_limits<double>::epsilon()))
       fail(operation, no_solution, "surface normal is singular");
-    n = u.Crossed(v);
+    n                   = u.Crossed(v);
     const double length = n.Magnitude();
     if (length >= 1e-15 && std::isfinite(length))
       n.Normalize();
@@ -167,7 +165,7 @@ inline std::pair<double, double> bendDifference(const SurfaceJet& a,
                                                 gp_Vec            tangent,
                                                 double            sign = 1)
 {
-  const auto   across    = a.n.Crossed(tangent).Normalized();
+  const auto   across = a.n.Crossed(tangent).Normalized();
   const double ax = a.curvature(tangent, tangent), ay = a.curvature(across, across),
                az = a.curvature(tangent, across), bx = b.curvature(tangent, tangent),
                by = b.curvature(across, across), bz = b.curvature(tangent, across);
@@ -176,7 +174,7 @@ inline std::pair<double, double> bendDifference(const SurfaceJet& a,
     return std::abs(x / 2 + y / 2) + std::hypot(x / 2 - y / 2, z);
   };
   const double deviation = norm(ax - sign * bx, ay - sign * by, az - sign * bz);
-  const double scale = std::max(norm(ax, ay, az), norm(bx, by, bz));
+  const double scale     = std::max(norm(ax, ay, az), norm(bx, by, bz));
   return {deviation, scale > 0 ? std::min(1.0, deviation / scale) : 0};
 }
 

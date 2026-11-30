@@ -161,8 +161,8 @@ public:
     }
     NCollection_Array1<double> knots(1, surface.NbUIntervals(GeomAbs_CN) + 1);
     surface.UIntervals(knots, GeomAbs_CN);
-    const auto breaks = spanBreaks(knots, u0, u1);
-    auto density = [&](double u, double v) {
+    const auto breaks  = spanBreaks(knots, u0, u1);
+    auto       density = [&](double u, double v) {
       ++evaluations;
       gp_Pnt p;
       gp_Vec du, dv;
@@ -192,14 +192,13 @@ public:
       return (u1 - u0) * (v1 - v0);
     // On an extrusion, a cylinder among them, the density is independent of V: the normal
     // is the same along a ruling, and so is the part of the position along it.
-    const bool extrusion =
-      type == GeomAbs_SurfaceOfExtrusion || type == GeomAbs_Cylinder;
+    const bool extrusion = type == GeomAbs_SurfaceOfExtrusion || type == GeomAbs_Cylinder;
     if (rectangle)
     {
       NCollection_Array1<double> vKnots(1, surface.NbVIntervals(GeomAbs_CN) + 1);
       surface.VIntervals(vKnots, GeomAbs_CN);
-      const auto vb = spanBreaks(vKnots, v0, v1);
-      double total = 0;
+      const auto vb    = spanBreaks(vKnots, v0, v1);
+      double     total = 0;
       for (size_t i = 1; i < breaks.size(); ++i)
         for (size_t j = 1; j < vb.size(); ++j)
         {
@@ -232,10 +231,9 @@ public:
     // p.(du x dv)/3 is affine in V (the terms with two D factors vanish).
     // Cache the two endpoint primitives instead of reintegrating every U
     // span at each contour sample. Area density is not affine in V.
-    const bool ruledVolume = volume && type == GeomAbs_BSplineSurface
-                             && surface.VDegree() == 1 && !surface.IsURational()
-                             && !surface.IsVRational() && surface.NbVIntervals(GeomAbs_CN) == 1
-                             && v1 - v0 > 1e-14;
+    const bool ruledVolume = volume && type == GeomAbs_BSplineSurface && surface.VDegree() == 1
+                             && !surface.IsURational() && !surface.IsVRational()
+                             && surface.NbVIntervals(GeomAbs_CN) == 1 && v1 - v0 > 1e-14;
     std::vector<double> prefix(breaks.size(), 0);
     std::vector<double> other(breaks.size(), 0);
     if ((extrusion && !rotational) || ruledVolume)
@@ -315,7 +313,7 @@ Standard_NOINLINE double polynomialFaceFlux(const TopoDS_Face&         original,
   BRepTools::UVBounds(face, u0, u1, v0, v1);
   NCollection_Array1<double> knots(1, surface.NbUIntervals(GeomAbs_CN) + 1);
   surface.UIntervals(knots, GeomAbs_CN);
-  const auto breaks = spanBreaks(knots, u0, u1);
+  const auto           breaks = spanBreaks(knots, u0, u1);
   polynomialFlux::Flux flux(surface, origin);
   flux.prepare(breaks);
   polynomialFlux::Real total = 0;
@@ -342,7 +340,7 @@ Standard_NOINLINE double polynomialFaceFlux(const TopoDS_Face&         original,
       const int                  n = boundary.NbIntervals(GeomAbs_CN);
       NCollection_Array1<double> intervals(1, n + 1);
       boundary.Intervals(intervals, GeomAbs_CN);
-      std::vector<double> cuts(intervals.begin(), intervals.end());
+      std::vector<double>   cuts(intervals.begin(), intervals.end());
       double                first, last;
       const auto            curve = BRep_Tool::CurveOnSurface(walk.Current(), face, first, last);
       polynomialFlux::Curve exactBoundary(boundary);
@@ -478,9 +476,8 @@ double faceMeasure(const TopoDS_Face& face,
   }
   else
   {
-    const int degree = !surface && type == GeomAbs_SurfaceOfExtrusion
-                         ? polynomialExtrusion(face, adaptor)
-                         : 0;
+    const int degree =
+      !surface && type == GeomAbs_SurfaceOfExtrusion ? polynomialExtrusion(face, adaptor) : 0;
     const bool nonElementary   = degree != 0 || trimmedSupport(face);
     const bool rectangularFlux = !surface && nonElementary && GeomAlgoExt::parameterRectangle(face);
     // The eight-point rectangle rule already integrates degrees through fifteen.

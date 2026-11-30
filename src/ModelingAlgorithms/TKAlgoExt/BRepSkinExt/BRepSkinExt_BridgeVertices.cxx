@@ -83,12 +83,12 @@ EvolutionData skinBridgeVertices(OcctKernel& kernel,
     if (end.order < 3)
       return;
     const gp_Vec scaledD3 = ddd / speed / speed / speed;
-    // Differentiate the unit-speed curvature; its tangent component is -|K|².
+    // Differentiate the unit-speed curvature; its tangent component is -|K|^2.
     const gp_Vec third = scaledD3 - tangent * (scaledD3.Dot(tangent) + curvature.SquareMagnitude())
                          - 3. * tangential * curvature;
-    const gp_Vec p3    = (third * (sign * v1 * v1 * v1) + curvature * (3. * v1 * v2)
-                          + tangent * (sign * length * end.jerk))
-                         / (degree * (degree - 1) * (degree - 2));
+    const gp_Vec p3 = (third * (sign * v1 * v1 * v1) + curvature * (3. * v1 * v2)
+                       + tangent * (sign * length * end.jerk))
+                      / (degree * (degree - 1) * (degree - 2));
     poles(index + 3 * step) = anchor.Translated(3. * p1 + 3. * p2 + p3);
   };
   setEnd(first, a, 1, 1);

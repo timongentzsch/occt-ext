@@ -236,17 +236,17 @@ struct Beside
 
 struct Candidate
 {
-  Handle(Geom_Curve)  curve;
-  double              a, b;
-  int                 face;   // the face a silhouette has to lie on, or -1 for an edge
-  std::vector<Beside> beside; // the faces of an edge
-  bool                closed; // it ends where it starts: its ends are no events
-  std::vector<double> at;     // the parameters of a polyline of its image
-  std::vector<Image>  seen;   // its image there
+  Handle(Geom_Curve)     curve;
+  double                 a, b;
+  int                    face;     // the face a silhouette has to lie on, or -1 for an edge
+  std::vector<Beside>    beside;   // the faces of an edge
+  bool                   closed;   // it ends where it starts: its ends are no events
+  std::vector<double>    at;       // the parameters of a polyline of its image
+  std::vector<Image>     seen;     // its image there
   std::vector<Bnd_Box2d> segments; // the gap bounds the image's deviation from each chord
   Bnd_Box2d              box;
-  std::vector<double> events;          // where it may start or stop being outline
-  std::vector<char>   state;           // between each two events: 1 kept, 0 not
+  std::vector<double>    events; // where it may start or stop being outline
+  std::vector<char>      state;  // between each two events: 1 kept, 0 not
 };
 
 Image imageOf(const Candidate& c, const View& view, double t)
@@ -1342,7 +1342,7 @@ void trace(const char*                          op,
     // A point of the silhouette between two others: from the middle of their parameters,
     // down the slope of the facing to where it is nought.
     const double hu = 1e-6 * (u2 - u1), hv = 1e-6 * (v2 - v1);
-    auto between = [&](const OnSurface& a, const OnSurface& b, OnSurface& found) {
+    auto         between = [&](const OnSurface& a, const OnSurface& b, OnSurface& found) {
       double bu = b.u, bv = b.v;
       if (surface->IsUPeriodic())
         bu = a.u + std::remainder(b.u - a.u, surface->UPeriod());
@@ -1529,13 +1529,12 @@ void silhouettes(const char*                         op,
           else
             ++i;
         }
-        auto between =
-          [&](const OnSurface& a, const OnSurface& b, OnSurface& found) {
-            const double to = b.u > a.u ? b.u : b.u + 2 * M_PI;
-            found           = pointAt((a.u + to) / 2);
-            found.u         = std::fmod(found.u, 2 * M_PI);
-            return to - a.u > 1e-13;
-          };
+        auto between = [&](const OnSurface& a, const OnSurface& b, OnSurface& found) {
+          const double to = b.u > a.u ? b.u : b.u + 2 * M_PI;
+          found           = pointAt((a.u + to) / 2);
+          found.u         = std::fmod(found.u, 2 * M_PI);
+          return to - a.u > 1e-13;
+        };
         const auto curve = fitted(op, points, true, facing, onFace.surface, between);
         if (!curve.IsNull())
           add(curve, curve->FirstParameter(), curve->LastParameter());
@@ -1543,9 +1542,9 @@ void silhouettes(const char*                         op,
       return;
     }
     default: {
-      const int           nu = std::max(24, 6 * adaptor.NbUIntervals(GeomAbs_C2));
-      const int           nv = std::max(24, 6 * adaptor.NbVIntervals(GeomAbs_C2));
-      auto branches          = [&](bool alongU, int count, int across, std::vector<double>& out) {
+      const int nu       = std::max(24, 6 * adaptor.NbUIntervals(GeomAbs_C2));
+      const int nv       = std::max(24, 6 * adaptor.NbVIntervals(GeomAbs_C2));
+      auto      branches = [&](bool alongU, int count, int across, std::vector<double>& out) {
         const double low = alongU ? u1 : v1, high = alongU ? u2 : v2;
         auto         value = [&](double t, double share) {
           return alongU ? facing(t, v1 + (v2 - v1) * share) : facing(u1 + (u2 - u1) * share, t);
@@ -1603,15 +1602,15 @@ EvolutionData outline(OcctKernel& kernel,
     fail(op, invalid_input, "the body has no size");
   // OCCT's intersection algorithms also use Confusion internally. Work at one size
   // as well as one place so those internal lengths have the same relative meaning.
-  gp_Trsf          home;
+  gp_Trsf home;
   home.SetScale(gp_Pnt(0, 0, 0), size / len.span);
   home.SetTranslationPart(gp_Vec((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2));
   const TopoDS_Shape shape = BRepBuilderAPI_Transform(given, home.Inverted(), true).Shape();
   Scene              scene;
-  scene.view         = {gp_Pnt(0, 0, 0),
-                        gp_Vec(axes.XDirection()),
-                        gp_Vec(axes.YDirection()),
-                        gp_Vec(axes.Direction())};
+  scene.view  = {gp_Pnt(0, 0, 0),
+                 gp_Vec(axes.XDirection()),
+                 gp_Vec(axes.YDirection()),
+                 gp_Vec(axes.Direction())};
   auto finish = [&](const TopoDS_Shape& result) {
     const TopoDS_Shape back = BRepBuilderAPI_Transform(result, home, true).Shape();
     if (!BRepCheck_Analyzer(back).IsValid())
@@ -1640,10 +1639,10 @@ EvolutionData outline(OcctKernel& kernel,
 
   std::vector<std::vector<double>> folds;
   auto                             consider = [&](const Handle(Geom_Curve)&  curve,
-                                                  double                     a,
-                                                  double                     b,
-                                                  int                        face,
-                                                  const std::vector<Beside>& beside) {
+                      double                     a,
+                      double                     b,
+                      int                        face,
+                      const std::vector<Beside>& beside) {
     Candidate candidate{curve, a, b, face, beside, false, {}, {}, {}, {}, {}, {}};
     candidate.closed = curve->Value(a).Distance(curve->Value(b)) <= len.point;
     std::vector<double> turns;

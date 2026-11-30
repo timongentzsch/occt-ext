@@ -33,11 +33,11 @@ TEST(BRepBooleanExt, UnjoinWholeBodyPreservesAreaAndSeparatesTopology)
   for (const auto& body : {box, cylinder})
   {
     const auto  result = BRepExt::unjoinFaces(session(),
-                                              BRepExt::store(session(), body),
+                                             BRepExt::store(session(), body),
                                               {},
-                                              false,
+                                             false,
                                               {},
-                                              BRepExt::failureHashBound);
+                                             BRepExt::failureHashBound);
     const auto& sheets = BRepExt::get(session(), result.resultId);
     const bool  isBox  = body.IsSame(box);
     ASSERT_EQ(sheets.ShapeType(), TopAbs_COMPOUND);
@@ -102,11 +102,11 @@ TEST(BRepBooleanExt, UnjoinMiddleSheetFaceLeavesTwoDisconnectedSheets)
   const auto   barrel = facesWhere(body, [](const double* b) { return b[5] - b[2] > 1; }).at(0);
   TopoDS_Shape shell  = TopExp_Explorer(body, TopAbs_SHELL).Current();
   const auto   out    = BRepExt::unjoinFaces(session(),
-                                             BRepExt::store(session(), shell),
+                                        BRepExt::store(session(), shell),
                                              {BRepExt::store(session(), barrel)},
-                                             false,
+                                        false,
                                              {},
-                                             100000);
+                                        100000);
   const auto&  sheets = BRepExt::get(session(), out.resultId);
   ASSERT_EQ(sheets.NbChildren(), 3);
   TopoDS_Iterator it(sheets);

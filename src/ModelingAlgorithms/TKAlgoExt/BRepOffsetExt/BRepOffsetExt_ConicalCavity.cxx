@@ -25,12 +25,12 @@ namespace BRepExt
 bool joinsClose(const TopoDS_Shape&, const BRepOffset_Analyse&, double, const ShapeSet&);
 
 std::optional<TopoDS_Shape> clipConicalWalls(const TopoDS_Shape&              solid,
-                                              const std::vector<TopoDS_Shape>& openings,
-                                              double                           wall,
-                                              double                           tolerance,
-                                              OffsetJoin                       join,
-                                              Lineage&                         walls,
-                                              ShapeSet&                        sealed)
+                                             const std::vector<TopoDS_Shape>& openings,
+                                             double                           wall,
+                                             double                           tolerance,
+                                             OffsetJoin                       join,
+                                             Lineage&                         walls,
+                                             ShapeSet&                        sealed)
 {
   struct Constraint
   {
@@ -38,6 +38,7 @@ std::optional<TopoDS_Shape> clipConicalWalls(const TopoDS_Shape&              so
     TopoDS_Shape original, interior;
     gp_Ax3       frame;
   };
+
   const auto contained = [](const TopoDS_Shape& shape, const TopoDS_Shape& domain) {
     Untouched<BRepAlgoAPI_Cut> outside(shape, domain);
     checkCancelled("shell");
@@ -46,14 +47,14 @@ std::optional<TopoDS_Shape> clipConicalWalls(const TopoDS_Shape&              so
     return !TopExp_Explorer(outside.Shape(), TopAbs_SOLID).More();
   };
   std::vector<Constraint> cones;
-  ShapeSet faces, fixed;
+  ShapeSet                faces, fixed;
   TopExp::MapShapes(solid, TopAbs_FACE, faces);
   for (const auto& opening : openings)
     fixed.Add(opening);
   Bnd_Box bounds;
   for (const auto& shape : faces)
   {
-    const auto face = TopoDS::Face(shape);
+    const auto                face = TopoDS::Face(shape);
     const BRepAdaptor_Surface surface(face);
     if (fixed.Contains(face) || surface.GetType() != GeomAbs_Cone)
       continue;
@@ -61,8 +62,8 @@ std::optional<TopoDS_Shape> clipConicalWalls(const TopoDS_Shape&              so
     if (cone.Direct() == (face.Orientation() == TopAbs_REVERSED))
       continue;
     const double angle = cone.SemiAngle(), sine = std::sin(angle);
-    const double r0 = cone.RefRadius() + surface.FirstVParameter() * sine;
-    const double r1 = cone.RefRadius() + surface.LastVParameter() * sine;
+    const double r0      = cone.RefRadius() + surface.FirstVParameter() * sine;
+    const double r1      = cone.RefRadius() + surface.LastVParameter() * sine;
     const double nearest = std::min(std::abs(r0), std::abs(r1));
     if (r0 * r1 > 0 && nearest * std::cos(angle) > wall)
       continue;
@@ -78,23 +79,24 @@ std::optional<TopoDS_Shape> clipConicalWalls(const TopoDS_Shape&              so
         fail("shell", invalid_input, "clipping a singular offset requires a valid input solid");
       BRepBndLib::Add(solid, bounds);
     }
-    const auto apex = cone.Apex();
+    const auto   apex   = cone.Apex();
     const double height = apex.Distance(bounds.CornerMin()) + 2 * std::sqrt(bounds.SquareExtent());
     // The parallel meridian has radius R - k*z - t*sqrt(1+k*k). Its positive
     // branch starts t/abs(sin(angle)) farther along the axis.
     const auto interior = [&](double t) {
-      const gp_Ax2 frame(apex.Translated(gp_Vec(axis) * (t / std::abs(sine))), axis,
+      const gp_Ax2 frame(apex.Translated(gp_Vec(axis) * (t / std::abs(sine))),
+                         axis,
                          cone.Position().XDirection());
       return BRepPrimAPI_MakeCone(frame, 0, height * std::abs(std::tan(angle)), height);
     };
     auto support = interior(0);
-    auto inset = interior(wall);
+    auto inset   = interior(wall);
     if (DistanceTo(inset.Shape()).from(solid).value_or(0.0) > Precision::Confusion()
         && contained(solid, support.Shape()))
       return TopoDS_Shape();
     fixed.Add(face);
-    cones.push_back({face, inset.Cone().LateralFace(), support.Shape(), inset.Shape(),
-                     inset.Cone().Axes()});
+    cones.push_back(
+      {face, inset.Cone().LateralFace(), support.Shape(), inset.Shape(), inset.Cone().Axes()});
   }
   if (cones.empty())
     return std::nullopt;
@@ -128,20 +130,30 @@ std::optional<TopoDS_Shape> clipConicalWalls(const TopoDS_Shape&              so
       // Around a protruding face, the material behind its attachment is also
       // inside the body. Closing the actual attachment loops supplies that region.
       if (join != OffsetJoin::Intersection)
-        fail("shell", no_solution, "the requested join cannot close this conical attachment", {cone.source});
+        fail("shell",
+             no_solution,
+             "the requested join cannot close this conical attachment",
+             {cone.source});
       const auto feature = featuresOf(work, walls.of(cone.source));
-      const auto base = fillHoles(work, feature);
-      if (feature.empty() || !base.rest.empty()
-          || base.shape.IsNull() || base.shape.IsSame(work) || !contained(base.shape, work))
-        fail("shell", no_solution, "the surfaces adjoining the conical wall cannot close its local inset",
+      const auto base    = fillHoles(work, feature);
+      if (feature.empty() || !base.rest.empty() || base.shape.IsNull() || base.shape.IsSame(work)
+          || !contained(base.shape, work))
+        fail("shell",
+             no_solution,
+             "the surfaces adjoining the conical wall cannot close its local inset",
              {cone.source});
       Untouched<BRepAlgoAPI_Fuse> before(base.shape, cone.original);
       if (!before.IsDone() || before.HasErrors() || !contained(work, before.Shape()))
-        fail("shell", no_solution, "the conical support does not bound the attached material",
+        fail("shell",
+             no_solution,
+             "the conical support does not bound the attached material",
              {cone.source});
       Untouched<BRepAlgoAPI_Fuse> after(base.shape, cone.interior);
       if (!after.IsDone() || after.HasErrors())
-        fail("shell", no_solution, "the neighbouring inset walls could not meet the cone", {cone.source});
+        fail("shell",
+             no_solution,
+             "the neighbouring inset walls could not meet the cone",
+             {cone.source});
 
       Lineage boundary(walls);
       boundary.throughHistory(base.history);
@@ -169,7 +181,10 @@ std::optional<TopoDS_Shape> clipConicalWalls(const TopoDS_Shape&              so
     Untouched<BRepAlgoAPI_Common> inside(work, domain);
     checkCancelled("shell");
     if (!inside.IsDone() || inside.HasErrors())
-      fail("shell", no_solution, "the inset could not be clipped to its conical support", {cone.source});
+      fail("shell",
+           no_solution,
+           "the inset could not be clipped to its conical support",
+           {cone.source});
     const auto next = singleSolid(inside.Shape());
     if (next.IsNull())
     {
@@ -179,16 +194,24 @@ std::optional<TopoDS_Shape> clipConicalWalls(const TopoDS_Shape&              so
         toAxis.SetTransformation(cone.frame);
         Bnd_Box axial;
         BRepBndLib::AddOptimal(work.Moved(TopLoc_Location(toAxis)), axial, false, false);
-        const double magnitude = bounds.CornerMin().XYZ().Modulus() + std::sqrt(bounds.SquareExtent());
-        const double contact = std::min(Precision::Confusion(), BRepExt::tolerance::rounding(magnitude));
+        const double magnitude =
+          bounds.CornerMin().XYZ().Modulus() + std::sqrt(bounds.SquareExtent());
+        const double contact =
+          std::min(Precision::Confusion(), BRepExt::tolerance::rounding(magnitude));
         if ((domain.IsSame(cone.interior) && axial.CornerMax().Z() <= contact)
             || distance.from(work).value_or(0.0) > Precision::Confusion())
           return TopoDS_Shape();
       }
-      fail("shell", no_solution, "the clipped cavity is disconnected or below resolution", {cone.source});
+      fail("shell",
+           no_solution,
+           "the clipped cavity is disconnected or below resolution",
+           {cone.source});
     }
     if (TopExp_Explorer(inside.Shape(), TopAbs_FACE, TopAbs_SOLID).More())
-      fail("shell", no_solution, "the clipped inset contains a face outside its solid", {cone.source});
+      fail("shell",
+           no_solution,
+           "the clipped inset contains a face outside its solid",
+           {cone.source});
     walls.through(inside);
     walls.within(next);
     work = next;
@@ -196,16 +219,22 @@ std::optional<TopoDS_Shape> clipConicalWalls(const TopoDS_Shape&              so
   return work;
 }
 
-std::optional<ConeCavity> clippedConeCavity(const TopoDS_Shape& solid,
+std::optional<ConeCavity> clippedConeCavity(const TopoDS_Shape&              solid,
                                             const std::vector<TopoDS_Shape>& openings,
-                                            double wall, Lineage& walls)
+                                            double                           wall,
+                                            Lineage&                         walls)
 {
   if (openings.empty())
     return std::nullopt;
-  Lineage staged(walls);
-  ShapeSet sealed;
-  const auto tool = clipConicalWalls(solid, openings, wall, Precision::Confusion(),
-                                     OffsetJoin::Intersection, staged, sealed);
+  Lineage    staged(walls);
+  ShapeSet   sealed;
+  const auto tool = clipConicalWalls(solid,
+                                     openings,
+                                     wall,
+                                     Precision::Confusion(),
+                                     OffsetJoin::Intersection,
+                                     staged,
+                                     sealed);
   if (!tool || sealed.Extent() > 1)
     return std::nullopt;
   walls = std::move(staged);

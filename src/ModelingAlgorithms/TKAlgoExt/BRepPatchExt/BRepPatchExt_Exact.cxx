@@ -41,8 +41,7 @@ constexpr double centredShare = 1e-9;
 
 } // namespace
 
-void checkInteriorProjection(const Asked& asked, const Frame& frame,
-                             const std::vector<gp_XY>& loop)
+void checkInteriorProjection(const Asked& asked, const Frame& frame, const std::vector<gp_XY>& loop)
 {
   for (const Side& guide : asked.guides)
     for (int i = 0; i <= 16; ++i)

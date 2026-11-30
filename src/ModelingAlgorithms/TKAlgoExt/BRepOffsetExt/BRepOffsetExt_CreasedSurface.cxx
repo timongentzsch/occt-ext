@@ -91,7 +91,7 @@ Spline joinStrips(std::vector<Spline>& strips, double distance, double tolerance
     knot += strip->NbUKnots() - 1;
   }
   // For one-sided unit normals separated by a chord g on a radius r, the chord midpoint
-  // is g²/(4r) off either tangent plane. Include the approximation on both end rows.
+  // is g^2/(4r) off either tangent plane. Include the approximation on both end rows.
   const double chord = gap + 2.0 * fitError;
   if (chord * chord > 4.0 * std::abs(distance) * (tolerance - 2.0 * fitError))
     return {};

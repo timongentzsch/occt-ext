@@ -1341,10 +1341,10 @@ std::vector<double> placesAcross(const std::vector<Handle(Geom_BSplineCurve)>& s
 Handle(Geom_BSplineSurface) profileSkin(const std::vector<Handle(Geom_BSplineCurve)>& sections,
                                         const std::vector<double>&                    across)
 {
-  const size_t                           np   = sections.size();
-  const Handle(Geom_BSplineCurve)&       base = sections[0];
-  const int                              nu   = base->NbPoles();
-  Handle(NCollection_HArray1<double>)    params = new NCollection_HArray1<double>(1, int(np));
+  const size_t                        np     = sections.size();
+  const Handle(Geom_BSplineCurve)&    base   = sections[0];
+  const int                           nu     = base->NbPoles();
+  Handle(NCollection_HArray1<double>) params = new NCollection_HArray1<double>(1, int(np));
   for (size_t i = 0; i < np; ++i)
     params->SetValue(int(i) + 1, across[i]);
   std::vector<Handle(Geom_BSplineCurve)> columns;
@@ -1391,9 +1391,9 @@ std::vector<Handle(Geom_BSplineCurve)> guideOffsets(
   std::vector<Handle(Geom_BSplineCurve)> offsets;
   for (size_t k = 0; k < ng; ++k)
   {
-    const size_t        j     = order[k];
-    const auto&         g     = guides[j];
-    const double        first = at[0][j].onSecond, last = at[np - 1][j].onSecond;
+    const size_t j     = order[k];
+    const auto&  g     = guides[j];
+    const double first = at[0][j].onSecond, last = at[np - 1][j].onSecond;
     if (!(last - first > tolerance))
       fail(op, invalid_input, "a guide has no length between its crossings");
     std::vector<double> crossings, from;
@@ -1490,9 +1490,9 @@ TopoDS_Face guidedFace(OcctKernel&                  kernel,
     fail(op, invalid_input, "two or more profiles and one or more guides are required");
   checkCancelled(op);
   checkGuidedProfiles(kernel, profileIds);
-  const size_t                           np = profileIds.size(), ng = guideIds.size();
-  const auto                             profiles = curvesOf(kernel, profileIds, tolerance);
-  const auto                             guides   = curvesOf(kernel, guideIds, tolerance);
+  const size_t np = profileIds.size(), ng = guideIds.size();
+  const auto   profiles = curvesOf(kernel, profileIds, tolerance);
+  const auto   guides   = curvesOf(kernel, guideIds, tolerance);
   for (const auto* curves : {&profiles, &guides})
     for (const auto& c : *curves)
       if (closedCurve(c, tolerance))
@@ -1529,15 +1529,15 @@ TopoDS_Face guidedFace(OcctKernel&                  kernel,
         meet(i, j);
   }
 
-  std::vector<size_t>              order;
-  std::vector<double>              nodes;
-  std::vector<Monotone>            profileShares;
+  std::vector<size_t>   order;
+  std::vector<double>   nodes;
+  std::vector<Monotone> profileShares;
   const size_t firstGuide = guideNodes(profiles, at, tolerance, order, nodes, profileShares);
   const auto   sections   = onOneGrid(profiles, profileShares, false, tolerance / 4);
   if (sections.empty())
     fail(op, no_solution, "the profiles could not be placed at their common guide parameters");
-  const std::vector<double>              across   = placesAcross(sections, tolerance);
-  const Handle(Geom_BSplineSurface)            skin = profileSkin(sections, across);
+  const std::vector<double>                    across = placesAcross(sections, tolerance);
+  const Handle(Geom_BSplineSurface)            skin   = profileSkin(sections, across);
   const std::vector<Handle(Geom_BSplineCurve)> offsets =
     guideOffsets(skin, guides, at, order, nodes, firstGuide, across, tolerance);
   addMove(skin, blendMove(offsets, nodes, firstGuide));

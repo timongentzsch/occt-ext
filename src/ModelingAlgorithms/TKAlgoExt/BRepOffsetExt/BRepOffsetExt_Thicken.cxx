@@ -31,21 +31,23 @@ namespace
 {
 // A parallel at radius r moves radially by d*z'/|C'| in the meridian (r,z).
 // Since this is independent of the rotation angle, the trimmed v intervals suffice.
-bool crossesRevolutionAxis(const TopoDS_Face& face, const BRepAdaptor_Surface& surface,
-                          const gp_Ax1& axis, double distance)
+bool crossesRevolutionAxis(const TopoDS_Face&         face,
+                           const BRepAdaptor_Surface& surface,
+                           const gp_Ax1&              axis,
+                           double                     distance)
 {
-  const gp_Vec z(axis.Direction());
-  const Handle(Geom_Line) line = new Geom_Line(axis);
-  const auto meridian = BRep_Tool::Surface(face)->UIso(0);
-  const double wall = face.Orientation() == TopAbs_REVERSED ? -distance : distance;
+  const gp_Vec               z(axis.Direction());
+  const Handle(Geom_Line)    line     = new Geom_Line(axis);
+  const auto                 meridian = BRep_Tool::Surface(face)->UIso(0);
+  const double               wall = face.Orientation() == TopAbs_REVERSED ? -distance : distance;
   NCollection_Array1<double> spans(1, surface.NbVIntervals(GeomAbs_C1) + 1);
   surface.VIntervals(spans, GeomAbs_C1);
   for (int i = spans.Lower(); i < spans.Upper(); ++i)
   {
     checkCancelled("thicken");
     const double first = spans(i), last = spans(i + 1);
-    gp_Vec transverse;
-    const auto crosses = [&](double v) {
+    gp_Vec       transverse;
+    const auto   crosses = [&](double v) {
       gp_Pnt p;
       gp_Vec tangent;
       meridian->D1(v, p, tangent);
@@ -57,11 +59,16 @@ bool crossesRevolutionAxis(const TopoDS_Face& face, const BRepAdaptor_Surface& s
         return false;
       const double shrink = -wall * (tangent.Dot(z) / speed);
       // The stationary parameter and its two radial lengths are computed in floating point.
-      return shrink > 0 && radius - shrink <= BRepExt::tolerance::rounding(std::max(radius, shrink));
+      return shrink > 0
+             && radius - shrink <= BRepExt::tolerance::rounding(std::max(radius, shrink));
     };
     const auto atExtrema = [&](const Handle(Geom_Curve)& curve) {
-      GeomAPI_ExtremaCurveCurve extrema(curve, line, first, last,
-                                       -Precision::Infinite(), Precision::Infinite());
+      GeomAPI_ExtremaCurveCurve extrema(curve,
+                                        line,
+                                        first,
+                                        last,
+                                        -Precision::Infinite(),
+                                        Precision::Infinite());
       for (int j = 1; j <= extrema.NbExtrema(); ++j)
       {
         double v, axial;
@@ -88,8 +95,8 @@ bool crossesRevolutionAxis(const TopoDS_Face& face, const BRepAdaptor_Surface& s
 void checkSheetSweep(const TopoDS_Face& face, double thickness, bool checkSpline)
 {
   const BRepAdaptor_Surface surface(face);
-  const auto type = surface.GetType();
-  const auto crossesAxis = [&](const gp_Ax1& axis, double distance) {
+  const auto                type        = surface.GetType();
+  const auto                crossesAxis = [&](const gp_Ax1& axis, double distance) {
     try
     {
       return crossesRevolutionAxis(face, surface, axis, distance);
@@ -97,7 +104,10 @@ void checkSheetSweep(const TopoDS_Face& face, double thickness, bool checkSpline
     catch (const Standard_Failure&)
     {
       checkCancelled("thicken");
-      fail("thicken", no_solution, "the normal sweep of the revolved meridian could not be evaluated", {face});
+      fail("thicken",
+           no_solution,
+           "the normal sweep of the revolved meridian could not be evaluated",
+                          {face});
     }
   };
   bool crosses;
@@ -106,10 +116,9 @@ void checkSheetSweep(const TopoDS_Face& face, double thickness, bool checkSpline
     case GeomAbs_Cylinder:
     case GeomAbs_Cone:
     case GeomAbs_Sphere:
-    case GeomAbs_Torus:
-    {
+    case GeomAbs_Torus: {
       const auto fate = classifyForOffset(face, thickness);
-      crosses = !fate.vanish.empty() || !fate.partial.empty();
+      crosses         = !fate.vanish.empty() || !fate.partial.empty();
       if (!crosses && type == GeomAbs_Torus)
       {
         const auto torus = surface.Torus();
@@ -137,10 +146,13 @@ void checkSheetSweep(const TopoDS_Face& face, double thickness, bool checkSpline
   }
   if (witnesses.empty())
     witnesses.push_back(face);
-  fail("thicken", no_solution,
-       type == GeomAbs_Cylinder ? "the thickness reaches the cylinder's axis: its circular boundaries collapse"
-                                : "the thickness reaches a principal radius of curvature: the normal sweep folds",
-       witnesses, FailureKind::Curvature);
+  fail("thicken",
+       no_solution,
+       type == GeomAbs_Cylinder
+         ? "the thickness reaches the cylinder's axis: its circular boundaries collapse"
+         : "the thickness reaches a principal radius of curvature: the normal sweep folds",
+       witnesses,
+       FailureKind::Curvature);
 }
 
 // Check face ownership because BRepCheck can accept a solid plus loose faces.
@@ -182,7 +194,7 @@ EvolutionData thickenWithJoin(OcctKernel&             kernel,
                               int                     bound)
 {
   FaceHistory history("thicken", hashes, bound);
-  const auto side = thickenSide(kernel, id, thickness, tolerance, join);
+  const auto  side = thickenSide(kernel, id, thickness, tolerance, join);
   side.retained.modified(history);
   if (side.offset)
     side.offset->generated(history);
@@ -205,7 +217,8 @@ ThickenedSide thickenSide(OcctKernel& kernel,
   const bool sheet    = !TopExp_Explorer(given, TopAbs_SOLID).More();
   if (sheet)
     for (TopExp_Explorer faces(given, TopAbs_FACE); faces.More(); faces.Next())
-      checkSheetSweep(TopoDS::Face(faces.Current()), thickness,
+      checkSheetSweep(TopoDS::Face(faces.Current()),
+                      thickness,
                       given.ShapeType() == TopAbs_FACE || given.ShapeType() == TopAbs_SHELL);
   BRepBuilderAPI_Copy copy(given, true, false);
   Lineage             divided(given);

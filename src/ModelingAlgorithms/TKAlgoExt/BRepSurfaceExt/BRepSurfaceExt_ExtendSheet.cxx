@@ -222,10 +222,10 @@ TopoDS_Face extrusionStrip(OcctKernel&           kernel,
 } // namespace
 
 EvolutionData extendSheetEdge(OcctKernel&           kernel,
-                          uint32_t              faceId,
-                          uint32_t              edgeId,
-                          const SheetExtension& extent,
-                          double                tolerance)
+                              uint32_t              faceId,
+                              uint32_t              edgeId,
+                              const SheetExtension& extent,
+                              double                tolerance)
 {
   const auto& input = get(kernel, faceId);
   if (input.ShapeType() != TopAbs_FACE || !std::isfinite(tolerance) || tolerance <= 0

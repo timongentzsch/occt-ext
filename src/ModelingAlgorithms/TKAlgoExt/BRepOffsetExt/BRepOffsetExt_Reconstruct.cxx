@@ -49,54 +49,63 @@ bool usable(const TopoDS_Shape& shape)
 }
 } // namespace
 
-void recordSupportContacts(BRepAlgoAPI_Common& stage,
+void recordSupportContacts(BRepAlgoAPI_Common&              stage,
                            const std::vector<TopoDS_Shape>& sources,
-                           const Lineage& facets, const Handle(BRepTools_History)& contacts)
+                           const Lineage&                   facets,
+                           const Handle(BRepTools_History)& contacts)
 {
   contacts->Merge(stage.History());
-  const auto& ds = stage.DSFiller()->DS();
-  const auto& builder = *stage.Builder();
+  const auto&                                                   ds      = stage.DSFiller()->DS();
+  const auto&                                                   builder = *stage.Builder();
   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> result;
   TopExp::MapShapes(stage.Shape(), result);
   for (const auto& source : sources)
     for (const auto& facet : facets.of(source))
     {
       const int index = ds.Index(facet);
-      if (index < 0 || !ds.HasFaceInfo(index)) continue;
-      const auto& info = ds.FaceInfo(index);
+      if (index < 0 || !ds.HasFaceInfo(index))
+        continue;
+      const auto&                                                   info = ds.FaceInfo(index);
       NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> carriers;
-      const auto append = [&](int i) {
-        if (i < 0) return;
+      const auto                                                    append = [&](int i) {
+        if (i < 0)
+          return;
         i = ds.GetSameDomainIndex(i);
         const auto& cell = ds.Shape(i);
         const auto* images = builder.Images().Seek(cell);
         if (images)
-          for (const auto& image : *images) carriers.Add(image);
-        else carriers.Add(cell);
+          for (const auto& image : *images)
+            carriers.Add(image);
+        else
+          carriers.Add(cell);
       };
       for (const auto* blocks : {&info.PaveBlocksIn(), &info.PaveBlocksOn(), &info.PaveBlocksSc()})
         for (const auto& block : *blocks)
         {
           const auto real = ds.RealPaveBlock(block);
-          if (real->HasEdge()) append(real->Edge());
+          if (real->HasEdge())
+            append(real->Edge());
           append(real->Pave1().Index());
           append(real->Pave2().Index());
         }
       for (const auto* vertices : {&info.VerticesIn(), &info.VerticesOn(), &info.VerticesSc()})
-        for (const int vertex : *vertices) append(vertex);
+        for (const int vertex : *vertices)
+          append(vertex);
       for (const auto& carrier : carriers)
       {
-        const auto* same = builder.ShapesSD().Seek(carrier);
-        const auto& cell = same ? *same : carrier;
-        const int found = result.FindIndex(cell);
+        const auto* same  = builder.ShapesSD().Seek(carrier);
+        const auto& cell  = same ? *same : carrier;
+        const int   found = result.FindIndex(cell);
         if (found && (cell.ShapeType() == TopAbs_EDGE || cell.ShapeType() == TopAbs_VERTEX))
           contacts->AddGenerated(source, result(found));
       }
     }
 }
 
-void supportIntersections(const TopoDS_Shape& input, const TopoDS_Shape& result,
-                          Lineage& supports, const Handle(BRepTools_History)& contacts)
+void supportIntersections(const TopoDS_Shape&              input,
+                          const TopoDS_Shape&              result,
+                          Lineage&                         supports,
+                          const Handle(BRepTools_History)& contacts)
 {
   // The generators here are the constructor's halfspaces, not fitted surfaces.
   // In a convex polyhedron their distinct facets meet in at most one ridge or
@@ -123,21 +132,24 @@ void supportIntersections(const TopoDS_Shape& input, const TopoDS_Shape& result,
                 witnessed = witnessed || cell.Current().IsSame(product);
             }
           if (witnessed)
-            normals.push_back(BRepAdaptor_Surface(TopoDS::Face(source)).Plane().Axis().Direction().XYZ());
+            normals.push_back(
+              BRepAdaptor_Surface(TopoDS::Face(source)).Plane().Axis().Direction().XYZ());
         }
         // Enumerate every independent basis, including non-simple corners. Rank
         // concerns the supplied plane coefficients; no angular cutoff is used.
         bool independent = false;
         for (size_t a = 0; a < normals.size(); ++a)
-          for (size_t b = a+1; b < normals.size(); ++b)
+          for (size_t b = a + 1; b < normals.size(); ++b)
           {
             const auto cross = normals[a].Crossed(normals[b]);
-            if (type == TopAbs_EDGE) independent = independent || cross.SquareModulus() != 0;
+            if (type == TopAbs_EDGE)
+              independent = independent || cross.SquareModulus() != 0;
             else
-              for (size_t c = b+1; c < normals.size(); ++c)
+              for (size_t c = b + 1; c < normals.size(); ++c)
                 independent = independent || cross.Dot(normals[c]) != 0;
           }
-        if (independent) images.push_back(product);
+        if (independent)
+          images.push_back(product);
       }
       supports.set(incident.FindKey(i), std::move(images));
     }
@@ -181,18 +193,18 @@ TopoDS_Shape reconstructOffset(const TopoDS_Shape&              solid,
       const auto start =
         c.Location().Translated(gp_Vec(c.Axis().Direction()) * surface.FirstVParameter());
       BRepPrimAPI_MakeCylinder cylinder(gp_Ax2(start, c.Axis().Direction()),
-                                       c.Radius() - distance,
-                                       surface.LastVParameter() - surface.FirstVParameter());
-      const auto tool = cylinder.Shape();
-      auto& primitive = cylinder.Cylinder();
-      Lineage recut(solid);
+                                        c.Radius() - distance,
+                                        surface.LastVParameter() - surface.FirstVParameter());
+      const auto               tool      = cylinder.Shape();
+      auto&                    primitive = cylinder.Cylinder();
+      Lineage                  recut(solid);
       recut.set(moved, {primitive.LateralFace()});
       // The finite cylinder constructor supplies its two circular rims and its
       // periodic seam. Their roles are read in the input parameter domain.
       const double middle = (surface.FirstVParameter() + surface.LastVParameter()) / 2;
       for (TopExp_Explorer it(moved, TopAbs_EDGE); it.More(); it.Next())
       {
-        const auto edge = TopoDS::Edge(it.Current());
+        const auto          edge = TopoDS::Edge(it.Current());
         BRepAdaptor_Curve2d curve(edge, moved);
         if (BRep_Tool::IsClosed(edge, moved))
         {
@@ -201,12 +213,14 @@ TopoDS_Shape reconstructOffset(const TopoDS_Shape&              solid,
           {
             const auto vertex = TopoDS::Vertex(vt.Current());
             const bool bottom = BRep_Tool::Parameters(vertex, moved).Y() < middle;
-            recut.set(vertex, {bottom ? primitive.BottomStartVertex() : primitive.TopStartVertex()});
+            recut.set(vertex,
+                      {bottom ? primitive.BottomStartVertex() : primitive.TopStartVertex()});
           }
         }
         else
         {
-          const bool bottom = curve.Value((curve.FirstParameter() + curve.LastParameter()) / 2).Y() < middle;
+          const bool bottom =
+            curve.Value((curve.FirstParameter() + curve.LastParameter()) / 2).Y() < middle;
           recut.set(edge, {bottom ? primitive.BottomEdge() : primitive.TopEdge()});
         }
       }
@@ -215,26 +229,26 @@ TopoDS_Shape reconstructOffset(const TopoDS_Shape&              solid,
       {
         recut.through(cut);
         result = simplify(cut.Shape(), recut);
-        faces = std::move(recut);
+        faces  = std::move(recut);
       }
     }
   }
   if (surface.GetType() == GeomAbs_Plane)
   {
     const gp_Dir normal = orientedPlaneNormal(surface.Plane(), moved.Orientation());
-    bool convex = true;
-    ShapeSet vertices;
+    bool         convex = true;
+    ShapeSet     vertices;
     TopExp::MapShapes(solid, TopAbs_VERTEX, vertices);
     for (TopExp_Explorer it(solid, TopAbs_FACE); it.More() && convex; it.Next())
     {
-      const auto face = TopoDS::Face(it.Current());
+      const auto                face = TopoDS::Face(it.Current());
       const BRepAdaptor_Surface support(face);
       if (support.GetType() != GeomAbs_Plane)
       {
         convex = false;
         break;
       }
-      const auto plane = support.Plane();
+      const auto   plane = support.Plane();
       const gp_Pln outward(plane.Location(), orientedPlaneNormal(plane, face.Orientation()));
       for (const auto& vertex : vertices)
         if (outward.SignedDistance(BRep_Tool::Pnt(TopoDS::Vertex(vertex))) > tolerance * 10)
@@ -260,10 +274,11 @@ TopoDS_Shape reconstructOffset(const TopoDS_Shape&              solid,
           {
             const BRepAdaptor_Surface neighbour(TopoDS::Face(face));
             if (neighbour.GetType() != GeomAbs_Plane
-                || std::abs(neighbour.Plane().Axis().Direction().Dot(normal)) > BRepExt::tolerance::angle)
+                || std::abs(neighbour.Plane().Axis().Direction().Dot(normal))
+                     > BRepExt::tolerance::angle)
               return {};
           }
-      std::string why;
+      std::string               why;
       std::vector<TopoDS_Shape> at;
       result = sweepFaces(solid, selected, distance, tolerance, faces, why, at);
     }

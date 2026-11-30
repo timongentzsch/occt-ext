@@ -117,10 +117,10 @@ BodyImprintResult imprintBodies(OcctKernel&             kernel,
 
   FaceHistory  targetHistory(op, hashes, bound), toolHistory(op, hashes, bound);
   const auto   targetShape = imprinted(target,
-                                       section,
-                                       completeTarget == ImprintCompletion::Extend,
-                                       tolerance,
-                                       targetHistory);
+                                     section,
+                                     completeTarget == ImprintCompletion::Extend,
+                                     tolerance,
+                                     targetHistory);
   TopoDS_Shape toolShape;
   if (imprintTool)
     toolShape =

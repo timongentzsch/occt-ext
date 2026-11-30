@@ -248,7 +248,7 @@ EvolutionData squareSurface(OcctKernel&                  k,
   SplineNet  net{pu, pv, GeomAlgoExt::uniformKnots(pu, su), GeomAlgoExt::uniformKnots(pv, sv), {}};
   double     a, b, c, d;
   original->Bounds(a, b, c, d);
-  NCollection_Array1<double> us(1, net.countU()), vs(1, net.countV());
+  NCollection_Array1<double>       us(1, net.countU()), vs(1, net.countV());
   const NCollection_Array1<double> ku(net.knotsU.front(), 1, int(net.knotsU.size()));
   const NCollection_Array1<double> kv(net.knotsV.front(), 1, int(net.knotsV.size()));
   BSplCLib::BuildSchoenbergPoints(pu, ku, us);

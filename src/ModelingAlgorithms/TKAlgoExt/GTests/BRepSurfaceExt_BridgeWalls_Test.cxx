@@ -93,12 +93,12 @@ TEST(BRepSurfaceExt_BridgeWalls, ObliqueChamfersHaveTheSpecifiedChordAndTrimmedA
       {
         const double theta = onFirst ? 0 : angle;
         const bool   cut   = trim == Trim::Both
-                             || (onFirst ? (trim == Trim::Long || trim == Trim::First)
-                                         : (trim == Trim::Short || trim == Trim::Second));
-        const auto   probe = BRepBuilderAPI_MakeVertex(
-                               {4, setback * .2 * std::cos(theta), setback * .2 * std::sin(theta)})
-                               .Vertex();
-        const double gap   = BRepExtrema_DistShapeShape(probe, sheet).Value();
+                         || (onFirst ? (trim == Trim::Long || trim == Trim::First)
+                                     : (trim == Trim::Short || trim == Trim::Second));
+        const auto probe = BRepBuilderAPI_MakeVertex(
+                             {4, setback * .2 * std::cos(theta), setback * .2 * std::sin(theta)})
+                             .Vertex();
+        const double gap = BRepExtrema_DistShapeShape(probe, sheet).Value();
         if (cut)
           EXPECT_GT(gap, .05);
         else
@@ -116,11 +116,11 @@ TEST(BRepSurfaceExt_BridgeWalls, CrossingWallsFlipEachRailIndependently)
     for (bool flipB : {false, true})
     {
       const BRepExt::BridgeWallPair pair{{a, flipA}, {b, flipB}};
-      const auto& made = BRepExt::get(session(),
+      const auto&                   made = BRepExt::get(session(),
                                       BRepExt::bridgeWalls(session(),
-                                                           {pair},
+                                                                             {pair},
                                                            Shape::Chamfer,
-                                                           {s * std::sqrt(2.), 1, Trim::Both},
+                                                                             {s * std::sqrt(2.), 1, Trim::Both},
                                                            1e-6)
                                         .resultId);
       // Wall normals are +Z and -Y, so the original senses choose -Y and +Z.

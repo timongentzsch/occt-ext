@@ -214,9 +214,9 @@ bool tooManyPoles(const ConformalChart& chart, const std::vector<double>& spacin
     return std::max(fewestSpans, static_cast<int>(std::ceil(spans)));
   };
   const auto [low, high] = boundsOf(chart.flat);
-  const gp_XY margin = (high - low) * marginShare;
-  const int   spansU = needed(1, low.X() - margin.X(), high.X() + margin.X()),
-            spansV   = needed(2, low.Y() - margin.Y(), high.Y() + margin.Y());
+  const gp_XY margin     = (high - low) * marginShare;
+  const int   spansU     = needed(1, low.X() - margin.X(), high.X() + margin.X()),
+            spansV       = needed(2, low.Y() - margin.Y(), high.Y() + margin.Y());
   return (spansU + degree) * (spansV + degree) > freePoles;
 }
 
@@ -326,7 +326,7 @@ std::optional<Built> DiscFill::run()
   {
     SplineNet net =
       flatNet(frame, degree, clampedKnots(breaksU, degree), clampedKnots(breaksV, degree));
-    const double smallest = smallestSpan(breaksU, breaksV);
+    const double        smallest = smallestSpan(breaksU, breaksV);
     std::vector<Target> targets;
     std::vector<gp_Vec> along;
     placeTargets(targets, along, smallest);
@@ -412,7 +412,7 @@ Built DiscFill::certify(const occ::handle<Geom_BSplineSurface>& surface) const
     return Place{guideLayout[&guide - asked.guides.data()](f), false};
   };
   Built built{3, {}, measureAll(surface, asked, guidePlace, rims)};
-  built.face = trimmed(surface, asked, rims, turning < 0, &built.measured);
+  built.face            = trimmed(surface, asked, rims, turning < 0, &built.measured);
   built.spatialBoundary = spatialRims(asked, rims);
   built.gaps            = gapCurves(asked, rims);
   measureSpatialBoundary(built, asked, false);
@@ -594,8 +594,8 @@ bool DiscFill::refine(const occ::handle<Geom_BSplineSurface>& surface,
   if ((u.size() + degree - 1) * (v.size() + degree - 1) > freePoles)
     return false;
   const bool finer = u.size() != breaksU.size() || v.size() != breaksV.size();
-  breaksU = std::move(u);
-  breaksV = std::move(v);
+  breaksU          = std::move(u);
+  breaksV          = std::move(v);
   return finer;
 }
 

@@ -160,7 +160,7 @@ TEST(BRepSurfaceExt_ReviewFixes, ReblendRefusesPlaneIdentity)
                                   flat,
                                   settings,
                                   1e-5,
-                                  {},
+                                          {},
                                   failureHashBound);
   };
   EXPECT_NEAR(area(get(session(), deform().evolution.resultId)), 15., 1e-7);

@@ -16,13 +16,13 @@ static bool grownAt(const Rail& rail, double t, Station& s)
   s.t = t;
   for (int i = 0; i < 2; ++i)
   {
-    double first, last;
+    double     first, last;
     const auto pc = BRep_Tool::CurveOnSurface(rail.edge, rail.s[i].face, first, last);
     if (pc.IsNull())
       return false;
     const gp_Pnt2d uv = pc->Value(t);
-    s.uv[i][0] = uv.X();
-    s.uv[i][1] = uv.Y();
+    s.uv[i][0]        = uv.X();
+    s.uv[i][1]        = uv.Y();
   }
   for (int i = 1; i <= 8; ++i)
     if (!contactAt(rail, t, s, i / 8.0))
@@ -59,12 +59,12 @@ public:
     Jet a, b;
     if (!jetAt(rail_.s[0], x[0], x[1], a) || !jetAt(rail_.s[1], x[2], x[3], b))
       return false;
-    centre          = a.p.XYZ() + a.n.XYZ() * r_[0];
-    f               = centre - (b.p.XYZ() + b.n.XYZ() * r_[1]);
-    J[0]            = (a.du + a.ndu * r_[0]).XYZ();
-    J[1]            = (a.dv + a.ndv * r_[0]).XYZ();
-    J[2]            = (b.du + b.ndu * r_[1]).Reversed().XYZ();
-    J[3]            = (b.dv + b.ndv * r_[1]).Reversed().XYZ();
+    centre = a.p.XYZ() + a.n.XYZ() * r_[0];
+    f      = centre - (b.p.XYZ() + b.n.XYZ() * r_[1]);
+    J[0]   = (a.du + a.ndu * r_[0]).XYZ();
+    J[1]   = (a.dv + a.ndv * r_[0]).XYZ();
+    J[2]   = (b.du + b.ndu * r_[1]).Reversed().XYZ();
+    J[3]   = (b.dv + b.ndv * r_[1]).Reversed().XYZ();
     return std::isfinite(f.Modulus());
   }
 
@@ -78,7 +78,7 @@ public:
     if (!at(x, f, J, centre) || !(f.Modulus() <= tolerance))
       return {};
     const auto det = [&](int i, int j, int k) { return J[i].Dot(J[j].Crossed(J[k])); };
-    const std::array<double, 4> null = {det(1, 2, 3), -det(0, 2, 3), det(0, 1, 3), -det(0, 1, 2)};
+    const std::array<double, 4> null   = {det(1, 2, 3), -det(0, 2, 3), det(0, 1, 3), -det(0, 1, 2)};
     const gp_XYZ                move   = J[0] * null[0] + J[1] * null[1];
     const double                length = move.Modulus();
     if (!(length > 0) || !std::isfinite(length))
@@ -167,14 +167,18 @@ public:
   //! The ball `s` on the path, its tangent as the edge runs.
   std::optional<Traced> start(const Station& s) const
   {
-    std::array<double, 4> x    = {s.uv[0][0], s.uv[0][1], s.uv[1][0], s.uv[1][1]};
+    std::array<double, 4> x     = {s.uv[0][0], s.uv[0][1], s.uv[1][0], s.uv[1][1]};
     const gp_XYZ          along = s.along.XYZ(), at = s.centre.XYZ();
-    if (!equations_.solve(x, tolerance_, [&](const std::array<double, 4>&, const gp_XYZ& centre,
-                                             const gp_XYZ J[4], std::array<double, 5>& row,
-                                             double& value) {
-          row   = {J[0].Dot(along), J[1].Dot(along), 0, 0, 0};
-          value = (centre - at).Dot(along);
-        }))
+    if (!equations_.solve(x,
+                          tolerance_,
+                          [&](const std::array<double, 4>&,
+                              const gp_XYZ&          centre,
+                              const gp_XYZ           J[4],
+                              std::array<double, 5>& row,
+                              double&                value) {
+                            row   = {J[0].Dot(along), J[1].Dot(along), 0, 0, 0};
+                            value = (centre - at).Dot(along);
+                          }))
       return {};
     auto out = equations_.traced(x, tolerance_);
     if (out && out->tangent.Dot(along) < 0)
@@ -212,8 +216,10 @@ public:
   }
 
   //! Continue to an exact finite support restriction, retaining its terminal ball.
-  std::optional<Stop> boundary(const Traced& from, double sense, const Station& origin,
-                              std::vector<Traced>& out) const
+  std::optional<Stop> boundary(const Traced&        from,
+                               double               sense,
+                               const Station&       origin,
+                               std::vector<Traced>& out) const
   {
     return march(from, sense, nullptr, &origin, nullptr, Precision::Infinite(), out, true);
   }
@@ -255,12 +261,16 @@ private:
     const double          w = ga / (ga - gb);
     for (int k = 0; k < 4; ++k)
       x[k] = a.x[k] + (b.x[k] - a.x[k]) * w;
-    if (!equations_.solve(x, tolerance_, [&](const std::array<double, 4>&, const gp_XYZ& centre,
-                                             const gp_XYZ J[4], std::array<double, 5>& row,
-                                             double& value) {
-          row   = {J[0].Dot(along), J[1].Dot(along), 0, 0, 0};
-          value = (centre - at).Dot(along);
-        }))
+    if (!equations_.solve(x,
+                          tolerance_,
+                          [&](const std::array<double, 4>&,
+                              const gp_XYZ&          centre,
+                              const gp_XYZ           J[4],
+                              std::array<double, 5>& row,
+                              double&                value) {
+                            row   = {J[0].Dot(along), J[1].Dot(along), 0, 0, 0};
+                            value = (centre - at).Dot(along);
+                          }))
       return Cross::Failed;
     auto out = equations_.traced(x, tolerance_);
     if (!out)
@@ -280,14 +290,18 @@ private:
                                   const std::array<double, 4>& through,
                                   const Traced&                before) const
   {
-    if (!equations_.solve(x, tolerance_, [&](const std::array<double, 4>& y, const gp_XYZ&,
-                                             const gp_XYZ*, std::array<double, 5>& row,
-                                             double& value) {
-          row   = {rate[0], rate[1], rate[2], rate[3], 0};
-          value = 0;
-          for (int k = 0; k < 4; ++k)
-            value += rate[k] * (y[k] - through[k]);
-        }))
+    if (!equations_.solve(x,
+                          tolerance_,
+                          [&](const std::array<double, 4>& y,
+                              const gp_XYZ&,
+                              const gp_XYZ*,
+                              std::array<double, 5>& row,
+                              double&                value) {
+                            row   = {rate[0], rate[1], rate[2], rate[3], 0};
+                            value = 0;
+                            for (int k = 0; k < 4; ++k)
+                              value += rate[k] * (y[k] - through[k]);
+                          }))
       return {};
     auto out = equations_.traced(x, tolerance_);
     // The same way along the path.
@@ -303,7 +317,7 @@ private:
                             const Station*       other,
                             double               length,
                             std::vector<Traced>& out,
-                            bool finishAtRestriction = false) const
+                            bool                 finishAtRestriction = false) const
   {
     // Walked the way it goes, kept as the edge runs.
     const auto kept = [sense](Traced q) {
@@ -311,15 +325,15 @@ private:
         turn(q);
       return q;
     };
-    Traced p = kept(from);
-    const Traced first = p;
-    double                      walked = 0, step = rail_.scale;
-    const double                shortest = rail_.resolved(limit::together);
+    Traced       p      = kept(from);
+    const Traced first  = p;
+    double       walked = 0, step = rail_.scale;
+    const double shortest = rail_.resolved(limit::together);
     while (walked <= length)
     {
       if (!(step > shortest))
         return {};
-      const double h = step;
+      const double          h = step;
       std::array<double, 4> x;
       for (int k = 0; k < 4; ++k)
         x[k] = p.x[k] + p.rate[k] * h;
@@ -331,9 +345,8 @@ private:
       double                error = Precision::Infinite(), chord = 0;
       if (q && q->tangent.Dot(p.tangent) > 0)
       {
-        chord = (q->centre - p.centre).Modulus();
-        const gp_XYZ hermite =
-          (p.centre + q->centre) / 2 + (p.tangent - q->tangent) * (chord / 8);
+        chord                = (q->centre - p.centre).Modulus();
+        const gp_XYZ hermite = (p.centre + q->centre) / 2 + (p.tangent - q->tangent) * (chord / 8);
         std::array<double, 4> y, rate;
         for (int k = 0; k < 4; ++k)
         {
@@ -400,17 +413,21 @@ private:
               const double bound = q->x[k] < lo ? lo : q->x[k] > hi ? hi : Precision::Infinite();
               if (Precision::IsInfinite(bound))
                 continue;
-              const double fraction = (bound - p.x[k]) / (q->x[k] - p.x[k]);
+              const double          fraction = (bound - p.x[k]) / (q->x[k] - p.x[k]);
               std::array<double, 4> x;
               for (int j = 0; j < 4; ++j)
                 x[j] = p.x[j] + fraction * (q->x[j] - p.x[j]);
-              if (!equations_.solve(x, tolerance_,
-                  [&](const std::array<double, 4>& y, const gp_XYZ&, const gp_XYZ*,
-                      std::array<double, 5>& row, double& value) {
-                    row = {0, 0, 0, 0, 0};
-                    row[k] = 1;
-                    value = y[k] - bound;
-                  }))
+              if (!equations_.solve(x,
+                                    tolerance_,
+                                    [&](const std::array<double, 4>& y,
+                                        const gp_XYZ&,
+                                        const gp_XYZ*,
+                                        std::array<double, 5>& row,
+                                        double&                value) {
+                                      row    = {0, 0, 0, 0, 0};
+                                      row[k] = 1;
+                                      value  = y[k] - bound;
+                                    }))
                 return {};
               auto root = equations_.traced(x, tolerance_);
               if (!root || !inside(*root))
@@ -445,9 +462,13 @@ private:
 
 // Gauss-Legendre on [-1, 1] with 8 points, exact for polynomials up to degree 15 (Abramowitz and
 // Stegun, Handbook of Mathematical Functions, 1964, table 25.4): nodes +-x and their weights.
-constexpr double gaussNodes[4]   = {0.1834346424956498, 0.5255324099163290, 0.7966664774136267,
+constexpr double gaussNodes[4]   = {0.1834346424956498,
+                                    0.5255324099163290,
+                                    0.7966664774136267,
                                     0.9602898564975363};
-constexpr double gaussWeights[4] = {0.3626837833783620, 0.3137066458778873, 0.2223810344533745,
+constexpr double gaussWeights[4] = {0.3626837833783620,
+                                    0.3137066458778873,
+                                    0.2223810344533745,
                                     0.1012285362903763};
 
 double speedOf(const std::array<double, 5>& q, double tau)
@@ -461,7 +482,8 @@ double spanLength(const std::array<double, 5>& q, double tau)
   const double half = tau / 2;
   double       sum  = 0;
   for (int k = 0; k < 4; ++k)
-    sum += gaussWeights[k] * (speedOf(q, half * (1 - gaussNodes[k])) + speedOf(q, half * (1 + gaussNodes[k])));
+    sum += gaussWeights[k]
+           * (speedOf(q, half * (1 - gaussNodes[k])) + speedOf(q, half * (1 + gaussNodes[k])));
   return sum * half;
 }
 
@@ -481,11 +503,13 @@ std::shared_ptr<SpineArc> spineCurve(const std::vector<Traced>& balls)
   out->lengths.push_back(0);
   for (int i = 0; i < n; ++i)
   {
-    const auto&  a = balls[i];
-    const auto&  b = balls[i + 1];
+    const auto&  a     = balls[i];
+    const auto&  b     = balls[i + 1];
     const double chord = (b.centre - a.centre).Modulus();
-    const gp_XYZ p[4]  = {a.centre, a.centre + a.tangent * (chord / 3),
-                          b.centre - b.tangent * (chord / 3), b.centre};
+    const gp_XYZ p[4]  = {a.centre,
+                          a.centre + a.tangent * (chord / 3),
+                          b.centre - b.tangent * (chord / 3),
+                          b.centre};
     for (int k = 1; k < 4; ++k)
       poles(3 * i + 1 + k) = gp_Pnt(p[k]);
     at += chord;
@@ -503,17 +527,19 @@ std::shared_ptr<SpineArc> spineCurve(const std::vector<Traced>& balls)
   out->curve = new Geom_BSplineCurve(poles, knots, multiplicities, 3);
   return out;
 }
+
 //! Fit one regular chart of the carrier, keeping every solved contact parameter.
-std::optional<Piece> fittedCarrier(const Piece& original, Rail rail,
-                                    const std::vector<Traced>& balls)
+std::optional<Piece> fittedCarrier(const Piece&               original,
+                                   Rail                       rail,
+                                   const std::vector<Traced>& balls)
 {
-  const auto arc = spineCurve(balls);
-  rail.spine = arc->curve;
-  rail.spineArc = arc;
+  const auto arc           = spineCurve(balls);
+  rail.spine               = arc->curve;
+  rail.spineArc            = arc;
   rail.spineParameterFirst = rail.from = rail.first = rail.spineFirst = 0;
   rail.spineParameterLast = rail.to = rail.last = 1;
-  rail.spineLast = arc->lengths.back();
-  rail.byCentre = true;
+  rail.spineLast                                = arc->lengths.back();
+  rail.byCentre                                 = true;
   rail.centreParameter.reset();
   rail.boundedFit = false;
   rail.pinch[0] = rail.pinch[1] = false;
@@ -530,10 +556,10 @@ std::optional<Piece> fittedCarrier(const Piece& original, Rail rail,
     if (!stations.retain(station))
       return {};
   }
-  Piece out = original;
-  out.rail = rail;
+  Piece out  = original;
+  out.rail   = rail;
   out.fitted = fit(out.rail, stations, false, {});
-  out.sheet = Sheet{out.fitted.blend, false, 0, 1, {0, 1}};
+  out.sheet  = Sheet{out.fitted.blend, false, 0, 1, {0, 1}};
   if (const auto exact = exactSheet(out.rail, stations))
     out.sheet = *exact;
   return out;
@@ -548,7 +574,7 @@ std::optional<Piece> completeCarrier(const Piece& original)
   Station origin;
   for (int side = 0; side < 2; ++side)
   {
-    const auto uv = original.fitted.contact[side]->Value(.5);
+    const auto uv      = original.fitted.contact[side]->Value(.5);
     origin.uv[side][0] = uv.X();
     origin.uv[side][1] = uv.Y();
   }
@@ -570,8 +596,10 @@ std::optional<Piece> completeCarrier(const Piece& original)
   return fittedCarrier(original, rail, balls);
 }
 
-std::optional<Piece> continueCarrier(const Piece& original, int end, int side,
-                                      const TopoDS_Face& next)
+std::optional<Piece> continueCarrier(const Piece&       original,
+                                     int                end,
+                                     int                side,
+                                     const TopoDS_Face& next)
 {
   const Rail& before = original.rail;
   if (!before.sizes.places.empty() || next.IsNull())
@@ -579,16 +607,16 @@ std::optional<Piece> continueCarrier(const Piece& original, int end, int side,
   Station event;
   for (int s = 0; s < 2; ++s)
   {
-    const auto uv = original.fitted.contact[s]->Value(end);
+    const auto uv  = original.fitted.contact[s]->Value(end);
     event.uv[s][0] = uv.X();
     event.uv[s][1] = uv.Y();
   }
   if (!contactAt(before, before.t(end), event))
     return {};
-  Rail rail = before;
-  rail.s[side].face = next;
-  rail.s[side].surface = placedFace(next).surface;
-  rail.s[side].outward = next.Orientation() == TopAbs_REVERSED ? -1 : 1;
+  Rail rail                   = before;
+  rail.s[side].face           = next;
+  rail.s[side].surface        = placedFace(next).surface;
+  rail.s[side].outward        = next.Orientation() == TopAbs_REVERSED ? -1 : 1;
   rail.s[side].polynomialSpan = {0, 0};
   GeomAPI_ProjectPointOnSurf onto(event.foot[side], rail.s[side].surface);
   if (!onto.NbPoints() || onto.LowerDistance() > before.resolved(limit::solved))
@@ -626,7 +654,7 @@ std::optional<CarrierComponent> carrierComponent(const Piece& original, const To
   if (!first)
     return {};
   CarrierComponent out;
-  const auto append = [&](const Piece& piece) {
+  const auto       append = [&](const Piece& piece) {
     CarrierComponent::Chart chart;
     chart.piece = piece;
     for (int end = 0; end < 2; ++end)
@@ -634,8 +662,9 @@ std::optional<CarrierComponent> carrierComponent(const Piece& original, const To
       auto& event = chart.ends[end];
       for (int side = 0; side < 2; ++side)
       {
-        const auto uv = piece.fitted.contact[side]->Value(end);
-        event.uv[side][0] = uv.X(); event.uv[side][1] = uv.Y();
+        const auto uv     = piece.fitted.contact[side]->Value(end);
+        event.uv[side][0] = uv.X();
+        event.uv[side][1] = uv.Y();
       }
       if (!contactAt(piece.rail, piece.rail.t(end), event))
         return false;
@@ -645,7 +674,8 @@ std::optional<CarrierComponent> carrierComponent(const Piece& original, const To
   };
   if (!append(*first))
     return {};
-  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> faces;
+  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>
+    faces;
   TopExp::MapShapesAndUniqueAncestors(body, TopAbs_EDGE, TopAbs_FACE, faces);
   for (size_t index = 0; index < out.charts.size(); ++index)
     for (int end = 0; end < 2; ++end)
@@ -653,19 +683,19 @@ std::optional<CarrierComponent> carrierComponent(const Piece& original, const To
       if (out.charts[index].joins[end] >= 0)
         continue;
       // Copies remain valid when the next chart grows the component.
-      const Piece piece = out.charts[index].piece;
+      const Piece   piece = out.charts[index].piece;
       const Station event = out.charts[index].ends[end];
-      const Rail& rail = piece.rail;
-      TopoDS_Face next;
-      TopoDS_Edge crossed;
-      int changed = -1;
+      const Rail&   rail  = piece.rail;
+      TopoDS_Face   next;
+      TopoDS_Edge   crossed;
+      int           changed = -1;
       for (int side = 0; side < 2; ++side)
         for (TopExp_Explorer e(rail.s[side].face, TopAbs_EDGE); e.More(); e.Next())
         {
           const auto edge = TopoDS::Edge(e.Current());
           if (BRep_Tool::Degenerated(edge) || !faces.Contains(edge))
             continue;
-          double f, l;
+          double     f, l;
           const auto curve = BRep_Tool::Curve(edge, f, l);
           if (curve.IsNull())
             continue;
@@ -676,10 +706,10 @@ std::optional<CarrierComponent> carrierComponent(const Piece& original, const To
           {
             if (owner.IsSame(rail.s[side].face))
               continue;
-            Side support = rail.s[side];
-            support.face = TopoDS::Face(owner);
-            support.surface = placedFace(support.face).surface;
-            support.outward = support.face.Orientation() == TopAbs_REVERSED ? -1 : 1;
+            Side support           = rail.s[side];
+            support.face           = TopoDS::Face(owner);
+            support.surface        = placedFace(support.face).surface;
+            support.outward        = support.face.Orientation() == TopAbs_REVERSED ? -1 : 1;
             support.polynomialSpan = {0, 0};
             GeomAPI_ProjectPointOnSurf onto(event.foot[side], support.surface);
             if (!onto.NbPoints() || onto.LowerDistance() > rail.resolved(limit::solved))
@@ -692,7 +722,7 @@ std::optional<CarrierComponent> carrierComponent(const Piece& original, const To
               continue;
             if (!next.IsNull() && (!next.IsSame(owner) || changed != side))
               return {}; // A regular two-chart transition has one adjoining support.
-            next = support.face;
+            next    = support.face;
             crossed = edge;
             changed = side;
           }
@@ -715,7 +745,8 @@ std::optional<CarrierComponent> carrierComponent(const Piece& original, const To
             continue;
           if (mate >= 0 || chart.joins[otherEnd] >= 0)
             return {};
-          mate = int(j); mateEnd = otherEnd;
+          mate    = int(j);
+          mateEnd = otherEnd;
         }
       }
       if (mate < 0)
@@ -723,12 +754,12 @@ std::optional<CarrierComponent> carrierComponent(const Piece& original, const To
         const auto continued = continueCarrier(piece, end, changed, next);
         if (!continued || !append(*continued))
           return {};
-        mate = int(out.charts.size()) - 1;
+        mate    = int(out.charts.size()) - 1;
         mateEnd = 1 - end;
       }
       const int join = int(out.joins.size());
       out.joins.push_back({{{{int(index), end}, {mate, mateEnd}}}, changed, crossed});
-      out.charts[index].joins[end] = join;
+      out.charts[index].joins[end]    = join;
       out.charts[mate].joins[mateEnd] = join;
     }
   return out;
@@ -756,7 +787,7 @@ static bool openSpine(Rail& rail, const Station& seed, const Station ends[2])
   for (const auto* side : {&behind, &ahead})
     for (size_t i = 0; i < side->size(); ++i)
       length += ((*side)[i].centre - (i ? (*side)[i - 1] : *start).centre).Modulus();
-  const double rate = length / (rail.last - rail.first);
+  const double        rate = length / (rail.last - rail.first);
   std::vector<Traced> before, after;
   trace.extend(behind.back(), -1, std::max(0.0, rail.first - rail.from) * rate, before);
   trace.extend(ahead.back(), 1, std::max(0.0, rail.to - rail.last) * rate, after);
@@ -779,8 +810,11 @@ static bool openSpine(Rail& rail, const Station& seed, const Station ends[2])
 
 std::optional<double> spineStation(const Rail& rail, const gp_Pnt& centre)
 {
-  const auto& curve = rail.spineArc->curve;
-  GeomAPI_ProjectPointOnCurve projection(centre, curve, curve->FirstParameter(), curve->LastParameter());
+  const auto&                 curve = rail.spineArc->curve;
+  GeomAPI_ProjectPointOnCurve projection(centre,
+                                         curve,
+                                         curve->FirstParameter(),
+                                         curve->LastParameter());
   if (projection.NbPoints() == 0 || projection.LowerDistance() > rail.resolved(limit::together))
     return {};
   return rail.spineParameterFirst
@@ -815,7 +849,8 @@ double SpineArc::parameter(double distance) const
       break;
     const double step = (spanLength(speeds[i], tau) - within) / speed;
     tau -= step;
-    if (!(std::abs(step) > 4 * std::numeric_limits<double>::epsilon() * std::max(1.0, std::abs(tau))))
+    if (!(std::abs(step)
+          > 4 * std::numeric_limits<double>::epsilon() * std::max(1.0, std::abs(tau))))
       break;
   }
   return knots[i] + tau * (knots[i + 1] - knots[i]);
@@ -834,7 +869,7 @@ bool intersectSpine(Rail& rail)
       return false;
 
   const double middle = (rail.first + rail.last) / 2;
-  Station seed;
+  Station      seed;
   // Grow a seed on the original branch, without asking its station map to traverse a circuit:
   // a circuit's by the edge's points (its place only sets the carrier's phase), an open rail's
   // by its own stations, whose ends it is matched to.
@@ -854,8 +889,9 @@ bool intersectSpine(Rail& rail)
   Handle(Geom_Surface) offsets[2];
   for (int i = 0; i < 2; ++i)
   {
-    const Handle(Geom_OffsetSurface) offset = new Geom_OffsetSurface(rail.s[i].surface,
-      rail.sigma * rail.s[i].distance * rail.s[i].outward);
+    const Handle(Geom_OffsetSurface) offset =
+      new Geom_OffsetSurface(rail.s[i].surface,
+                             rail.sigma * rail.s[i].distance * rail.s[i].outward);
     // Retain exact canonical offsets where the geometry library supplies them; otherwise
     // the same intersector receives the general offset evaluator.
     offsets[i] = offset->Surface();
@@ -869,21 +905,22 @@ bool intersectSpine(Rail& rail)
   if (!intersection.IsDone())
     return false;
   Handle(Geom_Curve) chosen;
-  double at = 0;
+  double             at = 0;
   for (int i = 1; i <= intersection.NbLines(); ++i)
   {
     const auto curve = intersection.Line(i);
     if (!curve->IsClosed())
       continue;
-    GeomAPI_ProjectPointOnCurve projection(seed.centre, curve,
-                                           curve->FirstParameter(), curve->LastParameter());
-    if (projection.NbPoints() == 0
-        || projection.LowerDistance() > rail.resolved(limit::together))
+    GeomAPI_ProjectPointOnCurve projection(seed.centre,
+                                           curve,
+                                           curve->FirstParameter(),
+                                           curve->LastParameter());
+    if (projection.NbPoints() == 0 || projection.LowerDistance() > rail.resolved(limit::together))
       continue;
     if (!chosen.IsNull())
       return false; // Ambiguous branch identification is not a continuation certificate.
     chosen = curve;
-    at = projection.LowerDistanceParameter();
+    at     = projection.LowerDistanceParameter();
   }
   if (chosen.IsNull())
     return false;
@@ -901,8 +938,8 @@ bool intersectSpine(Rail& rail)
       || !(ds.Magnitude() > 0 && de.Magnitude() > 0)
       || ds.Normalized().Dot(de.Normalized()) < 1 - tol::angle)
     return false;
-  const double span = (chosen->LastParameter() - chosen->FirstParameter())
-                      * (orientation < 0 ? -1 : 1);
+  const double span =
+    (chosen->LastParameter() - chosen->FirstParameter()) * (orientation < 0 ? -1 : 1);
   rail.spineParameterFirst = rail.first;
   rail.spineParameterLast  = rail.last;
   rail.spine               = chosen;
@@ -926,23 +963,22 @@ bool prepareConicWindow(Rail& rail)
         || rail.s[c].outward != -1 || rail.s[c].distance != rail.s[1 - c].distance)
       continue;
     const gp_Vec axis(cylinder.Cylinder().Axis().Direction());
-    gp_Vec normal(plane.Plane().Axis().Direction());
+    gp_Vec       normal(plane.Plane().Axis().Direction());
     normal *= rail.s[1 - c].outward;
     const double cosine = normal.Dot(axis), r = rail.s[c].distance;
     const double R = cylinder.Cylinder().Radius();
-    if (!(r > 0 && r < R && std::abs(cosine) > tol::angle
-          && r >= (R + r) * std::abs(cosine)))
+    if (!(r > 0 && r < R && std::abs(cosine) > tol::angle && r >= (R + r) * std::abs(cosine)))
       return false;
     gp_Vec acute = normal - axis * cosine;
     if (!(acute.Magnitude() > tol::angle))
       return false;
     acute.Normalize();
     rail.conicWindow = Rail::ConicWindow{c,
-                                        axis,
-                                        acute,
-                                        normal,
-                                        plane.Plane().Location(),
-                                        2 * std::asin(r / (R + r))};
+                                         axis,
+                                         acute,
+                                         normal,
+                                         plane.Plane().Location(),
+                                         2 * std::asin(r / (R + r))};
     return true;
   }
   return false;
@@ -950,7 +986,7 @@ bool prepareConicWindow(Rail& rail)
 
 double conicPhase(const Rail& rail, const Station& station)
 {
-  const auto& window = *rail.conicWindow;
+  const auto&  window = *rail.conicWindow;
   const gp_Vec radial = station.normal[window.cylinder] * rail.s[window.cylinder].outward;
   return std::atan2(window.axis.Dot(window.acute.Crossed(radial)), window.acute.Dot(radial));
 }

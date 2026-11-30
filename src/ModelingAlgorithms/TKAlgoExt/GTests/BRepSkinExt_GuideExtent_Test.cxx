@@ -32,14 +32,14 @@ TEST(BRepSkinExt, FiniteGuideClipsBothEndsOfACurvedSweep)
     {
       const auto  guide  = wire(backwards ? TopoDS::Edge(edge.Reversed()) : edge);
       const auto  result = BRepExt::sweepFramed(session(),
-                                                profile,
-                                                path,
-                                                0.,
-                                                1.,
+                                               profile,
+                                               path,
+                                               0.,
+                                               1.,
                                                 {guide},
-                                                BRepExt::GuideMethod::Point,
-                                                1.e-6,
-                                                false);
+                                               BRepExt::GuideMethod::Point,
+                                               1.e-6,
+                                               false);
       const auto& sheet  = BRepExt::get(session(), result.resultId);
       ASSERT_TRUE(BRepCheck_Analyzer(sheet).IsValid());
       EXPECT_NEAR(area(sheet), (to - from) * w * (R + w / 2), 2e-5);

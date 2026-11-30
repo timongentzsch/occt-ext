@@ -19,13 +19,13 @@ Station boundarySeed(const Piece& piece, double u)
   Station seed;
   for (int side = 0; side < 2; ++side)
   {
-    const auto uv = piece.fitted.contact[side]->Value(u);
+    const auto uv    = piece.fitted.contact[side]->Value(u);
     seed.uv[side][0] = uv.X();
     seed.uv[side][1] = uv.Y();
   }
   return seed;
 }
-}
+} // namespace
 
 void Attach::stopPlaces(int k)
 {
@@ -33,7 +33,7 @@ void Attach::stopPlaces(int k)
   if (retainedBoundaries[k])
     return;
   const Piece& piece = pieces[k];
-  const Rail& rail = piece.rail;
+  const Rail&  rail  = piece.rail;
   // Continuation currently describes regular constant conic and G2 sections.
   if ((rail.law != Law::Conic && rail.law != Law::G2) || !rail.sizes.places.empty())
     return;
@@ -44,8 +44,8 @@ void Attach::stopPlaces(int k)
   {
     if (piece.joint[end].meets != Meets::Stop)
       continue;
-    const auto edge = TopoDS::Edge(rail.edge.Oriented(TopAbs_FORWARD));
-    auto vertex = end ? TopExp::LastVertex(edge) : TopExp::FirstVertex(edge);
+    const auto edge   = TopoDS::Edge(rail.edge.Oriented(TopAbs_FORWARD));
+    auto       vertex = end ? TopExp::LastVertex(edge) : TopExp::FirstVertex(edge);
     if (!piece.stopVertex[end].IsNull())
       vertex = piece.stopVertex[end];
     if (!edgesOfVertex.Contains(vertex))
@@ -70,7 +70,7 @@ void Attach::stopPlaces(int k)
         continue;
     }
     StopEnd plan{k, end, vertex};
-    plan.middle = piece.uAt(0) / 2 + piece.uAt(1) / 2;
+    plan.middle     = piece.uAt(0) / 2 + piece.uAt(1) / 2;
     plan.carried[0] = piece.sheet.rail(end == 0 ? 0 : plan.middle);
     plan.carried[1] = piece.sheet.rail(end == 0 ? plan.middle : 1);
     for (int side = 0; side < 2; ++side)
@@ -81,16 +81,18 @@ void Attach::stopPlaces(int k)
     // contact. Its exact trace distinguishes those incidences before attachment.
     const int open = plan.walk[0].open.IsNull() ? 1 : 0, side = 1 - open;
     if (plan.walk[open].open.IsNull() || !plan.walk[side].open.IsNull()
-        || plan.walk[side].crossed.IsNull() || plan.walk[0].continued
-        || plan.walk[1].continued || !plan.walk[side].level.IsNull())
+        || plan.walk[side].crossed.IsNull() || plan.walk[0].continued || plan.walk[1].continued
+        || !plan.walk[side].level.IsNull())
       continue;
-    const auto face = plan.walk[side].faces.back();
+    const auto face  = plan.walk[side].faces.back();
     const auto plane = Handle(Geom_Plane)::DownCast(placedFace(face).surface);
     if (plane.IsNull())
       continue;
-    const auto trace = tracePlaneEnd(rail, plane->Pln(),
-                                      boundarySeed(piece, plan.walk[side].at.first),
-                                      side, rail.scale / 20);
+    const auto trace = tracePlaneEnd(rail,
+                                     plane->Pln(),
+                                     boundarySeed(piece, plan.walk[side].at.first),
+                                     side,
+                                     rail.scale / 20);
     if (trace.end == EndBoundaryTrace::End::Contact && trace.points.size() > 1
         && trace.contactSide == side)
     {
@@ -108,7 +110,10 @@ void Attach::tracedBoundary(int k)
     return carrierComponent(pieces[k], body);
   }();
   if (!component)
-    fail(op, no_solution, "the retained end component has no complete regular carrier", {pieces[k].rail.edge});
+    fail(op,
+         no_solution,
+         "the retained end component has no complete regular carrier",
+         {pieces[k].rail.edge});
   // The completed component replaces the connected source chain, including
   // chart splits already found by the section stage. Its branches can revisit a
   // source face, so chart ownership cannot be recovered from a face label alone.
@@ -251,7 +256,7 @@ void Attach::tracedBoundary(int k)
     };
   for (TopExp_Explorer f(body, TopAbs_FACE); f.More(); f.Next())
   {
-    const auto face = TopoDS::Face(f.Current());
+    const auto face  = TopoDS::Face(f.Current());
     const auto plane = Handle(Geom_Plane)::DownCast(placedFace(face).surface);
     if (plane.IsNull())
       continue;
@@ -327,10 +332,10 @@ void Attach::tracedBoundary(int k)
             guide.front().SetX(sheet.rail(incomingEnd));
           else
             guide.front().SetY(root.side);
-          const auto    first = incoming.IsNull()
-                                  ? BRepBuilderAPI_MakeVertex(trace.points.front().point).Vertex()
-                                  : incoming;
-          size_t        mate  = 0;
+          const auto    first       = incoming.IsNull()
+                                        ? BRepBuilderAPI_MakeVertex(trace.points.front().point).Vertex()
+                                        : incoming;
+          size_t        mate        = 0;
           int           outgoingEnd = -1, join = -1;
           TopoDS_Vertex last;
           if (trace.end == EndBoundaryTrace::End::Contact)
@@ -450,7 +455,7 @@ void Attach::tracedBoundary(int k)
           ports[b].vertex,
           ports[b].uv.X(),
           {{sheet.contactUV(side), sheet.surface, {}},
-           {Handle(Geom2d_Curve)(piece.fitted.contact[side]), support.basis, support.location}},
+                {Handle(Geom2d_Curve)(piece.fitted.contact[side]), support.basis, support.location}},
           tolerance);
         contactIntervals[indices[c]][side].push_back(interval);
         charts[c].curves.push_back({interval.edge, a, b, rail.s[side].face, side == 0});
@@ -639,11 +644,14 @@ void Attach::tracedBoundary(int k)
 
 namespace
 {
-TopoDS_Edge boundaryPart(const TopoDS_Edge& original, const TopoDS_Vertex& a, double first,
-                         const TopoDS_Vertex& b, double last)
+TopoDS_Edge boundaryPart(const TopoDS_Edge&   original,
+                         const TopoDS_Vertex& a,
+                         double               first,
+                         const TopoDS_Vertex& b,
+                         double               last)
 {
   BRep_Builder builder;
-  auto edge = TopoDS::Edge(original.Oriented(TopAbs_FORWARD).EmptyCopied());
+  auto         edge = TopoDS::Edge(original.Oriented(TopAbs_FORWARD).EmptyCopied());
   builder.Add(edge, a.Oriented(TopAbs_FORWARD));
   builder.Add(edge, b.Oriented(TopAbs_REVERSED));
   builder.Range(edge, first, last);
@@ -652,19 +660,27 @@ TopoDS_Edge boundaryPart(const TopoDS_Edge& original, const TopoDS_Vertex& a, do
       builder.UpdateVertex(event.first, event.second, edge, tol::length);
   return edge;
 }
-}
+} // namespace
 
 void Attach::installBoundaries()
 {
   BooleanPhase phase("fillet2.endInstall");
-  if (std::none_of(retainedBoundaries.begin(), retainedBoundaries.end(), [](const auto& b) { return bool(b); }))
+  if (std::none_of(retainedBoundaries.begin(), retainedBoundaries.end(), [](const auto& b) {
+        return bool(b);
+      }))
     return;
   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> oldEdges, oldFaces;
   TopExp::MapShapes(body, TopAbs_EDGE, oldEdges);
   TopExp::MapShapes(body, TopAbs_FACE, oldFaces);
-  struct Cut { double t; TopoDS_Vertex vertex; };
+
+  struct Cut
+  {
+    double        t;
+    TopoDS_Vertex vertex;
+  };
+
   std::map<int, std::vector<Cut>> eventsOnEdge;
-  const auto addCut = [&](int index, double t, TopoDS_Vertex vertex) {
+  const auto                      addCut = [&](int index, double t, TopoDS_Vertex vertex) {
     auto& list = eventsOnEdge[index];
     for (const auto& event : list)
       if (event.vertex.IsSame(vertex))
@@ -675,8 +691,14 @@ void Attach::installBoundaries()
     list.push_back({t, vertex});
     return vertex;
   };
-  struct Use { TopoDS_Edge edge; int owner, piece; };
-  std::vector<Use> boundary;
+
+  struct Use
+  {
+    TopoDS_Edge edge;
+    int         owner, piece;
+  };
+
+  std::vector<Use>  boundary;
   std::vector<bool> reversed(n, false);
   for (int k = 0; k < n; ++k)
   {
@@ -689,20 +711,21 @@ void Attach::installBoundaries()
     BoundaryGraph next;
     for (const auto& arc : retainedBoundaries[k]->arcs)
     {
-      const auto edge = arc.edge;
-      int owner = 0;
+      const auto           edge  = arc.edge;
+      int                  owner = 0;
       Handle(Geom2d_Curve) pc;
-      double first, last;
+      double               first, last;
       for (int fi = 1; fi <= oldFaces.Extent(); ++fi)
       {
-        bool stored = false;
-        const auto curve = BRep_Tool::CurveOnSurface(edge, TopoDS::Face(oldFaces(fi)), first, last, &stored);
+        bool       stored = false;
+        const auto curve =
+          BRep_Tool::CurveOnSurface(edge, TopoDS::Face(oldFaces(fi)), first, last, &stored);
         if (!stored)
           continue;
         if (owner)
           fail(op, no_solution, "a boundary arc has multiple original face owners", {edge});
         owner = fi;
-        pc = curve;
+        pc    = curve;
       }
       if (!owner)
       {
@@ -720,19 +743,20 @@ void Attach::installBoundaries()
         next.arcs.push_back(arc);
         continue;
       }
-      const auto face = TopoDS::Face(oldFaces(owner));
-      const auto surface = placedFace(face).surface;
-      double ef, el;
-      const auto curve = BRep_Tool::Curve(edge, ef, el);
-      const auto forwardEdge = TopoDS::Edge(edge.Oriented(TopAbs_FORWARD));
-      std::vector<Cut> events = {{ef, TopExp::FirstVertex(forwardEdge)}, {el, TopExp::LastVertex(forwardEdge)}};
+      const auto       face    = TopoDS::Face(oldFaces(owner));
+      const auto       surface = placedFace(face).surface;
+      double           ef, el;
+      const auto       curve       = BRep_Tool::Curve(edge, ef, el);
+      const auto       forwardEdge = TopoDS::Edge(edge.Oriented(TopAbs_FORWARD));
+      std::vector<Cut> events      = {{ef, TopExp::FirstVertex(forwardEdge)},
+                                      {el, TopExp::LastVertex(forwardEdge)}};
       NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> seams;
       for (TopExp_Explorer x(face, TopAbs_EDGE); x.More(); x.Next())
       {
         const auto seam = TopoDS::Edge(x.Current());
         if (!BRep_Tool::IsClosed(seam, face) || !seams.Add(seam))
           continue;
-        double sf, sl;
+        double     sf, sl;
         const auto sc = BRep_Tool::CurveOnSurface(seam, face, sf, sl);
         if (sc.IsNull())
           continue;
@@ -741,14 +765,16 @@ void Attach::installBoundaries()
           if (!(meeting.first > ef + tol::parameter && meeting.first < el - tol::parameter
                 && meeting.second >= sf && meeting.second <= sl))
             continue;
-          double a, b;
+          double     a, b;
           const auto original = BRep_Tool::Curve(seam, a, b);
-          const auto point = curve->Value(meeting.first);
+          const auto point    = curve->Value(meeting.first);
           if (point.Distance(original->Value(meeting.second)) > tolerance)
             fail(op, no_solution, "a periodic event misses its original seam", {edge, seam});
           auto vertex = BRepBuilderAPI_MakeVertex(point).Vertex();
-          vertex = addCut(oldEdges.FindIndex(seam), meeting.second, vertex);
-          if (std::none_of(events.begin(), events.end(), [&](const Cut& e) { return e.vertex.IsSame(vertex); }))
+          vertex      = addCut(oldEdges.FindIndex(seam), meeting.second, vertex);
+          if (std::none_of(events.begin(), events.end(), [&](const Cut& e) {
+                return e.vertex.IsSame(vertex);
+              }))
             events.push_back({meeting.first, vertex});
         }
       }
@@ -756,12 +782,13 @@ void Attach::installBoundaries()
       std::vector<TopoDS_Edge> parts;
       for (size_t i = 1; i < events.size(); ++i)
       {
-        auto part = boundaryPart(edge, events[i - 1].vertex, events[i - 1].t, events[i].vertex, events[i].t);
-        double a, b;
-        const auto on = BRep_Tool::CurveOnSurface(part, face, a, b);
-        const double middle = (a + b) / 2;
+        auto part =
+          boundaryPart(edge, events[i - 1].vertex, events[i - 1].t, events[i].vertex, events[i].t);
+        double                     a, b;
+        const auto                 on     = BRep_Tool::CurveOnSurface(part, face, a, b);
+        const double               middle = (a + b) / 2;
         GeomAPI_ProjectPointOnSurf projection(curve->Value(middle), surface);
-        double u, v;
+        double                     u, v;
         projection.LowerDistanceParameters(u, v);
         builder.UpdateEdge(part, aligned(on, middle, gp_Pnt2d(u, v), surface), face, tolerance);
         parts.push_back(part);
@@ -772,7 +799,8 @@ void Attach::installBoundaries()
         if (side >= 0)
         {
           ContactInterval interval;
-          interval.ends = {{{events[i - 1].vertex, events[i - 1].t}, {events[i].vertex, events[i].t}}};
+          interval.ends = {
+            {{events[i - 1].vertex, events[i - 1].t}, {events[i].vertex, events[i].t}}};
           interval.edge = part;
           contactIntervals[k][side].push_back(interval);
         }
@@ -789,16 +817,19 @@ void Attach::installBoundaries()
       for (size_t i = 0; i < parts.size(); ++i)
       {
         // New seam ports are distinct from every pre-existing event port.
-        const size_t to = i + 1 == parts.size() ? arc.to
-            : retainedBoundaries[k]->arcs.size() * 2 + next.arcs.size();
+        const size_t to = i + 1 == parts.size()
+                            ? arc.to
+                            : retainedBoundaries[k]->arcs.size() * 2 + next.arcs.size();
         next.arcs.push_back({parts[i], from, to});
         boundary.push_back({parts[i], owner, k});
         from = to;
       }
     }
     for (int side = 0; side < 2; ++side)
-      std::sort(contactIntervals[k][side].begin(), contactIntervals[k][side].end(),
-                [](const auto& a, const auto& b) { return a.ends[0].parameter < b.ends[0].parameter; });
+      std::sort(
+        contactIntervals[k][side].begin(),
+        contactIntervals[k][side].end(),
+        [](const auto& a, const auto& b) { return a.ends[0].parameter < b.ends[0].parameter; });
     retainedBoundaries[k] = std::move(next);
   }
   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> vertices;
@@ -808,13 +839,13 @@ void Attach::installBoundaries()
   for (const auto& shape : vertices)
   {
     const auto vertex = TopoDS::Vertex(shape);
-    bool found = false;
+    bool       found  = false;
     for (int ei = 1; ei <= oldEdges.Extent(); ++ei)
     {
       const auto edge = TopoDS::Edge(oldEdges(ei));
       if (BRep_Tool::Degenerated(edge))
         continue;
-      double f, l;
+      double     f, l;
       const auto curve = BRep_Tool::Curve(edge, f, l);
       if (curve.IsNull())
         continue;
@@ -850,7 +881,7 @@ void Attach::installBoundaries()
   for (int ei = 1; ei <= oldEdges.Extent(); ++ei)
   {
     const auto edge = TopoDS::Edge(oldEdges(ei).Oriented(TopAbs_FORWARD));
-    double f, l;
+    double     f, l;
     BRep_Tool::Range(edge, f, l);
     auto events = eventsOnEdge[ei];
     if (events.empty())
@@ -865,51 +896,68 @@ void Attach::installBoundaries()
     {
       if (events[i].t == events[i - 1].t)
         fail(op, no_solution, "an original edge has duplicate boundary events", {edge});
-      const auto part = boundaryPart(edge, events[i - 1].vertex, events[i - 1].t, events[i].vertex, events[i].t);
+      const auto part =
+        boundaryPart(edge, events[i - 1].vertex, events[i - 1].t, events[i].vertex, events[i].t);
       split[ei].push_back(part);
       boundaryHistory.push_back({edge, part});
     }
   }
   for (int fi = 1; fi <= oldFaces.Extent(); ++fi)
   {
-    const auto face = TopoDS::Face(oldFaces(fi));
-    bool changed = std::any_of(boundary.begin(), boundary.end(), [&](const Use& use) { return use.owner == fi; });
+    const auto face    = TopoDS::Face(oldFaces(fi));
+    bool       changed = std::any_of(boundary.begin(), boundary.end(), [&](const Use& use) {
+      return use.owner == fi;
+    });
     for (TopExp_Explorer e(face, TopAbs_EDGE); !changed && e.More(); e.Next())
       changed = !eventsOnEdge[oldEdges.FindIndex(e.Current())].empty();
     if (!changed)
       continue;
     const auto forwardFace = TopoDS::Face(face.Oriented(TopAbs_FORWARD));
-    const auto surface = placedFace(face).surface;
-    struct Node { TopoDS_Vertex vertex; gp_Pnt2d uv; };
-    struct Arc { TopoDS_Edge edge; size_t from, to; bool old, kept; };
+    const auto surface     = placedFace(face).surface;
+
+    struct Node
+    {
+      TopoDS_Vertex vertex;
+      gp_Pnt2d      uv;
+    };
+
+    struct Arc
+    {
+      TopoDS_Edge edge;
+      size_t      from, to;
+      bool        old, kept;
+    };
+
     std::vector<Node> nodes;
-    std::vector<Arc> arcs;
+    std::vector<Arc>  arcs;
     for (TopExp_Explorer wi(forwardFace, TopAbs_WIRE); wi.More(); wi.Next())
     {
       std::vector<TopoDS_Edge> uses;
-      for (BRepTools_WireExplorer walk(TopoDS::Wire(wi.Current()), forwardFace); walk.More(); walk.Next())
+      for (BRepTools_WireExplorer walk(TopoDS::Wire(wi.Current()), forwardFace); walk.More();
+           walk.Next())
         uses.push_back(walk.Current());
       const size_t base = nodes.size();
       for (const auto& use : uses)
       {
-        double f, l;
+        double     f, l;
         const auto pc = BRep_Tool::CurveOnSurface(use, forwardFace, f, l);
-        nodes.push_back({TopExp::FirstVertex(use, true), pc->Value(use.Orientation() == TopAbs_FORWARD ? f : l)});
+        nodes.push_back(
+          {TopExp::FirstVertex(use, true), pc->Value(use.Orientation() == TopAbs_FORWARD ? f : l)});
       }
       for (size_t i = 0; i < uses.size(); ++i)
       {
         const auto use = uses[i];
-        double f, l;
-        const auto pc = BRep_Tool::CurveOnSurface(use, forwardFace, f, l);
-        auto parts = split.at(oldEdges.FindIndex(use));
+        double     f, l;
+        const auto pc    = BRep_Tool::CurveOnSurface(use, forwardFace, f, l);
+        auto       parts = split.at(oldEdges.FindIndex(use));
         if (use.Orientation() == TopAbs_REVERSED)
         {
           std::reverse(parts.begin(), parts.end());
           for (auto& part : parts)
             part.Reverse();
         }
-        size_t at = base + i;
-        bool removed = false;
+        size_t at      = base + i;
+        bool   removed = false;
         for (int k = 0; k < n; ++k)
           removed = removed || (retainedBoundaries[k] && ownEdge(pieces[k], use));
         for (size_t j = 0; j < parts.size(); ++j)
@@ -919,8 +967,8 @@ void Attach::installBoundaries()
           {
             double a, b;
             BRep_Tool::Range(parts[j], a, b);
-            to = nodes.size();
-            const auto vertex = TopExp::LastVertex(parts[j], true);
+            to                   = nodes.size();
+            const auto vertex    = TopExp::LastVertex(parts[j], true);
             const auto inherited = pc->Value(parts[j].Orientation() == TopAbs_FORWARD ? b : a);
             // The new event is an exact surface point. The inherited edge pcurve
             // supplies its chart period, not its geometric position: that pcurve
@@ -938,13 +986,13 @@ void Attach::installBoundaries()
       }
     }
     const auto port = [&](const TopoDS_Vertex& vertex, const gp_Pnt2d& uv) {
-      size_t found = nodes.size();
+      size_t found    = nodes.size();
       double distance = Precision::Infinite();
       for (size_t i = 0; i < nodes.size(); ++i)
         if (nodes[i].vertex.IsSame(vertex) && uv.Distance(nodes[i].uv) < distance)
         {
           distance = uv.Distance(nodes[i].uv);
-          found = i;
+          found    = i;
         }
       if (found == nodes.size())
       {
@@ -955,7 +1003,8 @@ void Attach::installBoundaries()
                {vertex});
         nodes.push_back({vertex, uv});
       }
-      gp_Pnt p; gp_Vec du, dv;
+      gp_Pnt p;
+      gp_Vec du, dv;
       surface->D1(uv.X(), uv.Y(), p, du, dv);
       const auto delta = uv.XY() - nodes[found].uv.XY();
       if ((du * delta.X() + dv * delta.Y()).Magnitude() > tolerance)
@@ -970,11 +1019,11 @@ void Attach::installBoundaries()
           edge.Reverse();
         if (face.Orientation() == TopAbs_REVERSED)
           edge.Reverse();
-        double f, l;
-        const auto pc = BRep_Tool::CurveOnSurface(edge, forwardFace, f, l);
-        const bool forward = edge.Orientation() == TopAbs_FORWARD;
-        const size_t a = port(TopExp::FirstVertex(edge, true), pc->Value(forward ? f : l));
-        const size_t b = port(TopExp::LastVertex(edge, true), pc->Value(forward ? l : f));
+        double       f, l;
+        const auto   pc      = BRep_Tool::CurveOnSurface(edge, forwardFace, f, l);
+        const bool   forward = edge.Orientation() == TopAbs_FORWARD;
+        const size_t a       = port(TopExp::FirstVertex(edge, true), pc->Value(forward ? f : l));
+        const size_t b       = port(TopExp::LastVertex(edge, true), pc->Value(forward ? l : f));
         arcs.push_back({edge, a, b, false, true});
       }
     for (auto& arc : arcs)

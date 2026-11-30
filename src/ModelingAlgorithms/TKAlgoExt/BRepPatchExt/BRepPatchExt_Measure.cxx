@@ -281,7 +281,7 @@ Miss measure(const occ::handle<Geom_Surface>& surface, const Side& side, const K
     const SurfaceJet support = boundary->at(side.parameter(fraction));
     const SurfaceJet mine    = surfaceJet(op, surface, uv.X(), uv.Y()),
                      theirs  = side.easedJet(support, fraction);
-    const double     cosine = theirs.n.Dot(mine.n);
+    const double cosine      = theirs.n.Dot(mine.n);
     miss.g1 = std::max(miss.g1, std::acos(std::min(1.0, std::abs(cosine))) * 180 / M_PI);
     // The bend is read up to a corner too, but not within an ease that the corner's faces are
     // shown to ask for (see agreeAtCorners): there it is read from the first place on, as the
@@ -296,13 +296,13 @@ Miss measure(const occ::handle<Geom_Surface>& surface, const Side& side, const K
     auto [bend, relative] = bendDifference(theirs, mine, tangent, cosine < 0 ? -1 : 1);
     if (easing > 0)
       relative = std::min(relative, bend / easing);
-    miss.g2                             = std::max(miss.g2, bend);
-    miss.g2Relative                     = std::max(miss.g2Relative, relative);
+    miss.g2         = std::max(miss.g2, bend);
+    miss.g2Relative = std::max(miss.g2Relative, relative);
     const auto [faceBend, faceRelative] =
       easing > 0 ? bendDifference(support, mine, tangent, cosine < 0 ? -1 : 1)
                  : std::pair<double, double>(bend, relative);
-    miss.faceG2                         = std::max(miss.faceG2, faceBend);
-    miss.faceG2Relative                 = std::max(miss.faceG2Relative, faceRelative);
+    miss.faceG2         = std::max(miss.faceG2, faceBend);
+    miss.faceG2Relative = std::max(miss.faceG2Relative, faceRelative);
   }
   return miss;
 }
@@ -884,7 +884,7 @@ bool TrimmedWitness::polynomialCover(const Handle(Geom_BSplineCurve)& part,
                    (u1 - us[iu]) / (us[iu + 1] - us[iu]),
                    (v0 - vs[iv]) / (vs[iv + 1] - vs[iv]),
                    (v1 - vs[iv]) / (vs[iv + 1] - vs[iv]));
-    const int                  p = patch->UDegree(), q = patch->VDegree(), degree = p + q;
+    const int p = patch->UDegree(), q = patch->VDegree(), degree = p + q;
     using GeomAlgoExt::choose;
     NCollection_Array1<gp_Pnt> poles(1, degree + 1);
     for (int k = 0; k <= degree; ++k)

@@ -227,8 +227,14 @@ TEST(BRepOffsetExt, OpenShellRetainsTheSolidAtFirstWallContact)
     const auto top = facesWhere(box, [=](const double* b) { return near(b[2], 6 * scale); });
     ASSERT_EQ(top.size(), 1u);
     const auto make = [&](double wall) {
-      return BRepExt::shell(session(), keep(box), keep(top), wall * scale, 1e-6 * scale,
-                            BRepExt::OffsetJoin::Arc, {}, BRepExt::failureHashBound);
+      return BRepExt::shell(session(),
+                            keep(box),
+                            keep(top),
+                            wall * scale,
+                            1e-6 * scale,
+                            BRepExt::OffsetJoin::Arc,
+                            {},
+                            BRepExt::failureHashBound);
     };
     const auto contact = BRepExt::get(session(), make(4).resultId);
     EXPECT_TRUE(contact.IsSame(box));
@@ -242,11 +248,17 @@ TEST(BRepOffsetExt, OpenShellRetainsTheSolidAtFirstWallContact)
     auto adjacent = facesWhere(box, [](const double* b) { return near(b[4], 0); });
     ASSERT_EQ(adjacent.size(), 1u);
     adjacent.push_back(top.front());
-    const auto through = BRepExt::shell(session(), keep(box), keep(adjacent), 4 * scale,
-                                        1e-6 * scale, BRepExt::OffsetJoin::Intersection,
-                                        {}, BRepExt::failureHashBound);
+    const auto through = BRepExt::shell(session(),
+                                        keep(box),
+                                        keep(adjacent),
+                                        4 * scale,
+                                        1e-6 * scale,
+                                        BRepExt::OffsetJoin::Intersection,
+                                        {},
+                                        BRepExt::failureHashBound);
     EXPECT_NEAR(volume(BRepExt::get(session(), through.resultId)) / (scale * scale * scale),
-                464.0, 1e-7);
+                464.0,
+                1e-7);
   }
 }
 
@@ -268,9 +280,14 @@ TEST(BRepOffsetExt, OpposingCapsMeetOnlyWhileTheRemainingSupportsIntersect)
     const auto side = facesWhere(prism, [](const double* b) { return near(b[4], 0); });
     ASSERT_EQ(side.size(), 1u);
     const TopoDS_Shape placed = prism.Moved(placement);
-    const auto make = [&] {
-      return BRepExt::shell(session(), keep(placed), {keep(side.front().Moved(placement))},
-                            4, 1e-6, BRepExt::OffsetJoin::Intersection, {},
+    const auto         make   = [&] {
+      return BRepExt::shell(session(),
+                            keep(placed),
+                                      {keep(side.front().Moved(placement))},
+                            4,
+                            1e-6,
+                            BRepExt::OffsetJoin::Intersection,
+                                      {},
                             BRepExt::failureHashBound);
     };
     if (leg == 30)
@@ -283,22 +300,28 @@ TEST(BRepOffsetExt, OpposingCapsMeetOnlyWhileTheRemainingSupportsIntersect)
 TEST(BRepOffsetExt, TangentPlanarOpeningExtendsItsInsetThroughTheWall)
 {
   const double width = 12, depth = 8, height = 9, radius = 3;
-  const auto box = BRepPrimAPI_MakeBox(width, depth, height).Shape();
-  const auto corner = edgesWhere(box, [](const double* b) { return near(b[3], 0) && near(b[4], 0); });
+  const auto   box = BRepPrimAPI_MakeBox(width, depth, height).Shape();
+  const auto   corner =
+    edgesWhere(box, [](const double* b) { return near(b[3], 0) && near(b[4], 0); });
   ASSERT_EQ(corner.size(), 1u);
   BRepFilletAPI_MakeFillet round(box);
   round.Add(radius, corner.front());
-  const auto body = round.Shape();
+  const auto body  = round.Shape();
   const auto front = facesWhere(body, [](const double* b) { return near(b[4], 0); });
   ASSERT_EQ(front.size(), 1u);
   for (double wall : {0.5, 1.2})
   {
-    const auto result = BRepExt::shell(session(), keep(body), keep(front), wall, 1e-6,
-                                       BRepExt::OffsetJoin::Intersection, {},
+    const auto   result = BRepExt::shell(session(),
+                                       keep(body),
+                                       keep(front),
+                                       wall,
+                                       1e-6,
+                                       BRepExt::OffsetJoin::Intersection,
+                                         {},
                                        BRepExt::failureHashBound);
-    const auto& made = BRepExt::get(session(), result.resultId);
-    const double inset = (width - 2 * wall) * (depth - 2 * wall)
-                         - (1 - M_PI / 4) * std::pow(radius - wall, 2);
+    const auto&  made   = BRepExt::get(session(), result.resultId);
+    const double inset =
+      (width - 2 * wall) * (depth - 2 * wall) - (1 - M_PI / 4) * std::pow(radius - wall, 2);
     const double opening = (width - wall - radius) * wall;
     EXPECT_TRUE(BRepCheck_Analyzer(made).IsValid());
     EXPECT_NEAR(volume(made), volume(body) - (height - 2 * wall) * (inset + opening), 1e-6);
@@ -318,13 +341,13 @@ TEST(BRepOffsetExt, OpenConeRetainsNormalWallThicknessUpToTheNewApex)
     for (const double wall : {0.2, 1.0, 2.6})
     {
       const auto   r         = BRepExt::shell(session(),
-                                              body,
+                                    body,
                                               {cap},
-                                              wall,
-                                              1e-7,
-                                              BRepExt::OffsetJoin::Intersection,
+                                    wall,
+                                    1e-7,
+                                    BRepExt::OffsetJoin::Intersection,
                                               {},
-                                              BRepExt::failureHashBound);
+                                    BRepExt::failureHashBound);
       const auto&  made      = BRepExt::get(session(), r.resultId);
       const double innerR    = radius - wall * slant / height;
       const double innerH    = height - wall * slant / radius;
@@ -359,13 +382,13 @@ TEST(BRepOffsetExt, ConicalCavityEndsAtTheAxisWhenTheNarrowOpeningIsUnreachable)
         if (openBase)
           openings.push_back(base);
         const auto          result = BRepExt::shell(session(),
-                                                    body,
-                                                    openings,
-                                                    wall,
-                                                    1e-7,
-                                                    BRepExt::OffsetJoin::Intersection,
+                                           body,
+                                           openings,
+                                           wall,
+                                           1e-7,
+                                           BRepExt::OffsetJoin::Intersection,
                                                     {},
-                                                    BRepExt::failureHashBound);
+                                           BRepExt::failureHashBound);
         const TopoDS_Shape& made   = BRepExt::get(session(), result.resultId);
         const double        start  = openBase ? 0 : wall;
         const double        r = std::max(0.0, wide - slope * start - wall * std::hypot(1.0, slope));
@@ -392,11 +415,13 @@ TEST(BRepOffsetExt, ClippedConeAndCylindricalBaseShareTheInwardWall)
   const double radius = 8, narrow = 1.5, baseHeight = 12;
   for (double height : {6.0, 11.0})
   {
-    BRepPrimAPI_MakeCone cone(frame, radius, narrow, height);
-    BRepPrimAPI_MakeCylinder base(gp_Ax2(frame.Location(), frame.Direction().Reversed(),
-                                        frame.XDirection()), radius, baseHeight);
+    BRepPrimAPI_MakeCone     cone(frame, radius, narrow, height);
+    BRepPrimAPI_MakeCylinder base(
+      gp_Ax2(frame.Location(), frame.Direction().Reversed(), frame.XDirection()),
+      radius,
+      baseHeight);
     BRepAlgoAPI_Fuse fuse(cone.Shape(), base.Shape());
-    const auto solid = BRepExt::singleSolid(fuse.Shape());
+    const auto       solid = BRepExt::singleSolid(fuse.Shape());
     ASSERT_FALSE(solid.IsNull());
     const double slope = (radius - narrow) / height;
     for (bool openBase : {false, true})
@@ -405,13 +430,18 @@ TEST(BRepOffsetExt, ClippedConeAndCylindricalBaseShareTheInwardWall)
         std::vector<uint32_t> openings{keep(cone.Cone().TopFace())};
         if (openBase)
           openings.push_back(keep(base.Cylinder().TopFace()));
-        const auto result = BRepExt::shell(session(), keep(solid), openings, wall, 1e-7,
-                                           BRepExt::OffsetJoin::Intersection, {},
+        const auto  result = BRepExt::shell(session(),
+                                           keep(solid),
+                                           openings,
+                                           wall,
+                                           1e-7,
+                                           BRepExt::OffsetJoin::Intersection,
+                                            {},
                                            BRepExt::failureHashBound);
-        const auto& made = BRepExt::get(session(), result.resultId);
+        const auto& made   = BRepExt::get(session(), result.resultId);
         // Where the two independently translated meridian lines meet.
-        const double inner = radius - wall;
-        const double joinZ = wall * (1 - std::hypot(1.0, slope)) / slope;
+        const double inner  = radius - wall;
+        const double joinZ  = wall * (1 - std::hypot(1.0, slope)) / slope;
         const double bottom = -baseHeight + (openBase ? 0 : wall);
         const double cavity = M_PI * inner * inner * (joinZ - bottom + inner / (3 * slope));
         EXPECT_TRUE(BRepCheck_Analyzer(made).IsValid());
@@ -426,8 +456,8 @@ TEST(BRepOffsetExt, RadialOpeningPlanesTrimTheClippedConicalWall)
   const double radius = 7, height = 10;
   for (double angle : {M_PI / 3, 0.8 * M_PI})
   {
-    BRepPrimAPI_MakeCone sector(frame, radius, 0, height, angle);
-    const auto body = sector.Shape();
+    BRepPrimAPI_MakeCone  sector(frame, radius, 0, height, angle);
+    const auto            body = sector.Shape();
     std::vector<uint32_t> openings;
     for (TopExp_Explorer faces(body, TopAbs_FACE); faces.More(); faces.Next())
       if (BRepAdaptor_Surface(TopoDS::Face(faces.Current())).GetType() == GeomAbs_Plane)
@@ -435,11 +465,16 @@ TEST(BRepOffsetExt, RadialOpeningPlanesTrimTheClippedConicalWall)
     ASSERT_EQ(openings.size(), 3u);
     for (double wall : {0.6, 2.4})
     {
-      const auto result = BRepExt::shell(session(), keep(body), openings, wall, 1e-7,
-                                         BRepExt::OffsetJoin::Arc, {},
+      const auto   result = BRepExt::shell(session(),
+                                         keep(body),
+                                         openings,
+                                         wall,
+                                         1e-7,
+                                         BRepExt::OffsetJoin::Arc,
+                                           {},
                                          BRepExt::failureHashBound);
-      const auto& made = BRepExt::get(session(), result.resultId);
-      const double inner = radius - wall * std::hypot(1.0, radius / height);
+      const auto&  made   = BRepExt::get(session(), result.resultId);
+      const double inner  = radius - wall * std::hypot(1.0, radius / height);
       const double cavity = angle * inner * inner * inner * height / (6 * radius);
       EXPECT_TRUE(BRepCheck_Analyzer(made).IsValid());
       EXPECT_NEAR(volume(body) - volume(made), cavity, 1e-7 * cavity);
@@ -450,7 +485,7 @@ TEST(BRepOffsetExt, RadialOpeningPlanesTrimTheClippedConicalWall)
 TEST(BRepOffsetExt, ClippingAConicalBossPreservesTheWiderPlateBehindIt)
 {
   const double radius = 5, height = 6, wall = 1.6;
-  const auto plate = BRepPrimAPI_MakeBox(gp_Pnt(-12, -13, -8), gp_Pnt(11, 13, 0)).Shape();
+  const auto   plate = BRepPrimAPI_MakeBox(gp_Pnt(-12, -13, -8), gp_Pnt(11, 13, 0)).Shape();
   for (double narrow : {0.6, 1.1})
   {
     BRepPrimAPI_MakeCone cone(radius, narrow, height);
@@ -466,15 +501,20 @@ TEST(BRepOffsetExt, ClippingAConicalBossPreservesTheWiderPlateBehindIt)
       if (BRepAdaptor_Surface(TopoDS::Face(f.Current())).GetType() == GeomAbs_Cone)
         conicalFace = f.Current();
     ASSERT_FALSE(conicalFace.IsNull());
-    const int side = hash(conicalFace);
-    const auto result = BRepExt::shell(session(), keep(solid), keep(top), wall, 1e-7,
-                                       BRepExt::OffsetJoin::Intersection, {side},
+    const int    side         = hash(conicalFace);
+    const auto   result       = BRepExt::shell(session(),
+                                       keep(solid),
+                                       keep(top),
+                                       wall,
+                                       1e-7,
+                                       BRepExt::OffsetJoin::Intersection,
+                                               {side},
                                        BRepExt::failureHashBound);
-    const auto& made = BRepExt::get(session(), result.resultId);
-    const double slope = (radius - narrow) / height;
+    const auto&  made         = BRepExt::get(session(), result.resultId);
+    const double slope        = (radius - narrow) / height;
     const double innerAtPlate = radius + slope * wall - wall * std::hypot(1.0, slope);
-    const double insetPlate = (23 - 2 * wall) * (26 - 2 * wall) * (8 - 2 * wall);
-    const double insetBoss = M_PI * std::pow(innerAtPlate, 3) / (3 * slope);
+    const double insetPlate   = (23 - 2 * wall) * (26 - 2 * wall) * (8 - 2 * wall);
+    const double insetBoss    = M_PI * std::pow(innerAtPlate, 3) / (3 * slope);
     EXPECT_TRUE(BRepCheck_Analyzer(made).IsValid());
     EXPECT_NEAR(volume(solid) - volume(made), insetPlate + insetBoss, 1e-6);
     ASSERT_EQ(result.generated.size(), 3u);
@@ -490,8 +530,14 @@ TEST(BRepOffsetExt, ClippingAConicalBossPreservesTheWiderPlateBehindIt)
     EXPECT_TRUE(found);
     try
     {
-      BRepExt::shell(session(), keep(solid), keep(top), wall, 1e-7, BRepExt::OffsetJoin::Arc,
-                     {}, BRepExt::failureHashBound);
+      BRepExt::shell(session(),
+                     keep(solid),
+                     keep(top),
+                     wall,
+                     1e-7,
+                     BRepExt::OffsetJoin::Arc,
+                     {},
+                     BRepExt::failureHashBound);
       FAIL() << "the reentrant attachment needs a rounded connecting wall";
     }
     catch (const BRepExt::Failure& failure)
@@ -505,13 +551,13 @@ TEST(BRepOffsetExt, ClippingAConicalBossPreservesTheWiderPlateBehindIt)
 
 TEST(BRepOffsetExt, TwoConicalBossesKeepBothUnreachableOpenings)
 {
-  const auto plate = BRepPrimAPI_MakeBox(gp_Pnt(-18, -10, -8), gp_Pnt(18, 10, 0)).Shape();
-  TopoDS_Shape body = plate;
+  const auto   plate  = BRepPrimAPI_MakeBox(gp_Pnt(-18, -10, -8), gp_Pnt(18, 10, 0)).Shape();
+  TopoDS_Shape body   = plate;
   const double height = 7, narrow = 0.8, wall = 1.7;
-  double inset = (36 - 2 * wall) * (20 - 2 * wall) * (8 - 2 * wall);
+  double       inset = (36 - 2 * wall) * (20 - 2 * wall) * (8 - 2 * wall);
   for (double x : {-8.0, 8.0})
   {
-    const double radius = x < 0 ? 4 : 5;
+    const double         radius = x < 0 ? 4 : 5;
     BRepPrimAPI_MakeCone boss(gp_Ax2(gp_Pnt(x, 0, 0), gp::DZ()), radius, narrow, height);
     body = BRepExt::singleSolid(BRepAlgoAPI_Fuse(body, boss.Shape()).Shape());
     ASSERT_FALSE(body.IsNull());
@@ -521,10 +567,15 @@ TEST(BRepOffsetExt, TwoConicalBossesKeepBothUnreachableOpenings)
   }
   const auto caps = facesWhere(body, [=](const double* b) { return near(b[2], height); });
   ASSERT_EQ(caps.size(), 2u);
-  const auto result = BRepExt::shell(session(), keep(body), keep(caps), wall, 1e-7,
-                                     BRepExt::OffsetJoin::Intersection, {},
+  const auto  result = BRepExt::shell(session(),
+                                     keep(body),
+                                     keep(caps),
+                                     wall,
+                                     1e-7,
+                                     BRepExt::OffsetJoin::Intersection,
+                                      {},
                                      BRepExt::failureHashBound);
-  const auto& made = BRepExt::get(session(), result.resultId);
+  const auto& made   = BRepExt::get(session(), result.resultId);
   EXPECT_TRUE(BRepCheck_Analyzer(made).IsValid());
   EXPECT_NEAR(volume(body) - volume(made), inset, 1e-6);
   BRepExt::ShapeSet faces;
@@ -538,11 +589,16 @@ TEST(BRepOffsetExt, ConicalFirstContactDistinguishesAnEmptyCavityFromAnUnresolve
   for (const auto& frame : {gp::XOY(), gp_Ax2(gp_Pnt(24, -13, 7), gp_Dir(2, -1, 3))})
   {
     BRepPrimAPI_MakeCone cone(frame, 3, 0, 4);
-    const auto body = cone.Shape();
-    const auto cap = keep(cone.Cone().BottomFace());
-    const auto shellAt = [&](double wall) {
-      const auto result = BRepExt::shell(session(), keep(body), {cap}, wall, 1e-7,
-                                         BRepExt::OffsetJoin::Intersection, {},
+    const auto           body    = cone.Shape();
+    const auto           cap     = keep(cone.Cone().BottomFace());
+    const auto           shellAt = [&](double wall) {
+      const auto result = BRepExt::shell(session(),
+                                         keep(body),
+                                                   {cap},
+                                         wall,
+                                         1e-7,
+                                         BRepExt::OffsetJoin::Intersection,
+                                                   {},
                                          BRepExt::failureHashBound);
       return BRepExt::get(session(), result.resultId);
     };
@@ -613,8 +669,8 @@ void expectFold(const TopoDS_Face& face, double distance)
 
 void expectSolidWall(const TopoDS_Face& face, double distance)
 {
-  const auto result = BRepExt::thicken(session(), keep(face), distance, 1e-7,
-                                       {}, BRepExt::failureHashBound);
+  const auto result =
+    BRepExt::thicken(session(), keep(face), distance, 1e-7, {}, BRepExt::failureHashBound);
   const auto& wall = BRepExt::get(session(), result.resultId);
   EXPECT_TRUE(BRepCheck_Analyzer(wall).IsValid());
   EXPECT_GT(volume(wall), 0);
@@ -630,9 +686,9 @@ TEST(BRepOffsetExt, ThickenStopsAtTheFirstParallelOfATrimmedCone)
     if (indirect)
       frame.YReverse();
     const Handle(Geom_Surface) cone = new Geom_ConicalSurface(frame, angle, 2);
-    const auto face = BRepBuilderAPI_MakeFace(cone, 0.25, 1.35, 0, 5, 1e-7).Face();
-    const double towardAxis = indirect ? 1 : -1;
-    const double limit = 2 / std::cos(angle);
+    const auto                 face = BRepBuilderAPI_MakeFace(cone, 0.25, 1.35, 0, 5, 1e-7).Face();
+    const double               towardAxis = indirect ? 1 : -1;
+    const double               limit      = 2 / std::cos(angle);
     expectFold(face, towardAxis * limit);
     expectFold(TopoDS::Face(face.Reversed()), -towardAxis * 1.1 * limit);
     expectSolidWall(face, towardAxis * 0.75);
@@ -641,7 +697,7 @@ TEST(BRepOffsetExt, ThickenStopsAtTheFirstParallelOfATrimmedCone)
 
 TEST(BRepOffsetExt, ThickenStopsAtTheCentreOfASphericalPatch)
 {
-  const gp_Ax3 frame(gp_Ax2(gp_Pnt(11, -4, 9), gp_Dir(1, 2, 3)));
+  const gp_Ax3               frame(gp_Ax2(gp_Pnt(11, -4, 9), gp_Dir(1, 2, 3)));
   const Handle(Geom_Surface) sphere = new Geom_SphericalSurface(frame, 5);
   const auto face = BRepBuilderAPI_MakeFace(sphere, 0.25, 1.35, -0.6, 0.8, 1e-7).Face();
   expectFold(face, -5);
@@ -667,9 +723,9 @@ TEST(BRepOffsetExt, ThickenChecksHornAndSpindleTorusPatchesOnBothAxisBranches)
   for (double major : {2., 3.})
   {
     const Handle(Geom_Surface) torus = new Geom_ToroidalSurface(gp::XOY(), major, minor);
-    const double v0 = M_PI - 0.3, v1 = M_PI - 0.1;
-    const auto face = BRepBuilderAPI_MakeFace(torus, 0.2, 1.3, v0, v1, 1e-7).Face();
-    const auto reach = [&](double v) {
+    const double               v0 = M_PI - 0.3, v1 = M_PI - 0.1;
+    const auto                 face = BRepBuilderAPI_MakeFace(torus, 0.2, 1.3, v0, v1, 1e-7).Face();
+    const auto                 reach = [&](double v) {
       return std::abs(major + minor * std::cos(v)) / std::abs(std::cos(v));
     };
     const double limit = std::min(reach(v0), reach(v1));
@@ -683,11 +739,11 @@ TEST(BRepOffsetExt, ThickenFindsTheAxisCrossingOfARevolvedBezierMeridian)
   for (double middle : {2.0, 1.7})
   {
     NCollection_Array1<gp_Pnt> poles(1, 3);
-    poles(1) = gp_Pnt(8, 0, -4);
-    poles(2) = gp_Pnt(middle, 0, 0);
-    poles(3) = gp_Pnt(9, 0, 4);
-    const Handle(Geom_BezierCurve) curve = new Geom_BezierCurve(poles);
-    const Handle(Geom_Surface) surface = new Geom_SurfaceOfRevolution(curve, gp::OZ());
+    poles(1)                               = gp_Pnt(8, 0, -4);
+    poles(2)                               = gp_Pnt(middle, 0, 0);
+    poles(3)                               = gp_Pnt(9, 0, 4);
+    const Handle(Geom_BezierCurve) curve   = new Geom_BezierCurve(poles);
+    const Handle(Geom_Surface)     surface = new Geom_SurfaceOfRevolution(curve, gp::OZ());
     auto face = BRepBuilderAPI_MakeFace(surface, 0.25, 1.35, 0, 1, 1e-7).Face();
     if (middle < 2)
     {
@@ -698,7 +754,7 @@ TEST(BRepOffsetExt, ThickenFindsTheAxisCrossingOfARevolvedBezierMeridian)
     }
     ASSERT_EQ(BRepAdaptor_Surface(face).GetType(), GeomAbs_SurfaceOfRevolution);
     // The radial derivative of this quadratic vanishes away from the midpoint.
-    const double v = (8 - middle) / (17 - 2 * middle);
+    const double v      = (8 - middle) / (17 - 2 * middle);
     const double radius = curve->Value(v).X();
     expectFold(face, -radius);
     expectFold(face, -1.001 * radius);
@@ -732,12 +788,12 @@ TEST(BRepOffsetExt, ThickenedOpenSheetsRetainTheSpecifiedCornerJoin)
       for (const double distance : {-wall, wall})
       {
         const auto   r        = BRepExt::thickenWithJoin(session(),
-                                                         id,
-                                                         distance,
-                                                         1e-7,
-                                                         join,
+                                                id,
+                                                distance,
+                                                1e-7,
+                                                join,
                                                          {},
-                                                         BRepExt::failureHashBound);
+                                                BRepExt::failureHashBound);
         const auto&  made     = BRepExt::get(session(), r.resultId);
         const double expected = distance < 0                       ? inward
                                 : join == BRepExt::OffsetJoin::Arc ? rounded
@@ -789,8 +845,8 @@ TEST(BRepOffsetExt, OffsetOfABoxIsSteinersParallelBodyOrTheGrownBox)
 // thousandth and a thousand times the size, turned and moved off the origin.
 TEST(BRepOffsetExt, EveryFaceOfARoundedBoxMovedKeepsItsFacesAndHasTheClosedFormVolume)
 {
-  const double       r = 6;
-  const TopoDS_Shape box = BRepPrimAPI_MakeBox(a, b, c).Shape();
+  const double             r   = 6;
+  const TopoDS_Shape       box = BRepPrimAPI_MakeBox(a, b, c).Shape();
   BRepFilletAPI_MakeFillet round(box);
   for (const TopoDS_Edge& edge : edgesWhere(box, [](const double* l) {
          return near(l[1], 0) && near(l[4], 0) && near(l[2], c) && near(l[5], c);
@@ -803,7 +859,8 @@ TEST(BRepOffsetExt, EveryFaceOfARoundedBoxMovedKeepsItsFacesAndHasTheClosedFormV
     turn.SetRotation(gp_Ax1(gp::Origin(), gp_Dir(1, 2, 3)), 0.7);
     shift.SetTranslation(gp_Vec(3, -5, 7));
     scale.SetScale(gp::Origin(), s);
-    const TopoDS_Shape posed = BRepBuilderAPI_Transform(rounded, scale * shift * turn, true).Shape();
+    const TopoDS_Shape posed =
+      BRepBuilderAPI_Transform(rounded, scale * shift * turn, true).Shape();
     for (const double d : {2.0, -2.0})
     {
       const TopoDS_Shape made = kept(posed, d * s, 1e-6 * s);
@@ -811,8 +868,8 @@ TEST(BRepOffsetExt, EveryFaceOfARoundedBoxMovedKeepsItsFacesAndHasTheClosedFormV
         continue;
       EXPECT_TRUE(BRepExt::invalidity(made).empty());
       EXPECT_EQ(faceCount(made), faceCount(posed)) << "s=" << s << " d=" << d;
-      const double grown = (a + 2 * d) * (b + 2 * d) * (c + 2 * d)
-                           - (1 - M_PI / 4) * (r + d) * (r + d) * (a + 2 * d);
+      const double grown =
+        (a + 2 * d) * (b + 2 * d) * (c + 2 * d) - (1 - M_PI / 4) * (r + d) * (r + d) * (a + 2 * d);
       EXPECT_NEAR(volume(made) / (s * s * s), grown, 1e-9 * a * b * c) << "s=" << s << " d=" << d;
     }
   }
@@ -830,8 +887,7 @@ TEST(BRepOffsetExt, EveryFaceOfARoundedPrismMovedHasTheClosedFormVolumeAtAnyAngl
   for (const double degrees : {50.0, 70.0, 110.0, 130.0})
   {
     const double alpha = degrees * M_PI / 180;
-    const gp_Pnt p0(0, 0, 0), p1(side, 0, 0),
-      p3(side * std::cos(alpha), side * std::sin(alpha), 0),
+    const gp_Pnt p0(0, 0, 0), p1(side, 0, 0), p3(side * std::cos(alpha), side * std::sin(alpha), 0),
       p2(p1.X() + p3.X(), p1.Y() + p3.Y(), 0);
     const TopoDS_Shape prism =
       BRepPrimAPI_MakePrism(
@@ -844,8 +900,8 @@ TEST(BRepOffsetExt, EveryFaceOfARoundedPrismMovedHasTheClosedFormVolumeAtAnyAngl
          }))
       round.Add(r, edge);
     const TopoDS_Shape rounded = round.Shape();
-    const double area = side * side * std::sin(alpha), perimeter = 4 * side;
-    const double corners = 2 / std::tan(alpha / 2) + 2 / std::tan((M_PI - alpha) / 2);
+    const double       area = side * side * std::sin(alpha), perimeter = 4 * side;
+    const double       corners = 2 / std::tan(alpha / 2) + 2 / std::tan((M_PI - alpha) / 2);
     for (const double d : {1.5, -1.5})
     {
       const TopoDS_Shape made = kept(rounded, d, 1e-6);
@@ -875,9 +931,9 @@ TEST(BRepOffsetExt, EveryFaceOfAPrismWithANearlyTangentRoundCarriesTheInputsTole
     for (const double theta : {1e-5, 3e-5, 1e-4, 1e-3})
       for (const double d : {0.5, -0.5})
       {
-        const double a = 30 * scale, h = 20 * scale, r = 5 * scale, tau = 1e-4 * scale;
-        const double c = r / (1 + std::tan(theta)), rho = std::hypot(r - c, c);
-        const gp_Pnt mid(c - rho / std::sqrt(2.0), c - rho / std::sqrt(2.0), 0);
+        const double            a = 30 * scale, h = 20 * scale, r = 5 * scale, tau = 1e-4 * scale;
+        const double            c = r / (1 + std::tan(theta)), rho = std::hypot(r - c, c);
+        const gp_Pnt            mid(c - rho / std::sqrt(2.0), c - rho / std::sqrt(2.0), 0);
         BRepBuilderAPI_MakeWire wire;
         wire.Add(BRepBuilderAPI_MakeEdge(gp_Pnt(0, r, 0), gp_Pnt(0, a, 0)));
         wire.Add(BRepBuilderAPI_MakeEdge(gp_Pnt(0, a, 0), gp_Pnt(a, a, 0)));
@@ -898,8 +954,9 @@ TEST(BRepOffsetExt, EveryFaceOfAPrismWithANearlyTangentRoundCarriesTheInputsTole
               continue;
             for (TopExp_Explorer e(f.Current(), TopAbs_EDGE); e.More(); e.Next())
             {
-              double first, last;
-              const Handle(Geom_Curve) curve = BRep_Tool::Curve(TopoDS::Edge(e.Current()), first, last);
+              double                   first, last;
+              const Handle(Geom_Curve) curve =
+                BRep_Tool::Curve(TopoDS::Edge(e.Current()), first, last);
               if (curve->Value(first).Z() != curve->Value(last).Z())
                 found.push_back(TopoDS::Edge(e.Current()));
             }
@@ -925,7 +982,8 @@ TEST(BRepOffsetExt, EveryFaceOfAPrismWithANearlyTangentRoundCarriesTheInputsTole
         {
           if (spread > tau)
           {
-            EXPECT_LE(BRep_Tool::Tolerance(edge), tau * (1 + 1e-9)) << scale << " " << theta << " " << d;
+            EXPECT_LE(BRep_Tool::Tolerance(edge), tau * (1 + 1e-9))
+              << scale << " " << theta << " " << d;
             continue;
           }
           EXPECT_NEAR(BRep_Tool::Tolerance(edge), tau + spread, 1e-9 * tau)
@@ -948,7 +1006,7 @@ TEST(BRepOffsetExt, EveryFaceOfAPrismWithANearlyTangentRoundCarriesTheInputsTole
             gp_Pnt       on[2];
             for (int j = 0; j < 2; ++j)
             {
-              double                   c0, c1;
+              double                     c0, c1;
               const Handle(Geom2d_Curve) uv = BRep_Tool::CurveOnSurface(edge, faces[j], c0, c1);
               on[j] = BRep_Tool::Surface(faces[j])->Value(uv->Value(t).X(), uv->Value(t).Y());
             }
@@ -1213,7 +1271,6 @@ TEST(BRepOffsetExt, RingParallelBodyClosesItsHoleWithoutKeepingTheCrossingSheet)
       }
 }
 
-
 // A valid imported C0 support may already agree with its ideal plane within the input
 // tolerance, while its normal changes slightly at a knot. The offset must extend that support
 // to meet the adjacent moved planes. A trimming wrapper rejects the extended UV box before
@@ -1227,18 +1284,18 @@ TEST(BRepOffsetExt, NormalOffsetApproximationCoversTheExtendedFaceDomain)
     BRep_Builder builder;
     for (TopExp_Explorer f(body, TopAbs_FACE); f.More(); f.Next())
     {
-      const TopoDS_Face face = TopoDS::Face(f.Current());
+      const TopoDS_Face          face  = TopoDS::Face(f.Current());
       const Handle(Geom_Surface) plane = BRep_Tool::Surface(face);
       if (std::abs(plane->Value(side / 2, side / 2).Z() - side) > tolerance)
         continue;
       NCollection_Array2<gp_Pnt> poles(1, 3, 1, 2);
       NCollection_Array1<double> uk(1, 3), vk(1, 2);
-      NCollection_Array1<int> um(1, 3), vm(1, 2);
+      NCollection_Array1<int>    um(1, 3), vm(1, 2);
       uk(1) = vk(1) = 0.0;
-      uk(2) = side / 2;
+      uk(2)         = side / 2;
       uk(3) = vk(2) = side;
       um(1) = um(3) = vm(1) = vm(2) = 2;
-      um(2) = 1;
+      um(2)                         = 1;
       for (int i = 1; i <= 3; ++i)
         for (int j = 1; j <= 2; ++j)
         {
@@ -1248,17 +1305,19 @@ TEST(BRepOffsetExt, NormalOffsetApproximationCoversTheExtendedFaceDomain)
           poles(i, j) = p;
         }
       const Handle(Geom_Surface) support = new Geom_BSplineSurface(poles, uk, vk, um, vm, 1, 1);
+
       struct OnFace
       {
-        TopoDS_Edge edge;
+        TopoDS_Edge          edge;
         Handle(Geom2d_Curve) curve;
-        double first, last;
+        double               first, last;
       };
+
       std::vector<OnFace> curves;
       for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next())
       {
         OnFace on;
-        on.edge = TopoDS::Edge(e.Current());
+        on.edge  = TopoDS::Edge(e.Current());
         on.curve = BRep_Tool::CurveOnSurface(on.edge, face, on.first, on.last);
         curves.push_back(on);
       }
@@ -1278,8 +1337,8 @@ TEST(BRepOffsetExt, NormalOffsetApproximationCoversTheExtendedFaceDomain)
       BRepExt::FaceSet selected;
       for (TopExp_Explorer f(body, TopAbs_FACE); f.More(); f.Next())
         selected.Add(f.Current());
-      BRepExt::Lineage lineage(body);
-      std::string why;
+      BRepExt::Lineage   lineage(body);
+      std::string        why;
       const TopoDS_Shape result = BRepExt::keptOffset(body, selected, d, tolerance, lineage, why);
       ASSERT_FALSE(result.IsNull()) << why << " scale=" << scale << " d=" << d;
       EXPECT_TRUE(BRepCheck_Analyzer(result).IsValid());
@@ -1287,23 +1346,25 @@ TEST(BRepOffsetExt, NormalOffsetApproximationCoversTheExtendedFaceDomain)
       // The input differs from the exact cube by at most ridge; its parallel boundary differs
       // by ridge plus |d| times the normal's change, below tolerance. The resulting volume is
       // therefore within its area times tolerance of the expanded/contracted cube.
-      EXPECT_NEAR(volume(result), std::pow(side + 2 * d, 3),
+      EXPECT_NEAR(volume(result),
+                  std::pow(side + 2 * d, 3),
                   6 * std::pow(side + 2 * d, 2) * tolerance);
       for (TopExp_Explorer f(body, TopAbs_FACE); f.More(); f.Next())
       {
-        const TopoDS_Face source = TopoDS::Face(f.Current());
-        const auto successors = lineage.of(source);
+        const TopoDS_Face source     = TopoDS::Face(f.Current());
+        const auto        successors = lineage.of(source);
         ASSERT_EQ(successors.size(), 1u);
         const TopoDS_Face made = TopoDS::Face(successors[0]);
-        double u0, u1, v0, v1;
+        double            u0, u1, v0, v1;
         BRepTools::UVBounds(made, u0, u1, v0, v1);
-        const Handle(Geom_Surface) before = BRep_Tool::Surface(source), after = BRep_Tool::Surface(made);
+        const Handle(Geom_Surface) before = BRep_Tool::Surface(source),
+                                   after  = BRep_Tool::Surface(made);
         for (const double x : {0.1, 0.3, 0.7, 0.9})
           for (const double y : {0.1, 0.3, 0.7, 0.9})
           {
             const double u = u0 + x * (u1 - u0), v = v0 + y * (v1 - v0);
-            gp_Pnt p;
-            gp_Vec su, sv;
+            gp_Pnt       p;
+            gp_Vec       su, sv;
             before->D1(u, v, p, su, sv);
             const double along = source.Orientation() == TopAbs_REVERSED ? -d : d;
             const gp_Pnt exact = p.Translated(su.Crossed(sv).Normalized() * along);
@@ -1335,7 +1396,8 @@ TEST(BRepOffsetExt, FiniteSeamBranchesExtendWithTheirEndPlanes)
       const auto branch = [&](TopAbs_Orientation orientation) {
         return Geom2dConvert::CurveToBSplineCurve(new Geom2d_TrimmedCurve(
           BRep_Tool::CurveOnSurface(TopoDS::Edge(edge.Oriented(orientation)), face, first, last),
-          first, last));
+          first,
+          last));
       };
       const Handle(Geom2d_Curve) one = branch(TopAbs_FORWARD), two = branch(TopAbs_REVERSED);
       builder.UpdateEdge(edge, one, two, face, BRep_Tool::Tolerance(edge));
@@ -1356,7 +1418,8 @@ TEST(BRepOffsetExt, FiniteSeamBranchesExtendWithTheirEndPlanes)
       EXPECT_TRUE(BRepCheck_Analyzer(result).IsValid());
       EXPECT_EQ(faceCount(result), 3);
       EXPECT_NEAR(volume(result) / (scale * scale * scale),
-                  M_PI * (radius + d) * (radius + d) * (height + 2 * d), 1e-7);
+                  M_PI * (radius + d) * (radius + d) * (height + 2 * d),
+                  1e-7);
     }
   }
 }
@@ -1366,21 +1429,22 @@ TEST(BRepOffsetExt, ExactSphereKeepsEveryPositiveRadiusBeforeItsFocalDistance)
   for (const double radius : {100.0, 10000.0, 1000000.0})
   {
     const auto sphere = BRepPrimAPI_MakeSphere(radius).Shape();
-    const auto fate = BRepExt::classifyForOffset(sphere, -radius * (1 - 5e-5));
+    const auto fate   = BRepExt::classifyForOffset(sphere, -radius * (1 - 5e-5));
     EXPECT_TRUE(fate.vanish.empty());
     EXPECT_TRUE(fate.partial.empty());
-    const auto made  = BRepExt::offsetSolid(session(),
+    const auto made   = BRepExt::offsetSolid(session(),
                                            keep(sphere),
                                            -radius * (1 - 5e-5),
                                            1e-6,
                                            BRepExt::OffsetJoin::Intersection,
-                                            {},
+                                             {},
                                            BRepExt::failureHashBound);
-    const auto result=BRepExt::get(session(),made.resultId);
+    const auto result = BRepExt::get(session(), made.resultId);
     EXPECT_TRUE(BRepCheck_Analyzer(result).IsValid());
-    const double expectedRadius=radius*5e-5;
-    EXPECT_NEAR(volume(result),4*std::acos(-1.0)*std::pow(expectedRadius,3)/3,
-                std::max(1e-10,1e-7*std::pow(expectedRadius,3)));
+    const double expectedRadius = radius * 5e-5;
+    EXPECT_NEAR(volume(result),
+                4 * std::acos(-1.0) * std::pow(expectedRadius, 3) / 3,
+                std::max(1e-10, 1e-7 * std::pow(expectedRadius, 3)));
     const auto collapsed = BRepExt::classifyForOffset(sphere, -radius);
     EXPECT_EQ(collapsed.vanish.size(), 1u);
   }
@@ -1391,23 +1455,24 @@ TEST(BRepOffsetExt, UnmeasuredClearanceIsNeverAnInfiniteSuccess)
   const auto box = BRepPrimAPI_MakeBox(10, 10, 10).Shape();
   EXPECT_FALSE(BRepExt::clearance({}, box).satisfies(1));
   EXPECT_FALSE(BRepExt::clearance({}, box, {}, 0, 1).satisfies(1));
-  TopoDS_Face face = BRepBuilderAPI_MakeFace(gp_Pln(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)),
-                                               0, 1, 0, 1).Face();
+  TopoDS_Face face =
+    BRepBuilderAPI_MakeFace(gp_Pln(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), 0, 1, 0, 1).Face();
   EXPECT_FALSE(BRepExt::clearance({face}, box, {face}, 100, 1).satisfies(1));
 }
 
 TEST(BRepOffsetExt, ClearanceIncludesTheTrimmedBoundaryBetweenSampleSites)
 {
-  const auto body=BRepPrimAPI_MakeBox(gp_Pnt(0,0,-10),10,10,10).Shape();
+  const auto                 body = BRepPrimAPI_MakeBox(gp_Pnt(0, 0, -10), 10, 10, 10).Shape();
   BRepBuilderAPI_MakePolygon boundary;
-  for (const auto& point : {gp_Pnt(0,0,0),gp_Pnt(10,0,10),gp_Pnt(10,10,10),gp_Pnt(0,10,0)})
+  for (const auto& point :
+       {gp_Pnt(0, 0, 0), gp_Pnt(10, 0, 10), gp_Pnt(10, 10, 10), gp_Pnt(0, 10, 0)})
     boundary.Add(point);
   boundary.Close();
-  const auto face=BRepBuilderAPI_MakeFace(boundary.Wire()).Face();
-  const auto measured=BRepExt::clearance({face},body,{},0,1);
+  const auto face     = BRepBuilderAPI_MakeFace(boundary.Wire()).Face();
+  const auto measured = BRepExt::clearance({face}, body, {}, 0, 1);
   EXPECT_TRUE(measured.resolved);
-  EXPECT_EQ(measured.covered,1u);
-  EXPECT_NEAR(measured.minimum,0,1e-9);
+  EXPECT_EQ(measured.covered, 1u);
+  EXPECT_NEAR(measured.minimum, 0, 1e-9);
   EXPECT_FALSE(measured.satisfies(1));
 }
 
@@ -1447,29 +1512,34 @@ TEST(BRepOffsetExt, SweptFaceUsesSlantedNeighbourSupports)
   for (const double scale : {0.1, 1.0, 10.0})
   {
     BRepBuilderAPI_MakePolygon outline;
-    for (const auto& p : {gp_Pnt(0,0,0), gp_Pnt(20,0,0), gp_Pnt(20,0,19),
-                          gp_Pnt(19,0,20), gp_Pnt(0,0,20)})
-      outline.Add(gp_Pnt(p.X()*scale, p.Y()*scale, p.Z()*scale));
+    for (const auto& p : {gp_Pnt(0, 0, 0),
+                          gp_Pnt(20, 0, 0),
+                          gp_Pnt(20, 0, 19),
+                          gp_Pnt(19, 0, 20),
+                          gp_Pnt(0, 0, 20)})
+      outline.Add(gp_Pnt(p.X() * scale, p.Y() * scale, p.Z() * scale));
     outline.Close();
     const auto body = BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(outline.Wire()).Face(),
-                                            gp_Vec(0, 20*scale, 0)).Shape();
+                                            gp_Vec(0, 20 * scale, 0))
+                        .Shape();
     const auto moved = facesWhere(body, [&](const double* b) {
-      return std::abs(b[0]-20*scale) < 1e-5 && std::abs(b[3]-20*scale) < 1e-5;
+      return std::abs(b[0] - 20 * scale) < 1e-5 && std::abs(b[3] - 20 * scale) < 1e-5;
     });
     ASSERT_EQ(moved.size(), 1u);
     for (const double distance : {-2.0, -1.0, 1.0, 3.0})
     {
-      BRepExt::Lineage lineage(body);
-      std::string why;
+      BRepExt::Lineage          lineage(body);
+      std::string               why;
       std::vector<TopoDS_Shape> at;
-      const auto result = BRepExt::sweepFaces(body, {moved[0]}, distance*scale,
-                                             1e-6*scale, lineage, why, at);
+      const auto                result =
+        BRepExt::sweepFaces(body, {moved[0]}, distance * scale, 1e-6 * scale, lineage, why, at);
       ASSERT_FALSE(result.IsNull()) << why;
       EXPECT_TRUE(BRepCheck_Analyzer(result).IsValid());
-      const double width=20+distance;
-      const double area=width<=19 ? 20*width : 380+39*(width-19)-(width*width-361)/2;
-      EXPECT_NEAR(volume(result),20*area*std::pow(scale,3),1e-7*std::pow(scale,3));
-      EXPECT_EQ(lineage.of(moved[0]).size(),1u);
+      const double width = 20 + distance;
+      const double area =
+        width <= 19 ? 20 * width : 380 + 39 * (width - 19) - (width * width - 361) / 2;
+      EXPECT_NEAR(volume(result), 20 * area * std::pow(scale, 3), 1e-7 * std::pow(scale, 3));
+      EXPECT_EQ(lineage.of(moved[0]).size(), 1u);
       for (const auto type : {TopAbs_FACE, TopAbs_EDGE, TopAbs_VERTEX})
       {
         BRepExt::ShapeSet sources, products;
@@ -1480,22 +1550,26 @@ TEST(BRepOffsetExt, SweptFaceUsesSlantedNeighbourSupports)
         {
           const auto& images = lineage.of(source);
           retained += !images.empty();
-          for (const auto& image : images) EXPECT_TRUE(products.Contains(image));
+          for (const auto& image : images)
+            EXPECT_TRUE(products.Contains(image));
           if (type == TopAbs_VERTEX && width >= 19)
           {
             ASSERT_EQ(images.size(), 1u);
             auto expected = BRep_Tool::Pnt(TopoDS::Vertex(source));
-            if (near(expected.X(), 20*scale))
+            if (near(expected.X(), 20 * scale))
             {
-              expected.SetX(width*scale);
-              if (near(expected.Z(), 19*scale)) expected.SetZ((39-width)*scale);
+              expected.SetX(width * scale);
+              if (near(expected.Z(), 19 * scale))
+                expected.SetZ((39 - width) * scale);
             }
-            EXPECT_LE(expected.Distance(BRep_Tool::Pnt(TopoDS::Vertex(images[0]))),1e-6*scale);
+            EXPECT_LE(expected.Distance(BRep_Tool::Pnt(TopoDS::Vertex(images[0]))), 1e-6 * scale);
           }
         }
-        const int expected = type == TopAbs_FACE ? (width > 19 ? 7 : 6)
-                           : type == TopAbs_EDGE ? (width > 19 ? 15 : width == 19 ? 13 : 11)
-                           : (width >= 19 ? 10 : 6);
+        const int expected = type == TopAbs_FACE   ? (width > 19 ? 7 : 6)
+                             : type == TopAbs_EDGE ? (width > 19    ? 15
+                                                      : width == 19 ? 13
+                                                                    : 11)
+                                                   : (width >= 19 ? 10 : 6);
         EXPECT_EQ(retained, expected) << "type=" << type << " distance=" << distance;
       }
     }
@@ -1506,15 +1580,16 @@ TEST(BRepOffsetExt, ClearanceUsesSurfaceTrimsInsteadOfTolerancedSpatialEdges)
 {
   for (const double scale : {0.1, 1.0, 10.0})
   {
-    auto source = BRepBuilderAPI_MakeFace(gp_Pln(gp::Origin(), gp::DZ()),
-                                         0, 10 * scale, 0, 10 * scale).Face();
-    const auto target = BRepBuilderAPI_MakeFace(gp_Pln(gp_Pnt(0, 0, scale), gp::DZ()),
-                                               0, 10 * scale, 0, 10 * scale).Face();
+    auto source =
+      BRepBuilderAPI_MakeFace(gp_Pln(gp::Origin(), gp::DZ()), 0, 10 * scale, 0, 10 * scale).Face();
+    const auto target =
+      BRepBuilderAPI_MakeFace(gp_Pln(gp_Pnt(0, 0, scale), gp::DZ()), 0, 10 * scale, 0, 10 * scale)
+        .Face();
     BRep_Builder builder;
     for (TopExp_Explorer e(source, TopAbs_EDGE); e.More(); e.Next())
     {
       const auto edge = TopoDS::Edge(e.Current());
-      double first, last;
+      double     first, last;
       const auto curve = Handle(Geom_Curve)::DownCast(BRep_Tool::Curve(edge, first, last)->Copy());
       curve->Translate(gp_Vec(0, 0, 0.25 * scale));
       builder.UpdateEdge(edge, curve, 0.3 * scale);
@@ -1525,7 +1600,7 @@ TEST(BRepOffsetExt, ClearanceUsesSurfaceTrimsInsteadOfTolerancedSpatialEdges)
     // Measurement copies must not repair or otherwise mutate caller geometry.
     for (TopExp_Explorer e(source, TopAbs_EDGE); e.More(); e.Next())
     {
-      double first, last;
+      double     first, last;
       const auto curve = BRep_Tool::Curve(TopoDS::Edge(e.Current()), first, last);
       EXPECT_NEAR(curve->Value((first + last) / 2).Z(), 0.25 * scale, Precision::Confusion());
     }
@@ -1536,16 +1611,16 @@ TEST(BRepOffsetExt, ElementaryFocalClassificationIncludesTrimExtrema)
 {
   for (const double scale : {0.1, 1.0, 10.0})
   {
-    const double alpha = 0.4;
-    const Handle(Geom_Surface) cone = new Geom_ConicalSurface(gp::XOY(), alpha, 10 * scale);
-    const auto coneFace = BRepBuilderAPI_MakeFace(cone, 0, 2 * M_PI, 0, 100 * scale,
-                                                Precision::Confusion()).Face();
+    const double               alpha = 0.4;
+    const Handle(Geom_Surface) cone  = new Geom_ConicalSurface(gp::XOY(), alpha, 10 * scale);
+    const auto                 coneFace =
+      BRepBuilderAPI_MakeFace(cone, 0, 2 * M_PI, 0, 100 * scale, Precision::Confusion()).Face();
     const auto coneFate = BRepExt::classifyForOffset(coneFace, -10.1 * scale / std::cos(alpha));
     EXPECT_EQ(coneFate.partial.size(), 1u);
     EXPECT_TRUE(coneFate.vanish.empty());
     const Handle(Geom_Surface) torus = new Geom_ToroidalSurface(gp::XOY(), 10 * scale, 2 * scale);
-    const auto torusFace = BRepBuilderAPI_MakeFace(torus, 0, 2 * M_PI, 0, M_PI,
-                                                 Precision::Confusion()).Face();
+    const auto                 torusFace =
+      BRepBuilderAPI_MakeFace(torus, 0, 2 * M_PI, 0, M_PI, Precision::Confusion()).Face();
     const auto torusFate = BRepExt::classifyForOffset(torusFace, 8.001 * scale);
     EXPECT_EQ(torusFate.partial.size(), 1u);
     EXPECT_TRUE(torusFate.vanish.empty());
@@ -1966,7 +2041,7 @@ TEST(BRepOffsetExt, AnalyticTrimImagesEncloseTheFullAffineParameterImage)
     for (bool turned : {false, true})
     {
       const gp_Ax3                            axes(gp_Pnt(13 * scale, -7 * scale, 19 * scale),
-                                                   turned ? gp_Dir(1, 2, 3) : gp::DZ());
+                        turned ? gp_Dir(1, 2, 3) : gp::DZ());
       const std::vector<Handle(Geom_Surface)> supports{
         new Geom_Plane(axes),
         new Geom_CylindricalSurface(axes, 2 * scale),
@@ -2012,12 +2087,12 @@ TEST(BRepOffsetExt, ClearanceOfAnAnalyticTrimIgnoresItsDisplacedSpatialCurve)
     const auto source =
       BRepBuilderAPI_MakeFace(support, 0.7, 1.4, -0.5 * scale, 2 * scale, Precision::Confusion())
         .Face();
-    const auto   target = BRepBuilderAPI_MakeFace(gp_Pln(gp_Pnt(0, 0, 3 * scale), gp::DZ()),
-                                                  -3 * scale,
-                                                  3 * scale,
-                                                  -3 * scale,
-                                                  3 * scale)
-                            .Face();
+    const auto target = BRepBuilderAPI_MakeFace(gp_Pln(gp_Pnt(0, 0, 3 * scale), gp::DZ()),
+                                                -3 * scale,
+                                                3 * scale,
+                                                -3 * scale,
+                                                3 * scale)
+                          .Face();
     BRep_Builder builder;
     for (TopExp_Explorer e(source, TopAbs_EDGE); e.More(); e.Next())
     {
@@ -2043,16 +2118,16 @@ TEST(BRepOffsetExt, KeptOffsetCarriesExactHistoryInEveryDimension)
       for (const bool turned : {false, true})
       {
         const double distance = sign * scale;
-        const auto box = BRepPrimAPI_MakeBox(6 * scale, 4 * scale, 3 * scale).Shape();
-        gp_Trsf transform;
+        const auto   box      = BRepPrimAPI_MakeBox(6 * scale, 4 * scale, 3 * scale).Shape();
+        gp_Trsf      transform;
         if (turned)
           transform.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(1, 2, 3)), 0.7);
-        const auto body = BRepBuilderAPI_Transform(box, transform, true).Shape();
+        const auto       body = BRepBuilderAPI_Transform(box, transform, true).Shape();
         BRepExt::FaceSet moved;
         for (TopExp_Explorer face(body, TopAbs_FACE); face.More(); face.Next())
           moved.Add(face.Current());
         BRepExt::Lineage lineage(body);
-        std::string why;
+        std::string      why;
         const auto result = BRepExt::keptOffset(body, moved, distance, 1e-6 * scale, lineage, why);
         ASSERT_FALSE(result.IsNull()) << why;
         const auto history = lineage.history();
@@ -2075,7 +2150,8 @@ TEST(BRepOffsetExt, KeptOffsetCarriesExactHistoryInEveryDimension)
             EXPECT_TRUE(history->Modified(source).First().IsSame(image));
             if (type == TopAbs_VERTEX)
             {
-              const auto local = BRep_Tool::Pnt(TopoDS::Vertex(source)).Transformed(transform.Inverted());
+              const auto local =
+                BRep_Tool::Pnt(TopoDS::Vertex(source)).Transformed(transform.Inverted());
               gp_Pnt expected(local.X() + (local.X() < 3 * scale ? -distance : distance),
                               local.Y() + (local.Y() < 2 * scale ? -distance : distance),
                               local.Z() + (local.Z() < 1.5 * scale ? -distance : distance));
@@ -2096,13 +2172,14 @@ TEST(BRepOffsetExt, OffsetImagesComposeThroughADeepCopyInEveryDimension)
     for (const double sign : {-1.0, 1.0})
     {
       const double height = 3 * scale, distance = sign * scale;
-      const auto body = BRepPrimAPI_MakeBox(6 * scale, 4 * scale, height).Shape();
-      const auto top = facesWhere(body, [height](const double* l) {
+      const auto   body = BRepPrimAPI_MakeBox(6 * scale, 4 * scale, height).Shape();
+      const auto   top  = facesWhere(body, [height](const double* l) {
         return near(l[2], height) && near(l[5], height);
       });
       ASSERT_EQ(top.size(), 1u);
       BRepOffset_MakeOffset maker;
-      maker.Initialize(body, 0.0, 1e-6 * scale, BRepOffset_Skin, false, false, GeomAbs_Intersection);
+      maker
+        .Initialize(body, 0.0, 1e-6 * scale, BRepOffset_Skin, false, false, GeomAbs_Intersection);
       maker.SetOffsetOnFace(top[0], distance);
       maker.MakeOffsetShape();
       ASSERT_TRUE(maker.IsDone());
@@ -2110,7 +2187,7 @@ TEST(BRepOffsetExt, OffsetImagesComposeThroughADeepCopyInEveryDimension)
       lineage.images(maker);
       lineage.within(maker.Shape());
       BRepBuilderAPI_Copy copy(maker.Shape(), true, true);
-      BRepExt::Lineage copied(maker.Shape());
+      BRepExt::Lineage    copied(maker.Shape());
       copied.through(copy);
       lineage.then(copied);
       lineage.within(copy.Shape());
@@ -2132,7 +2209,8 @@ TEST(BRepOffsetExt, OffsetImagesComposeThroughADeepCopyInEveryDimension)
           if (type == TopAbs_VERTEX)
           {
             auto expected = BRep_Tool::Pnt(TopoDS::Vertex(source));
-            if (expected.Z() > height / 2) expected.SetZ(expected.Z() + distance);
+            if (expected.Z() > height / 2)
+              expected.SetZ(expected.Z() + distance);
             EXPECT_LE(expected.Distance(BRep_Tool::Pnt(TopoDS::Vertex(image))), 1e-6 * scale);
           }
         }
@@ -2150,22 +2228,24 @@ TEST(BRepOffsetExt, RebuiltAndSweptCapsRetainConstructorBoundaries)
       for (const bool turned : {false, true})
         for (const bool rebuilt : {false, true})
         {
-          const auto box = BRepPrimAPI_MakeBox(6*scale, 4*scale, 3*scale).Shape();
+          const auto box = BRepPrimAPI_MakeBox(6 * scale, 4 * scale, 3 * scale).Shape();
           const auto top = facesWhere(box, [scale](const double* l) {
-            return near(l[2], 3*scale) && near(l[5], 3*scale);
+            return near(l[2], 3 * scale) && near(l[5], 3 * scale);
           });
           ASSERT_EQ(top.size(), 1u);
           gp_Trsf transform;
-          if (turned) transform.SetRotation(gp_Ax1(gp_Pnt(0,0,0), gp_Dir(1,2,3)), 0.7);
-          BRepBuilderAPI_Transform move(box, transform, true);
-          const auto body = move.Shape();
-          const auto moved = move.ModifiedShape(top[0]);
-          BRepExt::Lineage lineage(body);
-          std::string why;
+          if (turned)
+            transform.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(1, 2, 3)), 0.7);
+          BRepBuilderAPI_Transform  move(box, transform, true);
+          const auto                body  = move.Shape();
+          const auto                moved = move.ModifiedShape(top[0]);
+          BRepExt::Lineage          lineage(body);
+          std::string               why;
           std::vector<TopoDS_Shape> at;
-          const auto result = rebuilt
-            ? BRepExt::reconstructOffset(body, {moved}, sign*scale, 1e-6*scale, lineage)
-            : BRepExt::sweepFaces(body, {moved}, sign*scale, 1e-6*scale, lineage, why, at);
+          const auto                result =
+            rebuilt
+                             ? BRepExt::reconstructOffset(body, {moved}, sign * scale, 1e-6 * scale, lineage)
+                             : BRepExt::sweepFaces(body, {moved}, sign * scale, 1e-6 * scale, lineage, why, at);
           ASSERT_FALSE(result.IsNull()) << why;
           for (const auto type : {TopAbs_FACE, TopAbs_EDGE, TopAbs_VERTEX})
           {
@@ -2186,12 +2266,15 @@ TEST(BRepOffsetExt, RebuiltAndSweptCapsRetainConstructorBoundaries)
               ASSERT_EQ(oldVertices.Extent(), newVertices.Extent());
               for (const auto& vertex : oldVertices)
               {
-                auto expected = BRep_Tool::Pnt(TopoDS::Vertex(vertex)).Transformed(transform.Inverted());
-                if (expected.Z() > 1.5*scale) expected.SetZ(expected.Z()+sign*scale);
+                auto expected =
+                  BRep_Tool::Pnt(TopoDS::Vertex(vertex)).Transformed(transform.Inverted());
+                if (expected.Z() > 1.5 * scale)
+                  expected.SetZ(expected.Z() + sign * scale);
                 expected.Transform(transform);
                 int matches = 0;
                 for (const auto& next : newVertices)
-                  matches += expected.Distance(BRep_Tool::Pnt(TopoDS::Vertex(next))) <= 1e-6*scale;
+                  matches +=
+                    expected.Distance(BRep_Tool::Pnt(TopoDS::Vertex(next))) <= 1e-6 * scale;
                 EXPECT_EQ(matches, 1);
               }
             }
@@ -2202,21 +2285,21 @@ TEST(BRepOffsetExt, RebuiltAndSweptCapsRetainConstructorBoundaries)
 
 TEST(BRepOffsetExt, CurvedSweepCarriesItsCircularRimsThroughTheFinalBoolean)
 {
-  const double radius = 6, height = 11;
+  const double             radius = 6, height = 11;
   BRepPrimAPI_MakeCylinder cylinder(gp_Ax2(gp_Pnt(-3, 8, 6), gp_Dir(2, 1, 3)), radius, height);
-  const auto body = cylinder.Shape();
-  const auto side = cylinder.Cylinder().LateralFace();
+  const auto               body = cylinder.Shape();
+  const auto               side = cylinder.Cylinder().LateralFace();
   for (double distance : {-0.8, 1.1})
   {
-    BRepExt::Lineage images(body);
-    std::string why;
+    BRepExt::Lineage          images(body);
+    std::string               why;
     std::vector<TopoDS_Shape> rejected;
     const auto result = BRepExt::sweepFaces(body, {side}, distance, 1e-6, images, why, rejected);
     ASSERT_FALSE(result.IsNull()) << why;
     EXPECT_TRUE(BRepCheck_Analyzer(result).IsValid());
     EXPECT_NEAR(volume(result), M_PI * std::pow(radius + distance, 2) * height, 1e-6);
     ASSERT_EQ(images.of(side).size(), 1u);
-    const auto changed = TopoDS::Face(images.of(side).front());
+    const auto        changed = TopoDS::Face(images.of(side).front());
     BRepExt::ShapeSet boundaries;
     TopExp::MapShapes(changed, TopAbs_EDGE, boundaries);
     int rims = 0;
@@ -2238,16 +2321,20 @@ TEST(BRepOffsetExt, CurvedSweepCarriesItsCircularRimsThroughTheFinalBoolean)
 TEST(BRepOffsetExt, ReconstructingANonconvexPrismKeepsItsCapAndVolume)
 {
   BRepBuilderAPI_MakePolygon outline;
-  for (const auto& point : {gp_Pnt(0, 0, 0), gp_Pnt(7, 0, 0), gp_Pnt(7, 2, 0),
-                            gp_Pnt(3, 2, 0), gp_Pnt(3, 5, 0), gp_Pnt(0, 5, 0)})
+  for (const auto& point : {gp_Pnt(0, 0, 0),
+                            gp_Pnt(7, 0, 0),
+                            gp_Pnt(7, 2, 0),
+                            gp_Pnt(3, 2, 0),
+                            gp_Pnt(3, 5, 0),
+                            gp_Pnt(0, 5, 0)})
     outline.Add(point);
   outline.Close();
   BRepPrimAPI_MakePrism prism(BRepBuilderAPI_MakeFace(outline.Wire()).Face(), gp_Vec(0, 0, 4));
-  const auto body = prism.Shape(), cap = prism.LastShape();
+  const auto            body = prism.Shape(), cap = prism.LastShape();
   for (const double rise : {0.75, 3.0})
   {
     BRepExt::Lineage lineage(body);
-    const auto result = BRepExt::reconstructOffset(body, {cap}, rise, 1e-7, lineage);
+    const auto       result = BRepExt::reconstructOffset(body, {cap}, rise, 1e-7, lineage);
     ASSERT_FALSE(result.IsNull());
     EXPECT_TRUE(BRepCheck_Analyzer(result).IsValid());
     EXPECT_NEAR(volume(result), (7 * 2 + 3 * 3) * (4 + rise), 1e-7);
@@ -2262,24 +2349,34 @@ TEST(BRepOffsetExt, RecutCylinderRetainsPrimitiveBoundaryRoles)
   for (const double scale : {0.1, 1.0, 10.0})
     for (const bool turned : {false, true})
     {
-      const auto holed = BRepAlgoAPI_Cut(
-        BRepPrimAPI_MakeBox(10*scale, 10*scale, 10*scale).Shape(),
-        BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(5*scale, 5*scale, 0), gp::DZ()),
-                                2*scale, 10*scale).Shape()).Shape();
+      const auto holed =
+        BRepAlgoAPI_Cut(BRepPrimAPI_MakeBox(10 * scale, 10 * scale, 10 * scale).Shape(),
+                        BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(5 * scale, 5 * scale, 0), gp::DZ()),
+                                                 2 * scale,
+                                                 10 * scale)
+                          .Shape())
+          .Shape();
       TopoDS_Shape wall;
       for (TopExp_Explorer f(holed, TopAbs_FACE); f.More(); f.Next())
         if (BRepAdaptor_Surface(TopoDS::Face(f.Current())).GetType() == GeomAbs_Cylinder)
           wall = f.Current();
       ASSERT_FALSE(wall.IsNull());
       gp_Trsf transform;
-      if (turned) transform.SetRotation(gp_Ax1(gp::Origin(), gp_Dir(1,2,3)), 0.7);
+      if (turned)
+        transform.SetRotation(gp_Ax1(gp::Origin(), gp_Dir(1, 2, 3)), 0.7);
       BRepBuilderAPI_Transform move(holed, transform, true);
-      const auto body = move.Shape();
-      BRepExt::Lineage lineage(body);
-      const auto result = BRepExt::reconstructOffset(body, {move.ModifiedShape(wall).Oriented(wall.Orientation())},
-                                                    -scale, 1e-6*scale, lineage);
+      const auto               body = move.Shape();
+      BRepExt::Lineage         lineage(body);
+      const auto               result =
+        BRepExt::reconstructOffset(body,
+                                   {move.ModifiedShape(wall).Oriented(wall.Orientation())},
+                                   -scale,
+                                   1e-6 * scale,
+                                   lineage);
       ASSERT_FALSE(result.IsNull());
-      EXPECT_NEAR(volume(result), (1000-90*M_PI)*scale*scale*scale, 1e-6*scale*scale*scale);
+      EXPECT_NEAR(volume(result),
+                  (1000 - 90 * M_PI) * scale * scale * scale,
+                  1e-6 * scale * scale * scale);
       for (const auto type : {TopAbs_FACE, TopAbs_EDGE, TopAbs_VERTEX})
       {
         BRepExt::ShapeSet sources, products, images;
@@ -2294,14 +2391,20 @@ TEST(BRepOffsetExt, RecutCylinderRetainsPrimitiveBoundaryRoles)
           images.Add(next[0]);
           if (type == TopAbs_VERTEX)
           {
-            const auto before = BRep_Tool::Pnt(TopoDS::Vertex(source)).Transformed(transform.Inverted());
-            const auto after = BRep_Tool::Pnt(TopoDS::Vertex(next[0])).Transformed(transform.Inverted());
-            EXPECT_NEAR(before.Z(), after.Z(), 1e-6*scale);
-            const auto radius = [scale](const gp_Pnt& p) { return std::hypot(p.X()-5*scale, p.Y()-5*scale); };
+            const auto before =
+              BRep_Tool::Pnt(TopoDS::Vertex(source)).Transformed(transform.Inverted());
+            const auto after =
+              BRep_Tool::Pnt(TopoDS::Vertex(next[0])).Transformed(transform.Inverted());
+            EXPECT_NEAR(before.Z(), after.Z(), 1e-6 * scale);
+            const auto radius = [scale](const gp_Pnt& p) {
+              return std::hypot(p.X() - 5 * scale, p.Y() - 5 * scale);
+            };
             // Recut chooses its own angular frame. Its seam retains its primitive
             // role and altitude, rather than promising a radial point trajectory.
-            if (radius(before) < 3*scale) EXPECT_NEAR(radius(after), 3*scale, 1e-6*scale);
-            else EXPECT_LE(before.Distance(after), 1e-6*scale);
+            if (radius(before) < 3 * scale)
+              EXPECT_NEAR(radius(after), 3 * scale, 1e-6 * scale);
+            else
+              EXPECT_LE(before.Distance(after), 1e-6 * scale);
           }
         }
         EXPECT_EQ(images.Extent(), products.Extent());
@@ -2316,10 +2419,10 @@ TEST(BRepOffsetExt, ClosedIntersectionBoundariesRetainEdgeAndClosureVertexHistor
       for (const bool turned : {false, true})
       {
         const auto box = BRepPrimAPI_MakeBox(30 * scale, 30 * scale, 30 * scale).Shape();
-        const auto sphere = BRepPrimAPI_MakeSphere(gp_Pnt(18 * scale, 4 * scale, 10 * scale),
-                                                   8 * scale).Shape();
+        const auto sphere =
+          BRepPrimAPI_MakeSphere(gp_Pnt(18 * scale, 4 * scale, 10 * scale), 8 * scale).Shape();
         const auto joined = BRepAlgoAPI_Fuse(box, sphere).Shape();
-        const auto cap = facesWhere(joined, [scale](const double* l) {
+        const auto cap    = facesWhere(joined, [scale](const double* l) {
           return near(l[2], 30 * scale) && near(l[5], 30 * scale);
         });
         ASSERT_EQ(cap.size(), 1u);
@@ -2327,11 +2430,11 @@ TEST(BRepOffsetExt, ClosedIntersectionBoundariesRetainEdgeAndClosureVertexHistor
         if (turned)
           transform.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(1, 2, 3)), 0.7);
         BRepBuilderAPI_Transform placed(joined, transform, true);
-        const auto body = placed.Shape();
+        const auto               body = placed.Shape();
         const auto top = TopoDS::Face(placed.ModifiedShape(cap[0]).Oriented(cap[0].Orientation()));
         BRepOffset_MakeOffset maker;
-        maker.Initialize(body, 0.0, 1e-6 * scale, BRepOffset_Skin, false, false,
-                         GeomAbs_Intersection);
+        maker
+          .Initialize(body, 0.0, 1e-6 * scale, BRepOffset_Skin, false, false, GeomAbs_Intersection);
         maker.SetOffsetOnFace(top, sign * 0.2 * scale);
         maker.MakeOffsetShape();
         ASSERT_TRUE(maker.IsDone());
@@ -2364,17 +2467,20 @@ TEST(BRepOffsetExt, ClosedIntersectionBoundariesRetainEdgeAndClosureVertexHistor
                 TopExp::Vertices(TopoDS::Edge(boundaries.First()), first, last);
                 EXPECT_TRUE(first.IsSame(last));
                 EXPECT_TRUE(first.IsSame(image));
-                const auto point = BRep_Tool::Pnt(TopoDS::Vertex(image)).Transformed(transform.Inverted());
+                const auto point =
+                  BRep_Tool::Pnt(TopoDS::Vertex(image)).Transformed(transform.Inverted());
                 EXPECT_LE(std::abs(point.Y()), 1e-6 * scale);
                 EXPECT_LE(std::abs(std::hypot(point.X() - 18 * scale, point.Z() - 10 * scale)
-                                   - std::sqrt(48.0) * scale), 1e-6 * scale);
+                                   - std::sqrt(48.0) * scale),
+                          1e-6 * scale);
                 closure = true;
               }
               // A closed circle's parameter origin can move; its sole closure vertex
               // follows the constructor role, independently checked on the same circle.
               if (closure)
                 continue;
-              auto expected = BRep_Tool::Pnt(TopoDS::Vertex(source)).Transformed(transform.Inverted());
+              auto expected =
+                BRep_Tool::Pnt(TopoDS::Vertex(source)).Transformed(transform.Inverted());
               if (std::abs(expected.Z() - 30 * scale) < 1e-6 * scale)
                 expected.SetZ(expected.Z() + sign * 0.2 * scale);
               expected.Transform(transform);

@@ -268,7 +268,7 @@ Moved moveFaces(const TopoDS_Shape&              body,
            fate.partial.empty() ? fate.vanish : fate.partial);
   }
   std::string why, keptWhy;
-  bool every = true;
+  bool        every = true;
   for (TopExp_Explorer all(body, TopAbs_FACE); all.More() && every; all.Next())
     every = set.Contains(all.Current());
   if (every)
@@ -285,7 +285,7 @@ Moved moveFaces(const TopoDS_Shape&              body,
     }
     if (!same.IsNull())
       return {same, kept};
-    keptWhy=why;
+    keptWhy = why;
   }
   if (!tangent)
   {
@@ -344,8 +344,11 @@ Moved moveFaces(const TopoDS_Shape&              body,
                 ? std::string("the solid that it sweeps could not be joined to the body")
                 : refused),
          at.empty() ? std::vector<TopoDS_Shape>{tangent->first, tangent->second} : at);
-  const std::string earlier=keptWhy.empty() ? "" : keptWhy+"; ";
-  fail(op, no_solution, earlier+(refused.empty() ? why : why+"; and "+refused), at.empty() ? moved : at);
+  const std::string earlier = keptWhy.empty() ? "" : keptWhy + "; ";
+  fail(op,
+       no_solution,
+       earlier + (refused.empty() ? why : why + "; and " + refused),
+       at.empty() ? moved : at);
 }
 
 //! Whether two sets of faces have a face or an edge in common.
@@ -551,7 +554,7 @@ EvolutionData offsetFaces(OcctKernel&                  kernel,
   {
     done->faces.modified(history);
   }
-  auto evolution = history.finish(store(kernel, done->shape));
+  auto evolution    = history.finish(store(kernel, done->shape));
   evolution.history = prepared ? prepared->history() : done->faces.history();
   return evolution;
 }

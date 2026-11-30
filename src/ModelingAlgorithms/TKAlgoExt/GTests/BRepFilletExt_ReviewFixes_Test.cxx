@@ -25,14 +25,20 @@ using namespace BRepExtTest;
 TEST(BRepFilletExt, IsolatedChamferCannotCutAcrossAGap)
 {
   BRepBuilderAPI_MakePolygon footprint;
-  for (const gp_Pnt p : {gp_Pnt(0, 0, 0), {1, 0, 0}, {1, 6, 0}, {2, 6, 0}, {2, 0, 0},
-                         {3, 0, 0}, {3, 8, 0}, {0, 8, 0}})
+  for (const gp_Pnt p : {gp_Pnt(0, 0, 0),
+                         {1, 0, 0},
+                         {1, 6, 0},
+                         {2, 6, 0},
+                         {2, 0, 0},
+                         {3, 0, 0},
+                         {3, 8, 0},
+                         {0, 8, 0}})
     footprint.Add(p);
   footprint.Close();
   BRepPrimAPI_MakePrism prism(BRepBuilderAPI_MakeFace(footprint.Wire()), gp_Vec(0, 0, 4));
-  const auto body = store(session(), prism.Shape());
-  const auto edge = store(session(), prism.Generated(footprint.FirstVertex()).First());
-  const auto cut = [&](double d) {
+  const auto            body = store(session(), prism.Shape());
+  const auto            edge = store(session(), prism.Generated(footprint.FirstVertex()).First());
+  const auto            cut  = [&](double d) {
     return chamfer(session(), body, {edge}, d, d, 0, {}, failureHashBound, 0., false);
   };
   EXPECT_NEAR(volume(get(session(), cut(.5).resultId)), 71.5, 1.e-7);
@@ -53,17 +59,17 @@ TEST(BRepFilletExt, IsolatedChamferCannotCutAcrossAGap)
 TEST(BRepFilletExt, DefaultFilletRemovalKeepsABentRod)
 {
   const double major = 5., minor = 1.;
-  const auto bend = BRepPrimAPI_MakeTorus(gp_Ax2(gp::Origin(), gp::DZ(), gp::DX()),
-                                          major, minor, M_PI / 2).Shape();
-  const auto inlet = BRepPrimAPI_MakeCylinder(gp_Ax2({major, 0, 0}, -gp::DY()), minor, 3.).Shape();
+  const auto   bend =
+    BRepPrimAPI_MakeTorus(gp_Ax2(gp::Origin(), gp::DZ(), gp::DX()), major, minor, M_PI / 2).Shape();
+  const auto inlet  = BRepPrimAPI_MakeCylinder(gp_Ax2({major, 0, 0}, -gp::DY()), minor, 3.).Shape();
   const auto outlet = BRepPrimAPI_MakeCylinder(gp_Ax2({0, major, 0}, -gp::DX()), minor, 8.).Shape();
-  const auto rod = BRepAlgoAPI_Fuse(BRepAlgoAPI_Fuse(inlet, bend).Shape(), outlet).Shape();
-  const auto body = store(session(), rod);
+  const auto rod    = BRepAlgoAPI_Fuse(BRepAlgoAPI_Fuse(inlet, bend).Shape(), outlet).Shape();
+  const auto body   = store(session(), rod);
   try
   {
     const auto result = removeFillets(session(), body, {}, failureHashBound);
-    FAIL() << "nominal bend volume changed from " << volume(rod)
-           << " to " << volume(get(session(), result.resultId));
+    FAIL() << "nominal bend volume changed from " << volume(rod) << " to "
+           << volume(get(session(), result.resultId));
   }
   catch (const Failure& failure)
   {
@@ -73,9 +79,9 @@ TEST(BRepFilletExt, DefaultFilletRemovalKeepsABentRod)
 
 TEST(BRepFilletExt, IsolatedChamferRefusesASetbackThatReachesACurvedBore)
 {
-  const auto block = BRepPrimAPI_MakeBox(8., 8., 4.).Shape();
-  const auto bore = BRepPrimAPI_MakeCylinder(gp_Ax2({1.5, 1.5, -1.}, gp::DZ()), .5, 6.).Shape();
-  const auto body = BRepAlgoAPI_Cut(block, bore).Shape();
+  const auto block    = BRepPrimAPI_MakeBox(8., 8., 4.).Shape();
+  const auto bore     = BRepPrimAPI_MakeCylinder(gp_Ax2({1.5, 1.5, -1.}, gp::DZ()), .5, 6.).Shape();
+  const auto body     = BRepAlgoAPI_Cut(block, bore).Shape();
   const auto selected = edgesWhere(body, [](const double* b) {
     return near(b[3], 0.) && near(b[4], 0.) && near(b[5], 4.);
   });

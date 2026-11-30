@@ -45,15 +45,15 @@ TEST(BRepFilletExt, PlanarChamferStopsAtTheEdgeOrTraversesTheSlopingBody)
     for (bool propagate : {false, true})
     {
       const auto  made   = BRepExt::chamfer(session(),
-                                            id,
+                                         id,
                                             {edge},
-                                            p.first,
-                                            p.second,
-                                            ref,
+                                         p.first,
+                                         p.second,
+                                         ref,
                                             {},
-                                            BRepExt::failureHashBound,
-                                            0.,
-                                            propagate);
+                                         BRepExt::failureHashBound,
+                                         0.,
+                                         propagate);
       const auto& result = BRepExt::get(session(), made.resultId);
       // The normal end planes shorten the available height by |slope|*x.
       const double removed = p.height * section - (propagate ? 0. : std::abs(p.slope) * moment);
@@ -79,15 +79,15 @@ TEST(BRepFilletExt, TwoPlanarChamfersMayConsumeOppositeShortFaces)
   for (double d : {3.6, 5.2})
   {
     const auto  made   = BRepExt::chamfer(session(),
-                                          body,
-                                          selection,
-                                          d,
-                                          d,
-                                          0,
+                                       body,
+                                       selection,
+                                       d,
+                                       d,
+                                       0,
                                           {},
-                                          BRepExt::failureHashBound,
-                                          0.,
-                                          true);
+                                       BRepExt::failureHashBound,
+                                       0.,
+                                       true);
     const auto& result = BRepExt::get(session(), made.resultId);
     // Either bevel removes a trapezoid of parallel sides d and d-width.
     EXPECT_NEAR(volume(result), height * width * (depth - 2 * d + width), 1e-7);

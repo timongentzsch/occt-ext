@@ -171,8 +171,9 @@ bool planeBesideRevolution(
     if (shared(k).ShapeType() != TopAbs_EDGE)
       continue;
     const auto edge = TopoDS::Edge(shared(k));
-    const auto ring = std::find_if(rings->begin(), rings->end(),
-                                   [&](const Ring& r) { return wholeOf(edge, r.circle); });
+    const auto ring = std::find_if(rings->begin(), rings->end(), [&](const Ring& r) {
+      return wholeOf(edge, r.circle);
+    });
     if (ring == rings->end())
       return false;
     matched[ring - rings->begin()] = 1;

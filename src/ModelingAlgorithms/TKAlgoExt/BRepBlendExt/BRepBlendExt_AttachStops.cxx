@@ -22,11 +22,11 @@ const Attach::TrimCurve& Attach::trimOf(int k, int side)
       .first->second;
   const auto surface = BRep_Tool::Surface(piece.rail.s[side].trim);
   // Along the sheet's rail as its parameter rises, which interpolation needs.
-  const bool   part           = refines(piece.uAt(0) != 0 || piece.uAt(1) != 1);
-  const double s0             = std::min(sheet.rail(part ? piece.uAt(0) : 0),
-                                                    sheet.rail(part ? piece.uAt(1) : 1)),
-               s1             = std::max(sheet.rail(part ? piece.uAt(0) : 0),
-                                         sheet.rail(part ? piece.uAt(1) : 1));
+  const bool   part = refines(piece.uAt(0) != 0 || piece.uAt(1) != 1);
+  const double s0 =
+                 std::min(sheet.rail(part ? piece.uAt(0) : 0), sheet.rail(part ? piece.uAt(1) : 1)),
+               s1 =
+                 std::max(sheet.rail(part ? piece.uAt(0) : 0), sheet.rail(part ? piece.uAt(1) : 1));
   const double lo             = std::min(sheet.across[0], sheet.across[1]),
                hi             = std::max(sheet.across[0], sheet.across[1]);
   constexpr int         count = 257;
@@ -77,13 +77,17 @@ const Attach::TrimCurve& Attach::trimOf(int k, int side)
          "the face beyond a narrow face does not cross the blend's section",
          {piece.rail.edge});
   // Both interpolators finish while the sampled vectors still own these buffers.
-  const int made = int(points.size());
+  const int                           made = int(points.size());
   Handle(NCollection_HArray1<double>) parameters =
     new NCollection_HArray1<double>(at.front(), 1, made, true);
-  GeomAPI_Interpolate curve(new NCollection_HArray1<gp_Pnt>(points.front(), 1, made, true),
-                            parameters, false, tol::length);
+  GeomAPI_Interpolate   curve(new NCollection_HArray1<gp_Pnt>(points.front(), 1, made, true),
+                            parameters,
+                            false,
+                            tol::length);
   Geom2dAPI_Interpolate onSheet(new NCollection_HArray1<gp_Pnt2d>(uvs.front(), 1, made, true),
-                                parameters, false, tol::parameter);
+                                parameters,
+                                false,
+                                tol::parameter);
   curve.Perform();
   onSheet.Perform();
   if (!curve.IsDone() || !onSheet.IsDone())
@@ -97,9 +101,11 @@ const Attach::TrimCurve& Attach::trimOf(int k, int side)
 }
 
 static std::optional<std::pair<gp_Pnt, double>> nearestIntersection(
-  const Handle(Geom_Curve)& curve, const Handle(Geom_Surface)& surface, const gp_Pnt& near)
+  const Handle(Geom_Curve)&   curve,
+  const Handle(Geom_Surface)& surface,
+  const gp_Pnt&               near)
 {
-  GeomAPI_IntCS meet(curve, surface);
+  GeomAPI_IntCS                            meet(curve, surface);
   std::optional<std::pair<gp_Pnt, double>> best;
   for (int i = 1; meet.IsDone() && i <= meet.NbPoints(); ++i)
   {
@@ -284,9 +290,10 @@ TopoDS_Edge Attach::rolledEdge(int k, int side, const TopoDS_Face& stop)
   const TopoDS_Face& beyond      = rail.s[side].trim;
   const auto [surface, location] = surfaceOf(beyond);
   const SurfaceMeeting meeting(sheet.surface, BRep_Tool::Surface(beyond), tolerance);
-  const gp_Pnt a = BRep_Tool::Pnt(contactEnd(k, side, 0).vertex), b = BRep_Tool::Pnt(contactEnd(k, side, 1).vertex);
-  const double lo = std::min(sheet.across[0], sheet.across[1]),
-               hi = std::max(sheet.across[0], sheet.across[1]);
+  const gp_Pnt         a = BRep_Tool::Pnt(contactEnd(k, side, 0).vertex),
+               b         = BRep_Tool::Pnt(contactEnd(k, side, 1).vertex);
+  const double lo        = std::min(sheet.across[0], sheet.across[1]),
+               hi        = std::max(sheet.across[0], sheet.across[1]);
   for (int i = 1; i <= meeting.count(); ++i)
   {
     const Handle(Geom_Curve) curve = meeting.curve(i);
@@ -346,7 +353,8 @@ TopoDS_Edge Attach::rolledEdge(int k, int side, const TopoDS_Face& stop)
              no_solution,
              "the blend's edge on the face beyond a narrow face cannot be laid on it",
              {rail.edge});
-      const gp_Pnt2d cornerOnSheet = sheet.uv(sheet.rail(contactEnd(k, side, 0).parameter), sheet.across[side]);
+      const gp_Pnt2d cornerOnSheet =
+        sheet.uv(sheet.rail(contactEnd(k, side, 0).parameter), sheet.across[side]);
       return edgeBetween(curve,
                          contactEnd(k, side, 0).vertex,
                          t0,
@@ -369,15 +377,15 @@ TopoDS_Edge Attach::rolledEdge(int k, int side, const TopoDS_Face& stop)
 //! short edges of its support, several faces stop it (stops).
 void Attach::stopFace(int k, int end, const TopoDS_Vertex& vertex, OneStop& one)
 {
-  const Piece&         piece  = pieces[k];
-  const Rail&          rail   = piece.rail;
-  const auto&          edges  = edgesOfVertex.FindFromKey(vertex);
-  TopoDS_Face&         stop   = one.stop;
-  TopoDS_Edge(&beside)[2]     = one.beside;
-  TopoDS_Vertex(&from)[2]     = one.from;
+  const Piece& piece      = pieces[k];
+  const Rail&  rail       = piece.rail;
+  const auto&  edges      = edgesOfVertex.FindFromKey(vertex);
+  TopoDS_Face& stop       = one.stop;
+  TopoDS_Edge(&beside)[2] = one.beside;
+  TopoDS_Vertex(&from)[2] = one.from;
   TopoDS_Edge sliverEdge[2];
   TopoDS_Face sliverOf[2];
-  bool continuedSupport[2] = {false, false};
+  bool        continuedSupport[2] = {false, false};
   for (const auto& shape : edges)
   {
     if (ownEdge(piece, shape))
@@ -407,14 +415,13 @@ void Attach::stopFace(int k, int end, const TopoDS_Vertex& vertex, OneStop& one)
             }
       if (!sliver && rail.parameterSupports)
         for (int side = 0; side < 2 && !sliver; ++side)
-          if (piece.terminalContact[end][side]
-              && face.IsSame((*rail.parameterSupports)[side].face)
+          if (piece.terminalContact[end][side] && face.IsSame((*rail.parameterSupports)[side].face)
               && !face.IsSame(rail.s[side].face))
           {
-            sliverOf[side] = TopoDS::Face(face);
-            sliverEdge[side] = TopoDS::Edge(shape);
+            sliverOf[side]         = TopoDS::Face(face);
+            sliverEdge[side]       = TopoDS::Edge(shape);
             continuedSupport[side] = true;
-            sliver = true;
+            sliver                 = true;
           }
       if (sliver)
         continue;
@@ -480,10 +487,10 @@ void Attach::stopFace(int k, int end, const TopoDS_Vertex& vertex, OneStop& one)
 // the edge between them in the other half.
 std::optional<Meeting> Attach::earlyCrossing(int k, int end, int side, const OneStop& s) const
 {
-  const Piece& piece = pieces[k];
-  const Rail& rail = piece.rail;
-  const Sheet& sheet = piece.sheet;
-  const auto& edge = s.beside[side];
+  const Piece& piece  = pieces[k];
+  const Rail&  rail   = piece.rail;
+  const Sheet& sheet  = piece.sheet;
+  const auto&  edge   = s.beside[side];
   const auto [u0, u1] = halfOf(piece, 1 - end);
   auto found =
     crossing(piece.fitted.contact[side], u0, u1, piece.uAt(end), edge, rail.s[side].face);
@@ -495,38 +502,36 @@ std::optional<Meeting> Attach::earlyCrossing(int k, int end, int side, const One
     m = pieces[m].joint[1 - end].piece;
     if (m == k || !pieces[m].rail.s[side].face.IsSame(rail.s[side].face))
       break;
-    found = crossing(pieces[m].fitted.contact[side],
-                     0,
-                     1,
-                     pieces[m].uAt(end),
-                     edge,
-                     rail.s[side].face);
+    found =
+      crossing(pieces[m].fitted.contact[side], 0, 1, pieces[m].uAt(end), edge, rail.s[side].face);
     if (found)
       found->first = (pieces[m].sheet.rail(found->first) - sheet.alpha) / sheet.beta;
   }
   return found;
 }
 
-std::optional<Meeting> Attach::contactCrossing(int k, int end, int side,
-                                              const TopoDS_Edge& edge,
-                                              const TopoDS_Face& face) const
+std::optional<Meeting> Attach::contactCrossing(int                k,
+                                               int                end,
+                                               int                side,
+                                               const TopoDS_Edge& edge,
+                                               const TopoDS_Face& face) const
 {
   for (const auto& event : contactCrossings)
-    if (event.piece == k && event.end == end && event.side == side
-        && event.edge.IsEqual(edge) && event.face.IsEqual(face))
+    if (event.piece == k && event.end == end && event.side == side && event.edge.IsEqual(edge)
+        && event.face.IsEqual(face))
       return event.at;
-  const Piece& piece = pieces[k];
+  const Piece& piece  = pieces[k];
   const auto [u0, u1] = halfOf(piece, end);
-  const auto at = crossing(piece.fitted.contact[side], u0, u1, piece.uAt(end), edge, face);
+  const auto at       = crossing(piece.fitted.contact[side], u0, u1, piece.uAt(end), edge, face);
   contactCrossings.push_back({k, end, side, edge, face, at});
   return at;
 }
 
 bool Attach::simpleStop(int k, int end, OneStop& s) const
 {
-  const Piece& piece = pieces[k];
+  const Piece& piece  = pieces[k];
   const auto [u0, u1] = halfOf(piece, end);
-  const double near = piece.uAt(end);
+  const double near   = piece.uAt(end);
   for (int side = 0; side < 2; ++side)
   {
     if (side == s.cliff || !piece.rail.s[side].trim.IsNull())
@@ -534,7 +539,7 @@ bool Attach::simpleStop(int k, int end, OneStop& s) const
     const auto& edge    = s.beside[side];
     const auto& support = piece.rail.s[side].face;
     const auto& contact = piece.fitted.contact[side];
-    auto found = contactCrossing(k, end, side, edge, support);
+    auto        found   = contactCrossing(k, end, side, edge, support);
     if (!found)
       found = beyond(contact, u0, u1, near, edge, s.from[side], support, s.stop, tolerance);
     if (!found)
@@ -561,10 +566,10 @@ void Attach::notchStopCorner(int                  k,
                              const OneStop&       s,
                              gp_Pnt2d&            cornerOnStop)
 {
-  const Piece&         piece  = pieces[k];
-  const Rail&          rail   = piece.rail;
-  const Sheet&         sheet  = piece.sheet;
-  const TopoDS_Face&   stop   = s.stop;
+  const Piece&       piece      = pieces[k];
+  const Rail&        rail       = piece.rail;
+  const Sheet&       sheet      = piece.sheet;
+  const TopoDS_Face& stop       = s.stop;
   const TopoDS_Edge(&beside)[2] = s.beside;
   // A notch: the narrow face's edge on the stop face goes with the face, and the face
   // beyond's edge on the stop face from the far edge's vertex is cut back to where the
@@ -592,11 +597,10 @@ void Attach::notchStopCorner(int                  k,
   const auto best =
     nearestIntersection(trim.curve, BRep_Tool::Surface(stop), BRep_Tool::Pnt(vertex));
   if (!best)
-    fail(
-      op,
-      no_solution,
-      "the blend's edge on the face beyond a narrow face does not reach the face that stops it",
-      {rail.edge});
+    fail(op,
+         no_solution,
+         "the blend's edge on the face beyond a narrow face does not reach the face that stops it",
+         {rail.edge});
   double                      f, l;
   const auto                  curve = BRep_Tool::Curve(down, f, l);
   GeomAPI_ProjectPointOnCurve on(best->first, curve, f, l);
@@ -614,8 +618,7 @@ void Attach::notchStopCorner(int                  k,
     editOf(edits, rail.s[side].face).replace.Bind(beside[side], TopoDS_Edge());
   swept.push_back(beside[side]);
   double g0, l0;
-  cornerOnStop =
-    BRep_Tool::CurveOnSurface(down, stop, g0, l0)->Value(on.LowerDistanceParameter());
+  cornerOnStop = BRep_Tool::CurveOnSurface(down, stop, g0, l0)->Value(on.LowerDistanceParameter());
 }
 
 void Attach::cliffStopCorner(int                  k,
@@ -625,12 +628,12 @@ void Attach::cliffStopCorner(int                  k,
                              const OneStop&       s,
                              gp_Pnt2d&            cornerOnStop)
 {
-  const Piece&         piece  = pieces[k];
-  const Rail&          rail   = piece.rail;
-  const Sheet&         sheet  = piece.sheet;
-  const TopoDS_Face&   stop   = s.stop;
+  const Piece&       piece      = pieces[k];
+  const Rail&        rail       = piece.rail;
+  const Sheet&       sheet      = piece.sheet;
+  const TopoDS_Face& stop       = s.stop;
   const TopoDS_Edge(&beside)[2] = s.beside;
-  const Side&   narrow = rail.s[side];
+  const Side&   narrow          = rail.s[side];
   TopoDS_Vertex a, z, f0, f1;
   TopExp::Vertices(beside[side], a, z);
   TopExp::Vertices(narrow.cliff, f0, f1);
@@ -640,7 +643,8 @@ void Attach::cliffStopCorner(int                  k,
     // On a cliff the corner is the far edge's own vertex: the narrow face's edge on the
     // stop face goes, and the blend's end runs to that vertex.
     contactEnd(k, side, end).vertex = across;
-    GeomAPI_ProjectPointOnCurve on(BRep_Tool::Pnt(contactEnd(k, side, end).vertex), sheet.contact(side));
+    GeomAPI_ProjectPointOnCurve on(BRep_Tool::Pnt(contactEnd(k, side, end).vertex),
+                                   sheet.contact(side));
     if (on.NbPoints() == 0 || on.LowerDistance() > rail.resolved(limit::together))
       fail(op,
            no_solution,
@@ -653,15 +657,15 @@ void Attach::cliffStopCorner(int                  k,
     swept.push_back(beside[side]);
     double f0, l0;
     cornerOnStop = BRep_Tool::CurveOnSurface(beside[side], stop, f0, l0)
-                             ->Value(BRep_Tool::Parameter(contactEnd(k, side, end).vertex, beside[side]));
+                     ->Value(BRep_Tool::Parameter(contactEnd(k, side, end).vertex, beside[side]));
     return;
   }
   // The stopping surface crosses the narrow strip beyond the vertex and bounds the cap there.
   if (narrow.cliffWhole)
     fail(op, no_solution, "the blend's end on a cliff misses the far edge's end", {rail.edge});
-  const auto placed = BRep_Tool::Surface(stop);
-  const gp_Pnt V = BRep_Tool::Pnt(vertex);
-  const auto hit = nearestIntersection(narrow.cliffCurve, placed, V);
+  const auto   placed = BRep_Tool::Surface(stop);
+  const gp_Pnt V      = BRep_Tool::Pnt(vertex);
+  const auto   hit    = nearestIntersection(narrow.cliffCurve, placed, V);
   const double length = hit ? hit->first.Distance(V) : 0;
   if (!hit || !(length > limit::degenerate * rail.scale))
     fail(op,
@@ -692,10 +696,7 @@ void Attach::cliffStopCorner(int                  k,
   const auto onStop   = GeomProjLib::Curve2d(line, 0, length, placed),
              onNarrow = GeomProjLib::Curve2d(line, 0, length, narrowPlaced);
   if (onStop.IsNull() || onNarrow.IsNull())
-    fail(op,
-         no_solution,
-         "the cap of a blend on a cliff cannot be laid on its faces",
-         {rail.edge});
+    fail(op, no_solution, "the cap of a blend on a cliff cannot be laid on its faces", {rail.edge});
   const auto [stopBasis, stopPlace]     = surfaceOf(stop);
   const auto [narrowBasis, narrowPlace] = surfaceOf(narrow.face);
   const TopoDS_Edge cap =
@@ -720,9 +721,9 @@ void Attach::continuedStopCorner(int                  k,
                                  const Continuation&  more,
                                  gp_Pnt2d&            cornerOnStop)
 {
-  const Rail&          rail   = pieces[k].rail;
-  const Sheet&         sheet  = pieces[k].sheet;
-  const TopoDS_Face&   stop   = s.stop;
+  const Rail&        rail  = pieces[k].rail;
+  const Sheet&       sheet = pieces[k].sheet;
+  const TopoDS_Face& stop  = s.stop;
   // On the stop face's surface itself where the meeting it was found on, true to the
   // intersector's tolerance, leaves it further off than a corner may be.
   double     place         = more.u;
@@ -733,8 +734,7 @@ void Attach::continuedStopCorner(int                  k,
   };
   if (onStopSurface(place) > tolerance)
   {
-    const double at    = sheet.rail(more.u),
-                 reach = 1e-3 * std::abs(sheet.rail(1) - sheet.rail(0));
+    const double  at = sheet.rail(more.u), reach = 1e-3 * std::abs(sheet.rail(1) - sheet.rail(0));
     GeomAPI_IntCS onStop(new Geom_TrimmedCurve(sheet.contact(side), at - reach, at + reach),
                          BRep_Tool::Surface(stop));
     for (int i = 1; onStop.IsDone() && i <= onStop.NbPoints(); ++i)
@@ -746,16 +746,15 @@ void Attach::continuedStopCorner(int                  k,
         place = q;
     }
   }
-  contactEnd(k, side, end).parameter                   = place;
-  const gp_Pnt                there = sheet.contact(side)->Value(sheet.rail(place));
+  contactEnd(k, side, end).parameter = place;
+  const gp_Pnt                there  = sheet.contact(side)->Value(sheet.rail(place));
   GeomAPI_ProjectPointOnCurve onMeeting(there, more.curve);
-  const double from = place != more.u && onMeeting.NbPoints() > 0
-                        ? onMeeting.LowerDistanceParameter() : more.from;
+  const double                from =
+    place != more.u && onMeeting.NbPoints() > 0 ? onMeeting.LowerDistanceParameter() : more.from;
   // A hair over the gap: the check reads the vertex against its tolerance to rounding.
-  builder.MakeVertex(
-    contactEnd(k, side, end).vertex,
-    there,
-    std::max(tolerance, 1.01 * there.Distance(more.curve->Value(from))));
+  builder.MakeVertex(contactEnd(k, side, end).vertex,
+                     there,
+                     std::max(tolerance, 1.01 * there.Distance(more.curve->Value(from))));
   // The new piece of the edge between the support and the stop face, from the
   // corner back to the vertex, in both faces' wires.
   const auto [supportSurface, supportPlace] = surfaceOf(rail.s[side].face);
@@ -792,7 +791,7 @@ static void reconcileTerminalCrossing(const Sheet&       sheet,
   const double  witness = sheet.rail(crossing.first);
   const gp_Pnt  onTrim  = contact->Value(witness);
   GeomAPI_IntCS intersections(contact, BRep_Tool::Surface(stop));
-  double        best = 2 * tolerance;
+  double        best   = 2 * tolerance;
   Meeting       shared = crossing;
   for (int i = 1; intersections.IsDone() && i <= intersections.NbPoints(); ++i)
   {
@@ -811,9 +810,9 @@ static void reconcileTerminalCrossing(const Sheet&       sheet,
     GeomAPI_ProjectPointOnCurve onEdge(point, arc, first, last);
     if (!onEdge.NbPoints() || onEdge.LowerDistance() > tolerance)
       continue;
-    best            = gap;
-    shared.first    = (middle - sheet.alpha) / sheet.beta;
-    shared.second   = onEdge.LowerDistanceParameter();
+    best          = gap;
+    shared.first  = (middle - sheet.alpha) / sheet.beta;
+    shared.second = onEdge.LowerDistanceParameter();
   }
   crossing = shared;
 }
@@ -842,11 +841,11 @@ void Attach::stopCorner(int                  k,
     continuedStopCorner(k, end, side, vertex, s, *extended, cornerOnStop);
     return;
   }
-  const auto& edge = s.beside[side];
-  Meeting found = std::get<Meeting>(s.contacts[side]);
+  const auto& edge  = s.beside[side];
+  Meeting     found = std::get<Meeting>(s.contacts[side]);
   if (piece.terminalContact[end][0] || piece.terminalContact[end][1])
     reconcileTerminalCrossing(sheet, side, edge, s.stop, tolerance, found);
-  auto& corner = contactEnd(k, side, end);
+  auto& corner     = contactEnd(k, side, end);
   corner.parameter = found.first;
   builder.MakeVertex(corner.vertex, sheet.contact(side)->Value(sheet.rail(found.first)), tolerance);
   cut(edge, s.from[side], corner.vertex, found.second);
@@ -874,12 +873,13 @@ static bool crossesStopBridge(const TopoDS_Edge&              section,
 
 void Attach::stopSection(int k, int end, const TopoDS_Face& stop, const gp_Pnt2d& cornerOnStop)
 {
-  const Piece&         piece     = pieces[k];
-  const Rail&          rail      = piece.rail;
-  const Sheet&         sheet  = piece.sheet;
+  const Piece& piece             = pieces[k];
+  const Rail&  rail              = piece.rail;
+  const Sheet& sheet             = piece.sheet;
   const auto [surface, location] = surfaceOf(stop);
   const auto     placed          = BRep_Tool::Surface(stop);
-  const gp_Pnt2d cornerOnSheet   = sheet.uv(sheet.rail(contactEnd(k, 0, end).parameter), sheet.across[0]);
+  const gp_Pnt2d cornerOnSheet =
+    sheet.uv(sheet.rail(contactEnd(k, 0, end).parameter), sheet.across[0]);
   // The sheet's own section where it lies in the face, else the two surfaces' meeting.
   const double along = (contactEnd(k, 0, end).parameter + contactEnd(k, 1, end).parameter) / 2;
   const auto   curve = sheet.section(sheet.rail(along));
@@ -891,8 +891,8 @@ void Attach::stopSection(int k, int end, const TopoDS_Face& stop, const gp_Pnt2d
       placed);
     iso = on.NbPoints() > 0 && on.LowerDistance() < tolerance;
   }
-  TopoDS_Edge& edge = section[k][end];
-  auto& bridges = editOf(edits, stop).bridges;
+  TopoDS_Edge& edge    = section[k][end];
+  auto&        bridges = editOf(edits, stop).bridges;
   // A notch's side ends where the face beyond meets the section, short of the contact.
   double ends[2] = {sheet.across[0], sheet.across[1]};
   for (int side = 0; side < 2; ++side)
@@ -1261,11 +1261,11 @@ bool Attach::notch(int ka, int ea, int kb, int eb)
   for (auto& e : at)
   {
     const int          w = e.winner, l = 1 - w;
-    const TopoDS_Face& face         = pieces[k[l]].rail.s[e.side[l]].face;
-    contactEnd(k[w], e.side[w], end[w]).vertex = e.runs ? e.Y : e.X;
-    contactEnd(k[w], e.side[w], end[w]).parameter      = e.cross.first;
-    contactEnd(k[l], e.side[l], end[l]).vertex = e.Q;
-    contactEnd(k[l], e.side[l], end[l]).parameter      = e.q;
+    const TopoDS_Face& face                       = pieces[k[l]].rail.s[e.side[l]].face;
+    contactEnd(k[w], e.side[w], end[w]).vertex    = e.runs ? e.Y : e.X;
+    contactEnd(k[w], e.side[w], end[w]).parameter = e.cross.first;
+    contactEnd(k[l], e.side[l], end[l]).vertex    = e.Q;
+    contactEnd(k[l], e.side[l], end[l]).parameter = e.q;
     editOf(edits, face).bridges.push_back(e.along.back());
     notches.push_back({k[w], e.along.back(), face});
     if (!e.runs)
@@ -1405,7 +1405,7 @@ bool Attach::endsOnFace(const Piece&       piece,
                         const StopWalk&    w,
                         const TopoDS_Face& own) const
 {
-  const Rail& rail = piece.rail;
+  const Rail&  rail   = piece.rail;
   const double entry  = w.passed.empty() ? middle : w.passed.back().at.first;
   bool         leaves = false, rollsOn = false;
   for (TopExp_Explorer x(own, TopAbs_EDGE); x.More() && !leaves && !rollsOn; x.Next())
@@ -1437,7 +1437,7 @@ void Attach::walkSupport(StopEnd& st, int side)
   const Rail&          rail   = piece.rail;
   const Sheet&         sheet  = piece.sheet;
   const double         middle = st.middle;
-  const double (&carried)[2]  = st.carried;
+  const double(&carried)[2]   = st.carried;
   const auto support          = [&](const TopoDS_Shape& face) {
     return face.IsSame(rail.s[0].face) || face.IsSame(rail.s[1].face);
   };
@@ -1566,8 +1566,8 @@ void Attach::walkSupport(StopEnd& st, int side)
         const gp_Pnt2d             onOwnUV = contact->Value(found->first);
         const gp_Pnt               at      = ownSurface->Value(onOwnUV.X(), onOwnUV.Y());
         GeomAPI_ProjectPointOnSurf onBefore(at, BRep_Tool::Surface(w.faces[facesBefore - 1]));
-        const bool onStop = onBefore.NbPoints() > 0
-                            && onBefore.LowerDistance() <= rail.resolved(limit::together);
+        const bool                 onStop =
+          onBefore.NbPoints() > 0 && onBefore.LowerDistance() <= rail.resolved(limit::together);
         if (one && !onStop && w.faces.size() > facesBefore && w.faces.back().IsSame(beyond))
         {
           w.passed.push_back({edge, from, *found, beyond});
@@ -1683,12 +1683,12 @@ void Attach::stopFaces(StopEnd& st)
 
 void Attach::openCorner(StopEnd& st, int o, const Handle(Geom_Surface)& stopSurface)
 {
-  const int    end                    = st.end;
-  const Piece& piece                  = pieces[st.k];
-  const Rail&  rail                   = piece.rail;
-  const Sheet& sheet                  = piece.sheet;
-  const double (&carried)[2]          = st.carried;
-  auto&        walk                   = st.walk;
+  const int    end          = st.end;
+  const Piece& piece        = pieces[st.k];
+  const Rail&  rail         = piece.rail;
+  const Sheet& sheet        = piece.sheet;
+  const double(&carried)[2] = st.carried;
+  auto&      walk           = st.walk;
   const auto refuse = [&](const char* why) { fail(op, unsupported_geometry, why, {rail.edge}); };
   // Where the open contact meets the stop face's surface: first past where it came onto its
   // face, on that face.
@@ -1728,13 +1728,13 @@ void Attach::openCorner(StopEnd& st, int o, const Handle(Geom_Surface)& stopSurf
 
 void Attach::cutPassages(const StopEnd& st, int side)
 {
-  const auto& walk = st.walk[side];
+  const auto& walk  = st.walk[side];
   const auto& sheet = pieces[st.k].sheet;
   for (size_t j = 0; j < walk.passed.size(); ++j)
   {
     const auto& pass = walk.passed[j];
     // The contact on this face uses the parameter chart of the next crossing.
-    const auto& shift = j + 1 < walk.passed.size() ? walk.passed[j + 1].at.shift : walk.at.shift;
+    const auto&   shift = j + 1 < walk.passed.size() ? walk.passed[j + 1].at.shift : walk.at.shift;
     TopoDS_Vertex at;
     builder.MakeVertex(at, sheet.contact(side)->Value(sheet.rail(pass.at.first)), tolerance);
     cut(pass.edge, pass.from, at, pass.at.second);
@@ -1832,9 +1832,8 @@ void Attach::openStop(StopEnd& st)
     const auto curve = BRep_Tool::Curve(between[i], f, l);
     if (curve.IsNull())
       refuse("the faces at an end of the edge do not stop it");
-    const auto crossed = nearestIntersection(new Geom_TrimmedCurve(curve, f, l),
-                                             stopSurface,
-                                             BRep_Tool::Pnt(from[i]));
+    const auto crossed =
+      nearestIntersection(new Geom_TrimmedCurve(curve, f, l), stopSurface, BRep_Tool::Pnt(from[i]));
     if (!crossed)
       refuse("the faces at an end of the edge do not stop it");
     TopoDS_Vertex v;
@@ -2075,7 +2074,10 @@ void Attach::stopCuts(StopEnd& st)
       continued.push_back({run, {own, stopFace}});
     }
     else
-      cut(walk[side].crossed, walk[side].crossedFrom, contactEnd(k, side, end).vertex, walk[side].at.second);
+      cut(walk[side].crossed,
+          walk[side].crossedFrom,
+          contactEnd(k, side, end).vertex,
+          walk[side].at.second);
     cutPassages(st, side);
     if (const TopoDS_Face& level = walk[side].level; !level.IsNull())
     {
@@ -2131,9 +2133,9 @@ void Attach::stops(int k, int end, const TopoDS_Vertex& vertex)
 {
   const Piece& piece = pieces[k];
   StopEnd      st{k, end, vertex};
-  st.middle     = piece.uAt(0) / 2 + piece.uAt(1) / 2;
-  st.carried[0] = piece.sheet.rail(end == 0 ? 0 : st.middle);
-  st.carried[1] = piece.sheet.rail(end == 0 ? st.middle : 1);
+  st.middle          = piece.uAt(0) / 2 + piece.uAt(1) / 2;
+  st.carried[0]      = piece.sheet.rail(end == 0 ? 0 : st.middle);
+  st.carried[1]      = piece.sheet.rail(end == 0 ? st.middle : 1);
   const auto planned = stopWalks.find({k, end});
   if (planned != stopWalks.end() && planned->second.vertex.IsSame(vertex))
     st = planned->second;

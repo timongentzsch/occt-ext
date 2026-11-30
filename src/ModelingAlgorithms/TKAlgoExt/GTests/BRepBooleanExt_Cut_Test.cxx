@@ -94,13 +94,13 @@ TEST(BRepBooleanExt, CutBodiesExtendsArcTangentsAndKeepsClosedCurves)
     const auto   edge   = closed ? BRepBuilderAPI_MakeEdge(circle).Edge()
                                  : BRepBuilderAPI_MakeEdge(circle, 0, M_PI).Edge();
     const auto   out    = BRepExt::cutBodies(session(),
-                                             sheet,
+                                        sheet,
                                              {BRepExt::store(session(), edge)},
                                              {0, 0, 1},
-                                             CutExtension::Tangent,
-                                             0,
+                                        CutExtension::Tangent,
+                                        0,
                                              {},
-                                             10000);
+                                        10000);
     const double inside = closed ? 4 * M_PI : 24 + 2 * M_PI;
     checkPieces(out, false, {inside, 120 - inside});
   }

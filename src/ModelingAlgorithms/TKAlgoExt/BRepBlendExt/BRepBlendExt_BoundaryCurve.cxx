@@ -33,7 +33,7 @@ Polynomial binomials(int n)
 
 Polynomial product(const Polynomial& a, const Polynomial& b)
 {
-  const int  m = int(a.size()) - 1, n = int(b.size()) - 1;
+  const int m = int(a.size()) - 1, n = int(b.size()) - 1;
   // These outward-rounded constants depend only on the two polynomial degrees.
   // Reusing them preserves the arithmetic enclosure and accumulation order.
   static thread_local std::map<std::pair<int, int>, Polynomial> factors;
@@ -46,12 +46,11 @@ Polynomial product(const Polynomial& a, const Polynomial& b)
         entry->second.push_back(I::dividePositive(I::multiply(ca[i], cb[j]), cc[i + j]));
   }
   const auto& coefficient = entry->second;
-  Polynomial out(m + n + 1, I::point(0));
+  Polynomial  out(m + n + 1, I::point(0));
   for (int i = 0; i <= m; ++i)
     for (int j = 0; j <= n; ++j)
-      out[i + j] = I::add(out[i + j],
-                          I::multiply(I::multiply(a[i], b[j]),
-                                      coefficient[i * (n + 1) + j]));
+      out[i + j] =
+        I::add(out[i + j], I::multiply(I::multiply(a[i], b[j]), coefficient[i * (n + 1) + j]));
   return out;
 }
 
@@ -193,8 +192,8 @@ double boundaryCurveGap(const Handle(Geom_BSplineSurface)& surface,
     const auto bu = basis(parameters[0], knots[0], u, degrees[0]);
     for (const int v : cells[1])
     {
-      const auto                bv    = basis(parameters[1], knots[1], v, degrees[1]);
-      const int                 count =
+      const auto bv = basis(parameters[1], knots[1], v, degrees[1]);
+      const int  count =
         int(parameters[0].size() - 1) * degrees[0] + int(parameters[1].size() - 1) * degrees[1] + 1;
       Polynomial                weight(count, I::point(0));
       std::array<Polynomial, 3> numerator;
@@ -390,15 +389,15 @@ std::optional<BoundaryCurve> planeBoundaryCurve(const Sheet&                 she
   const Handle(Geom_BSplineCurve)   curve = new Geom_BSplineCurve(poles, knots, multiplicities, 3);
   const Handle(Geom2d_BSplineCurve) pc    = new Geom2d_BSplineCurve(uv, knots, multiplicities, 3),
                                     pp = new Geom2d_BSplineCurve(planar, knots, multiplicities, 3);
-  result.edge  = edgeBetween(curve,
-                             first,
-                             0,
-                             last,
-                             t,
-                             {{Handle(Geom2d_Curve)(pc), one.basis, one.location},
-                              {Handle(Geom2d_Curve)(pp), two.basis, two.location}},
-                             tol::length);
-  result.spans = n;
+  result.edge                          = edgeBetween(curve,
+                            first,
+                            0,
+                            last,
+                            t,
+                                                     {{Handle(Geom2d_Curve)(pc), one.basis, one.location},
+                                                      {Handle(Geom2d_Curve)(pp), two.basis, two.location}},
+                            tol::length);
+  result.spans                         = n;
   return result;
 }
 

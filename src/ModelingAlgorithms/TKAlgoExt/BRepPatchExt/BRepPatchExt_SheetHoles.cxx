@@ -66,7 +66,7 @@ try
   if (!join.NbFreeEdges())
     fail(op, invalid_input, "the selected sheets have no hole");
   occ::handle<BRepTools_History> history = new BRepTools_History;
-  const auto types = {TopAbs_FACE, TopAbs_EDGE, TopAbs_VERTEX};
+  const auto                     types   = {TopAbs_FACE, TopAbs_EDGE, TopAbs_VERTEX};
   for (const auto& removed : sewingHistory(join, sources, sheet, types, *history))
     history->Remove(removed);
 
@@ -82,8 +82,8 @@ try
           && isFreeWire(w.Value(), owners))
         reshape.Remove(w.Value());
   }
-  const TopoDS_Shape whole = reshape.Apply(sheet);
-  auto trimmed = reshape.History();
+  const TopoDS_Shape whole   = reshape.Apply(sheet);
+  auto               trimmed = reshape.History();
   // ReShape stops at a removed wire. Its edges and vertices survive only if used elsewhere.
   ShapeSet remaining;
   TopExp::MapShapes(whole, remaining);

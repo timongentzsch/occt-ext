@@ -30,7 +30,12 @@ enum class Law
 
 //! Deferred work follows the complete bounded construction pipeline. Hosts with other
 //! constructions may request Bounded first and defer further work until those also refuse.
-enum class FitWork { Deferred, Bounded, Extended };
+enum class FitWork
+{
+  Deferred,
+  Bounded,
+  Extended
+};
 
 //! What one whole-request stage of blend read of the inputs its later stages change: a later
 //! stage whose own input no stage before it read repeats that stage's work, and its failure.
@@ -54,8 +59,8 @@ struct Request
   //! Final contact-arrangement construction, after both existing fit pipelines refuse.
   bool refineContacts = false;
   //! Last construction: stations on the intersection of constant-distance offset supports.
-  bool intersectSpines = false;
-  const char*               operation = "blendEdges";
+  bool                      intersectSpines = false;
+  const char*               operation       = "blendEdges";
   TopoDS_Shape              body;
   std::vector<TopoDS_Shape> edges;
   //! Offset distances of the supports, as a ball's radius is; `second` zero means `first`.
@@ -91,15 +96,25 @@ struct Request
 //! Sharp joins carry order zero.
 enum class JoinRole
 {
-  Contact, UsedSupport, Joint, SupportBreak, Fold, Roll, Corner, Miter, Stop,
-  Trim, Ridge, Split
+  Contact,
+  UsedSupport,
+  Joint,
+  SupportBreak,
+  Fold,
+  Roll,
+  Corner,
+  Miter,
+  Stop,
+  Trim,
+  Ridge,
+  Split
 };
 
 struct Join
 {
   TopoDS_Shape edge;
-  JoinRole role;
-  int order; //!< Required geometric continuity: 0, 1 or 2; not a measured result.
+  JoinRole     role;
+  int          order; //!< Required geometric continuity: 0, 1 or 2; not a measured result.
 };
 
 //! The result owns its topology and omits input meshes. History maps each input face, edge and
@@ -109,7 +124,7 @@ struct Blended
   TopoDS_Shape                                       shape;
   Handle(BRepTools_History)                          history = new BRepTools_History;
   std::vector<std::pair<TopoDS_Shape, TopoDS_Shape>> unchanged;
-  std::vector<Join> joins;
+  std::vector<Join>                                  joins;
 };
 
 //! The blend `request` asks for, made on a copy of its body. Fails naming its operation where

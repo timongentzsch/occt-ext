@@ -54,14 +54,14 @@ bool hasContactPoint(const gp_Pln& meeting, const std::vector<WallPlane>& walls,
     const IntAna_QuadQuadGeo cut(meeting, walls[i].shifted(), tolerance::rounding(1), slack);
     if (!cut.IsDone() || cut.TypeInter() != IntAna_Line)
       return false;
-    const gp_Lin line = cut.Line(1);
-    double first = -std::numeric_limits<double>::infinity();
-    double last  = std::numeric_limits<double>::infinity();
+    const gp_Lin line  = cut.Line(1);
+    double       first = -std::numeric_limits<double>::infinity();
+    double       last  = std::numeric_limits<double>::infinity();
     for (size_t j = 0; j < i; ++j)
     {
-      const WallPlane& wall = walls[j];
-      const double room = -wall.plane.SignedDistance(line.Location()) - wall.inset;
-      const double slope = wall.plane.Axis().Direction().Dot(line.Direction());
+      const WallPlane& wall  = walls[j];
+      const double     room  = -wall.plane.SignedDistance(line.Location()) - wall.inset;
+      const double     slope = wall.plane.Axis().Direction().Dot(line.Direction());
       if (std::abs(slope) <= tolerance::rounding(1))
       {
         if (room < -slack)
@@ -82,8 +82,9 @@ bool hasContactPoint(const gp_Pln& meeting, const std::vector<WallPlane>& walls,
 }
 } // namespace
 
-bool planarWallContact(const TopoDS_Shape& solid, const std::vector<TopoDS_Shape>& openings,
-                       double thickness)
+bool planarWallContact(const TopoDS_Shape&              solid,
+                       const std::vector<TopoDS_Shape>& openings,
+                       double                           thickness)
 try
 {
   // Remove a common placement before comparing plane separations, including on distant parts.
@@ -112,14 +113,15 @@ try
     gp_Dir       normal  = support.Axis().Direction();
     if (support.Direct() == (face.Orientation() == TopAbs_REVERSED))
       normal.Reverse();
-    const WallPlane next{face, gp_Pln(gp_Pnt(support.Location().XYZ() - origin.XYZ()), normal),
+    const WallPlane next{face,
+                         gp_Pln(gp_Pnt(support.Location().XYZ() - origin.XYZ()), normal),
                          open.Contains(face) ? 0.0 : thickness};
-    const auto opposite = byNormal.find({-normal.X(), -normal.Y(), -normal.Z()});
+    const auto      opposite = byNormal.find({-normal.X(), -normal.Y(), -normal.Z()});
     if (opposite != byNormal.end())
     {
-      const WallPlane& wall = walls[opposite->second];
-      const double travel = wall.inset + next.inset;
-      const double width = -wall.plane.SignedDistance(next.plane.Location());
+      const WallPlane& wall   = walls[opposite->second];
+      const double     travel = wall.inset + next.inset;
+      const double     width  = -wall.plane.SignedDistance(next.plane.Location());
       if (width < travel)
         return false;
       if (travel > 0 && width == travel)

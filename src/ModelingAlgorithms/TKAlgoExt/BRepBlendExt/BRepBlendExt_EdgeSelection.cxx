@@ -8,19 +8,19 @@
 namespace BRepExt::blending
 {
 Blended blendSelected(const OcctKernel&            kernel,
-                    const char*                  op,
-                    uint32_t                     shape,
-                    const std::vector<uint32_t>& edges,
-                    EdgePropagation              propagation,
-                    double                       first,
-                    double                       second,
-                    Law                          law,
-                    double                       rho,
-                    uint32_t                     reference,
-                    const std::vector<int>&      counts,
-                    const std::vector<double>&   sizes,
-                    double                       angle,
-                    bool                         deferredFit)
+                      const char*                  op,
+                      uint32_t                     shape,
+                      const std::vector<uint32_t>& edges,
+                      EdgePropagation              propagation,
+                      double                       first,
+                      double                       second,
+                      Law                          law,
+                      double                       rho,
+                      uint32_t                     reference,
+                      const std::vector<int>&      counts,
+                      const std::vector<double>&   sizes,
+                      double                       angle,
+                      bool                         deferredFit)
 {
   if (propagation != EdgePropagation::SelectedOnly && propagation != EdgePropagation::Tangent)
     fail(op, invalid_input, "unknown tangent-edge propagation setting");

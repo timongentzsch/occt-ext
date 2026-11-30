@@ -140,7 +140,7 @@ EvolutionData slideSurfacePoles(OcctKernel&             kernel,
     weights[i]            = slide.scope == PoleScope::None
                               ? 1.
                               : hat(i / hull.nv - anchorU, slide.linearRadiusU)
-                                  * hat(i % hull.nv - anchorV, slide.linearRadiusV);
+                       * hat(i % hull.nv - anchorV, slide.linearRadiusV);
     const double distance = slide.distance * weights[i];
     if (distance == 0.)
       continue;

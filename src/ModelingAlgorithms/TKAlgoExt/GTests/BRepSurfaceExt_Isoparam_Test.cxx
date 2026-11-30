@@ -38,16 +38,16 @@ TEST(BRepSurfaceExt, IsoparamCountPlacesClippedCurvesOrEdgesAboutTheChosenCentre
       {
         const double step   = spacing == 0. ? .25 : spacing;
         const auto   curves = isoparamFamily(session(),
-                                             id,
-                                             id,
-                                             u,
-                                             .43,
-                                             3,
-                                             IsoparamOutput::Curves,
-                                             1.e-7,
+                                           id,
+                                           id,
+                                           u,
+                                           .43,
+                                           3,
+                                           IsoparamOutput::Curves,
+                                           1.e-7,
                                              {},
-                                             failureHashBound,
-                                             spacing);
+                                           failureHashBound,
+                                           spacing);
         const auto&  edges  = get(session(), curves.resultId);
         EXPECT_EQ(number(edges, TopAbs_EDGE), 3);
         EXPECT_EQ(number(edges, TopAbs_FACE), 0);
@@ -61,16 +61,16 @@ TEST(BRepSurfaceExt, IsoparamCountPlacesClippedCurvesOrEdgesAboutTheChosenCentre
           EXPECT_LT(std::min(std::abs(end), std::abs(1. - end)), 1.e-10);
         }
         const auto  cut  = isoparamFamily(session(),
-                                          id,
-                                          id,
-                                          u,
-                                          .43,
-                                          3,
-                                          IsoparamOutput::Edges,
-                                          1.e-7,
+                                        id,
+                                        id,
+                                        u,
+                                        .43,
+                                        3,
+                                        IsoparamOutput::Edges,
+                                        1.e-7,
                                           {},
-                                          failureHashBound,
-                                          spacing);
+                                        failureHashBound,
+                                        spacing);
         const auto& body = get(session(), cut.resultId);
         EXPECT_EQ(number(body, TopAbs_FACE), 4);
         EXPECT_NEAR(area(body), w * h, 1.e-8);
@@ -93,15 +93,15 @@ TEST(BRepSurfaceExt, IsoparamSubdivideKeepsSolidVolumeAndSharedPlanarBoundaries)
     for (bool u : {true, false})
     {
       const auto  cut   = isoparamFamily(session(),
-                                         id,
-                                         member,
-                                         u,
-                                         .5,
-                                         2,
-                                         IsoparamOutput::Subdivide,
-                                         1.e-7,
+                                      id,
+                                      member,
+                                      u,
+                                      .5,
+                                      2,
+                                      IsoparamOutput::Subdivide,
+                                      1.e-7,
                                          {failureHash(face)},
-                                         failureHashBound);
+                                      failureHashBound);
       const auto& solid = get(session(), cut.resultId);
       EXPECT_EQ(solid.ShapeType(), TopAbs_SOLID);
       EXPECT_TRUE(BRepCheck_Analyzer(solid).IsValid());
@@ -156,15 +156,15 @@ TEST(BRepSurfaceExt, IsoparamSubdivideRestrictsCurvedNetsAndSharesTheCutPoleRow)
     {
       const double t     = .26 + .11 * seed;
       const auto   cut   = isoparamFamily(session(),
-                                          id,
-                                          id,
-                                          u,
-                                          t,
-                                          1,
-                                          IsoparamOutput::Subdivide,
-                                          1.e-7,
+                                      id,
+                                      id,
+                                      u,
+                                      t,
+                                      1,
+                                      IsoparamOutput::Subdivide,
+                                      1.e-7,
                                           {},
-                                          failureHashBound);
+                                      failureHashBound);
       const auto&  shape = get(session(), cut.resultId);
       EXPECT_EQ(number(shape, TopAbs_FACE), 2);
       EXPECT_EQ(number(shape, TopAbs_EDGE), 7);
@@ -210,15 +210,15 @@ TEST(BRepSurfaceExt, IsoparamSubdividePreservesTrimmedHolesAndRejectsOutOfRangeF
     face.Add(hole.Wire());
     const auto  id    = store(session(), face.Face());
     const auto  cut   = isoparamFamily(session(),
-                                       id,
-                                       id,
-                                       true,
-                                       .5,
-                                       1,
-                                       IsoparamOutput::Subdivide,
-                                       1.e-7,
+                                    id,
+                                    id,
+                                    true,
+                                    .5,
+                                    1,
+                                    IsoparamOutput::Subdivide,
+                                    1.e-7,
                                        {},
-                                       failureHashBound);
+                                    failureHashBound);
     const auto& shape = get(session(), cut.resultId);
     EXPECT_EQ(number(shape, TopAbs_FACE), 2);
     EXPECT_NEAR(area(shape), 100. - side * side, 1.e-8);
@@ -262,15 +262,15 @@ TEST(BRepSurfaceExt, IsoparamSubdivideHasTheVerticesOfTheArchivedRectangleExport
   const auto   id =
     store(session(), BRepBuilderAPI_MakeFace(gp_Pln(gp::XOY()), 0., 20., 0., 30.).Face());
   const auto  cut   = isoparamFamily(session(),
-                                     id,
-                                     id,
-                                     true,
-                                     .5,
-                                     1,
-                                     IsoparamOutput::Subdivide,
-                                     1.e-7,
+                                  id,
+                                  id,
+                                  true,
+                                  .5,
+                                  1,
+                                  IsoparamOutput::Subdivide,
+                                  1.e-7,
                                      {},
-                                     failureHashBound);
+                                  failureHashBound);
   const auto& shape = get(session(), cut.resultId);
   EXPECT_EQ(number(shape, TopAbs_FACE), 2);
   EXPECT_EQ(number(shape, TopAbs_EDGE), 7);

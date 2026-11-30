@@ -56,10 +56,11 @@ bool sameProjection(const TopoDS_Edge& first, const TopoDS_Edge& second)
   try
   {
     const auto spline = [](const TopoDS_Edge& edge) {
-      double a, b;
-      const auto curve = BRep_Tool::Curve(edge, a, b);
-      auto result = GeomConvert::CurveToBSplineCurve(new Geom_TrimmedCurve(curve, a, b));
-      if (result->IsPeriodic()) result->SetNotPeriodic();
+      double     a, b;
+      const auto curve  = BRep_Tool::Curve(edge, a, b);
+      auto       result = GeomConvert::CurveToBSplineCurve(new Geom_TrimmedCurve(curve, a, b));
+      if (result->IsPeriodic())
+        result->SetNotPeriodic();
       result->Segment(result->FirstParameter(), result->LastParameter());
       auto knots = result->Knots();
       BSplCLib::Reparametrize(0, 1, knots);
@@ -70,7 +71,8 @@ bool sameProjection(const TopoDS_Edge& first, const TopoDS_Edge& second)
     for (const bool reverse : {false, true})
     {
       const auto b = spline(second);
-      if (reverse) b->Reverse();
+      if (reverse)
+        b->Reverse();
       const int degree = std::max(a->Degree(), b->Degree());
       a->IncreaseDegree(degree);
       b->IncreaseDegree(degree);
@@ -80,23 +82,27 @@ bool sameProjection(const TopoDS_Edge& first, const TopoDS_Edge& second)
       for (int k = 1; same && k <= a->NbKnots(); ++k)
         same = a->Knot(k) == b->Knot(k) && a->Multiplicity(k) == b->Multiplicity(k);
       namespace I = GeomAlgoExt::interval;
-      const auto tolerance2 = I::multiply(I::point(BRepExt::tolerance::length),
-                                          I::point(BRepExt::tolerance::length));
+      const auto tolerance2 =
+        I::multiply(I::point(BRepExt::tolerance::length), I::point(BRepExt::tolerance::length));
       for (int i = 1; same && i <= a->NbPoles(); ++i)
       {
-        same = a->Weight(i) > 0 && a->Weight(i) == b->Weight(i);
+        same         = a->Weight(i) > 0 && a->Weight(i) == b->Weight(i);
         auto squared = I::point(0);
         for (int axis = 1; axis <= 3; ++axis)
         {
-          const auto delta = I::subtract(I::point(a->Pole(i).Coord(axis)), I::point(b->Pole(i).Coord(axis)));
+          const auto delta =
+            I::subtract(I::point(a->Pole(i).Coord(axis)), I::point(b->Pole(i).Coord(axis)));
           squared = I::add(squared, I::multiply(delta, delta));
         }
         same = same && I::valid(squared) && squared.high <= tolerance2.low;
       }
-      if (same) return true;
+      if (same)
+        return true;
     }
   }
-  catch (const Standard_Failure&) {}
+  catch (const Standard_Failure&)
+  {
+  }
   return false;
 }
 

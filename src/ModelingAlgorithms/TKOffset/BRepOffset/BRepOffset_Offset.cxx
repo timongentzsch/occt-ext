@@ -965,7 +965,7 @@ void BRepOffset_Offset::Init(
         }
         if (firstAtPole || lastAtPole)
         {
-          C2d = new Geom2d_Line(P2d1, gp_Vec2d(P2d1, P2d2));
+          C2d                 = new Geom2d_Line(P2d1, gp_Vec2d(P2d1, P2d2));
           const double length = P2d1.Distance(P2d2);
           if (BRep_Tool::IsClosed(E, CurFace))
           {

@@ -61,14 +61,15 @@ Standard_EXPORT std::vector<gp_Pnt> pointsInside(const TopoDS_Face& face, int pe
 //! region cannot masquerade as infinite clearance.
 struct Clearance
 {
-  double minimum = std::numeric_limits<double>::infinity();
-  size_t covered = 0, expected = 0;
-  bool resolved = true;
+  double      minimum = std::numeric_limits<double>::infinity();
+  size_t      covered = 0, expected = 0;
+  bool        resolved = true;
   std::string issue;
+
   bool satisfies(double required) const
   {
-    return resolved && expected > 0 && covered == expected
-           && std::isfinite(minimum) && minimum >= required;
+    return resolved && expected > 0 && covered == expected && std::isfinite(minimum)
+           && minimum >= required;
   }
 };
 
@@ -78,9 +79,9 @@ struct Clearance
 //! A work limit leaves coverage unresolved; it never counts as a measurement.
 Standard_EXPORT Clearance clearance(const std::vector<TopoDS_Shape>& faces,
                                     const TopoDS_Shape&              body,
-                                    const std::vector<TopoDS_Shape>& opened = {},
-                                    double wall = 0.0,
-                                    double required = 0.0);
+                                    const std::vector<TopoDS_Shape>& opened   = {},
+                                    double                           wall     = 0.0,
+                                    double                           required = 0.0);
 
 //! Push-pull by how much the far side of a face may lean from the direction it moves in and
 //! still count as running along it, as a cosine: 1e-7 is an angle of 1e-7 radians, which

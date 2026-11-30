@@ -180,8 +180,7 @@ Built fitsInTurn(const Asked& asked, const Frame& frame)
   if (!built)
     built = ruledRound(asked, frame);
   std::optional<Built> rotatingQuad;
-  if (!built && asked.guides.empty() && asked.points.empty()
-      && asked.sides.size() == 4)
+  if (!built && asked.guides.empty() && asked.points.empty() && asked.sides.size() == 4)
   {
     built = foursided(asked, frame);
     // Retain the established graph preference where a quad turns rapidly.
@@ -320,8 +319,11 @@ void remeasureDelivered(Built& built, const Asked& input, const Asked& asked)
   }
 }
 
-Built checkedFill(Built built, const Asked& asked, const Asked& input, const std::string& eased,
-                  PatchMethod method)
+Built checkedFill(Built              built,
+                  const Asked&       asked,
+                  const Asked&       input,
+                  const std::string& eased,
+                  PatchMethod        method)
 {
   measureSpatialBoundary(built, input, true);
   // Where a corner was eased and nothing met, the corner is the reason.
@@ -419,9 +421,8 @@ Built patchFace(Asked asked, PatchMethod method)
 {
   PatchControls& controls = asked.controls;
   orderBoundary(asked.sides, asked.limits.g0, controls.open && method != PatchMethod::Plate);
-  controls.open = std::any_of(asked.sides.begin(), asked.sides.end(), [](const Side& side) {
-    return side.free;
-  });
+  controls.open =
+    std::any_of(asked.sides.begin(), asked.sides.end(), [](const Side& side) { return side.free; });
   // A gapped quad leaves its gap-side poles free. If it fails, the open chart can
   // still satisfy the same boundary.
   if (controls.open && controls.quad == PatchQuad::On && quadRuns(asked.sides, asked.limits.g1))

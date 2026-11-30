@@ -83,11 +83,11 @@ TEST(BRepFilletExt, RemoveFilletsSelectsRadiusAndSenseIndependently)
                        Case{FilletConvexity::Any, 0, false, false}})
   {
     const auto  made   = BRepExt::removeFillets(session(),
-                                                body,
-                                                hashes,
-                                                BRepExt::failureHashBound,
-                                                c.sense,
-                                                c.ceiling);
+                                             body,
+                                             hashes,
+                                             BRepExt::failureHashBound,
+                                             c.sense,
+                                             c.ceiling);
     const auto& result = BRepExt::get(session(), made.resultId);
     // Each circular quarter replaces a square minus a quarter disk at the original corner.
     const double remaining =
@@ -125,11 +125,11 @@ TEST(BRepFilletExt, RemoveFilletsUsesTheMinorRadiusAndIncludesSphericalCorners)
     expectRefusal(body, FilletConvexity::Concave, 0., BRepExt::nothing_removed);
     expectRefusal(body, FilletConvexity::Any, r - .01, BRepExt::nothing_removed);
     const auto  made   = BRepExt::removeFillets(session(),
-                                                body,
+                                             body,
                                                 {},
-                                                BRepExt::failureHashBound,
-                                                FilletConvexity::Convex,
-                                                r + .01);
+                                             BRepExt::failureHashBound,
+                                             FilletConvexity::Convex,
+                                             r + .01);
     const auto& result = BRepExt::get(session(), made.resultId);
     EXPECT_NEAR(volume(result), circular ? 200 * M_PI : 960., 1e-6);
     EXPECT_NEAR(area(result), circular ? 130 * M_PI : 592., 1e-6);
@@ -210,7 +210,7 @@ TEST(BRepFilletExt, RemoveFilletsReadsARimRoundWhoseTorusPassesInsideItsAxis)
     uprights.Build();
     ASSERT_TRUE(uprights.IsDone());
     BRepFilletAPI_MakeFillet top(uprights.Shape());
-    const auto rimEdges = edgesWhere(uprights.Shape(), [&](const double* b) {
+    const auto               rimEdges = edgesWhere(uprights.Shape(), [&](const double* b) {
       return near(b[2], height) && near(b[5], height) && near(b[1], 0.) && near(b[4], 0.);
     });
     ASSERT_EQ(rimEdges.size(), 1u);
@@ -224,11 +224,11 @@ TEST(BRepFilletExt, RemoveFilletsReadsARimRoundWhoseTorusPassesInsideItsAxis)
     for (const double ceiling : {(rim + corner) / 2, 0.})
     {
       const auto  made   = BRepExt::removeFillets(session(),
-                                                  body,
+                                               body,
                                                   {},
-                                                  BRepExt::failureHashBound,
-                                                  FilletConvexity::Convex,
-                                                  ceiling);
+                                               BRepExt::failureHashBound,
+                                               FilletConvexity::Convex,
+                                               ceiling);
       const auto& result = BRepExt::get(session(), made.resultId);
       EXPECT_NEAR(volume(result),
                   sharp - (ceiling > 0. ? (4 - M_PI) * corner * corner * height : 0.),

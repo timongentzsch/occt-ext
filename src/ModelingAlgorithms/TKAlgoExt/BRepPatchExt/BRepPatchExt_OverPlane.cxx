@@ -155,9 +155,9 @@ std::optional<Built> sweptReference(const Asked&                          asked,
                                     const occ::handle<Geom_BSplineCurve>& cross,
                                     const gp_Pnt&                         a)
 {
-  const auto surface = GeomAlgoExt::translationSurface(*rail, *cross, a);
-  ShapeAnalysis_Surface                  project(surface);
-  const auto                             layout = [&](const gp_Pnt& p) {
+  const auto            surface = GeomAlgoExt::translationSurface(*rail, *cross, a);
+  ShapeAnalysis_Surface project(surface);
+  const auto            layout = [&](const gp_Pnt& p) {
     return project.ValueOfUV(p, asked.limits.g0 * sectionProjection).XY();
   };
   std::vector<Rim> traces(asked.sides.size());
@@ -171,8 +171,8 @@ std::optional<Built> sweptReference(const Asked&                          asked,
   Built built{3, {}, measureAll(surface, asked, {}, traces)};
   if (!built.measured.within)
     return {};
-  built.face     = trimmed(surface, asked, traces, enclosed(loop) < 0);
-  built.crossing = Crossing{true, rim.order, foot.order};
+  built.face            = trimmed(surface, asked, traces, enclosed(loop) < 0);
+  built.crossing        = Crossing{true, rim.order, foot.order};
   built.spatialBoundary = spatialRims(asked, traces);
   built.gaps            = gapCurves(asked, traces);
   measureSpatialBoundary(built, asked, false);
@@ -555,8 +555,7 @@ std::optional<Built> PlaneFill::unguidedBase() const
     std::optional<Built> candidate = asked.controls.open ? std::nullopt : spherical(unguided, flat);
     if (!candidate && !asked.controls.open)
       candidate = ruledRound(unguided, flat);
-    if (!candidate && !asked.controls.open && unguided.points.empty()
-        && unguided.sides.size() == 4)
+    if (!candidate && !asked.controls.open && unguided.points.empty() && unguided.sides.size() == 4)
       candidate = foursided(unguided, flat);
     Built base = candidate && candidate->measured.within ? *candidate : overPlane(unguided, flat);
     if (base.measured.within)
@@ -584,9 +583,9 @@ std::optional<Built> PlaneFill::unguidedBase() const
 void PlaneFill::setUp()
 {
   std::tie(low, high) = boundsOf(loop);
-  width  = high.X() - low.X();
-  depth  = high.Y() - low.Y();
-  larger = std::max(width, depth);
+  width               = high.X() - low.X();
+  depth               = high.Y() - low.Y();
+  larger              = std::max(width, depth);
   // Each way by its own extent: a tenth of the longer one on every side would leave a thin
   // strip a small part of its own surface.
   margin = gp_XY(marginShare * width, marginShare * depth);
@@ -700,14 +699,14 @@ Built PlaneFill::ladderFit(bool wish, int nets)
     // spans cost no more than the net before it costs one that is free in space.
     if (nets-- <= 0 || (spans == std::end(ladder)[-1] && order > 0))
       break;
-    const int    spansU = spansAlong(spans, width), spansV = spansAlong(spans, depth);
-    SplineNet    net = layNet(spans, spansU, spansV);
-    const int    nu = net.countU(), nv = net.countV();
-    const bool   seeded =
+    const int  spansU = spansAlong(spans, width), spansV = spansAlong(spans, depth);
+    SplineNet  net = layNet(spans, spansU, spansV);
+    const int  nu = net.countU(), nv = net.countV();
+    const bool seeded =
       order == 0 && (reach.g0 > asked.limits.g0 || !asked.guides.empty() || !asked.points.empty())
       && polynomialHeight(asked, frame, net, reach.g0 > asked.limits.g0);
     const std::vector<Target>  targets = targetsOf(net, spans, wish, rungs.forced);
-    const std::vector<FitJump> jumps = jumpsOf(net);
+    const std::vector<FitJump> jumps   = jumpsOf(net);
     // Fair inside the loop. Outside it the surface is only kept from running wild: counted
     // in full there, it would be held to the loop from both sides, like a plate clamped
     // along a line, and kink across it.
@@ -767,10 +766,10 @@ Built PlaneFill::ladderFit(bool wish, int nets)
       }
     }
     const auto [built, surface, change, left, moved] = evaluate(net, targets, rungs.forced);
-    const bool   wasWithin = rungs.previousWithin;
-    rungs.previous         = surface;
-    rungs.previousWithin   = built.measured.within;
-    rungs.previousSpatial  = spatial;
+    const bool wasWithin                             = rungs.previousWithin;
+    rungs.previous                                   = surface;
+    rungs.previousWithin                             = built.measured.within;
+    rungs.previousSpatial                            = spatial;
     if (settles(built, change, wasWithin, moved, left))
       break;
   }
@@ -1163,7 +1162,8 @@ double PlaneFill::correctOnto(SplineNet&                        net,
   return left;
 }
 
-Built PlaneFill::trimmedFill(const occ::handle<Geom_BSplineSurface>& surface, const Frame& chart) const
+Built PlaneFill::trimmedFill(const occ::handle<Geom_BSplineSurface>& surface,
+                             const Frame&                            chart) const
 {
   std::vector<Rim> rims;
   for (const Side& side : asked.sides)

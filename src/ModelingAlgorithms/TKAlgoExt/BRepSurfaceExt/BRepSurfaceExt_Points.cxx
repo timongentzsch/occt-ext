@@ -75,8 +75,8 @@ void project(const char*                      op,
     given.insert(given.end(), {p.X(), p.Y(), p.Z()});
   for (const auto& condition : conditions)
   {
-    const auto bu = splineBasis(op, net.knotsU, net.degreeU, condition.u);
-    const auto bv = splineBasis(op, net.knotsV, net.degreeV, condition.v);
+    const auto          bu = splineBasis(op, net.knotsU, net.degreeU, condition.u);
+    const auto          bv = splineBasis(op, net.knotsV, net.degreeV, condition.v);
     std::vector<double> row(count, 0);
     for (int i = 0; i <= net.degreeU; ++i)
       for (int j = 0; j <= net.degreeV; ++j)

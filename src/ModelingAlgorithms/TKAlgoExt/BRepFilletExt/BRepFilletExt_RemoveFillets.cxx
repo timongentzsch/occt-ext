@@ -31,8 +31,8 @@ bool qualifies(const TopoDS_Face& face,
   if (convexity == FilletConvexity::Any && ceiling == 0.)
     return surface.GetType() != GeomAbs_Torus || blend.hasMinorSection;
 
-  double                    radius;
-  bool                      outward; // the parametric normal points away from the section's centre
+  double radius;
+  bool   outward; // the parametric normal points away from the section's centre
   switch (surface.GetType())
   {
     case GeomAbs_Cylinder:

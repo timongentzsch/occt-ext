@@ -36,10 +36,10 @@ SplineNet flatNet(const Frame&        frame,
                   std::vector<double> knotsU,
                   std::vector<double> knotsV)
 {
-  SplineNet net{degree, degree, std::move(knotsU), std::move(knotsV), {}};
+  SplineNet  net{degree, degree, std::move(knotsU), std::move(knotsV), {}};
   const auto sites = [degree](const std::vector<double>& knots) {
-    const int                  last = static_cast<int>(knots.size()) - 1;
-    NCollection_Array1<double> values(0, last - degree - 1);
+    const int                        last = static_cast<int>(knots.size()) - 1;
+    NCollection_Array1<double>       values(0, last - degree - 1);
     const NCollection_Array1<double> flat(knots.front(), 0, last);
     BSplCLib::BuildSchoenbergPoints(degree, flat, values);
     return values;
@@ -70,13 +70,15 @@ std::pair<gp_XY, gp_XY> boundsOf(const std::vector<gp_XY>& points)
   return {gp_XY(bounds.Xmin, bounds.Ymin), gp_XY(bounds.Xmax, bounds.Ymax)};
 }
 
-void initialChartBreaks(const gp_XY& low, const gp_XY& high,
-                        std::vector<double>& breaksU, std::vector<double>& breaksV)
+void initialChartBreaks(const gp_XY&         low,
+                        const gp_XY&         high,
+                        std::vector<double>& breaksU,
+                        std::vector<double>& breaksV)
 {
   const double width = high.X() - low.X(), depth = high.Y() - low.Y(),
                larger = std::max(width, depth);
   const gp_XY margin(marginShare * width, marginShare * depth);
-  const auto even = [&](std::vector<double>& breaks, double from, double to, double extent) {
+  const auto  even = [&](std::vector<double>& breaks, double from, double to, double extent) {
     const int spans =
       std::max(fewestSpans, static_cast<int>(std::lround(ladder[0] * extent / larger)));
     for (int i = 0; i <= spans; ++i)
@@ -361,7 +363,7 @@ Built ChartFill::run()
         {
           checked.built.shapeTarget = {followsInterior(surface, bestTargets) ? 1.0 : 0.0,
                                        static_cast<double>(iterations)};
-          best                      = std::move(checked.built);
+          best = std::move(checked.built);
         }
       }
       catch (const Failure& failure)
@@ -463,7 +465,7 @@ ChartFill::Checked ChartFill::certify(const occ::handle<Geom_BSplineSurface>& su
 void ChartFill::wishInterior(std::vector<Target>& targets) const
 {
   const auto part = [&](const std::vector<double>& breaks, double at) {
-    const int span = spanIndex(breaks, at);
+    const int    span  = spanIndex(breaks, at);
     const double share = (at - breaks[span]) / (breaks[span + 1] - breaks[span]);
     const int    sub   = std::clamp(static_cast<int>(share * placesPerSpan), 0, placesPerSpan - 1);
     return std::pair{span * placesPerSpan + sub,
@@ -586,8 +588,8 @@ void ChartFill::correctPositions(occ::handle<Geom_BSplineSurface>& surface) cons
         continue;
       const auto place = layout(s);
       const int  count = std::clamp(static_cast<int>(rimPlacesPerSpan * side.length / span),
-                                    fewestRimPlaces,
-                                    mostRimPlaces);
+                                   fewestRimPlaces,
+                                   mostRimPlaces);
       for (int i = 0; i <= count; ++i)
       {
         const double f = static_cast<double>(i) / count;
@@ -691,10 +693,10 @@ bool ChartFill::refine(const occ::handle<Geom_BSplineSurface>& surface,
     std::fill(splitU.begin(), splitU.end(), 1);
     std::fill(splitV.begin(), splitV.end(), 1);
   }
-  auto u = splitSpans(breaksU, splitU), v = splitSpans(breaksV, splitV);
+  auto       u = splitSpans(breaksU, splitU), v = splitSpans(breaksV, splitV);
   const bool finer = u.size() != breaksU.size() || v.size() != breaksV.size();
-  breaksU = std::move(u);
-  breaksV = std::move(v);
+  breaksU          = std::move(u);
+  breaksV          = std::move(v);
   return finer;
 }
 

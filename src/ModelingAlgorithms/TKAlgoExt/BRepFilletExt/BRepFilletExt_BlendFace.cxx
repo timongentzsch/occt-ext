@@ -137,8 +137,8 @@ struct Element
   bool   sharpA = false, sharpB = false; // a convex corner there: the reach is nothing
   // The blend's face over it.
   Handle(Geom_Surface) surface;
-  bool flipped  = false;      // which way the cylinder's angle runs
-  Handle(Geom2d_Curve) moved; // the outline moved in by the distance, in the plane
+  bool                 flipped = false; // which way the cylinder's angle runs
+  Handle(Geom2d_Curve) moved;           // the outline moved in by the distance, in the plane
   Handle(Geom_Curve)   movedInSpace;
 
   Frame frame(double t) const
@@ -714,7 +714,7 @@ struct Maker : Blend
           continue;
         const double lo = e.a + (e.b - e.a) * (k - 1) / fine;
         const double hi = e.a + (e.b - e.a) * (k + 1) / fine;
-        const double t = e.peakBendParameter(lo, hi, 60);
+        const double t  = e.peakBendParameter(lo, hi, 60);
         if (e.frame(t).bend * r > 1 && t > e.a + inside && t < e.b - inside)
           ts.push_back(t);
       }
@@ -723,7 +723,7 @@ struct Maker : Blend
     // Endpoint reach is known separately. Look for crease transitions just inside the ends.
     ts.front() = e.a + inside;
     ts.back()  = e.b - inside;
-    Hit left = reach(own, ts.front());
+    Hit left   = reach(own, ts.front());
     for (size_t k = 1; k < ts.size(); ++k)
     {
       const Hit right = reach(own, ts[k]);
@@ -1347,12 +1347,12 @@ struct Maker : Blend
       interpolate.Perform();
       if (!interpolate.IsDone())
         refuse("a crease of the blend could not be put through its points", e.edge);
-      curve  = interpolate.Curve();
-      mine   = through(inMine,
+      curve        = interpolate.Curve();
+      mine         = through(inMine,
                      run,
                      piece.with == own && piece.withFrom == piece.from,
                      piece.with == own && piece.withTo == piece.to);
-      theirs = through(inTheirs,
+      theirs       = through(inTheirs,
                        run,
                        piece.with == own && piece.withFrom == piece.from,
                        piece.with == own && piece.withTo == piece.to);
@@ -1643,7 +1643,7 @@ struct Maker : Blend
     };
     gp_Ax3 position = foot.Position();
     position.SetLocation(foot.Location().Translated(w * -r));
-    const Handle(Geom_Plane) plane = new Geom_Plane(position);
+    const Handle(Geom_Plane) plane    = new Geom_Plane(position);
     const bool               reversed = gp_Vec(orientedPlaneNormal(plane->Pln())).Dot(outward) < 0;
     std::vector<TopoDS_Face> faces;
     for (const auto& outer : loops)

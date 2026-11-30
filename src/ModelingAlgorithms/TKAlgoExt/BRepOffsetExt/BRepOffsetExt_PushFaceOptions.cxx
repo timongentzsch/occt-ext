@@ -232,7 +232,14 @@ EvolutionData pushFaceTo(OcctKernel&             kernel,
          unsupported_geometry,
          "the two supports must be parallel planes, coaxial cylinders or concentric spheres",
          {face, target});
-  return pushFace(kernel, body, moving, offset->distance, offset->tolerance, hashes, bound, options);
+  return pushFace(kernel,
+                  body,
+                  moving,
+                  offset->distance,
+                  offset->tolerance,
+                  hashes,
+                  bound,
+                  options);
 }
 
 EvolutionData matchFace(OcctKernel&             kernel,

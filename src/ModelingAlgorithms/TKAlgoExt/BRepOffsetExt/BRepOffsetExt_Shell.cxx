@@ -27,8 +27,13 @@
 namespace BRepExt
 {
 
-std::optional<TopoDS_Shape> clipConicalWalls(const TopoDS_Shape&, const std::vector<TopoDS_Shape>&,
-                                             double, double, OffsetJoin, Lineage&, ShapeSet&);
+std::optional<TopoDS_Shape> clipConicalWalls(const TopoDS_Shape&,
+                                             const std::vector<TopoDS_Shape>&,
+                                             double,
+                                             double,
+                                             OffsetJoin,
+                                             Lineage&,
+                                             ShapeSet&);
 
 namespace
 {
@@ -151,7 +156,7 @@ EvolutionData shell(OcctKernel&                  kernel,
     for (const TopoDS_Shape& part : divided.of(face))
       removed.push_back(part);
 
-  Lineage inner(source);
+  Lineage    inner(source);
   const auto finish = [&](const TopoDS_Shape& tool, Lineage& walls, const ShapeSet& sealed) {
     Untouched<BRepAlgoAPI_Cut> cut(source, tool);
     const TopoDS_Shape         result =
@@ -205,7 +210,8 @@ EvolutionData shell(OcctKernel&                  kernel,
   if (thickness > 0)
   {
     ShapeSet sealed;
-    if (const auto tool = clipConicalWalls(source, removed, thickness, tolerance, join, inner, sealed))
+    if (const auto tool =
+          clipConicalWalls(source, removed, thickness, tolerance, join, inner, sealed))
       return tool->IsNull() ? history.finish(store(kernel, given)) : finish(*tool, inner, sealed);
   }
   const TopoDS_Shape work            = withoutVanishing(op, source, -thickness, inner);

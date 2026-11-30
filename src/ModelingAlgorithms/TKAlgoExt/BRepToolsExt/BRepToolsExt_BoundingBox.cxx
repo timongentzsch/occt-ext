@@ -129,10 +129,11 @@ Bnd_Box splineBox(const Handle(Geom_BSplineSurface)& surface,
                   double                             u1,
                   double                             v0,
                   double                             v1,
-                  Bnd_Box                            seed = {},
+                  Bnd_Box                            seed   = {},
                   const TrimDomain*                  domain = nullptr)
 {
   const auto rows = domain ? domain->bands({}) : std::vector<TrimDomain::Band>{};
+
   struct Cell
   {
     Handle(Geom_BezierSurface) patch;
@@ -142,8 +143,8 @@ Bnd_Box splineBox(const Handle(Geom_BSplineSurface)& surface,
     double                     reach   = 0;
   };
 
-  std::vector<Cell> cells;
-  auto              convert = GeomAlgoExt::bezierPatchGrid(surface, u0, u1, v0, v1);
+  std::vector<Cell>          cells;
+  auto                       convert = GeomAlgoExt::bezierPatchGrid(surface, u0, u1, v0, v1);
   NCollection_Array1<double> uk(1, convert.NbUPatches() + 1), vk(1, convert.NbVPatches() + 1);
   convert.UKnots(uk);
   convert.VKnots(vk);
@@ -178,9 +179,9 @@ Bnd_Box splineBox(const Handle(Geom_BSplineSurface)& surface,
       double       found     = sign * initial[slot];
       const auto   nearer    = [](const Cell& a, const Cell& b) { return a.reach < b.reach; };
       std::priority_queue<Cell, std::vector<Cell>, decltype(nearer)> open(nearer);
-      const auto enqueue = [&](Cell cell) {
+      const auto                                                     enqueue = [&](Cell cell) {
         const auto& patch = cell.patch;
-        cell.reach        = -std::numeric_limits<double>::infinity();
+        cell.reach = -std::numeric_limits<double>::infinity();
         for (int i = 1; i <= patch->NbUPoles(); ++i)
           for (int j = 1; j <= patch->NbVPoles(); ++j)
             cell.reach = std::max(cell.reach, sign * patch->Pole(i, j).Coord(axis));
@@ -254,15 +255,15 @@ Bnd_Box splineBox(const Handle(Geom_BSplineSurface)& surface,
           {
             child.patch->Segment(half * .5, (half + 1) * .5, 0, 1);
             const double h = (cell.b - cell.a) / 2;
-            child.a = cell.a + half * h;
-            child.b = cell.a + (half + 1) * h;
+            child.a        = cell.a + half * h;
+            child.b        = cell.a + (half + 1) * h;
           }
           else
           {
             child.patch->Segment(0, 1, half * .5, (half + 1) * .5);
             const double h = (cell.d - cell.c) / 2;
-            child.c = cell.c + half * h;
-            child.d = cell.c + (half + 1) * h;
+            child.c        = cell.c + half * h;
+            child.d        = cell.c + (half + 1) * h;
           }
           if (keep(child))
             enqueue(child);
@@ -347,8 +348,8 @@ std::vector<double> boundingBox(OcctKernel& kernel, uint32_t id)
       const auto spline = type == GeomAbs_BSplineSurface
                             ? surface.BSpline()
                             : GeomConvert::SurfaceToBSplineSurface(surface.Bezier());
-      const auto local = rectangle ? splineBox(spline, u0, u1, v0, v1)
-                                   : trimmedSplineBox(face, spline, u0, u1, v0, v1);
+      const auto local  = rectangle ? splineBox(spline, u0, u1, v0, v1)
+                                    : trimmedSplineBox(face, spline, u0, u1, v0, v1);
       if (!local.IsVoid())
       {
         box.Add(local);

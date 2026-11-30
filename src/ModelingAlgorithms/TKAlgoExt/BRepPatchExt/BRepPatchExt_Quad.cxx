@@ -173,7 +173,7 @@ std::optional<std::vector<Run>> quadRuns(const std::vector<Side>& sides, double 
   std::vector<size_t> corners;
   for (size_t i = 0; i < n; ++i)
   {
-    const Side &from = sides[i], &to = sides[(i + 1) % n];
+    const Side & from = sides[i], &to = sides[(i + 1) % n];
     const double cosine = from.tangent(1).Normalized().Dot(to.tangent(0).Normalized());
     const double angle  = std::acos(std::clamp(cosine, -1., 1.)) * 180 / M_PI;
     if (angle > g1Degrees && angle < 180 - g1Degrees)
@@ -964,7 +964,7 @@ void QuadFill::finer()
 std::optional<Built> foursided(const Asked& asked, const Frame& frame)
 {
   PatchPhase phase("quad");
-  auto runs = quadRuns(asked.sides, asked.limits.g1);
+  auto       runs = quadRuns(asked.sides, asked.limits.g1);
   if (!runs)
   {
     if (asked.controls.quad == PatchQuad::On)

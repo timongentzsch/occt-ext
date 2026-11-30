@@ -42,11 +42,11 @@ Standard_EXPORT bool tangentBlendEdge(const TopoDS_Shape& shape, const TopoDS_Ed
 Standard_EXPORT bool tangentBlendEdge(const Adjacency& adjacent, const TopoDS_Edge& edge);
 //! The role of each boundary of the blend faces of `result`, read from how they were made.
 Standard_EXPORT BlendBoundaryRoles
-                     blendBoundaryRoles(const TopoDS_Shape&              before,
-                                        const std::vector<TopoDS_Shape>& selected,
-                                        const TopoDS_Shape&              result,
-                                        const BooleanResult&             history,
-                                        const std::vector<TopoDS_Shape>& generated = {});
+  blendBoundaryRoles(const TopoDS_Shape&              before,
+                     const std::vector<TopoDS_Shape>& selected,
+                     const TopoDS_Shape&              result,
+                     const BooleanResult&             history,
+                     const std::vector<TopoDS_Shape>& generated = {});
 //! Fails naming `op` and the edge where a boundary of `result` leaves its curve or, at any of
 //! `samples` places, its faces' normals part by more than `angleDegrees` where its role is G1.
 Standard_EXPORT void certifyBlendBoundaries(const char*               op,

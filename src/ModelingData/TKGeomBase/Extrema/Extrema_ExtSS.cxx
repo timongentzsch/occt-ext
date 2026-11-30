@@ -125,7 +125,7 @@ void Extrema_ExtSS::Perform(const Adaptor3d_Surface& S1,
     return;
   }
 
-  const int NbU = 20, NbV = 20;
+  const int        NbU = 20, NbV = 20;
   Extrema_GenExtSS Ext(S1, *myS2, NbU, NbV, mytolS1, mytolS2);
   myDone = Ext.IsDone();
   if (myDone)

@@ -263,10 +263,11 @@ static std::optional<gp_Pnt> centreAcross(const Rail&   rail,
     // Evaluate the endpoint span as a cached polynomial when carrying the
     // station origin beyond the edge, rather than extrapolating the de Boor
     // recurrence repeatedly through large signed coefficients.
-    const gp_Pnt2d uv = rail.centreInterpolation
-      && (t < pcurve->FirstParameter() || t > pcurve->LastParameter())
-      ? Geom2dAdaptor_Curve(pcurve).Value(t) : pcurve->Value(t);
-    Jet            j;
+    const gp_Pnt2d uv =
+      rail.centreInterpolation && (t < pcurve->FirstParameter() || t > pcurve->LastParameter())
+        ? Geom2dAdaptor_Curve(pcurve).Value(t)
+        : pcurve->Value(t);
+    Jet j;
     if (!jetAt(side(i), uv.X(), uv.Y(), j))
       return {};
     n[i] = j.n.XYZ();
@@ -367,10 +368,10 @@ static bool ballAt(const Rail& rail, double t, Station& s, double r0, double r1)
         // faces), not where the plane decides a wide section (faces turned against each other,
         // the ball held between them).
         const double uncertain = 2 * e / length;
-        rounding = a.p.Distance(b.p) * uncertain <= rail.resolved(limit::solved)
-                     ? arm.Modulus() * uncertain
+        rounding               = a.p.Distance(b.p) * uncertain <= rail.resolved(limit::solved)
+                                   ? arm.Modulus() * uncertain
                          + gamma(3) * (arm.Modulus() + c0.Modulus() + E.XYZ().Modulus())
-                     : 0;
+                                   : 0;
       }
       // The derivative of the unit direction from that of the cross product.
       const auto turn = [&](const gp_XYZ& dcross) {
@@ -735,7 +736,7 @@ std::optional<bool> stationsFold(const Rail& rail)
     return centreAcross(own, t, E, r0, r1);
   };
   // The spine's point, unit tangent and its turn per length at length `s`.
-  const auto& curve  = rail.spineArc->curve;
+  const auto& curve   = rail.spineArc->curve;
   const auto  spineAt = [&](double s, gp_Pnt& c, gp_Vec& T, gp_Vec& turn) {
     gp_Vec d1, d2;
     curve->D2(rail.spineArc->parameter(s), c, d1, d2);
@@ -754,8 +755,8 @@ std::optional<bool> stationsFold(const Rail& rail)
   // where along it neither s nor t turns back (dt/ds = -h_s / h_t > 0).
   const double scaleT = (rail.spineLast - rail.spineFirst) / span;
   const auto   value  = [&](double s, double t, double grad[2]) -> std::optional<double> {
-    gp_Pnt c;
-    gp_Vec T, turn;
+    gp_Pnt     c;
+    gp_Vec     T, turn;
     const auto p = pointAt(t), a = pointAt(t - dt), b = pointAt(t + dt);
     if (!spineAt(s, c, T, turn) || !p || !a || !b)
       return {};
@@ -888,8 +889,7 @@ static bool frameTangents(const Rail&                      rail,
     for (const auto& frame : frames)
       if (frame.side == side)
       {
-        const double distance =
-          railLength(rail, s.t, frame.t);
+        const double distance = railLength(rail, s.t, frame.t);
         if (!(frame.reach > limit::degenerate * rail.scale))
           return false;
         const double x      = std::clamp(distance / frame.reach, 0.0, 1.0);
@@ -1000,9 +1000,9 @@ bool sectionAcrossSupportKnot(const Rail&                      rail,
   if (!std::isfinite(position) || position < 0 || position > 1
       || !sectionsBesideSupportKnot(rail, seed, side, parameter, knot, sections, frames))
     return false;
-  const auto&  a     = sections[0];
-  const auto&  b     = sections[1];
-  const double blend = smoothActivation(position);
+  const auto&  a      = sections[0];
+  const auto&  b      = sections[1];
+  const double blend  = smoothActivation(position);
   Section      result = a;
   for (size_t j = 0; j < a.poles.size(); ++j)
   {
@@ -1010,7 +1010,7 @@ bool sectionAcrossSupportKnot(const Rail&                      rail,
     const double weight = wa + wb;
     // Anchored homogeneous interpolation retains small differences at a
     // translated model origin, and preserves positive section weights.
-    result.poles[j] = a.poles[j].Translated(gp_Vec(a.poles[j], b.poles[j]) * (wb / weight));
+    result.poles[j]   = a.poles[j].Translated(gp_Vec(a.poles[j], b.poles[j]) * (wb / weight));
     result.weights[j] = weight;
   }
   out = std::move(result);
@@ -1027,8 +1027,14 @@ bool sectionAt(const Rail&                      rail,
     {
       const double x = s.uv[window.side][window.parameter] - window.value;
       if (std::abs(x) < window.half)
-        return sectionAcrossSupportKnot(rail, s, window.side, window.parameter, window.knot,
-                                        (x + window.half) / (2 * window.half), out, frames);
+        return sectionAcrossSupportKnot(rail,
+                                        s,
+                                        window.side,
+                                        window.parameter,
+                                        window.knot,
+                                        (x + window.half) / (2 * window.half),
+                                        out,
+                                        frames);
     }
   if (rail.law == Law::Chamfer)
   {
@@ -1128,8 +1134,8 @@ bool sectionAt(const Rail&                      rail,
       out.degree         = 2;
       if (rail.conicWindow)
       {
-        const auto& window = *rail.conicWindow;
-        const double x = conicPhase(rail, s) / window.halfWidth;
+        const auto&  window = *rail.conicWindow;
+        const double x      = conicPhase(rail, s) / window.halfWidth;
         if (std::abs(x) < 1)
         {
           // Both shoulders lie on both contact tangent planes. Their affine
@@ -1138,8 +1144,8 @@ bool sectionAt(const Rail&                      rail,
           const double d = gp_Vec(q, window.planeOrigin).Dot(window.planeNormal)
                            / window.axis.Dot(window.planeNormal);
           const gp_Pnt flat = q.Translated(window.axis * d);
-          const double w = (1 - x * x) * (1 - x * x);
-          out.poles[1] = apex.Translated(gp_Vec(apex, flat) * w);
+          const double w    = (1 - x * x) * (1 - x * x);
+          out.poles[1]      = apex.Translated(gp_Vec(apex, flat) * w);
         }
       }
       if (rail.halves)

@@ -58,8 +58,20 @@ Blended blendStored(const OcctKernel&            kernel,
                     double                       angle,
                     bool                         deferredFit)
 {
-  return blendSelected(kernel, op, shape, edges, EdgePropagation::Tangent, first, second, law, rho,
-                     reference, counts, sizes, angle, deferredFit);
+  return blendSelected(kernel,
+                       op,
+                       shape,
+                       edges,
+                       EdgePropagation::Tangent,
+                       first,
+                       second,
+                       law,
+                       rho,
+                       reference,
+                       counts,
+                       sizes,
+                       angle,
+                       deferredFit);
 }
 
 void accepted(const char*         op,
@@ -111,8 +123,8 @@ void accepted(const char*         op,
       for (int k = 0; k < 17; ++k)
       {
         const double u = ends(1) + (ends(spans + 1) - ends(1)) * (k + 0.5) / 17;
-        gp_Pnt p;
-        gp_Vec t;
+        gp_Pnt       p;
+        gp_Vec       t;
         curve.D1(u, p, t);
         if (t.Magnitude() > detail::limit::degenerate)
         {
@@ -125,8 +137,8 @@ void accepted(const char*         op,
       {
         std::ostringstream reason;
         reason << std::setprecision(9)
-               << "a seam of the G2 blend is not curvature continuous (curvature jump "
-               << worst << ", limit " << detail::limit::seamBend / size << ")";
+               << "a seam of the G2 blend is not curvature continuous (curvature jump " << worst
+               << ", limit " << detail::limit::seamBend / size << ")";
         fail(op, no_solution, reason.str(), {edge}, FailureKind::Curvature);
       }
     }

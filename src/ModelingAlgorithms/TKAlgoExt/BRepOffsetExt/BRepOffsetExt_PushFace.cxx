@@ -106,16 +106,19 @@ std::pair<double, double> leanOf(const TopoDS_Face& face, const gp_Dir& directio
 
 } // namespace
 
-// Derived convex specialisation of the neighbour-bounded construction (dox/extensions/operations/BRepOffsetExt.md).
-// Reconstructing the original first is essential: halfspaces cannot represent a concavity.
-TopoDS_Shape planarNeighbours(const TopoDS_Shape& body, const FaceSet& moved,
-                             const gp_Vec& move, Lineage& lineage)
+// Derived convex specialisation of the neighbour-bounded construction
+// (dox/extensions/operations/BRepOffsetExt.md). Reconstructing the original first is essential:
+// halfspaces cannot represent a concavity.
+TopoDS_Shape planarNeighbours(const TopoDS_Shape& body,
+                              const FaceSet&      moved,
+                              const gp_Vec&       move,
+                              Lineage&            lineage)
 {
   std::vector<TopoDS_Shape> sources;
-  std::vector<gp_Pln> supports;
+  std::vector<gp_Pln>       supports;
   for (TopExp_Explorer f(body, TopAbs_FACE); f.More(); f.Next())
   {
-    const auto face = TopoDS::Face(f.Current());
+    const auto                face = TopoDS::Face(f.Current());
     const BRepAdaptor_Surface surface(face);
     if (surface.GetType() != GeomAbs_Plane)
       return {};
@@ -124,8 +127,8 @@ TopoDS_Shape planarNeighbours(const TopoDS_Shape& body, const FaceSet& moved,
     sources.push_back(face);
   }
   Handle(BRepTools_History) contacts;
-  const auto construct = [&](double fraction, Lineage& facets) {
-    contacts = new BRepTools_History;
+  const auto                construct = [&](double fraction, Lineage& facets) {
+    contacts    = new BRepTools_History;
     auto planes = supports;
     for (size_t i = 0; i < planes.size(); ++i)
       if (moved.Contains(sources[i]))
@@ -153,10 +156,10 @@ TopoDS_Shape planarNeighbours(const TopoDS_Shape& body, const FaceSet& moved,
     for (size_t i = 0; i < planes.size(); ++i)
     {
       checkCancelled("pushFace");
-      const auto& plane = planes[i];
-      const auto boundary = BRepBuilderAPI_MakeFace(plane).Face();
-      const auto inside = plane.Location().Translated(-margin * gp_Vec(plane.Axis().Direction()));
-      const auto halfspace = BRepPrimAPI_MakeHalfSpace(boundary, inside).Solid();
+      const auto& plane    = planes[i];
+      const auto  boundary = BRepBuilderAPI_MakeFace(plane).Face();
+      const auto  inside = plane.Location().Translated(-margin * gp_Vec(plane.Axis().Direction()));
+      const auto  halfspace = BRepPrimAPI_MakeHalfSpace(boundary, inside).Solid();
       Untouched<BRepAlgoAPI_Common> common(result, halfspace);
       if (!common.IsDone() || common.HasErrors())
         return TopoDS_Shape();
@@ -164,33 +167,39 @@ TopoDS_Shape planarNeighbours(const TopoDS_Shape& body, const FaceSet& moved,
       contacts->AddModified(sources[i], boundary);
       recordSupportContacts(common, sources, facets, contacts);
       facets.through(common);
-      result=common.Shape();
+      result = common.Shape();
     }
     ShapeSet covered;
     for (const auto& face : facets.all())
       covered.Add(face);
     // An artificial bounding face is never accepted as a neighbour.
-    for (TopExp_Explorer f(result,TopAbs_FACE); f.More(); f.Next())
-      if (!covered.Contains(f.Current())) return TopoDS_Shape();
-    if (!BRepCheck_Analyzer(result).IsValid()) return TopoDS_Shape();
+    for (TopExp_Explorer f(result, TopAbs_FACE); f.More(); f.Next())
+      if (!covered.Contains(f.Current()))
+        return TopoDS_Shape();
+    if (!BRepCheck_Analyzer(result).IsValid())
+      return TopoDS_Shape();
     return result;
   };
   try
   {
-    Lineage originalFaces(body);
+    Lineage    originalFaces(body);
     const auto original = construct(0, originalFaces);
-    if (original.IsNull()) return {};
-    for (bool reverse : {false,true})
+    if (original.IsNull())
+      return {};
+    for (bool reverse : {false, true})
     {
       Untouched<BRepAlgoAPI_Cut> difference(reverse ? original : body, reverse ? body : original);
       if (!difference.IsDone() || difference.HasErrors()
-          || TopExp_Explorer(difference.Shape(),TopAbs_SOLID).More()) return {};
+          || TopExp_Explorer(difference.Shape(), TopAbs_SOLID).More())
+        return {};
     }
     Lineage movedFaces(body);
-    auto result = construct(1, movedFaces);
-    if (result.IsNull() || !TopExp_Explorer(result,TopAbs_SOLID).More()) return {};
-    result=singleSolid(result);
-    if (result.IsNull() || !(estimatedVolume(result)>0)) return {};
+    auto    result = construct(1, movedFaces);
+    if (result.IsNull() || !TopExp_Explorer(result, TopAbs_SOLID).More())
+      return {};
+    result = singleSolid(result);
+    if (result.IsNull() || !(estimatedVolume(result) > 0))
+      return {};
     for (size_t i = 0; i < sources.size(); ++i)
       if (moved.Contains(sources[i]))
       {
@@ -205,7 +214,10 @@ TopoDS_Shape planarNeighbours(const TopoDS_Shape& body, const FaceSet& moved,
     lineage.within(result);
     return result;
   }
-  catch (const Standard_Failure&) { return {}; }
+  catch (const Standard_Failure&)
+  {
+    return {};
+  }
 }
 
 TopoDS_Shape sweepFaces(const TopoDS_Shape&              solid,
@@ -285,8 +297,10 @@ TopoDS_Shape sweepFaces(const TopoDS_Shape&              solid,
           {
             if (flat)
             {
-              const auto result=planarNeighbours(solid,chain,gp_Vec(direction)*distance,faces);
-              if (!result.IsNull()) return result;
+              const auto result =
+                planarNeighbours(solid, chain, gp_Vec(direction) * distance, faces);
+              if (!result.IsNull())
+                return result;
             }
             why = "a face beside the moved one slants against the move, and the move changes "
                   "which faces the body has; such a neighbour cannot be extended through that";
@@ -303,12 +317,12 @@ TopoDS_Shape sweepFaces(const TopoDS_Shape&              solid,
   BRep_Builder().MakeShell(original);
   for (const TopoDS_Shape& face : order)
     BRep_Builder().Add(original, face);
-  BRepBuilderAPI_Copy       copy(original);
-  const TopoDS_Shape        skin = copy.Shape();
+  BRepBuilderAPI_Copy                                           copy(original);
+  const TopoDS_Shape                                            skin = copy.Shape();
   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> sources;
   for (const auto type : {TopAbs_FACE, TopAbs_EDGE, TopAbs_VERTEX})
     TopExp::MapShapes(original, type, sources);
-  Lineage ends(original);
+  Lineage      ends(original);
   TopoDS_Shape tool;
   try
   {
@@ -321,8 +335,8 @@ TopoDS_Shape sweepFaces(const TopoDS_Shape&              solid,
       for (const auto& source : sources)
       {
         const auto end = prism.LastShape(copy.ModifiedShape(source));
-        ends.set(source, end.IsNull() ? std::vector<TopoDS_Shape>{}
-                                     : std::vector<TopoDS_Shape>{end});
+        ends.set(source,
+                 end.IsNull() ? std::vector<TopoDS_Shape>{} : std::vector<TopoDS_Shape>{end});
       }
     }
     else
@@ -434,8 +448,8 @@ TopoDS_Shape sweepFaces(const TopoDS_Shape&              solid,
   for (const auto& source : sources)
     if (source.ShapeType() != TopAbs_FACE)
     {
-      auto images = faces.of(source);
-      const auto& cap = ends.of(source);
+      auto        images = faces.of(source);
+      const auto& cap    = ends.of(source);
       images.insert(images.end(), cap.begin(), cap.end());
       faces.set(source, std::move(images));
     }

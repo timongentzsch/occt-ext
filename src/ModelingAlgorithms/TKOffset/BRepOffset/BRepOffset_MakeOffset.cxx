@@ -1046,7 +1046,8 @@ void BRepOffset_MakeOffset::MakeOffsetShape(const Message_ProgressRange& theRang
   if (!myOffsetShape.IsNull())
   {
     Message_ProgressScope aTolerancePS(aPS.Next(aSteps(PIOperation_UpdateTolerance)),
-                                      "Updating offset tolerances", 1);
+                                       "Updating offset tolerances",
+                                       1);
     aTolerancePS.Show();
     const TopoDS_Shape anInitShape = myThickening ? myShape : TopoDS_Shape();
     if (!UpdateTolerance(myOffsetShape, myFaces, anInitShape, aTolerancePS.Next()))
@@ -2113,7 +2114,8 @@ void BRepOffset_MakeOffset::BuildOffsetByArc(const Message_ProgressRange& theRan
   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> anInputOrder;
   TopExp::MapShapes(myFaceComp, anInputOrder);
   std::vector<std::pair<int, TopoDS_Shape>> anOrdered;
-  for (NCollection_DataMap<TopoDS_Shape, BRepOffset_Offset, TopTools_ShapeMapHasher>::Iterator anIt(MapSF);
+  for (NCollection_DataMap<TopoDS_Shape, BRepOffset_Offset, TopTools_ShapeMapHasher>::Iterator anIt(
+         MapSF);
        anIt.More();
        anIt.Next())
   {
@@ -4228,7 +4230,7 @@ double ComputeMaxDist(const gp_Pln&                  thePlane,
 
 bool UpdateTolerance(TopoDS_Shape&                                                        S,
                      const NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>& Faces,
-                     const TopoDS_Shape& theInitShape,
+                     const TopoDS_Shape&          theInitShape,
                      const Message_ProgressRange& theRange)
 {
   BRep_Builder                                           B;
@@ -5516,8 +5518,8 @@ void BRepOffset_MakeOffset::analyzeProgress(const double                theWhole
   {
     theSteps(PIOperation_MakeMissingWalls) = 5.;
   }
-  theSteps(PIOperation_MakeShells) = isPlanarIntCase ? 25. : 5.;
-  theSteps(PIOperation_MakeSolid)  = 5.;
+  theSteps(PIOperation_MakeShells)      = isPlanarIntCase ? 25. : 5.;
+  theSteps(PIOperation_MakeSolid)       = 5.;
   theSteps(PIOperation_UpdateTolerance) = 1.;
   if (myIsPerformSewing && myThickening)
   {

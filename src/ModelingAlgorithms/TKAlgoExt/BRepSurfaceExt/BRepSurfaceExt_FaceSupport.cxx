@@ -784,7 +784,7 @@ void SupportReplacement::supportFor()
 {
   double u0, u1, v0, v1;
   wanted->Bounds(u0, u1, v0, v1);
-  double lowU = u0, highU = u1, lowV = v0, highV = v1;
+  double                     lowU = u0, highU = u1, lowV = v0, highV = v1;
   GeomAPI_ProjectPointOnSurf projection;
   initProjection(projection, extended);
   for (const auto& edge : edges)
@@ -890,7 +890,7 @@ occ::handle<Geom2d_Curve> SupportReplacement::laid(const Edge&                  
       new NCollection_HArray1<double>(1, count + 1);
     for (int i = 0; i <= count; ++i)
     {
-      const double               t = edge.first + (edge.last - edge.first) * i / count;
+      const double t = edge.first + (edge.last - edge.first) * i / count;
       projection.Perform(edge.curve->Value(t));
       if (!projection.NbPoints())
         fail(op, no_solution, "could not lay an edge on its face", at(edge.original));
@@ -927,11 +927,11 @@ void SupportReplacement::pcurve(Edge&                            edge,
 {
   const double within = std::max(BRep_Tool::Tolerance(edge.made), tolerance);
   // Read as the face is stored: a reversed face would swap a seam's two p-curves.
-  const auto     stored = TopoDS::Face(on.Oriented(TopAbs_FORWARD));
-  double         f0, l0;
-  const auto     forward = on.IsSame(made) ? occ::handle<Geom2d_Curve>()
-                                           : BRep_Tool::CurveOnSurface(edge.original, stored, f0, l0);
-  const gp_Pnt2d start   = forward.IsNull() ? gp_Pnt2d() : forward->Value(f0);
+  const auto                stored = TopoDS::Face(on.Oriented(TopAbs_FORWARD));
+  double                    f0, l0;
+  const auto                forward = on.IsSame(made) ? occ::handle<Geom2d_Curve>()
+                                                      : BRep_Tool::CurveOnSurface(edge.original, stored, f0, l0);
+  const gp_Pnt2d            start   = forward.IsNull() ? gp_Pnt2d() : forward->Value(f0);
   occ::handle<Geom2d_Curve> curve2d;
   if (edge.naturalBoundary && !on.IsSame(made))
     curve2d = BRep_Tool::CurveOnPlane(edge.made, surface, TopLoc_Location(), f0, l0);

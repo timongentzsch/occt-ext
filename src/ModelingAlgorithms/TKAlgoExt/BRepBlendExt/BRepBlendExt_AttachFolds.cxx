@@ -49,8 +49,9 @@ void Attach::fold(int a, int ea, int b, int eb)
   for (const auto& [k, end, at] : {std::tuple{a, ea, ua}, std::tuple{b, eb, ub}})
   {
     const Sheet& sheet = pieces[k].sheet;
-    TopoDS_Edge  x     = isoSection(sheet, sheet.rail(at), contactEnd(k, 0, end).vertex, contactEnd(k, 1, end).vertex);
-    double       lo, hi;
+    TopoDS_Edge  x =
+      isoSection(sheet, sheet.rail(at), contactEnd(k, 0, end).vertex, contactEnd(k, 1, end).vertex);
+    double lo, hi;
     BRep_Tool::Range(x, lo, hi);
     builder.UpdateEdge(x,
                        sheet.sectionUV(sheet.rail(at)),
@@ -402,11 +403,11 @@ void Attach::creaseFold(int a, int ea, int b, int eb)
   TopoDS_Vertex vertexV;
   builder.MakeVertex(vertexV, V, tolerance);
   builder.MakeVertex(contactEnd(a, other, ea).vertex, W, tolerance);
-  contactEnd(b, other, eb).vertex = contactEnd(a, other, ea).vertex;
-  contactEnd(a, cap, ea).parameter        = one.uAt(ea);
-  contactEnd(b, cap, eb).parameter        = two.uAt(eb);
-  contactEnd(a, other, ea).parameter      = (rm - sa.alpha) / sa.beta;
-  contactEnd(b, other, eb).parameter      = (rm - sa.alpha) / sa.beta;
+  contactEnd(b, other, eb).vertex    = contactEnd(a, other, ea).vertex;
+  contactEnd(a, cap, ea).parameter   = one.uAt(ea);
+  contactEnd(b, cap, eb).parameter   = two.uAt(eb);
+  contactEnd(a, other, ea).parameter = (rm - sa.alpha) / sa.beta;
+  contactEnd(b, other, eb).parameter = (rm - sa.alpha) / sa.beta;
   const TopoDS_Edge creaseEdge =
     edgeBetween(curve,
                 contactEnd(a, cap, ea).vertex,
@@ -460,21 +461,22 @@ void Attach::crossingFold(int a, int ea, int b, int eb)
   {
     const gp_Pnt2d& end = crease.ends[side];
     const double    r   = end.X();
-    builder.MakeVertex(ends[side], crease.curve->Value(side == 0 ? crease.first : crease.last),
+    builder.MakeVertex(ends[side],
+                       crease.curve->Value(side == 0 ? crease.first : crease.last),
                        tolerance);
     builder.MakeVertex(contactEnd(a, side, ea).vertex, sa.contact(side)->Value(r), tolerance);
-    contactEnd(b, side, eb).vertex = contactEnd(a, side, ea).vertex;
-    contactEnd(a, side, ea).parameter      = r;
-    contactEnd(b, side, eb).parameter      = r;
-    const TopoDS_Vertex& from = side == 0 ? contactEnd(a, 0, ea).vertex : ends[1];
-    const TopoDS_Vertex& to   = side == 0 ? ends[0] : contactEnd(a, 1, ea).vertex;
-    sections[side]            = edgeBetween(sa.section(r),
+    contactEnd(b, side, eb).vertex    = contactEnd(a, side, ea).vertex;
+    contactEnd(a, side, ea).parameter = r;
+    contactEnd(b, side, eb).parameter = r;
+    const TopoDS_Vertex& from         = side == 0 ? contactEnd(a, 0, ea).vertex : ends[1];
+    const TopoDS_Vertex& to           = side == 0 ? ends[0] : contactEnd(a, 1, ea).vertex;
+    sections[side]                    = edgeBetween(sa.section(r),
                                  from,
                                  side == 0 ? sa.across[0] : end.Y(),
                                  to,
                                  side == 0 ? end.Y() : sa.across[1],
-                                 {{sa.sectionUV(r), sa.surface, TopLoc_Location()},
-                                  {sb.sectionUV(r), sb.surface, TopLoc_Location()}},
+                                                    {{sa.sectionUV(r), sa.surface, TopLoc_Location()},
+                                                     {sb.sectionUV(r), sb.surface, TopLoc_Location()}},
                                  tolerance);
   }
   const TopoDS_Edge creaseEdge =

@@ -538,7 +538,7 @@ bool linesAndCircles(const TopoDS_Shape& shape)
 // point and is left; any other is quartered, down to squares smaller than what counts.
 bool deeperThan(const std::vector<Poly>& loop, double depth)
 {
-  const double wanted  = depth * (1 + nearShare);
+  const double wanted = depth * (1 + nearShare);
   Bnd_Box2d    box;
   for (const auto& poly : loop)
     box.Add(poly.box);
@@ -702,7 +702,7 @@ std::vector<TopoDS_Wire> offsetWiresAt(const char*         op,
          no_solution,
          "the offset comes nearer to the curve than the distance: it would cross itself");
   std::vector<TopoDS_Wire> wires;
-  std::vector<Poly> added, final;
+  std::vector<Poly>        added, final;
   for (const auto& loop : loops)
   {
     if (!own)
@@ -878,7 +878,7 @@ static EvolutionData offsetCurveSeen(const char* op,
   // face as no longer free.
   const auto               scaled = TopoDS::Wire(atWorkSize(op, shape, factor, back));
   const auto               wire   = redrawn(op, scaled, factor);
-  const bool open = !BRep_Tool::IsClosed(wire);
+  const bool               open   = !BRep_Tool::IsClosed(wire);
   BRepBuilderAPI_FindPlane found(wire);
   if (!found.Found())
     fail(op, unsupported_geometry, "the curve is not planar");

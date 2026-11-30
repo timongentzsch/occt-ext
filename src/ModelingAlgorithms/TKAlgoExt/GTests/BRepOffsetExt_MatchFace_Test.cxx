@@ -51,12 +51,12 @@ TEST(BRepOffsetExt, MatchFaceToATiltedPlaneEndsThePrismOnThatPlane)
         BRepBuilderAPI_MakeFace(gp_Pln(gp_Pnt(0, 0, z + rise), normal), 40., 42., -50., -48.)
           .Face();
       const auto  made  = matchFace(session(),
-                                    given.body,
-                                    given.lid,
-                                    store(session(), reference),
-                                    1e-6,
+                                  given.body,
+                                  given.lid,
+                                  store(session(), reference),
+                                  1e-6,
                                     {},
-                                    failureHashBound);
+                                  failureHashBound);
       const auto& solid = get(session(), made.resultId);
       EXPECT_TRUE(invalidity(solid).empty());
       EXPECT_NEAR(volume(solid), x * y * (z + rise + sx * x / 2 + sy * y / 2), 1e-6);
@@ -77,12 +77,12 @@ TEST(BRepOffsetExt, MatchFaceToAPlaneCutsACylinderAtItsCentreHeight)
     BRepBuilderAPI_MakeFace(gp_Pln(gp_Pnt(0, 0, h + rise), gp_Dir(-slope, 0, 1)), 40, 42, 0, 2)
       .Face();
   const auto  made  = matchFace(session(),
-                                store(session(), cylinder),
-                                store(session(), top.front()),
-                                store(session(), reference),
-                                tolerance,
+                              store(session(), cylinder),
+                              store(session(), top.front()),
+                              store(session(), reference),
+                              tolerance,
                                 {},
-                                failureHashBound);
+                              failureHashBound);
   const auto& solid = get(session(), made.resultId);
   EXPECT_TRUE(invalidity(solid).empty());
   // A plane's mean height over a disc is its height at the centre. The elliptical rim is fitted
@@ -117,12 +117,12 @@ TEST(BRepOffsetExt, MatchFaceToASplineSurfaceFillsThePrismUnderIt)
         graph->UReverse();
       const auto  reference = BRepBuilderAPI_MakeFace(graph, 1e-7).Face();
       const auto  made      = matchFace(session(),
-                                        given.body,
-                                        given.lid,
-                                        store(session(), reference),
-                                        1e-6,
+                                  given.body,
+                                  given.lid,
+                                  store(session(), reference),
+                                  1e-6,
                                         {},
-                                        failureHashBound);
+                                  failureHashBound);
       const auto& solid     = get(session(), made.resultId);
       EXPECT_TRUE(invalidity(solid).empty());
       // Evenly spaced poles make the patch a graph over the footprint, and the integral of a

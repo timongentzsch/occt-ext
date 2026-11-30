@@ -256,38 +256,50 @@ struct SizeLaw
     using namespace GeomAlgoExt::interval;
     Range result{values.front(), values.front()};
     using Cubic = std::array<Range, 4>;
-    struct Span { Cubic b; double lo, hi; };
+
+    struct Span
+    {
+      Cubic  b;
+      double lo, hi;
+    };
+
     std::vector<Span> pending;
-    const auto half = [](Range a, Range b) { return multiply(add(a, b), point(0.5)); };
-    const auto include = [&](Range range) {
-      result.low = std::min(result.low, range.low);
+    const auto        half    = [](Range a, Range b) { return multiply(add(a, b), point(0.5)); };
+    const auto        include = [&](Range range) {
+      result.low  = std::min(result.low, range.low);
       result.high = std::max(result.high, range.high);
     };
     for (size_t i = 0; i + 1 < places.size(); ++i)
     {
-      const Range h = subtract(point(places[i + 1]), point(places[i]));
+      const Range h  = subtract(point(places[i + 1]), point(places[i]));
       const Range h2 = multiply(h, h), y0 = point(values[i]), y1 = point(values[i + 1]);
       const Range m0 = point(bends[i]), m1 = point(bends[i + 1]);
       const Range delta = subtract(y1, y0);
-      const Range left = subtract(delta, dividePositive(
-        multiply(h2, add(multiply(point(2), m0), m1)), point(6)));
-      const Range right = add(delta, dividePositive(
-        multiply(h2, add(m0, multiply(point(2), m1))), point(6)));
-      pending.push_back({{y0, add(y0, dividePositive(left, point(3))),
-                             subtract(y1, dividePositive(right, point(3))), y1}, 0, 1});
+      const Range left =
+        subtract(delta, dividePositive(multiply(h2, add(multiply(point(2), m0), m1)), point(6)));
+      const Range right =
+        add(delta, dividePositive(multiply(h2, add(m0, multiply(point(2), m1))), point(6)));
+      pending.push_back({{y0,
+                          add(y0, dividePositive(left, point(3))),
+                          subtract(y1, dividePositive(right, point(3))),
+                          y1},
+                         0,
+                         1});
       while (!pending.empty())
       {
         const Span span = pending.back();
         pending.pop_back();
-        const auto& b = span.b;
-        bool increasing = true, decreasing = true;
-        double low = b[0].low, high = b[0].high;
-        double commonLow = low, commonHigh = high;
+        const auto& b          = span.b;
+        bool        increasing = true, decreasing = true;
+        double      low = b[0].low, high = b[0].high;
+        double      commonLow = low, commonHigh = high;
         for (int j = 0; j < 4; ++j)
         {
-          if (!valid(b[j])) return invalid();
-          low = std::min(low, b[j].low); high = std::max(high, b[j].high);
-          commonLow = std::max(commonLow, b[j].low);
+          if (!valid(b[j]))
+            return invalid();
+          low        = std::min(low, b[j].low);
+          high       = std::max(high, b[j].high);
+          commonLow  = std::max(commonLow, b[j].low);
           commonHigh = std::min(commonHigh, b[j].high);
           if (j < 3)
           {
@@ -358,7 +370,7 @@ struct CentreParameter
 //! integrated by Gauss-Legendre and inverted by Newton within the span.
 struct SpineArc
 {
-  Handle(Geom_BSplineCurve) curve;
+  Handle(Geom_BSplineCurve)          curve;
   std::vector<double>                knots, lengths;
   std::vector<std::array<double, 5>> speeds; // per span: |dc/dtau|^2 by powers of tau
   //! The length from the curve's start to its parameter `u`; past the ends along the end spans.
@@ -375,15 +387,18 @@ struct Rail
 {
   //! Finite supports entirely between the source rail and a crossed smooth boundary.
   std::vector<TopoDS_Face> consumedSupports;
+
   //! Experimental fixed-contact shoulder homotopy on a closed offset circuit.
   struct ConicWindow
   {
-    int cylinder = 0;
+    int    cylinder = 0;
     gp_Vec axis, acute, planeNormal;
     gp_Pnt planeOrigin;
     double halfWidth = 0;
   };
+
   std::optional<ConicWindow> conicWindow;
+
   //! Where a G2 section law crosses a knot of a spline support that is only C2 there, the law is
   //! C0 in its poles; within `half` of the knot's `value`, in the support's parameter, the
   //! section is that of both continued spans in transition (supportKnotWindows).
@@ -392,16 +407,17 @@ struct Rail
     int    side = 0, parameter = 0, knot = 0;
     double value = 0, half = 0;
   };
+
   std::shared_ptr<const std::vector<KnotWindow>> knotWindows;
-  bool boundedFit = false;
-  StageReads* reads = nullptr; // Request::reads
-  const char*       op = "blendEdges";
-  TopoDS_Edge       edge;
-  BRepAdaptor_Curve curve;
+  bool                                           boundedFit = false;
+  StageReads*                                    reads      = nullptr; // Request::reads
+  const char*                                    op         = "blendEdges";
+  TopoDS_Edge                                    edge;
+  BRepAdaptor_Curve                              curve;
   //! Offset-intersection carrier; the source edge remains authoritative for source coordinates.
   Handle(Geom_Curve) spine;
-  double spineFirst = 0, spineLast = 0;
-  double spineParameterFirst = 0, spineParameterLast = 0;
+  double             spineFirst = 0, spineLast = 0;
+  double             spineParameterFirst = 0, spineParameterLast = 0;
   //! An open rail's spine is walked by its arc length (intersectSpine): `spineFirst` and
   //! `spineLast` are then the lengths along `spine` of the balls at the edge's ends, and the
   //! station parameter is affine in the length between them.
@@ -436,7 +452,7 @@ struct Rail
     tangent *= rate;
   }
 
-  Side              s[2];
+  Side   s[2];
   double sigma = -1; // the centre is sigma times the distance along the outward normal: -1 convex
   double first = 0, last = 0, from = 0, to = 0;
   bool   closed = false; // an edge that closes on itself: no ends, and the blend closes too
@@ -541,7 +557,10 @@ inline double railLength(const Rail& rail, double t0, double t1)
   if (rail.curve.IsPeriodic()
       || (lo >= rail.curve.FirstParameter() && hi <= rail.curve.LastParameter()))
     return GCPnts_AbscissaPoint::Length(rail.curve, lo, hi);
-  return GCPnts_AbscissaPoint::Length(*railRange(rail, lo, hi), lo, hi, rail.resolved(limit::solved));
+  return GCPnts_AbscissaPoint::Length(*railRange(rail, lo, hi),
+                                      lo,
+                                      hi,
+                                      rail.resolved(limit::solved));
 }
 
 //! Physical separation of two normalized rail stations used at a corner.
@@ -578,8 +597,9 @@ inline std::optional<double> railParameterAt(const Rail& rail, double t, double 
     const double end = t + step;
     if (!std::isfinite(end) || end == t)
       return {};
-    const auto curve = railRange(rail, std::min(t, end), std::max(t, end));
-    const double length = GCPnts_AbscissaPoint::Length(*curve, t, end, rail.resolved(limit::solved));
+    const auto   curve = railRange(rail, std::min(t, end), std::max(t, end));
+    const double length =
+      GCPnts_AbscissaPoint::Length(*curve, t, end, rail.resolved(limit::solved));
     if (!std::isfinite(length))
       return {};
     if (length < std::abs(distance))
@@ -875,8 +895,8 @@ Standard_EXPORT bool intersectSpine(Rail& rail);
 Standard_EXPORT std::optional<bool> stationsFold(const Rail& rail);
 //! The station parameter along an open spine (Rail::spineArc) of the ball centred at `centre`.
 Standard_EXPORT std::optional<double> spineStation(const Rail& rail, const gp_Pnt& centre);
-Standard_EXPORT bool prepareConicWindow(Rail& rail);
-Standard_EXPORT double conicPhase(const Rail& rail, const Station& station);
+Standard_EXPORT bool                  prepareConicWindow(Rail& rail);
+Standard_EXPORT double                conicPhase(const Rail& rail, const Station& station);
 
 //! The stations of a rail, marched from the middle of the edge to both carried ends, and
 //! solved again at any parameter from the nearest one found.
@@ -1311,7 +1331,7 @@ Standard_EXPORT Fitted fit(const Rail&                      rail,
                            Stations&                        stations,
                            bool                             contactPilot,
                            const std::vector<SectionFrame>& frames,
-                           const Fitted*                    terminalReference = nullptr,
+                           const Fitted*                    terminalReference       = nullptr,
                            bool                             reparameterizedTerminal = false);
 
 //! With clamped transverse ends, preserveContactJets retains both contact jets
@@ -1320,14 +1340,17 @@ Standard_EXPORT Fitted fit(const Rail&                      rail,
 //! the first part's end then the second's start; without it both carry a centre parameter,
 //! along which u is proportional to centre length.
 Standard_EXPORT void coupleSplitJets(Handle(Geom_BSplineSurface)& a,
-                                      Handle(Geom_BSplineSurface)& b,
-                                      const Rail& railA, const Rail& railB,
-                                      bool preserveContactJets = false,
-                                      const std::array<double, 4>* rates = nullptr);
+                                     Handle(Geom_BSplineSurface)& b,
+                                     const Rail&                  railA,
+                                     const Rail&                  railB,
+                                     bool                         preserveContactJets = false,
+                                     const std::array<double, 4>* rates               = nullptr);
 Standard_EXPORT bool defectiveRailKnot(const Rail& rail, const Fitted& fitted);
 Standard_EXPORT std::shared_ptr<CentreParameter> centreParameter(
-  const Rail& rail, const std::function<gp_Pnt(double)>& pointAt,
-  const std::vector<double>& joins = {}, const std::map<double, int>& events = {});
+  const Rail&                          rail,
+  const std::function<gp_Pnt(double)>& pointAt,
+  const std::vector<double>&           joins  = {},
+  const std::map<double, int>&         events = {});
 
 //! Where each contact's speed the way the ball rolls is least, (speed, u) at
 //! each place: worked out once for a fitted piece, for both checks below.
@@ -1677,10 +1700,10 @@ private:
 
 //! Whether the retained UV contact lies in the finite support. Boundary intersections,
 //! including the ends of tangential overlaps, partition its constant-membership intervals.
-Standard_EXPORT bool contactWithinFace(const TopoDS_Face& face,
-                                      const Handle(Geom2d_Curve)& contact,
-                                      double from,
-                                      double to);
+Standard_EXPORT bool contactWithinFace(const TopoDS_Face&          face,
+                                       const Handle(Geom2d_Curve)& contact,
+                                       double                      from,
+                                       double                      to);
 //! Membership in the indicated side of a finite face, including its boundary tolerance.
 Standard_EXPORT bool contactInRegion(const TopoDS_Face&          face,
                                      const Handle(Geom2d_Curve)& contact,
@@ -1769,10 +1792,10 @@ struct Piece
   {
     TopoDS_Face support;
     TopoDS_Edge arc;
-    double parameter = 0, station = 0;
+    double      parameter = 0, station = 0;
   };
-  std::optional<TerminalContact> terminalContact[2][2]; // [end][side]
 
+  std::optional<TerminalContact> terminalContact[2][2]; // [end][side]
 
   //! A blend between two faces that meet only at this vertex of the body, where more than three
   //! blended edges meet and the corner parts into balls on three faces or more
@@ -1802,9 +1825,10 @@ Standard_EXPORT std::optional<Piece> completeCarrier(const Piece& original);
 
 //! Continue a completed carrier through a smooth contact event onto the adjoining
 //! support chart, retaining the shared ball and solving to the next restriction.
-Standard_EXPORT std::optional<Piece> continueCarrier(const Piece& original, int end, int side,
-                                                       const TopoDS_Face& next);
-
+Standard_EXPORT std::optional<Piece> continueCarrier(const Piece&       original,
+                                                     int                end,
+                                                     int                side,
+                                                     const TopoDS_Face& next);
 
 //! A connected rolling-ball carrier covered by finite support charts. A support
 //! face can occur more than once on distinct branches. Joins own the shared ball;
@@ -1813,21 +1837,23 @@ struct CarrierComponent
 {
   struct Chart
   {
-    Piece piece;
+    Piece                  piece;
     std::array<Station, 2> ends;
-    std::array<int, 2> joins = {-1, -1};
+    std::array<int, 2>     joins = {-1, -1};
   };
+
   struct Join
   {
     std::array<std::pair<int, int>, 2> ends; // chart and end
-    int side;
-    TopoDS_Edge crossed;
+    int                                side;
+    TopoDS_Edge                        crossed;
   };
+
   std::vector<Chart> charts;
-  std::vector<Join> joins;
+  std::vector<Join>  joins;
 };
 
-Standard_EXPORT std::optional<CarrierComponent> carrierComponent(const Piece& original,
+Standard_EXPORT std::optional<CarrierComponent> carrierComponent(const Piece&        original,
                                                                  const TopoDS_Shape& body);
 
 //! Whether the seam runs to a pole in the strip the blend replaces, on the edge's side of the
@@ -2000,8 +2026,8 @@ Standard_EXPORT TopoDS_Shape attach(TopoDS_Shape                     body,
                                     const std::vector<Piece>&        pieces,
                                     const std::vector<Corner>&       cornersAt,
                                     const Handle(BRepTools_History)& history,
-                                    std::vector<Join>* joins = nullptr,
-                                    bool refineContacts = false,
-                                    StageReads* reads = nullptr);
+                                    std::vector<Join>*               joins          = nullptr,
+                                    bool                             refineContacts = false,
+                                    StageReads*                      reads          = nullptr);
 
 } // namespace BRepExt::blending::detail

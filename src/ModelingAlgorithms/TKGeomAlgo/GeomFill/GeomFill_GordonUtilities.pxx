@@ -292,7 +292,7 @@ double segmentParameter(const occ::handle<Geom_BSplineCurve>& theCurve, double t
   if (theCurve->IsRational())
   {
     const double aWeighted = theFraction * theCurve->Weight(1);
-    theFraction = aWeighted / (aWeighted + (1.0 - theFraction) * theCurve->Weight(2));
+    theFraction            = aWeighted / (aWeighted + (1.0 - theFraction) * theCurve->Weight(2));
   }
   return theCurve->FirstParameter()
          + theFraction * (theCurve->LastParameter() - theCurve->FirstParameter());
@@ -381,7 +381,7 @@ ContactSet collectContacts(const occ::handle<Geom_BSplineCurve>& theProfile,
   }
 
   GeomAPI_ExtremaCurveCurve anExtrema(theProfile, theGuide);
-  double aProfileParam = 0.0, aGuideParam = 0.0;
+  double                    aProfileParam = 0.0, aGuideParam = 0.0;
   for (int anExtIdx = 1; anExtIdx <= anExtrema.NbExtrema(); ++anExtIdx)
   {
     anExtrema.Parameters(anExtIdx, aProfileParam, aGuideParam);
@@ -1666,9 +1666,12 @@ public:
         appendBoundaryContacts(myProfiles.At(i), myGuides.At(j), myTolerance, aSet);
         myContactSets.Append(aSet);
       }
-    const bool isDone = chooseNearestContacts(myContactSets, myProfiles.Size(), myGuides.Size(),
-                                               myProfileParams, myGuideParams);
-    myMaxContactGap = isDone ? maxNearestContactGap(myContactSets) : 0.0;
+    const bool isDone = chooseNearestContacts(myContactSets,
+                                              myProfiles.Size(),
+                                              myGuides.Size(),
+                                              myProfileParams,
+                                              myGuideParams);
+    myMaxContactGap   = isDone ? maxNearestContactGap(myContactSets) : 0.0;
     return isDone;
   }
 

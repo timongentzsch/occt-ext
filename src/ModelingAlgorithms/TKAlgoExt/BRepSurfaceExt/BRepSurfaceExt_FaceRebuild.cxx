@@ -311,7 +311,8 @@ EvolutionData rebuildFace(OcctKernel& k,
         const auto p = curve->Pole(i);
         curve->SetPole(i, gp_Pnt2d((p.X() - a) / (b - a), (p.Y() - c) / (d - c)));
       }
-      // Reuse shared vertices because the two pcurve ends of a closed edge can differ within tolerance.
+      // Reuse shared vertices because the two pcurve ends of a closed edge can differ within
+      // tolerance.
       TopoDS_Vertex v0, v1;
       TopExp::Vertices(TopoDS::Edge(edge.Oriented(TopAbs_FORWARD)), v0, v1);
       auto vertex = [&](const TopoDS_Vertex& original, double t) {

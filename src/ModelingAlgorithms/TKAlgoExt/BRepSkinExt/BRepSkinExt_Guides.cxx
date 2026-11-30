@@ -418,8 +418,8 @@ Handle(Geom_BSplineSurface) gordonSurface(OcctKernel&                  kernel,
 {
   const std::vector<uint32_t> profiles(edges.begin(), edges.begin() + long(last) + 1),
     guides(edges.begin() + long(last) + 1, edges.end());
-  const uint32_t netId = skinGordon(kernel, profiles, guides, false, tolerance).resultId;
-  const TopoDS_Face net = TopoDS::Face(get(kernel, netId));
+  const uint32_t    netId = skinGordon(kernel, profiles, guides, false, tolerance).resultId;
+  const TopoDS_Face net   = TopoDS::Face(get(kernel, netId));
   release(kernel, netId);
   Handle(Geom_BSplineSurface) surface =
     Handle(Geom_BSplineSurface)::DownCast(BRep_Tool::Surface(net)->Copy());
@@ -538,9 +538,9 @@ Handle(Geom_BSplineSurface) endCorrection(OcctKernel&                        ker
     const gp_Vec d2  = order >= 2 ? jet.n * (jet.curvature(d1, d1) - svv.Dot(jet.n)) : gp_Vec();
     return std::pair{d1 - sv, d2};
   };
-  const auto start      = moves(0);
-  const auto end        = moves(1);
-  const auto corrected  = [&](double u) {
+  const auto start     = moves(0);
+  const auto end       = moves(1);
+  const auto corrected = [&](double u) {
     const auto [m1, m2] = moves(u);
     return std::pair{m1 - start.first * (1 - u) - end.first * u,
                      m2 - start.second * (1 - u) - end.second * u};
@@ -702,9 +702,8 @@ EvolutionData skinGuides(OcctKernel&                  kernel,
   {
     if ((firstOrder > 0 && !firstFace) || (lastOrder > 0 && !lastFace))
       fail(op, invalid_input, "G1/G2 requires an adjacent support face");
-    return stored(
-      kernel,
-      guidedSum(kernel, edges, firstFace, lastFace, firstOrder, lastOrder, tolerance));
+    return stored(kernel,
+                  guidedSum(kernel, edges, firstFace, lastFace, firstOrder, lastOrder, tolerance));
   }
   for (int i = 0; i < int(edges.size()); ++i)
   {
@@ -738,7 +737,7 @@ EvolutionData skinGuides(OcctKernel&                  kernel,
     planarSupports  = planarSupports && BRepAdaptor_Surface(face).GetType() == GeomAbs_Plane;
     planeBuilder.Add(planeInputs, face);
   }
-  const bool planar = planarSupports && BRepBuilderAPI_FindPlane(planeInputs, tolerance).Found();
+  const bool planar  = planarSupports && BRepBuilderAPI_FindPlane(planeInputs, tolerance).Found();
   const auto network = [&]() -> TopoDS_Face {
     try
     {

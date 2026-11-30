@@ -296,7 +296,7 @@ std::optional<CompactPatchSurface> compactPatchSurface(
             // A sample beyond the allowance rules out the whole-surface bound. Count its
             // knot insertions without poles to preserve the budget for subsequent trials.
             const double removed = axis == 0 ? current->UKnot(knot) : current->VKnot(knot);
-            const bool screened =
+            const bool   screened =
               departure(original, trial, axis == 0, removed) > maximumDisplacement;
             if (screened)
               expanded->poles.clear();

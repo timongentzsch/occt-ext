@@ -42,11 +42,12 @@ struct Attach
          const std::vector<Piece>&        pieces,
          const std::vector<Corner>&       cornersAt,
          const Handle(BRepTools_History)& history,
-         bool refineContacts,
-         StageReads* reads);
+         bool                             refineContacts,
+         StageReads*                      reads);
 
-  const bool refineContacts;
+  const bool        refineContacts;
   StageReads* const reads;
+
   //! Whether the contacts are refined at a place where refining them `changes` what is attached;
   //! where it does, a stage that does not refine them notes it (StageReads::refines).
   bool refines(bool changes) const
@@ -59,7 +60,7 @@ struct Attach
   // The stages, in order.
   //! Each end of each piece: a stop face cut back to the blend's end section, a joint or a
   //! split shared with the next piece.
-  void         chainEnds();
+  void chainEnds();
   void chainEnd(int k, int end);
   //! A joint or a split shared with the next piece: the corners, the cuts and the section.
   void jointEnd(int k, int end, const TopoDS_Vertex& endVertex);
@@ -70,9 +71,9 @@ struct Attach
   //! The other edges at a joint's vertex: each cut back to the corner on its side.
   void jointEdgeCuts(int k, int end, const TopoDS_Vertex& vertex);
   //! The section between the two pieces at a joint.
-  void              jointSection(int k, int end);
-  void              miters();
-  void              cornerPatches();
+  void jointSection(int k, int end);
+  void miters();
+  void cornerPatches();
   void cornerPatch(size_t c);
   //! Every blend closes to the vertex: a degenerate end each, and no patch.
   void pinchCorner(const Corner& at);
@@ -102,9 +103,9 @@ struct Attach
   void              blendFaces();
   void              continuity();
   std::vector<Join> joins;
-  void         tolerances();
-  void         collisions();
-  TopoDS_Shape assemble();
+  void              tolerances();
+  void              collisions();
+  TopoDS_Shape      assemble();
 
   void sideContact(int k, int side);
   //! A notch's: the blend's edge on the face beyond, in the far edge's place.
@@ -120,9 +121,11 @@ struct Attach
                      const TopLoc_Location&      location);
   //! The contact on its support, shared by a split's parts on the face, or with another blend.
   struct ContactInterval;
-  void plainInterval(int k, int side, ContactInterval& interval,
+  void plainInterval(int                         k,
+                     int                         side,
+                     ContactInterval&            interval,
                      const Handle(Geom_Surface)& support,
-                     const TopLoc_Location& location);
+                     const TopLoc_Location&      location);
   void plainContact(int                         k,
                     int                         side,
                     const Handle(Geom_Surface)& support,
@@ -131,13 +134,13 @@ struct Attach
   void fold(int a, int ea, int b, int eb);
   void foldPatches();
   struct Folded;
-  Handle(Geom_BSplineSurface) ballPatch(const Folded& f, int nv);
+  Handle(Geom_BSplineSurface)      ballPatch(const Folded& f, int nv);
   void                             creaseFold(int a, int ea, int b, int eb);
   void                             crossingFold(int a, int ea, int b, int eb);
-  std::optional<TopoDS_Face>  ballFace(Folded&                            f,
-                                       const Handle(Geom_BSplineSurface)& surface,
-                                       int                                nv);
-  TopoDS_Face                 lawCorner(const Corner& at);
+  std::optional<TopoDS_Face>       ballFace(Folded&                            f,
+                                            const Handle(Geom_BSplineSurface)& surface,
+                                            int                                nv);
+  TopoDS_Face                      lawCorner(const Corner& at);
   std::pair<TopoDS_Vertex, double> contactsCross(const Corner& at, int i, int j);
   void                             splitCorner(const Corner& at, size_t c);
   //! The central split's construction (defined beside splitCorner).
@@ -153,25 +156,23 @@ struct Attach
   //! Each blend's end at the corner as a homogeneous cubic on its sheet, from crossing to crossing.
   void splitCornerEnds(const Corner& at, CentralSplit& cs);
   //! The split's patches, the ends' halves and the inner curves, all on shared edges.
-  void                        splitCornerFaces(const Corner&       at,
-                                               size_t              c,
-                                               const CentralSplit& cs,
-                                               const gp_XYZ&       centrePoint);
-  TopoDS_Face                 tracedCorner(const Corner& at,
-                                           const TopoDS_Vertex (&Q)[3][3],
-                                           double crossingGap);
-  bool                        notch(int a, int ea, int b, int eb);
-  void                        rollRound(int                  k,
-                                        int                  ea,
-                                        int                  j,
-                                        int                  eb,
-                                        int                  sa,
-                                        int                  sb,
-                                        const TopoDS_Vertex& vertex,
-                                        const TopoDS_Edge&   third,
-                                        const Meeting&       pa,
-                                        const Meeting&       pb);
-  void                        rollPatches();
+  void        splitCornerFaces(const Corner&       at,
+                               size_t              c,
+                               const CentralSplit& cs,
+                               const gp_XYZ&       centrePoint);
+  TopoDS_Face tracedCorner(const Corner& at, const TopoDS_Vertex (&Q)[3][3], double crossingGap);
+  bool        notch(int a, int ea, int b, int eb);
+  void        rollRound(int                  k,
+                        int                  ea,
+                        int                  j,
+                        int                  eb,
+                        int                  sa,
+                        int                  sb,
+                        const TopoDS_Vertex& vertex,
+                        const TopoDS_Edge&   third,
+                        const Meeting&       pa,
+                        const Meeting&       pb);
+  void        rollPatches();
 
   //! Whether a rail's section is the ball's own circle: the round (a conic of rho 1/2 at equal
   //! distances).
@@ -187,26 +188,29 @@ struct Attach
   //! for each side that does not end at a cliff or notch.
   struct OneStop
   {
-    TopoDS_Face   stop;
-    TopoDS_Edge   beside[2];
-    TopoDS_Vertex from[2];
-    int           cliff = -1;
+    TopoDS_Face                         stop;
+    TopoDS_Edge                         beside[2];
+    TopoDS_Vertex                       from[2];
+    int                                 cliff = -1;
     std::variant<Meeting, Continuation> contacts[2];
   };
 
   struct ContactCrossing
   {
-    int piece, end, side;
-    TopoDS_Edge edge;
-    TopoDS_Face face;
+    int                    piece, end, side;
+    TopoDS_Edge            edge;
+    TopoDS_Face            face;
     std::optional<Meeting> at;
   };
+
   mutable std::vector<ContactCrossing> contactCrossings;
   //! The retained contact's crossing of an oriented original-face edge, shared by
   //! incidence planning and the construction of that same boundary vertex.
-  std::optional<Meeting> contactCrossing(int k, int end, int side,
-                                        const TopoDS_Edge& edge,
-                                        const TopoDS_Face& face) const;
+  std::optional<Meeting> contactCrossing(int                k,
+                                         int                end,
+                                         int                side,
+                                         const TopoDS_Edge& edge,
+                                         const TopoDS_Face& face) const;
 
   //! The steps of stop: the face across both sides, with the slivers it swallows.
   void stopFace(int k, int end, const TopoDS_Vertex& vertex, OneStop& one);
@@ -348,12 +352,12 @@ struct Attach
   //! The two corners, and where the sheet crosses each edge between stop faces.
   void stopPlaces(StopEnd& st);
   //! Discover all contact labels of a planar end before installing its topology.
-  void stopPlaces(int k);
-  void tracedBoundary(int k);
-  void installBoundaries();
-  std::vector<std::optional<BoundaryGraph>> retainedBoundaries;
+  void                                                          stopPlaces(int k);
+  void                                                          tracedBoundary(int k);
+  void                                                          installBoundaries();
+  std::vector<std::optional<BoundaryGraph>>                     retainedBoundaries;
   std::vector<std::pair<TopoDS_Face, std::vector<TopoDS_Face>>> retainedFaces;
-  std::vector<std::pair<TopoDS_Shape, TopoDS_Shape>> boundaryHistory;
+  std::vector<std::pair<TopoDS_Shape, TopoDS_Shape>>            boundaryHistory;
   //! The end along the sheet on each stop face, from one place to the next.
   void stopEdges(StopEnd& st);
   //! The cuts, what the contacts swept over, and the faces' new edges.
@@ -585,40 +589,44 @@ struct Attach
   const double               tolerance = tol::length;
   BRep_Builder               builder;
   NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>
-                                                           edgesOfVertex, facesOfEdge;
-  int                                                      n;
+      edgesOfVertex, facesOfEdge;
+  int n;
+
   struct ContactEvent
   {
     TopoDS_Vertex vertex;
-    double parameter = 0;
+    double        parameter = 0;
   };
+
   struct ContactInterval
   {
     std::array<ContactEvent, 2> ends;
-    TopoDS_Edge edge;
+    TopoDS_Edge                 edge;
   };
+
   // Ordered retained intervals on each support. Event vertices are shared with the end arcs.
   std::vector<std::array<std::vector<ContactInterval>, 2>> contactIntervals;
-  std::vector<std::array<TopoDS_Edge, 2>> section;
+  std::vector<std::array<TopoDS_Edge, 2>>                  section;
 
   ContactEvent& contactEnd(int k, int side, int end)
   {
     auto& intervals = contactIntervals[k][side];
     return end == 0 ? intervals.front().ends[0] : intervals.back().ends[1];
   }
+
   const ContactEvent& contactEnd(int k, int side, int end) const
   {
     const auto& intervals = contactIntervals[k][side];
     return end == 0 ? intervals.front().ends[0] : intervals.back().ends[1];
   }
-  TopoDS_Edge& contactEdge(int k, int side)
-  {
-    return contactIntervals[k][side].front().edge;
-  }
+
+  TopoDS_Edge& contactEdge(int k, int side) { return contactIntervals[k][side].front().edge; }
+
   const TopoDS_Edge& contactEdge(int k, int side) const
   {
     return contactIntervals[k][side].front().edge;
   }
+
   std::vector<std::pair<TopoDS_Edge, std::vector<TopoDS_Face>>>
                                           continued; // edges carried past a stop's vertex
   std::vector<std::array<TopoDS_Face, 2>> stopAt;    // [piece][end]
@@ -631,7 +639,7 @@ struct Attach
   std::vector<TopoDS_Face> patches; // [corner]
   //! A corner of several faces (splitCorner): its faces, each blend's end at it with the face it
   //! bounds there, and the edges between its faces.
-  std::vector<std::vector<TopoDS_Face>>                          parts; // [corner]
+  std::vector<std::vector<TopoDS_Face>>                          parts;     // [corner]
   std::vector<std::tuple<TopoDS_Edge, int, TopoDS_Face>>         partEnds;  // edge, piece, part
   std::vector<std::tuple<TopoDS_Edge, TopoDS_Face, TopoDS_Face>> partInner; // edge, parts
   //! The corners' feet, one vertex for each place (within the length resolution): where the
@@ -825,6 +833,7 @@ struct Attach
   //! A side whose contact ridges cross: its contact's parts and the ridges, from its corner at the
   //! start to the one at the end.
   std::map<std::pair<int, int>, std::vector<TopoDS_Edge>> runs;
+
   //! Where a side's contact, short of the faces that stop its end, crosses onto other faces of
   //! its support's own surface, in the order it crosses them: the place, the fit's u there, the
   //! face it crosses onto and the whole periods its contact is moved by to lie in that face's
@@ -836,6 +845,7 @@ struct Attach
     TopoDS_Face   face;
     gp_Vec2d      shift;
   };
+
   std::map<std::array<int, 3>, std::vector<Passed>> passages;
   //! The face each part of such a contact lies on, where it is not the support's own.
   NCollection_DataMap<TopoDS_Shape, TopoDS_Face, TopTools_ShapeMapHasher> partFace;
@@ -876,9 +886,9 @@ struct Attach
   //! Each notch's edge where a blend's end runs on the other blend's face.
   struct Notch
   {
-    int         blend;
-    TopoDS_Edge edge;
-    TopoDS_Face face;
+    int                           blend;
+    TopoDS_Edge                   edge;
+    TopoDS_Face                   face;
     std::optional<MiterExtension> extension = {};
   };
 

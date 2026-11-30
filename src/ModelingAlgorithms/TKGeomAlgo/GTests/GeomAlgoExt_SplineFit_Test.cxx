@@ -184,7 +184,7 @@ TEST(GeomAlgoExtSplineFit, FairFitRecoversAnAffinePlaneFromPerturbedPoles)
         net.knotsV.assign(degree + 1, 0);
         net.knotsV.insert(net.knotsV.end(), {.37});
         net.knotsV.insert(net.knotsV.end(), degree + 1, 1);
-        const int nu = net.countU(), nv = net.countV();
+        const int  nu = net.countU(), nv = net.countV();
         const auto greville = [degree](const std::vector<double>& knots, int i) {
           double sum = 0;
           for (int k = 1; k <= degree; ++k)
@@ -192,17 +192,15 @@ TEST(GeomAlgoExtSplineFit, FairFitRecoversAnAffinePlaneFromPerturbedPoles)
           return sum / degree;
         };
         const auto exact = [scale](double u, double v) {
-          return gp_XYZ(scale * (1 + 2 * u - v),
-                        scale * (-2 + u + 3 * v),
-                        scale * (3 - u + 2 * v));
+          return gp_XYZ(scale * (1 + 2 * u - v), scale * (-2 + u + 3 * v), scale * (3 - u + 2 * v));
         };
-        const gp_XYZ direction = gp_XYZ(1, 2, 3).Normalized();
+        const gp_XYZ      direction = gp_XYZ(1, 2, 3).Normalized();
         std::vector<char> fixed(nu * nv, 0);
         for (int i = 0; i < nu; ++i)
           for (int j = 0; j < nv; ++j)
           {
             const bool corner = (i == 0 || i == nu - 1) && (j == 0 || j == nv - 1);
-            gp_XYZ p = exact(greville(net.knotsU, i), greville(net.knotsV, j));
+            gp_XYZ     p      = exact(greville(net.knotsU, i), greville(net.knotsV, j));
             if (!corner)
               p += direction * (scale * std::sin(1.7 * i + .8 * j));
             net.poles.push_back(p);
@@ -212,16 +210,21 @@ TEST(GeomAlgoExtSplineFit, FairFitRecoversAnAffinePlaneFromPerturbedPoles)
         if (mode == 1)
         {
           BRepExt::FitCondition row{};
-          row.u = .31;
-          row.v = .59;
-          row.count = 1;
+          row.u        = .31;
+          row.v        = .59;
+          row.count    = 1;
           row.terms[0] = {0, 0, direction};
-          row.value = exact(row.u, row.v).Dot(direction);
-          row.weight = 1;
-          row.within = Precision::Confusion() * scale;
+          row.value    = exact(row.u, row.v).Dot(direction);
+          row.weight   = 1;
+          row.within   = Precision::Confusion() * scale;
           conditions.push_back(row);
         }
-        BRepExt::fitNet("affine", net, fixed, conditions, {1, .1}, {},
+        BRepExt::fitNet("affine",
+                        net,
+                        fixed,
+                        conditions,
+                        {1, .1},
+                        {},
                         mode == 2 ? &direction : nullptr);
         const auto surface = BRepExt::surfaceOf(net);
         for (int i = 0; i <= 8; ++i)

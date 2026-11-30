@@ -44,15 +44,15 @@ TEST(BRepBlendExt, TangentPropagationStopsOnTheSelectedRimOrContinuesAroundTheCo
     for (auto mode : {EdgePropagation::SelectedOnly, EdgePropagation::Tangent})
     {
       const auto made = BRepExt::blending::blendSelected(session(),
-                                                       "fillet",
-                                                       id,
-                                                       {picked},
-                                                       mode,
-                                                       radius,
-                                                       0.,
-                                                       Law::Conic,
-                                                       .5,
-                                                       0);
+                                                         "fillet",
+                                                         id,
+                                                         {picked},
+                                                         mode,
+                                                         radius,
+                                                         0.,
+                                                         Law::Conic,
+                                                         .5,
+                                                         0);
       // At the middle of a rounded square ridge the nearest point is on its quarter circle.
       const double        retreat = radius * (std::sqrt(2.) - 1.);
       BRepExt::DistanceTo distance(made.shape);
@@ -84,15 +84,15 @@ TEST(BRepBlendExt, ThreeSelectedOrthogonalRoundsMeetOnTheirCommonSphere)
   for (double radius : {.65, 1.45})
   {
     const auto made = BRepExt::blending::blendSelected(session(),
-                                                     "fillet",
-                                                     id,
-                                                     ids,
-                                                     EdgePropagation::SelectedOnly,
-                                                     radius,
-                                                     0.,
-                                                     Law::Conic,
-                                                     .5,
-                                                     0);
+                                                       "fillet",
+                                                       id,
+                                                       ids,
+                                                       EdgePropagation::SelectedOnly,
+                                                       radius,
+                                                       0.,
+                                                       Law::Conic,
+                                                       .5,
+                                                       0);
     int        caps = 0;
     for (TopExp_Explorer f(made.shape, TopAbs_FACE); f.More(); f.Next())
     {
@@ -136,15 +136,15 @@ TEST(BRepBlendExt, SelectedOnlyRefusesToEndARoundWithinASmoothRidge)
       const auto picked = BRepExt::store(session(), half);
       const auto round  = [&](EdgePropagation mode) {
         return BRepExt::blending::blendSelected(session(),
-                                              "fillet",
-                                              id,
-                                              {picked},
-                                              mode,
-                                              r.radius,
-                                              0.,
-                                              Law::Conic,
-                                              .5,
-                                              0);
+                                                "fillet",
+                                                id,
+                                                 {picked},
+                                                mode,
+                                                r.radius,
+                                                0.,
+                                                Law::Conic,
+                                                .5,
+                                                0);
       };
       try
       {

@@ -495,7 +495,7 @@ TrimProperties trimmedProperties(const TopoDS_Face& input, const gp_Pnt* volumeO
     for (const auto& [a, b] : spans)
     {
       double first = a;
-      auto   knot  = std::upper_bound(uKnots.begin(), uKnots.end(), a);
+      auto   knot = std::upper_bound(uKnots.begin(), uKnots.end(), a);
       for (; knot != uKnots.end() && *knot < b; ++knot)
       {
         intervals.push_back({first, *knot, size_t(knot - uKnots.begin())});
@@ -519,7 +519,7 @@ TrimProperties trimmedProperties(const TopoDS_Face& input, const gp_Pnt* volumeO
       auto f = [&](double u) { return density(*evaluator, u, v); };
       addTo(sum,
             coarse ? quad.rule(f, interval.first, interval.last).first
-                   : quad.integrate(f, interval.first, interval.last, share));
+                                                     : quad.integrate(f, interval.first, interval.last, share));
     }
     return sum;
   };

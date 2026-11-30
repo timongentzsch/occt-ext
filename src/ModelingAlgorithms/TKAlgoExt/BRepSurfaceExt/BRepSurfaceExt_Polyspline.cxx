@@ -439,7 +439,7 @@ std::vector<SplineNet> exactGrid(const Mesh& m, const Grid& g)
           for (int k = 0; k < 4; ++k)
             for (int l = 0; l < 4; ++l)
               p += gridPole(m, g, u + k - 1, v + l - 1) * (b[i][k] * b[j][l]);
-          const auto [x, y] = rotateUV(corner, i, j, 3);
+          const auto [x, y]       = rotateUV(corner, i, j, 3);
           out[f].poles[x * 4 + y] = p;
         }
     }
@@ -480,7 +480,7 @@ std::vector<SplineNet> fitted(const Mesh&                             m,
     double determinant = aa * aa - ab * ab;
     c[1]               = (a * aa - b * ab) / determinant;
     c[2]               = (b * aa - a * ab) / determinant;
-    curves[e] = c;
+    curves[e]          = c;
   }
   std::vector<SplineNet> out;
   for (size_t f = 0; f < m.q.size(); ++f)
@@ -494,7 +494,7 @@ std::vector<SplineNet> fitted(const Mesh&                             m,
         std::reverse(c.begin(), c.end());
       for (int k = 0; k < 4; ++k)
       {
-        const auto [u, v] = rotateUV(side, k, 0, 3);
+        const auto [u, v]  = rotateUV(side, k, 0, 3);
         n.poles[u * 4 + v] = c[k];
         fixed[u * 4 + v]   = true;
       }
@@ -797,7 +797,7 @@ TopoDS_Face mergedFace(const std::vector<SplineNet>&                        nets
       for (int i = 0; i <= 8; ++i)
         for (int j = 0; j <= 8; ++j)
         {
-          const auto p = s->Value((u + i / 8.) / grid.nu, (v + j / 8.) / grid.nv);
+          const auto p      = s->Value((u + i / 8.) / grid.nu, (v + j / 8.) / grid.nv);
           const auto [x, y] = rotateUV(corner, i / 8., j / 8., 1.);
           if (p.Distance(surfaces[f]->Value(x, y)) > 1e-8)
             fail(op, no_solution, "merged patch representation changed the limit surface");

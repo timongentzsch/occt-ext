@@ -32,8 +32,8 @@ TopoDS_Face perforate(const TopoDS_Face& support, double radius)
   BRepTools::UVBounds(support, u0, u1, v0, v1);
   const auto              plane = surface.Plane();
   const gp_Ax2            location(surface.Value((u0 + u1) * .5, (v0 + v1) * .5),
-                                   plane.Axis().Direction(),
-                                   plane.XAxis().Direction());
+                        plane.Axis().Direction(),
+                        plane.XAxis().Direction());
   BRepBuilderAPI_MakeFace trim(TopoDS::Face(support.Oriented(TopAbs_FORWARD)));
   trim.Add(TopoDS::Wire(circle(location, radius).Reversed()));
   return TopoDS::Face(trim.Face().Oriented(support.Orientation()));
@@ -88,12 +88,12 @@ TEST(BRepPatchExt, PlanarMethodRefusesASkewRimAndOtherControls)
     const auto reason = [&](const PatchControls& controls) -> std::string {
       try
       {
-        const auto out = patch(session(),
+        const auto out  = patch(session(),
                                rim,
-                               {0, 0, 0, 0},
-                               {0, 0, 0, 0},
-                               {},
-                               {},
+                                {0, 0, 0, 0},
+                                {0, 0, 0, 0},
+                                {},
+                                {},
                                1.e-5,
                                1.,
                                .1,
@@ -205,12 +205,12 @@ TEST(BRepPatchExt, SheetHolesFailAsAWholeAndReportWhy)
   // A flat sheet with a window bounds no volume, whatever is filled.
   const auto flat =
     perforate(BRepBuilderAPI_MakeFace(gp_Pln(gp::XOY()), -4., 4., -5., 5.).Face(), 2.);
-  const auto id     = store(session(), flat);
-  const auto closed = store(session(),
-                            TopExp_Explorer(BRepPrimAPI_MakeBox(2., 3., 4.).Shape(), TopAbs_SHELL)
-                              .Current());
-  const auto edge   = store(session(), TopExp_Explorer(flat, TopAbs_EDGE).Current());
-  const auto count  = storedShapeCount();
+  const auto id = store(session(), flat);
+  const auto closed =
+    store(session(),
+          TopExp_Explorer(BRepPrimAPI_MakeBox(2., 3., 4.).Shape(), TopAbs_SHELL).Current());
+  const auto edge  = store(session(), TopExp_Explorer(flat, TopAbs_EDGE).Current());
+  const auto count = storedShapeCount();
   EXPECT_NE(reason({id}, .001), "success");
   EXPECT_NE(reason({id}, .001), invalid_input);
   EXPECT_EQ(reason({id, id}, .001), invalid_input);

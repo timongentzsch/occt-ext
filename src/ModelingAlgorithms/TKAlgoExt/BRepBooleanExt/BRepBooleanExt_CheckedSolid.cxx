@@ -103,7 +103,7 @@ void simplifyBooleanResult(BooleanResult&                   result,
                            const std::vector<TopoDS_Shape>& kept)
 {
   // Unification can rewrite pcurves on faces shared with the operands.
-  SharedSurfaceCopy copier(result.shape);
+  SharedSurfaceCopy            copier(result.shape);
   ShapeUpgrade_UnifySameDomain unify(copier.Shape(), true, true, false);
   for (const auto& shape : kept)
     unify.KeepShape(copier.ModifiedShape(shape));
@@ -112,8 +112,8 @@ void simplifyBooleanResult(BooleanResult&                   result,
   if (!BRepCheck_Analyzer(unify.Shape()).IsValid())
     return; // the result stays as it was, which is checked
   // UnifySameDomain records only images present in its final shape (FillHistory).
-  const auto& unified = unify.History();
-  Handle(BRepTools_History) step = new BRepTools_History;
+  const auto&                                                   unified = unify.History();
+  Handle(BRepTools_History)                                     step    = new BRepTools_History;
   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> original;
   TopExp::MapShapes(result.shape, original);
   for (const auto& before : original)
@@ -183,7 +183,7 @@ EvolutionData booleanChecked(OcctKernel&                  k,
   if (operation < Select::Union || operation > Select::Intersection)
     fail("boolean", invalid_input, "unknown operation");
   auto request = requestOf(k, "booleanChecked", operation, sources, tools, glue, fuzzy);
-  auto result = booleanCells(request);
+  auto result  = booleanCells(request);
   if (angle > 0)
     simplifyBooleanResult(result, request, angle);
   return finish(k, result, request, hashes, bound);
@@ -200,7 +200,7 @@ EvolutionData booleanCells(OcctKernel&                  k,
   if (select < Select::Union || select > Select::Front)
     fail("boolean", invalid_input, "unknown selection of cells");
   auto request = requestOf(k, "booleanCells", select, sources, tools, BooleanGlue::Off, fuzzy);
-  auto result = booleanCells(request);
+  auto result  = booleanCells(request);
   return finish(k, result, request, hashes, bound);
 }
 

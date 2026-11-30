@@ -155,12 +155,12 @@ EvolutionData isoparamEdges(OcctKernel&                kernel,
   if (subdivide)
   {
     const int count = FUN_tool_nbshapes(shape, TopAbs_FACE);
-    auto base = surface;
+    auto      base  = surface;
     while (auto trimmed = Handle(Geom_RectangularTrimmedSurface)::DownCast(base))
       base = trimmed->BasisSurface();
-    const auto spline    = Handle(Geom_BSplineSurface)::DownCast(base);
-    const auto rectangle = BRepBuilderAPI_MakeFace(surface, u0, u1, v0, v1, tolerance).Face();
-    const double all = measure(rectangle, true);
+    const auto   spline    = Handle(Geom_BSplineSurface)::DownCast(base);
+    const auto   rectangle = BRepBuilderAPI_MakeFace(surface, u0, u1, v0, v1, tolerance).Face();
+    const double all       = measure(rectangle, true);
     if (count != 1 || spline.IsNull() || spline->IsUPeriodic() || spline->IsVPeriodic()
         || std::abs(surfaceArea(kernel, faceId) - all) > tolerance * std::max(1.0, all))
       fail(op,
@@ -354,26 +354,28 @@ EvolutionData imprintCurves(OcctKernel&                  kernel,
       tools.Clear();
       tools.Append(network);
     }
+
     struct End
     {
       gp_Pnt at;
       gp_Vec leaving;
       double tolerance;
     };
+
     std::vector<End> ends;
-    Adjacency incident;
+    Adjacency        incident;
     TopExp::MapShapesAndAncestors(network, TopAbs_VERTEX, TopAbs_EDGE, incident);
     for (int i = 1; i <= incident.Extent(); ++i)
     {
       if (incident(i).Size() != 1)
         continue;
-      const auto edge = TopoDS::Edge(incident(i).First());
+      const auto  edge   = TopoDS::Edge(incident(i).First());
       const auto& vertex = incident.FindKey(i);
-      const bool first = vertex.IsSame(TopExp::FirstVertex(edge));
+      const bool  first  = vertex.IsSame(TopExp::FirstVertex(edge));
       if (!first && !vertex.IsSame(TopExp::LastVertex(edge)))
         continue;
       BRepAdaptor_Curve c(edge);
-      End end;
+      End               end;
       c.D1(first ? c.FirstParameter() : c.LastParameter(), end.at, end.leaving);
       if (first)
         end.leaving.Reverse();
@@ -611,9 +613,9 @@ NCollection_List<TopoDS_Shape> completionRuns(const char*                      o
       if (faces.Extent() != 1)
         fail(op, invalid_input, "an edge with a loose end does not lie inside one face", {edge});
       const TopoDS_Face face = TopoDS::Face(faces.First());
-      const double t = BRep_Tool::Parameter(vertex, edge);
-      gp_Pnt       on;
-      gp_Vec       leaving;
+      const double      t    = BRep_Tool::Parameter(vertex, edge);
+      gp_Pnt            on;
+      gp_Vec            leaving;
       along.D1(t, on, leaving);
       if (std::abs(t - along.FirstParameter()) < std::abs(t - along.LastParameter()))
         leaving.Reverse();

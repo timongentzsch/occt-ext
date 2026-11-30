@@ -112,7 +112,7 @@ occ::handle<Geom_BSplineCurve> edgeFit(const Edge& edge, const DeformUVN& map, i
   const auto                       flat = GeomAlgoExt::uniformKnots(degree, spans);
   const NCollection_Array1<double> sequence(flat.front(), 1, int(flat.size()));
   const auto                       parameters = sites(sequence);
-  const int                        n = parameters.Length();
+  const int                        n          = parameters.Length();
   NCollection_Array1<double>       knots(1, spans + 1);
   NCollection_Array1<int>          mults(1, spans + 1), contacts(1, n);
   NCollection_Array1<gp_Pnt>       poles(1, n);
@@ -146,8 +146,8 @@ occ::handle<Geom_BSplineSurface> faceFit(const Face&                            
   net.degreeU = net.degreeV = degree;
   net.knotsU = net.knotsV = GeomAlgoExt::uniformKnots(degree, spans);
   const NCollection_Array1<double> flat(net.knotsU.front(), 1, int(net.knotsU.size()));
-  const auto at = sites(flat);
-  const int  n  = at.Length();
+  const auto                       at = sites(flat);
+  const int                        n  = at.Length();
   net.poles.resize(n * n);
   std::vector<char> fixed(n * n, false);
   // The fit targets mapped surface evaluations and holds the shared edge poles fixed.
@@ -175,8 +175,14 @@ occ::handle<Geom_BSplineSurface> faceFit(const Face&                            
       {
         gp_XYZ direction(0, 0, 0);
         direction.SetCoord(axis, 1);
-        conditions.push_back(
-          {at(i + 1), at(j + 1), {{0, 0, direction}}, 1, p.Coord(axis), 1, false, tolerance * 0.001});
+        conditions.push_back({at(i + 1),
+                              at(j + 1),
+                              {{0, 0, direction}},
+                              1,
+                              p.Coord(axis),
+                              1,
+                              false,
+                              tolerance * 0.001});
       }
     }
   fitNet(op, net, fixed, conditions, {0, 0}, {});

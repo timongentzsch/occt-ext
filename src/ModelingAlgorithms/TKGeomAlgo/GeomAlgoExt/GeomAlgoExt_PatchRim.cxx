@@ -295,8 +295,8 @@ double correctRim(const char*                                         op,
   PatchPhase                       phase("refinement");
   occ::handle<Geom_BSplineSurface> surface = surfaceOf(net);
   std::vector<RimPlace>            places  = placesFor(shortestSpan(net));
-  std::vector<double> rise, miss;
-  double              worst = lookAt(surface, places, up, rise, miss);
+  std::vector<double>              rise, miss;
+  double                           worst = lookAt(surface, places, up, rise, miss);
   if (worst <= enough)
     return worst;
   while (worst > within)

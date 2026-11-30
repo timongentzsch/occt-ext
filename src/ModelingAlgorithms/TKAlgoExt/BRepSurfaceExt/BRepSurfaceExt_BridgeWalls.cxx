@@ -133,7 +133,7 @@ TopoDS_Shape bridgePair(const TopoDS_Face&       first,
     options.width / (gp_Vec(left.direction) - gp_Vec(right.direction)).Magnitude();
   const auto leftRail  = trimWall(left, seam, setback, tol),
              rightRail = trimWall(right, seam, setback, tol);
-  auto       trim      = options.trim;
+  auto trim            = options.trim;
   if (trim == BridgeTrim::Short || trim == BridgeTrim::Long)
   {
     if (std::abs(left.far - right.far) <= tol)

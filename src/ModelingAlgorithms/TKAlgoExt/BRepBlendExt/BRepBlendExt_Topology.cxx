@@ -516,18 +516,18 @@ bool contactInRegion(const TopoDS_Face&          face,
     box.Get(b[0], b[1], b[2], b[3]);
     return b;
   };
-  const auto cb = bounds(curve);
+  const auto          cb   = bounds(curve);
   std::vector<double> cuts = {from, to};
   for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next())
   {
-    double first, last;
+    double     first, last;
     const auto pc = BRep_Tool::CurveOnSurface(TopoDS::Edge(e.Current()), face, first, last);
     if (pc.IsNull())
       return false;
     const auto boundary = between(pc, first, last);
-    const auto bb = bounds(boundary);
-    double low[2] = {0, 0}, high[2] = {0, 0};
-    double size = 1;
+    const auto bb       = bounds(boundary);
+    double     low[2] = {0, 0}, high[2] = {0, 0};
+    double     size = 1;
     for (int i = 0; i < 4; ++i)
       size = std::max({size, std::abs(cb[i]), std::abs(bb[i])});
     const double tolerance = tol::parameter * size;
@@ -535,8 +535,8 @@ bool contactInRegion(const TopoDS_Face&          face,
       if (periods[d] > 0)
       {
         // Every translated boundary whose conservative UV box can meet the contact.
-        low[d] = std::ceil((cb[d] - bb[d+2] - tolerance) / periods[d]);
-        high[d] = std::floor((cb[d+2] - bb[d] + tolerance) / periods[d]);
+        low[d]  = std::ceil((cb[d] - bb[d + 2] - tolerance) / periods[d]);
+        high[d] = std::floor((cb[d + 2] - bb[d] + tolerance) / periods[d]);
       }
     for (double i = low[0]; i <= high[0]; ++i)
       for (double j = low[1]; j <= high[1]; ++j)
@@ -562,7 +562,7 @@ bool contactInRegion(const TopoDS_Face&          face,
   std::sort(cuts.begin(), cuts.end());
   for (size_t i = 1; i < cuts.size(); ++i)
   {
-    const double a = std::clamp(cuts[i-1], from, to), b = std::clamp(cuts[i], from, to);
+    const double a = std::clamp(cuts[i - 1], from, to), b = std::clamp(cuts[i], from, to);
     if (!onFace(a / 2 + b / 2))
       return false;
   }
@@ -720,8 +720,9 @@ std::optional<Meeting> crossing(const Handle(Geom2d_Curve)& contact,
   const auto trim     = between(contact, from, to);
   auto       found    = meetings(trim, boundary, surface);
   // OCCT can miss a crossing on a short trim. At identical bounds its adaptor sees the same curve.
-  if (found.empty() && (trim->FirstParameter() != contact->FirstParameter()
-                        || trim->LastParameter() != contact->LastParameter()))
+  if (found.empty()
+      && (trim->FirstParameter() != contact->FirstParameter()
+          || trim->LastParameter() != contact->LastParameter()))
     for (const auto& m : meetings(contact, boundary, surface))
       if (m.first >= from && m.first <= to)
         found.push_back(m);
@@ -908,8 +909,9 @@ static Handle(Geom_BSplineCurve) interpolate(const NCollection_Array1<gp_Pnt>&  
   return fit.IsDone() ? fit.Curve() : Handle(Geom_BSplineCurve)();
 }
 
-static Handle(Geom2d_BSplineCurve) interpolate(const NCollection_Array1<gp_Pnt2d>&        points,
-                                               const Handle(NCollection_HArray1<double>)& parameters)
+static Handle(Geom2d_BSplineCurve) interpolate(
+  const NCollection_Array1<gp_Pnt2d>&        points,
+  const Handle(NCollection_HArray1<double>)& parameters)
 {
   Handle(NCollection_HArray1<gp_Pnt2d>) values = new NCollection_HArray1<gp_Pnt2d>(points);
   Geom2dAPI_Interpolate                 fit(values, parameters, false, tol::parameter);
@@ -1658,7 +1660,7 @@ std::optional<TopoDS_Edge> marchedMeeting(const Sheet&         one,
       onTwo(i + 1)  = places[i].b;
       parameters->SetValue(i + 1, i == n - 1 ? 1.0 : chord[i] / chord[n - 1]);
     }
-    length = chord[n - 1];
+    length                              = chord[n - 1];
     const auto                 curve    = interpolate(points, parameters);
     const Handle(Geom2d_Curve) curveOne = interpolate(onOne, parameters),
                                curveTwo = interpolate(onTwo, parameters);

@@ -138,8 +138,8 @@ TEST(BRepCurveExt, DegreeElevationKeepsTheCurve)
   poles(4) = gp_Pnt(8, 0, 2);
   const TopoDS_Wire wire =
     BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(new Geom_BezierCurve(poles)).Edge()).Wire();
-  const uint32_t              id     = BRepExt::store(session(), wire);
-  const auto                  result =
+  const uint32_t id = BRepExt::store(session(), wire);
+  const auto     result =
     BRepExt::refineCurve(session(), id, BRepExt::CurveRefinement::RaiseDegree, 2, 1e-9);
   const TopoDS_Shape&         raised = BRepExt::get(session(), result.resultId);
   const BRepAdaptor_CompCurve before(wire), after(TopoDS::Wire(raised));
@@ -348,7 +348,7 @@ TEST(BRepCurveExt, PlaneProjectionPreservesDistinctCurvesThroughFiveCommonPoints
   for (const double scale : {0.1, 1.0, 10.0})
   {
     TopoDS_Compound input;
-    BRep_Builder builder;
+    BRep_Builder    builder;
     builder.MakeCompound(input);
     const double y[] = {0, 37.5, -81.25, 81.25, -37.5, 0};
     for (const double sign : {-1.0, 1.0})
@@ -358,10 +358,11 @@ TEST(BRepCurveExt, PlaneProjectionPreservesDistinctCurvesThroughFiveCommonPoints
         poles(i + 1) = gp_Pnt(4 * i * scale, sign * y[i] * scale, sign * scale);
       builder.Add(input, BRepBuilderAPI_MakeEdge(new Geom_BezierCurve(poles)).Edge());
     }
-    const auto result = BRepExt::projectPlane(session(), BRepExt::store(session(), input),
-                                              {0, 0, 0}, {0, 0, 1});
+    const auto result =
+      BRepExt::projectPlane(session(), BRepExt::store(session(), input), {0, 0, 0}, {0, 0, 1});
     int edges = 0;
-    for (TopExp_Explorer it(BRepExt::get(session(), result.resultId), TopAbs_EDGE); it.More(); it.Next())
+    for (TopExp_Explorer it(BRepExt::get(session(), result.resultId), TopAbs_EDGE); it.More();
+         it.Next())
       ++edges;
     EXPECT_EQ(edges, 2);
   }
@@ -370,23 +371,25 @@ TEST(BRepCurveExt, PlaneProjectionPreservesDistinctCurvesThroughFiveCommonPoints
 TEST(BRepCurveExt, PlaneProjectionStillMergesCoincidentReversedCurves)
 {
   TopoDS_Compound input;
-  BRep_Builder builder;
+  BRep_Builder    builder;
   builder.MakeCompound(input);
   NCollection_Array1<gp_Pnt> poles(1, 4);
-  poles(1) = gp_Pnt(0, 0, 1);
-  poles(2) = gp_Pnt(3, 4, 1);
-  poles(3) = gp_Pnt(6, -4, 1);
-  poles(4) = gp_Pnt(10, 0, 1);
+  poles(1)                       = gp_Pnt(0, 0, 1);
+  poles(2)                       = gp_Pnt(3, 4, 1);
+  poles(3)                       = gp_Pnt(6, -4, 1);
+  poles(4)                       = gp_Pnt(10, 0, 1);
   Handle(Geom_BezierCurve) curve = new Geom_BezierCurve(poles);
   builder.Add(input, BRepBuilderAPI_MakeEdge(curve).Edge());
   curve = Handle(Geom_BezierCurve)::DownCast(curve->Copy());
   curve->Translate(gp_Vec(0, 0, 4));
   curve->Reverse();
   builder.Add(input, BRepBuilderAPI_MakeEdge(curve).Edge());
-  const auto result = BRepExt::projectPlane(session(), BRepExt::store(session(), input),
-                                            {0, 0, 0}, {0, 0, 1});
+  const auto result =
+    BRepExt::projectPlane(session(), BRepExt::store(session(), input), {0, 0, 0}, {0, 0, 1});
   int edges = 0;
-  for (TopExp_Explorer it(BRepExt::get(session(), result.resultId), TopAbs_EDGE); it.More(); it.Next()) ++edges;
+  for (TopExp_Explorer it(BRepExt::get(session(), result.resultId), TopAbs_EDGE); it.More();
+       it.Next())
+    ++edges;
   EXPECT_EQ(edges, 1);
 }
 
@@ -404,12 +407,12 @@ TEST(BRepCurveExt, FixedCountRebuildInterpolatesOpenAndPeriodicSites)
         SCOPED_TRACE(::testing::Message()
                      << "closed=" << closed << " degree=" << degree << " count=" << count);
         const auto      result = BRepExt::rebuildCurve(session(),
-                                                       id,
-                                                       BRepExt::CurveRebuild::Count,
-                                                       1e-7,
-                                                       false,
-                                                       degree,
-                                                       count);
+                                                  id,
+                                                  BRepExt::CurveRebuild::Count,
+                                                  1e-7,
+                                                  false,
+                                                  degree,
+                                                  count);
         TopExp_Explorer edges(BRepExt::get(session(), result.resultId), TopAbs_EDGE);
         ASSERT_TRUE(edges.More());
         BRepAdaptor_Curve fit(TopoDS::Edge(edges.Current()));
@@ -553,17 +556,17 @@ TEST(BRepCurveExt, OutlineFollowsTheTurningLineOfAQuadraticSheet)
     for (int j = 0; j <= 2; ++j)
     {
       const double u = i / 2.0, v = j / 2.0;
-      const double z      = (j == 2 ? 1.0 : 0.0) - 2 * a * v - 2 * b * u * v + a * a + 2 * a * b * u
-                            + (i == 2 ? b * b : 0.0);
+      const double z = (j == 2 ? 1.0 : 0.0) - 2 * a * v - 2 * b * u * v + a * a + 2 * a * b * u
+                       + (i == 2 ? b * b : 0.0);
       poles(i + 1, j + 1) = gp_Pnt(u, v, z);
     }
   const auto  face   = BRepBuilderAPI_MakeFace(new Geom_BezierSurface(poles), 1e-7).Face();
   const auto  result = BRepExt::outline(session(),
-                                        BRepExt::store(session(), face),
+                                       BRepExt::store(session(), face),
                                         {0, 0, 0},
                                         {0, 1, 0},
                                         {1, 0, 0},
-                                        true);
+                                       true);
   const auto& shape  = BRepExt::get(session(), result.resultId);
   for (double u : {0.15, 0.52, 0.85})
   {
@@ -616,11 +619,11 @@ TEST(BRepCurveExt, OutlineSeparatesDisjointShadowsAndClipsOverlappingOnes)
         shapes,
         BRepPrimAPI_MakeSphere(gp_Pnt(17 + side * halfSpacing, -9, side * 4), radius).Shape());
     const auto   made        = BRepExt::outline(session(),
-                                                BRepExt::store(session(), shapes),
+                                       BRepExt::store(session(), shapes),
                                                 {0, 0, 0},
                                                 {0, 0, 1},
                                                 {1, 0, 0},
-                                                true);
+                                       true);
     const double hiddenAngle = halfSpacing < radius ? std::acos(halfSpacing / radius) : 0.0;
     EXPECT_NEAR(length(BRepExt::get(session(), made.resultId)),
                 4 * radius * (M_PI - hiddenAngle),
@@ -790,15 +793,15 @@ TEST(BRepCurveExt, TangentCircleFindsBothSidesOfASplineBetweenParallelLines)
   for (double side : {-1., 1.})
   {
     const auto      made = BRepExt::tangentCircle(session(),
-                                                  low,
-                                                  high,
-                                                  wall,
-                                                  0,
+                                             low,
+                                             high,
+                                             wall,
+                                             0,
                                                   {0, 0, 0},
                                                   {0, 0, 1},
                                                   {1, 0, 0},
                                                   {side * 5, 2, 0},
-                                                  1e-7);
+                                             1e-7);
     TopExp_Explorer edges(BRepExt::get(session(), made.resultId), TopAbs_EDGE);
     ASSERT_TRUE(edges.More());
     const auto circle = BRepAdaptor_Curve(TopoDS::Edge(edges.Current())).Circle();

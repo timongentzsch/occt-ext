@@ -65,8 +65,8 @@ TEST(BRepOffsetExt, HollowByOffsetMitresAConcavePrismAndOpensACylinder)
   // has the area A + P d + 4 d^2.
   const double h = 9, area = 20 * 14 - 12 * 8, perimeter = 2 * (20 + 14);
   const auto   ell = BRepAlgoAPI_Cut(BRepPrimAPI_MakeBox(20, 14, h).Shape(),
-                                     BRepPrimAPI_MakeBox(gp_Pnt(8, 6, -1), 12, 8, h + 2).Shape())
-                       .Shape();
+                                   BRepPrimAPI_MakeBox(gp_Pnt(8, 6, -1), 12, 8, h + 2).Shape())
+                     .Shape();
   const double r = 7, tall = 17;
   const auto   cylinder = BRepPrimAPI_MakeCylinder(r, tall).Shape();
   const auto   lidOf    = [](const TopoDS_Shape& solid, double z) {

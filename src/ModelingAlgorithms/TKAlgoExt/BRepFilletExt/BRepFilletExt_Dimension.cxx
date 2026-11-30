@@ -37,8 +37,10 @@ bool sameSupport(const TopoDS_Face& a, const TopoDS_Face& b, double tolerance)
   for (double f : {.2, .5, .8})
     for (double g : {.2, .5, .8})
     {
-      const double u = surface.FirstUParameter() + f * (surface.LastUParameter() - surface.FirstUParameter());
-      const double v = surface.FirstVParameter() + g * (surface.LastVParameter() - surface.FirstVParameter());
+      const double u =
+        surface.FirstUParameter() + f * (surface.LastUParameter() - surface.FirstUParameter());
+      const double v =
+        surface.FirstVParameter() + g * (surface.LastVParameter() - surface.FirstVParameter());
       GeomAPI_ProjectPointOnSurf projection(surface.Value(u, v), other);
       if (!projection.NbPoints() || projection.LowerDistance() > tolerance)
         return false;
@@ -87,7 +89,7 @@ RoundFace recognizeRound(const TopoDS_Shape& shape, const TopoDS_Face& face, dou
         continue;
       BRepAdaptor_Curve curve(edge);
       const BoundaryJet ours("filletDimension", edge, face),
-                        theirs("filletDimension", edge, TopoDS::Face(neighbour));
+        theirs("filletDimension", edge, TopoDS::Face(neighbour));
       bool smooth = true;
       for (int i = 0; i < 17; ++i)
       {

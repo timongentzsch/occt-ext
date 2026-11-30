@@ -86,7 +86,7 @@ std::optional<Ring> planarRing(const Handle(Geom_Curve)& given, double tolerance
   const double length = GCPnts_AbscissaPoint::Length(GeomAdaptor_Curve(curve), first, last);
   const gp_Pnt origin = curve->Value(first);
   gp_Vec       normal = gp_Vec(origin, curve->Value(first + span / 3))
-                          .Crossed(gp_Vec(origin, curve->Value(first + 2 * span / 3)));
+                    .Crossed(gp_Vec(origin, curve->Value(first + 2 * span / 3)));
   if (!(length > tolerance) || normal.Magnitude() <= tolerance * length)
     return {};
   normal.Normalize();

@@ -850,7 +850,7 @@ std::vector<int> fitNet(const char*                                  op,
   PatchPhase phase("fit");
   if (leastSquares && !along)
     fail(op, no_solution, "the initial fair fit requires a height-graph direction");
-  NetFit fit(op, net, fixed, conditions, energy, density, along, jumps, again);
+  NetFit     fit(op, net, fixed, conditions, energy, density, along, jumps, again);
   PatchPhase assembly("assembly");
   fit.assembleEnergy();
   fit.addPrior(polePrior, poleInfluence);
@@ -872,8 +872,8 @@ occ::handle<Geom_BSplineSurface> surfaceOf(const SplineNet& net)
       poles.SetValue(i + 1, j + 1, gp_Pnt(net.poles[static_cast<size_t>(i) * nv + j]));
   const NCollection_Array1<double> u(net.knotsU.front(), 1, static_cast<int>(net.knotsU.size()));
   const NCollection_Array1<double> v(net.knotsV.front(), 1, static_cast<int>(net.knotsV.size()));
-  NCollection_Array1<double> ku(1, BSplCLib::KnotsLength(u)), kv(1, BSplCLib::KnotsLength(v));
-  NCollection_Array1<int> mu(1, ku.Length()), mv(1, kv.Length());
+  NCollection_Array1<double>       ku(1, BSplCLib::KnotsLength(u)), kv(1, BSplCLib::KnotsLength(v));
+  NCollection_Array1<int>          mu(1, ku.Length()), mv(1, kv.Length());
   BSplCLib::Knots(u, ku, mu);
   BSplCLib::Knots(v, kv, mv);
   return new Geom_BSplineSurface(poles, ku, kv, mu, mv, net.degreeU, net.degreeV);

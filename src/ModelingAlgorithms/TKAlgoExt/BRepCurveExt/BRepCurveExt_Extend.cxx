@@ -144,7 +144,7 @@ EvolutionData extendBy(OcctKernel&    kernel,
   else if (mode == CurveExtension::Natural
            && source->BasisCurve()->IsKind(STANDARD_TYPE(Geom_Circle)))
   {
-    auto circle = Handle(Geom_Circle)::DownCast(source->BasisCurve());
+    auto         circle        = Handle(Geom_Circle)::DownCast(source->BasisCurve());
     const double taken         = length(source, source->FirstParameter(), end, tolerance);
     const double circumference = 2 * M_PI * circle->Radius();
     if (reach)

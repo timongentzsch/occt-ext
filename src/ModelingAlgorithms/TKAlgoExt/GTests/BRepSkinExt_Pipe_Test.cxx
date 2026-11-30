@@ -151,7 +151,7 @@ TEST(BRepSkinExt, PipeCustomFaceRetainsHoleAndPlacementAcrossPaths)
   const gp_Pnt b(15, 1, 2);
   const auto   bodies = built({line(frame.Location(), frame.Location().Translated(gp_Vec(0, 0, 8))),
                                line(b, b.Translated(gp_Vec(0, 12, 0)))},
-                              o);
+                            o);
   TopoDS_Iterator it(bodies);
   for (double h : {8., 12.})
   {

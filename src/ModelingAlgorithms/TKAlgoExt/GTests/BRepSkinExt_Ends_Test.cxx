@@ -62,7 +62,7 @@ TEST(BRepSkinExt, LoftSupportedEndsSetTangentSpeedAndNormalCurvature)
     occ::handle<Geom_CylindricalSurface> cylinder =
       new Geom_CylindricalSurface(gp_Ax3(gp_Pnt(0, 0, -radius), gp::DX(), gp::DZ()), radius);
     const auto curved = BRepBuilderAPI_MakeFace(cylinder, 0, .5, 0, w, 1e-7).Face();
-    const auto plane = BRepBuilderAPI_MakeFace(BRepBuilderAPI_MakePolygon(gp_Pnt(0, gap, h),
+    const auto plane  = BRepBuilderAPI_MakeFace(BRepBuilderAPI_MakePolygon(gp_Pnt(0, gap, h),
                                                                           gp_Pnt(w, gap, h),
                                                                           gp_Pnt(w, gap + h, h + h),
                                                                           gp_Pnt(0, gap + h, h + h),
