@@ -82,6 +82,9 @@ public:
                             const bool   ruled   = false,
                             const double pres3d  = 1.0e-06);
 
+  //! True if every non-degenerate edge has two endpoints and a finite parameter range.
+  Standard_EXPORT static bool IsSectionBounded(const TopoDS_Wire& theSection);
+
   //! Adds the wire wire to the set of
   //! sections through which the shell or solid is built.
   //! Use the Build function to construct the shape.

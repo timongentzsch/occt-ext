@@ -1099,7 +1099,7 @@ Standard_EXPORT EvolutionData sweepFramed(OcctKernel&                  kernel,
                                           double                       tolerance,
                                           bool                         solid);
 
-//! Interpolate ordered sections, optionally starting or ending at a vertex (0 omits it).
+//! Interpolate bounded section wires, optionally starting or ending at a vertex (0 omits it).
 //! Smooth compatible sections use natural cubics. Repeat the first wire for a C2 loop.
 Standard_EXPORT EvolutionData skinThrough(OcctKernel&                  kernel,
                                           const std::vector<uint32_t>& sections,

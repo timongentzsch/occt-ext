@@ -2,8 +2,8 @@
 
 # Corrections to existing OCCT algorithms
 
-These changes affect existing OCCT algorithms. The comparison base is OCCT 8.0.1 at
-`b8f597c6` (30 July 2026). The [operation reference](operations.md) covers the added packages.
+These changes affect existing OCCT algorithms. The current base is OCCT 8.0.2 at
+`83f9abe947` (21 November 2026). The [operation reference](operations.md) covers the added packages.
 
 ## Since v0.1.0
 
@@ -20,40 +20,56 @@ These changes affect existing OCCT algorithms. The comparison base is OCCT 8.0.1
 
 ## Correction records and upstream comparison
 
-Read a change with `git show COMMIT`. The upstream column records a comparison with OCCT
-`master` after [#1653](https://github.com/Open-Cascade-SAS/OCCT/pull/1653) on 20 October 2026. “Applies” means the change cherry-picked and its toolkit built at
-that revision. “Changed upstream” records a redesign in that revision. The offset tolerance
-cancellation change depends on the offset progress guard. Later changes without an upstream
-comparison carry “not assessed”.
+The comparison covers stock production sources changed between the previous base
+`b8f597c677` and v0.2.0. Each row identifies the original change and the implementation
+carried by the merge. Read the original patch with `git show COMMIT`.
 
-| Entry | Commit | Kind | Upstream |
-| --- | --- | --- | --- |
-| [Approx_BSplComputeLine-local-endpoint-parameters](#approx_bsplcomputeline-local-endpoint-parameters) | `806f921d8a` | wrong parameter scale | applies |
-| [BOPAlgo_RemoveFeatures-extend-across-feature](#bopalgo_removefeatures-extend-across-feature) | `af44c0a702` | needless work | applies |
-| [BRepAlgo_Loop-sort-vertices](#brepalgo_loop-sort-vertices) | `2c9b2590d8` | quadratic loop | applies |
-| [BRepCheck_Solid-stop-after-enclosed-region](#brepcheck_solid-stop-after-enclosed-region) | `561fa613b4` | uninitialised read | applies |
-| [BRepFill_Draft-orientation-last-sample](#brepfill_draft-orientation-last-sample) | `2401e8b921` | out-of-range query | applies |
-| [BRepGProp_Gauss-used-errors](#brepgprop_gauss-used-errors) | `bcf74fe6c5` | unbounded scan | changed upstream |
-| [BRepMesh_Delaun-hilbert-insertion](#brepmesh_delaun-hilbert-insertion) | `3fa3feb2d4` | insertion order | applies |
-| [BRepMesh_DelaunayDeflectionControlMeshAlgo-node-normals](#brepmesh_delaunaydeflectioncontrolmeshalgo-node-normals) | `e80dd7d596` | repeated work | changed upstream |
-| [Geom_OffsetSurfaceUtils-cancellable-progress](#geom_offsetsurfaceutils-cancellable-progress) | `6593918e73` | missing cancellation | applies |
-| [BRepOffset_MakeOffset-cancellable-tolerances](#brepoffset_makeoffset-cancellable-tolerances) | `bdd6b9a822` | missing cancellation | applies (needs the guard) |
-| [BRepOffset_MakeOffset-input-order](#brepoffset_makeoffset-input-order) | `b045680776` | address-dependent order | applies |
-| [BRepTopAdaptor_FClass2d-wire-bounds](#breptopadaptor_fclass2d-wire-bounds) | `c8c90a2c33` | needless work | changed upstream |
-| [Extrema_ExtPExtS-spline-across](#extrema_extpexts-spline-across) | `a71c466051` | missed separability | applies |
-| [IntTools_BeanFaceIntersector-whole-range](#inttools_beanfaceintersector-whole-range) | `dc671c167b` | missed intersections | applies |
-| [IntTools_EdgeFace-line-plane-touch](#inttools_edgeface-line-plane-touch) | `def5b1740c` | missed intersections | applies |
-| [IntTools_FaceFace-plane-across-sweep](#inttools_faceface-plane-across-sweep) | `5ce72fca97` | lost exact construction | applies |
-| [TopOpeBRepBuild_WireEdgeClassifier-box-apart](#topopebrepbuild_wireedgeclassifier-box-apart) | `14f92b09b4` | needless work | applies |
-| [gp_Dir-restored](#gp_dir-restored) | `ac6046d3d7` | lost bits on reload | not assessed |
-| [BndLib-torus-patch-box](#bndlib-torus-patch-box) | `810a8e12a5` | box misses the patch | not assessed |
-| [CSLib_Class2d-v-bucket-index](#cslib_class2d-v-bucket-index) | `341272613f` | linear scan per query | not assessed |
-| [BRepTopAdaptor_FClass2d-periods-read-once](#breptopadaptor_fclass2d-periods-read-once) | `6e6ea43f94` | repeated work | not assessed |
-| [BRepFill_CompatibleWires-planar-polar-cut](#brepfill_compatiblewires-planar-polar-cut) | `3fdfd239ba` | search in three dimensions | not assessed |
-| [GeomFill_Gordon-known-contacts](#geomfill_gordon-known-contacts) | `a9169c5405` | repeated search | not assessed |
-| [Extrema_ExtPExtS-complete-spline-extrema](#extrema_extpexts-complete-spline-extrema) | `4c15fca2ae` | discarded extrema | not assessed |
-| [BRepExtrema_ExtPC-length-units](#brepextrema_extpc-length-units) | `319fbae3cf` | wrong tolerance units | not assessed |
-| [STEP export of bounded meridians](#step-export-of-bounded-meridians) | `1c60465a81` | lost trim on a surface of revolution | not assessed |
+| Correction | Fork commit | Disposition at V8_0_2 |
+| --- | --- | --- |
+| Geom2dAdaptor_Curve, evaluation without a loaded curve | `c7f60ffe85` | Keep fork. Two fillet callers now stop on a missing edge. A default 2D adaptor can still reach D0 through DN without a curve, so its unconditional exception remains necessary. |
+| [Approx_BSplComputeLine, endpoint parameters](#approx_bsplcomputeline-local-endpoint-parameters) | `806f921d8a` | Keep fork. The endpoint Bézier fit still needs a unit interval and tangents scaled by the local parameter span. Upstream changed the least-squares solver and Approx_ComputeCLine, a different algorithm. |
+| [BOPAlgo_RemoveFeatures, extension across feature edges](#bopalgo_removefeatures-extend-across-feature) | `af44c0a702` | Keep fork. Only directions across a feature boundary need extending. The upstream solid-classifier changes concern temporary shells. |
+| [BRepAlgo_Loop, vertex order](#brepalgo_loop-sort-vertices) | `2c9b2590d8` | Keep fork. Cache edge parameters before stable sorting the distinct vertices. |
+| [BRepCheck_Solid, enclosed-region failure](#brepcheck_solid-stop-after-enclosed-region) | `561fa613b4` | Keep fork. Stop once a second growth shell establishes invalidity, before reading uninitialised classifiers. |
+| [BRepFill_Draft, last orientation sample](#brepfill_draft-orientation-last-sample) | `2401e8b921` | Keep fork. Clamp the final sampled abscissa to the length of the wire. |
+| [BRepGProp_Gauss, adaptive error search](#brepgprop_gauss-used-errors) | `bcf74fe6c5` | Keep fork. Scan the used prefix of the error vector. Upstream independently corrected mass and centre calculation for a reference plane in the same file. |
+| [BRepMesh_Delaun, refinement order](#brepmesh_delaun-hilbert-insertion) | `3fa3feb2d4` | Keep fork. Order insertion by Hilbert index. Upstream independently corrected the constrained-edge proximity test in the same file and circumcircle construction in CircleTool. |
+| [BRepMesh_DelaunayDeflectionControlMeshAlgo, node normals](#brepmesh_delaunaydeflectioncontrolmeshalgo-node-normals) | `e80dd7d596` | Keep fork. Reuse normals at unchanged nodes. Upstream left this template intact. |
+| [Geom_OffsetSurfaceUtils, cancellation](#geom_offsetsurfaceutils-cancellable-progress) | `6593918e73` | Keep fork. Check progress during retries to find an offset normal. |
+| [BRepOffset_MakeOffset and BRepCheck_Edge, tolerance sampling](#brepoffset_makeoffset-cancellable-tolerances) | `bdd6b9a822` | Keep fork. Load positional adaptors and honour cancellation before applying a partial tolerance. |
+| [BRepOffset_MakeOffset, root ordering](#brepoffset_makeoffset-input-order) | `b045680776` | Keep fork. Traverse roots in input topology order. |
+| [BRepTopAdaptor_FClass2d, wire bounds](#breptopadaptor_fclass2d-wire-bounds) | `c8c90a2c33` | Keep fork. Exclude unrelated holes using each wire’s polygon bounds. |
+| [Extrema_ExtPExtS, transverse spline extrusion](#extrema_extpexts-spline-across) | `a71c466051` | Keep fork. Separate the curve and extrusion coordinates for stationary-distance queries. |
+| [IntTools_BeanFaceIntersector, search domain](#inttools_beanfaceintersector-whole-range) | `dc671c167b` | Keep fork. Search the whole parameter range on polynomial surfaces. |
+| [IntTools_EdgeFace, line and plane](#inttools_edgeface-line-plane-touch) | `def5b1740c` | Keep fork. Check the analytic interior contact in both trimmed ranges. |
+| [IntTools_FaceFace, plane across an extrusion](#inttools_faceface-plane-across-sweep) | `5ce72fca97` | Keep fork. Construct the translated section and its parameter curve exactly for transverse inputs. |
+| [TopOpeBRepBuild_WireEdgeClassifier, disjoint bounds](#topopebrepbuild_wireedgeclassifier-box-apart) | `14f92b09b4` | Keep fork. Reject disjoint parameter boxes before classifying curves. |
+| [BndLib, torus patch](#bndlib-torus-patch-box) | `810a8e12a5` | Keep fork. Bound the swept meridian arc by its tangent hull so the box contains intermediate points. |
+| [CSLib_Class2d, polygon classification](#cslib_class2d-v-bucket-index) | `341272613f` | Keep fork. Index polygon edges by their tolerance-expanded vertical ranges. |
+| [BRepTopAdaptor_FClass2d, periodic faces](#breptopadaptor_fclass2d-periods-read-once) | `6e6ea43f94` | Keep fork. Read the face periods once and reuse them for subsequent classifications. |
+| [gp_Dir and gp_Dir2d, BREP round trips](#gp_dir-restored) | `ac6046d3d7` | Combine. Check stream state before restoring valid unit directions bit for bit in each text reader. Binary readers retain restoration alongside upstream’s periodic-trim persistence. |
+| [BRepFill_CompatibleWires, planar polar cuts](#brepfill_compatiblewires-planar-polar-cut) | `3fdfd239ba` | Combine. The planar intersector supplies the cut edge and parameter. Upstream records successful splits and retains the first history when a closed loft repeats a wire. |
+| [GeomFill_Gordon, known contact parameters](#geomfill_gordon-known-contacts) | `a9169c5405` | Keep fork. Validated crossings can be supplied directly to the network constructor. |
+| [Extrema_ExtPExtS, all transverse extrema](#extrema_extpexts-complete-spline-extrema) | `4c15fca2ae` | Keep fork. Preserve every stationary point returned for a spline generator. |
+| [BRepExtrema_ExtPC, tolerance units](#brepextrema_extpc-length-units) | `319fbae3cf` | Keep fork. Use geometric length for convergence across different parameter scales. |
+| BRepOffset_MakeOffset and Inter3d, boundary history | `768a9f6b54` | Keep fork. Trace offset intersection edges and closure vertices. Upstream’s change to closed-loft history concerns a different builder. |
+| BSplCLib, flat-knot span location | `72823c9285` / `95c9070577` | Take upstream. A fresh search steps back to the containing span immediately below a knot. A caller-supplied valid span remains selected, including for local evaluation. The duplicate fork adjustment is removed. |
+| BSplCLib_CacheParams and Geom_BSplineSurface, knot-side derivatives | `72823c9285` | Keep fork. Check the actual cached interval and use flat knots for scalar surface D1 and D2. These implementations are unchanged in the tag. |
+| GeomGridEval, unordered curve and surface batches | `72823c9285` | Keep fork. Determine the span for each run of samples, including decreasing parameters and single-point runs. |
+| GeomGridEval, rational high derivatives | `72823c9285` | Keep fork. Retain rational derivatives above the polynomial degree. |
+| ShapeAnalysis_Surface, local spline inverse | `bc934d334f` | Keep fork. Check the physical residual on open multi-span splines before accepting a local inverse. |
+| Extrema_GlobOptFuncCC, distance derivatives | `01faf1328d` | Keep fork. Differentiate the Euclidean objective used by the solver and handle coincident points. |
+| Intf_TangentZone, mesh addresses | `f5a06a315f` | Keep fork. Preserve ordered and repeated boundary addresses while indexing them. |
+| Intf_Interference, connected tangent zones | `970f012ea8` | Keep fork. Join intersecting zones iteratively in boundary order. Upstream changed open and closed polygon segment adjacency in InterferencePolygon2d. |
+| Extrema_GGenExtCC, crossing refinement | `525dc4a4cd` | Keep fork. Refine near-zero distance within both requested curve intervals. |
+| math_Recipes, dense LU | `9ef3b81d33` | Keep fork. Update the trailing matrix by rows and retain the last-row scaled pivot tie rule. |
+| Extrema_ExtSS and GenExtSS, bounded domains and reused state | `8a7cf7858e` | Combine. Keep the fork’s requested search limits and parallel-flag reset. Upstream checks Points against stored point pairs and reports a query before completion. |
+| BRepOffset_Offset, conical pole edge | `1924ac8b64` | Keep fork. Preserve the parameter interval and placement of a singular offset edge. |
+| BRepOffset_MakeOffset, uniform offset recovery | `77532ebc16` | Keep fork. Expose the builder’s existing edge analysis for recovery across smooth knot divisions. |
+| GeomLib, 3D curves on surfaces | `59469402b2` | Keep fork. Return an exact elementary isocurve where available and require a finite interval for spline approximation. |
+| BRepMesh_DiscretAlgoFactory, static registration | `3b41bafa0a` | Keep fork. Initialise the built-in factory on first use and respect explicit deregistration. |
+| GeomFill_Gordon, rational line segments | `416d28083a` | Keep fork. Convert a geometric crossing fraction to each segment’s rational curve parameter. |
+| [TopoDSToStep_MakeStepFace, bounded revolution meridian](#step-export-of-bounded-meridians) | `1c60465a81` | Keep fork. Write the trimmed generator for a point-bounded face. The upstream STEP reader, PMI and unit changes leave this writer intact. |
 
 [BRepSkinExt-section-vertices-exact](#brepskinext-section-vertices-exact) fixes a defect in the extension package
 `BRepSkinExt` rather than in OCCT.
@@ -72,7 +88,7 @@ belong to `TKDESTEP` and need a DataExchange build. [Round-trip regressions](../
 
 ### gp_Dir-restored
 
-Commit `ac6046d3d7`. Upstream: not assessed.
+Commit `ac6046d3d7`.
 
 Problem: the BREP readers (`BinTools_CurveSet`, `BinTools_Curve2dSet`, `BinTools_SurfaceSet` and the
 `GeomTools` sets, binary and text) rebuilt every direction with `gp_Dir::SetCoord`, which keeps the coordinates
@@ -102,7 +118,7 @@ binary and the text format (the test fails with the previous readers).
 
 ### BndLib-torus-patch-box
 
-Commit `810a8e12a5`. Upstream: not assessed.
+Commit `810a8e12a5`.
 
 Problem: `BndLib::Add(gp_Torus, UMin, UMax, VMin, VMax, ...)` returns a box that does not contain the patch. It boxes the arcs
 that points of the section circle, every 45 degrees, trace about the axis; those points lie on the circle, so the part of the
@@ -120,7 +136,7 @@ not reach the outer equator.
 
 ### CSLib_Class2d-v-bucket-index
 
-Commit `341272613f`. Upstream: not assessed.
+Commit `341272613f`.
 
 Problem: `CSLib_Class2d::SiDans` scans every vertex of the polygon for each query, and up to five times: once for the point
 and once for each corner of its tolerance box. `BRepTopAdaptor_FClass2d::Perform` calls it for every wire of a face, so
@@ -140,7 +156,7 @@ class. Effect: a blend into earlier rounds 7.96 to 7.16 ms, two crossed cylinder
 
 ### BRepTopAdaptor_FClass2d-periods-read-once
 
-Commit `6e6ea43f94`. Upstream: not assessed.
+Commit `6e6ea43f94`.
 
 Problem: `Perform` and `TestOnRestriction` build a `BRepAdaptor_Surface` of the face on every call to ask whether the surface
 is periodic in U and V and by how much. The answer cannot change after construction (about 6 per cent of a blend into earlier
@@ -164,7 +180,7 @@ faces within the sewing tolerance (the test fails without the change).
 
 ### Approx_BSplComputeLine-local-endpoint-parameters
 
-Commit `806f921d8a`. Upstream: applies; native toolkit build passed.
+Commit `806f921d8a`.
 
 Problem: Endpoint fitting previously mixed physical parameters with normalized local coordinates.
 
@@ -172,7 +188,7 @@ Derivation and limits: For a positive local span h=b-a, s=(t-a)/h and dC/dt=(dC/
 
 ### BOPAlgo_RemoveFeatures-extend-across-feature
 
-Commit `af44c0a702`. Upstream: applies; native toolkit build passed.
+Commit `af44c0a702`.
 
 Problem: Extending both directions unnecessarily enlarges adjacent face domains during feature removal.
 
@@ -180,7 +196,7 @@ Derivation and limits: On a forward face an oriented parameter tangent (du,dv) h
 
 ### BRepAlgo_Loop-sort-vertices
 
-Commit `2c9b2590d8`. Upstream: applies; native toolkit build passed.
+Commit `2c9b2590d8`.
 
 Problem: Repeated parameter evaluation and adjacent exchange sorting take quadratic work.
 
@@ -188,7 +204,7 @@ Derivation and limits: Deduplicate in encounter order, evaluate each remaining p
 
 ### BRepCheck_Solid-stop-after-enclosed-region
 
-Commit `561fa613b4`. Upstream: applies; native toolkit build passed.
+Commit `561fa613b4`.
 
 Problem: Continuing after an enclosed-region error reaches classifiers that were never initialized.
 
@@ -196,7 +212,7 @@ Derivation and limits: Once a second growth shell adds EnclosedRegion, later cla
 
 ### BRepFill_Draft-orientation-last-sample
 
-Commit `2401e8b921`. Upstream: applies; native toolkit build passed.
+Commit `2401e8b921`.
 
 Problem: Rounded final abscissae can exceed the wire length and query an absent location law.
 
@@ -204,7 +220,7 @@ Derivation and limits: Exact sample positions satisfy 0 <= (i-1)*length/N <= len
 
 ### BRepGProp_Gauss-used-errors
 
-Commit `bcf74fe6c5`. Upstream: not ported: changed upstream implementation.
+Commit `bcf74fe6c5`.
 
 Problem: Adaptive integration searched unwritten zero-initialized error capacity.
 
@@ -212,7 +228,7 @@ Derivation and limits: The error vector has an explicitly zero-initialized suffi
 
 ### BRepMesh_Delaun-hilbert-insertion
 
-Commit `3fa3feb2d4`. Upstream: applies; native toolkit build passed.
+Commit `3fa3feb2d4`.
 
 Problem: Geometrically scattered insertion order makes mesh refinement expensive.
 
@@ -220,7 +236,7 @@ Derivation and limits: Map the parameter box to a 16-bit square grid and order n
 
 ### BRepMesh_DelaunayDeflectionControlMeshAlgo-node-normals
 
-Commit `e80dd7d596`. Upstream: not ported: changed upstream implementation.
+Commit `e80dd7d596`.
 
 Problem: Repeated normal estimation at unchanged mesh nodes duplicates work.
 
@@ -228,7 +244,7 @@ Derivation and limits: For an unchanged surface and identical parameter pair, No
 
 ### Geom_OffsetSurfaceUtils-cancellable-progress
 
-Commit `6593918e73`. Upstream: applies; native toolkit build passed.
+Commit `6593918e73`.
 
 Problem: Offset normal retries can stop making representable progress without observing cancellation.
 
@@ -236,7 +252,7 @@ Derivation and limits: An iteration with unchanged stored parameters evaluates t
 
 ### BRepOffset_MakeOffset-cancellable-tolerances
 
-Commit `bdd6b9a822`. Upstream: applies textually; requires progress-guard dependency to build.
+Commit `bdd6b9a822`.
 
 Problem: Edge tolerance sampling lacked cancellation and loaded derivative-dependent adaptors unnecessarily.
 
@@ -244,7 +260,7 @@ Derivation and limits: Positional D0 evaluation uses only the loaded pcurve and 
 
 ### BRepOffset_MakeOffset-input-order
 
-Commit `b045680776`. Upstream: applies; native toolkit build passed.
+Commit `b045680776`.
 
 Problem: Offset root traversal depended on allocation-sensitive map order.
 
@@ -252,7 +268,7 @@ Derivation and limits: Sort map entries by TopExp input index before building th
 
 ### BRepTopAdaptor_FClass2d-wire-bounds
 
-Commit `c8c90a2c33`. Upstream: not ported: changed upstream implementation.
+Commit `c8c90a2c33`.
 
 Problem: Using a face-wide box for each wire prevents rejecting unrelated holes cheaply.
 
@@ -260,7 +276,7 @@ Derivation and limits: A polygon lies in the coordinate-wise extrema of its vert
 
 ### Extrema_ExtPExtS-spline-across
 
-Commit `a71c466051`. Upstream: applies; native toolkit build passed.
+Commit `a71c466051`.
 
 Problem: A generic surface extremum solve ignores separability of transverse spline extrusions.
 
@@ -268,7 +284,7 @@ Derivation and limits: For unit D and C(u).D=h constant, S(u,v)=C(u)+vD gives sq
 
 ### IntTools_BeanFaceIntersector-whole-range
 
-Commit `dc671c167b`. Upstream: applies; native toolkit build passed.
+Commit `dc671c167b`.
 
 Problem: Localized edge/face searches may omit intersections outside their selected neighborhood.
 
@@ -276,7 +292,7 @@ Derivation and limits: Use the existing whole-range search for all surface kinds
 
 ### IntTools_EdgeFace-line-plane-touch
 
-Commit `def5b1740c`. Upstream: applies; native toolkit build passed.
+Commit `def5b1740c`.
 
 Problem: Numerical touch detection can miss the analytic interior intersection of a line and a plane.
 
@@ -284,7 +300,7 @@ Derivation and limits: For L(t)=p+td and plane (x-q).n=0, t=(q-p).n/(d.n) when d
 
 ### IntTools_FaceFace-plane-across-sweep
 
-Commit `5ce72fca97`. Upstream: applies; native toolkit build passed.
+Commit `5ce72fca97`.
 
 Problem: The generic section search loses the exact translated-curve construction of transverse extrusions.
 
@@ -292,7 +308,7 @@ Derivation and limits: For S(u,v)=C(u)+vD, D parallel to plane normal n, and C(u
 
 ### TopOpeBRepBuild_WireEdgeClassifier-box-apart
 
-Commit `14f92b09b4`. Upstream: applies; native toolkit build passed.
+Commit `14f92b09b4`.
 
 Problem: Wire classification performs expensive curve tests even for disjoint parameter boxes.
 
@@ -300,7 +316,7 @@ Derivation and limits: A loop is contained in the bounds of all its existing pcu
 
 ### BRepFill_CompatibleWires-planar-polar-cut
 
-Commit `3fdfd239ba`. Upstream: not assessed.
+Commit `3fdfd239ba`.
 
 Problem: `SameNumberByPolarMethod` finds a planar section's radial cut with a
 three-dimensional global edge/wire distance minimization. Spline sections spend most of the
@@ -328,7 +344,7 @@ On a five-section spline skin, 25 native Linux CPU samples gave median 17.71 ms 
 
 ### GeomFill_Gordon-known-contacts
 
-Commit `a9169c5405`. Upstream: not assessed.
+Commit `a9169c5405`.
 
 Problem: a caller that already located the profile/guide crossings had no way to supply them.
 `Perform()` repeated all curve/curve extrema searches in `fillContactTable`.
@@ -366,7 +382,7 @@ the same parameter domain. It does not claim bit-identical serialization.
 
 ### Extrema_ExtPExtS-complete-spline-extrema
 
-Commit `4c15fca2ae`. Upstream: not assessed.
+Commit `4c15fca2ae`.
 
 Problem: retaining only four distances in the transverse spline shortcut discarded
 valid stationary distances (a family of six, eight and twelve quadratic lobes
@@ -387,7 +403,7 @@ The constant-height test and root solves retain their existing numerical toleran
 
 ### BRepExtrema_ExtPC-length-units
 
-Commit `319fbae3cf`. Upstream: not assessed.
+Commit `319fbae3cf`.
 
 Problem: `BRepExtrema_ExtPC` converted the edge's length tolerance to parameter units with
 `BRepAdaptor_Curve::Resolution` before passing it to `Extrema_ExtPC::Initialize` as `TolF`. The stationary function of

@@ -1833,7 +1833,10 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape&           body,
       // A fitted edge can turn back immediately outside its finite range.
       // Beyond an open end, its tangent gives a regular family of section
       // planes. The intersection is still solved on both offset surfaces.
-      const bool tangentEnds = continueEnds && !closed;
+      const auto guideType = GeomAdaptor_Curve(old).GetType();
+      const bool tangentEnds = !closed
+                               && (continueEnds || guideType == GeomAbs_BSplineCurve
+                                   || guideType == GeomAbs_BezierCurve);
       const auto stationAt   = [&](const TopoDS_Vertex& vertex, double& t) {
         const gp_Pnt point = endpoint(vertex, edge);
         if (tangentEnds)

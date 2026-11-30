@@ -156,9 +156,10 @@ and [B-spline knot insertion](https://occt3d.com/dev/doc/refman/html/class_geom_
 
 A section of the two offset carriers is solved in a plane normal to the old edge. A moved
 junction may lie beyond the finite edge. A fitted spline extrapolated there can turn back,
-giving the intersection two different sections at the same position. After the ordinary
-constructions refuse, continue the section planes along the endpoint tangent and extend
-the UV seeds by their endpoint derivatives. Projecting the moved vertex onto that tangent
+giving the intersection two different sections at the same position. For an open B-spline
+or Bézier edge, continue the section planes along the endpoint tangent and extend the UV
+seeds by their endpoint derivatives. Other open edges use their curve continuation first
+and can use tangent continuation during recovery. Projecting the moved vertex onto that tangent
 sets the terminal station. The finite endpoints are explicit breaks in the fit. Every
 intersection still lies on both offset surfaces and must meet its assigned vertex and the
 original solid's clearance bound. A closed edge keeps its periodic section construction.

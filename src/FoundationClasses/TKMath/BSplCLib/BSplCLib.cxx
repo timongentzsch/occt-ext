@@ -356,21 +356,19 @@ void BSplCLib::LocateParameter(const int                         Degree,
                               NewU,
                               Knots(first),
                               Knots(last));
+
+    // Flat-knot caches and grid reuse must select the span containing the parameter.
+    if (Mults == nullptr)
+    {
+      while (KnotIndex > first && NewU < Knots(KnotIndex))
+      {
+        --KnotIndex;
+      }
+    }
   }
   else
   {
     NewU = U;
-  }
-
-  if (Mults == nullptr)
-  {
-    // An unrestricted flat-knot evaluation needs the actual containing span for
-    // derivatives at a break. Local evaluations retain the caller's span limits
-    // and the endpoint tolerance of the bounded overloads.
-    while (KnotIndex > first && NewU < Knots.Value(KnotIndex))
-    {
-      --KnotIndex;
-    }
   }
 }
 

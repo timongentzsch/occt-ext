@@ -4,7 +4,9 @@
 
 ## Closed section correspondence
 
-`skinThrough` accepts ordered section wires in model length units. On a
+`skinThrough` accepts ordered section wires in model length units. Each
+non-degenerate edge needs a finite parameter range and both endpoint vertices.
+An unbounded line or ray in a section raises `no_solution` for smooth and ruled lofts. On a
 smooth loft through three or more parallel planar rings, the existing
 landmark construction can match unlike rational profiles. The first wire
 sets the seam and traversal direction. This construction applies to sheets

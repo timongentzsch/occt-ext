@@ -734,8 +734,8 @@ G1 and G2 of these pairs were not measured.
 Plane intersections of each contour edge partition its parameter range into intervals of constant halfspace
 membership. The existing length tolerance shifts the classification plane by that distance; topology is judged
 at the same tolerance as before. Intersections use OCCT's
-[GeomAPI_IntCS](https://dev.opencascade.org/doc/refman/html/class_geom_a_p_i___int_c_s.html) (Open CASCADE 8.0.1,
-2026; `Parameters` and `Segment`), which reports the curve parameters of intersection points. This
+[GeomAPI_IntCS](../../../src/ModelingAlgorithms/TKGeomAlgo/GeomAPI/GeomAPI_IntCS.hxx)
+(`Parameters` and `Segment` in OCCT 8.0.2), which reports the curve parameters of intersection points. This
 remains a numerical intersection solve, not an interval certificate.
 
 Count retained runs explicitly; merge the first and last only on a closed contour. This connectivity argument is
@@ -958,8 +958,7 @@ require tangency, while a support break does not claim curvature continuity.
 
 The inventory is filtered by final edge identity at attachment, and carried through
 subsequent modifications in staged blends and Boolean restoration. This follows
-OCCT, *Reference Manual* 8.0.1 (2026),
-[`BRepTools_History`, detailed description and `Merge`](https://occt3d.com/dev/doc/refman/html/class_b_rep_tools___history.html):
+the [`BRepTools_History` relations and `Merge` in OCCT 8.0.2](../../../src/ModelingData/TKBRep/BRepTools/BRepTools_History.hxx):
 modification, generation and removal are distinct relations. The edge-intent
 propagation rule is derived here: use retained edges and modified edge descendants,
 not unrelated generated shapes. The alternate face-envelope constructor has not yet

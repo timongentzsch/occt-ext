@@ -1995,6 +1995,9 @@ TopoDS_Shape skin(const std::vector<TopoDS_Wire>& given,
                   bool                            solid,
                   bool                            requireLoop)
 {
+  for (const auto& wire : given)
+    if (!BRepOffsetAPI_ThruSections::IsSectionBounded(wire))
+      fail(skinOp, no_solution, "a section has an unbounded edge or a missing endpoint");
   if (!start && !end && given.size() >= 3 && !given.front().IsSame(given.back()))
   {
     if (auto matched = matchedRings(given))

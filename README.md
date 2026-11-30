@@ -14,9 +14,9 @@ The repository is OCCT with its history, followed by commits that add
 * **numerical utilities** in `TKGeomAlgo` and `TKMesh`: interval enclosures, Bernstein products, constrained tensor-spline fitting, certified knot compaction, trim integration, surface jets;
 * **corrections** to existing OCCT algorithms, including spline evaluation, closest-point queries, offset history and STEP export.
 
-The base is OCCT 8.0.1 at `b8f597c6` (30 July 2026). For changes since v0.1.0 and the C++ caller
-migration, see the [v0.2.0 release notes](dox/extensions/releases/v0.2.0.md). Earlier changes are in
-the [changelog](CHANGELOG.md).
+The base is OCCT 8.0.2 (`V8_0_2`, `83f9abe947`). The [v0.2.1 draft](dox/extensions/releases/v0.2.1.md)
+covers the upstream merge. For the C++ migration from v0.1.0, see the
+[v0.2.0 release notes](dox/extensions/releases/v0.2.0.md). Earlier changes are in the [changelog](CHANGELOG.md).
 
 ## Scope
 

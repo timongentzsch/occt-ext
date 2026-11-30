@@ -119,7 +119,8 @@ SIMD and forced scalar builds (`OCCT_GEOMALGOEXT_SCALAR`). [Parity harness](../.
 ### Fitting against stock
 
 Run `adm/scripts/extensions/spline-fit-benchmark.sh FORK_BUILD STOCK_BASE_BUILD` after static Release builds
-of this revision and of stock `b8f597c6`. The stock binary excludes every extension header. The fixture supplies
+of this revision and stock OCCT 8.0.2 (`83f9abe947`). The table below records the earlier comparison
+against stock `b8f597c6`. The stock binary excludes every extension header. The fixture supplies
 four straight edges of S(u,v) = s (u, v, uv) for s = 0.1, 1, 10. The fit uses 17 sampled values per edge and the
 energy coefficients 1e-6 and 1e-8; stock `GeomPlate_BuildPlateSurface` receives the same four boundary curves,
 17 discretisation points, G0 and a positional tolerance of s * 1e-7, with an XY initial plane. These are

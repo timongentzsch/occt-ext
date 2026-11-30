@@ -4,7 +4,7 @@
 # Runs one module benchmark against this tree and against a stock OCCT build, to compare them.
 #   module-benchmark.sh FAMILY FORK_BUILD STOCK_BASE_BUILD
 # FAMILY is spline-fit, patch-chart or fit-aux (the file FAMILY-benchmark.cxx). Both builds are
-# native static Release builds; the stock one is of the base commit b8f597c6.
+# native static Release builds; the stock one is of the base commit 83f9abe947.
 set -euo pipefail
 
 family="${1:?Usage: module-benchmark.sh FAMILY FORK_BUILD STOCK_BASE_BUILD}"
@@ -16,7 +16,7 @@ case "$family" in
     ;;
 esac
 candidate="$(cd "${2:?Supply native static Release fork build}" && pwd)"
-stock="$(cd "${3:?Supply separate stock b8f597c6 Release build}" && pwd)"
+stock="$(cd "${3:?Supply separate stock 83f9abe947 Release build}" && pwd)"
 here="$(cd "$(dirname "$0")" && pwd)"
 
 for variant in candidate stock; do

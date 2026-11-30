@@ -2,10 +2,12 @@
 
 # Changelog
 
-All notable changes to the extensions on top of OCCT. The base is OCCT `b8f597c6` (30 July 2026).
+All notable changes to the extensions on top of OCCT. The base is OCCT 8.0.2 (`83f9abe947`).
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
+
+- Merge OCCT 8.0.2 and reconcile the existing kernel corrections. [v0.2.1 draft](dox/extensions/releases/v0.2.1.md)
 
 ## [0.2.0](dox/extensions/releases/v0.2.0.md)
 

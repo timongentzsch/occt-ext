@@ -11,6 +11,8 @@
 #include <BRep_Tool.hxx>
 #include <Geom_BezierCurve.hxx>
 #include <gp_Circ.hxx>
+#include <gp_Lin.hxx>
+#include <Precision.hxx>
 #include <gtest/gtest.h>
 
 using namespace BRepExtTest;
@@ -23,6 +25,30 @@ uint32_t line(const gp_Pnt& start, const gp_Pnt& end)
                         BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(start, end).Edge()).Wire());
 }
 } // namespace
+
+TEST(BRepSkinExt, LoftRefusesUnboundedSectionEdges)
+{
+  const auto   first = line(gp_Pnt(-2, 0, 0), gp_Pnt(3, 0, 0));
+  const auto   last  = line(gp_Pnt(-4, 2, 9), gp_Pnt(5, 2, 9));
+  const gp_Lin axis(gp_Pnt(1, 3, 4), gp_Dir(1, 2, 0));
+  for (const auto& edge : {BRepBuilderAPI_MakeEdge(axis).Edge(),
+                           BRepBuilderAPI_MakeEdge(axis, -2., Precision::Infinite()).Edge()})
+  {
+    const auto middle = BRepExt::store(session(), BRepBuilderAPI_MakeWire(edge).Wire());
+    for (const bool ruled : {false, true})
+    {
+      try
+      {
+        BRepExt::skinThrough(session(), {first, middle, last}, 0, 0, false, ruled);
+        ADD_FAILURE() << "Accepted an unbounded section, ruled=" << ruled;
+      }
+      catch (const BRepExt::Failure& failure)
+      {
+        EXPECT_EQ(failure.reason, BRepExt::no_solution);
+      }
+    }
+  }
+}
 
 TEST(BRepSkinExt, SimplifyPreservesInteriorBetweenPlanarSamples)
 {

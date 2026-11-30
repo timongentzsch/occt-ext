@@ -99,14 +99,14 @@ ODE system solver", §1, 2.2 (4)-(6), 3-4, Theorem 1, <https://web.mit.edu/desla
 **[Sage10]** Malakhaltsev and Vankerschaver (2010), *Sage Reference Manual: Differential Geometry of Parametrized
 Surfaces* (Sage 9.3 edition), `principal_directions`, torus example,
 [Sage 9.3 reference examples](https://github.com/sagemath/sage/blob/9.3/src/sage/geometry/riemannian_manifolds/parametrized_surface3d.py).
-**[OCCT8]** OPEN CASCADE, *OCCT Reference Manual* 8.0.1 (2026), class pages on <https://occt3d.com/dev/doc/refman/html/>: `GeomConvert`,
+**[OCCT8]** OPEN CASCADE, *OCCT Reference Manual*, class pages on <https://occt3d.com/dev/doc/refman/html/>: `GeomConvert`,
 `GeomConvert_BSplineSurfaceToBezierSurface`, `Geom_BSplineSurface` (also
 <https://dev.opencascade.org/doc/refman/html/class_geom___b_spline_surface.html>), `BRepOffsetAPI_MakeThickSolid`
 (`MakeThickSolidByJoin`), `BRepOffsetAPI_MakeOffsetShape` (`PerformByJoin`), `BRep_Tool` (`IsClosed`,
 `CurveOnSurface`), `BRepExtrema_DistShapeShape` (`Perform`), `BRepCheck_Shell` (`Closed`), `BRepLib`
 (`OrientClosedSolid`), `BRepTools_History`; *Modeling Data* ("Orientation"); *Boolean Operations* ("Interferences");
-`BRepTools_Modifier::Rebuild` at
-<https://github.com/Open-Cascade-SAS/OCCT/blob/b8f597c6/src/ModelingData/TKBRep/BRepTools/BRepTools_Modifier.cxx>.
+`BRepTools_Modifier::Rebuild` in OCCT 8.0.2 at
+<https://github.com/Open-Cascade-SAS/OCCT/blob/83f9abe947/src/ModelingData/TKBRep/BRepTools/BRepTools_Modifier.cxx>.
 
 ## Cited by name in the operations reference (blend page)
 
