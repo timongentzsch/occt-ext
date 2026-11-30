@@ -307,7 +307,6 @@ TEST(BRepAlgoExtShared, HighDegreePolynomialExtrusionRectangleFlux)
   EXPECT_TRUE(converged);
 }
 
-#include <Geom_BSplineCurve.hxx>
 #include <BRepLib.hxx>
 #include <BRepCheck_Analyzer.hxx>
 

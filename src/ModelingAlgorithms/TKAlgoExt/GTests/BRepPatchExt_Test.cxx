@@ -2201,7 +2201,6 @@ TEST(BRepPatchExt, QuadraticGuideRemainsOwnedUpToACircularRim)
   }
 }
 
-#include <BRepClass_FaceClassifier.hxx>
 #include <BRepTools_WireExplorer.hxx>
 #include <BRep_Builder.hxx>
 #include <Geom2d_Curve.hxx>

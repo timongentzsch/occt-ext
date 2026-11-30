@@ -13,9 +13,7 @@
 #include <BRepPrimAPI_MakeTorus.hxx>
 #include <BRepToolsExt_Checks.hxx>
 #include <BRepToolsExt_Operations.hxx>
-#include <TopExp.hxx>
 #include <TopoDS_Shell.hxx>
-#include <gp_Cylinder.hxx>
 
 #include <gtest/gtest.h>
 

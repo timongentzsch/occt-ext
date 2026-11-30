@@ -9,7 +9,6 @@
 #include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRep_Tool.hxx>
 #include <Geom_CylindricalSurface.hxx>
-#include <TopExp.hxx>
 #include <gtest/gtest.h>
 
 using namespace BRepExtTest;

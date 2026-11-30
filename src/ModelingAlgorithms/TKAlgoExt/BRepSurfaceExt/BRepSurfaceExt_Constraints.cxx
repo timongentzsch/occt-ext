@@ -16,7 +16,6 @@
 #include <TopoDS.hxx>
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
 
 namespace BRepExt::surfacing
 {

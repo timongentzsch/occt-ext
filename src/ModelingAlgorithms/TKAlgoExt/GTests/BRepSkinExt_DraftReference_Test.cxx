@@ -10,7 +10,6 @@
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepTools.hxx>
-#include <TopExp.hxx>
 #include <gtest/gtest.h>
 #include <limits>
 
