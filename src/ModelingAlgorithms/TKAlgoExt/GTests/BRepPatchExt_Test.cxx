@@ -2939,11 +2939,12 @@ Rounds taperedRim(bool cambered, const gp_Trsf& pose)
   return rim;
 }
 
-void wingCap(bool           cambered,
-             const gp_Trsf& pose,
-             bool           guided,
-             bool           rounded = false,
-             TopoDS_Face*   output  = nullptr)
+void wingCap(bool                    cambered,
+             const gp_Trsf&          pose,
+             bool                    guided,
+             bool                    rounded = false,
+             TopoDS_Face*            output  = nullptr,
+             const std::vector<int>& orders  = {2, 0, 2, 0})
 {
   const auto   rim   = taperedRim(cambered, pose);
   const double chord = cambered ? 70 : 80, reach = cambered ? 10 : 8;
@@ -2967,7 +2968,7 @@ void wingCap(bool           cambered,
     interp.Perform();
     guide = BRepBuilderAPI_MakeEdge(interp.Curve());
   }
-  checkSteepCap(rim, {2, 0, 2, 0}, guide, 1e-3, output);
+  checkSteepCap(rim, orders, guide, 1e-3, output);
 }
 
 // Read the continued ruled skin across the actual trim. At span y its
@@ -3097,6 +3098,13 @@ TEST(BRepPatchExt, RoundedGuidesOnTaperedSkinsReportBothEnds)
       for (const gp_Trsf& pose : {scaled, turned(scale)})
       {
         SCOPED_TRACE(testing::Message() << cambered << " " << scale << " " << pose.Form());
+        TopoDS_Face tangent;
+        wingCap(cambered, pose, true, true, &tangent, {1, 1, 1, 1});
+        ASSERT_FALSE(tangent.IsNull());
+        int collapsed = 0;
+        for (TopExp_Explorer it(tangent, TopAbs_EDGE); it.More(); it.Next())
+          collapsed += BRep_Tool::Degenerated(TopoDS::Edge(it.Current()));
+        EXPECT_EQ(collapsed, 1);
         try
         {
           wingCap(cambered, pose, true, true);

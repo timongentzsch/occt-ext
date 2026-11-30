@@ -222,8 +222,8 @@ bool tooManyPoles(const ConformalChart& chart, const std::vector<double>& spacin
 }
 
 // Blow up a pointed end in the long direction of the rim chart. Over each
-// section, physical y = apex.y + (v - apex.y) * w(u). The scale reaches
-// one with three zero derivatives at the ends of the incident sides.
+// section, physical y = apex.y + (v - apex.y) * w(u). The scale vanishes
+// linearly at the tip and approaches one without a transition station.
 struct ConeEnd
 {
   size_t side;
@@ -234,15 +234,8 @@ struct ConeEnd
   std::array<double, 3> scale(double u) const
   {
     const double d = (u - apex.X()) * sense / reach;
-    if (d >= 1)
-      return {1, 0, 0};
-    if (d <= .5)
-      return {d / 0.75, sense / (.75 * reach), 0};
-    const double t = 2 * d - 1, t2 = t * t, t3 = t2 * t;
-    const double primitive = t - t3 * t * (2.5 - 3 * t + t2);
-    return {(.5 + .5 * primitive) / .75,
-            (1 - t3 * (10 - 15 * t + 6 * t2)) * sense / (.75 * reach),
-            -60 * t2 * (1 - t) * (1 - t) / (.75 * reach * reach)};
+    const double q = 1 / (1 + d);
+    return {d * q, sense * q * q / reach, -2 * q * q * q / (reach * reach)};
   }
 
   gp_XY map(const gp_XY& at, double slope = 0) const
@@ -520,9 +513,14 @@ std::optional<Built> DiscFill::run()
           t.across.SetY(t.across.Y() * stretch);
         if (!t.along || (!cone && stretch == 1))
           continue;
-        const auto   forward = *t.along, leave = *t.leave;
+        // A transverse unit on the blown-up cap covers the estimated physical
+        // section length. Normal acceleration transforms twice with its speed.
+        const double speed   = cone ? stretch : 1.;
+        const auto   forward = *t.along, leave = *t.leave * speed;
         const double du = t.across.X(), dv = t.across.Y(), tx = dv, ty = -du;
-        const auto [tt, tn, nn] = t.second;
+        auto [tt, tn, nn] = t.second;
+        tn *= speed;
+        nn *= speed * speed;
         const gp_Vec x = forward * tx + leave * du, y = forward * ty + leave * dv;
         const gp_Vec xx = tt * (tx * tx) + tn * (2 * tx * du) + nn * (du * du);
         const gp_Vec xy = tt * (tx * ty) + tn * (tx * dv + ty * du) + nn * (du * dv);

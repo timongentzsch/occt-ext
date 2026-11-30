@@ -121,6 +121,12 @@ std::vector<FitCondition> conditions(const std::vector<Target>&              tar
       const gp_Vec& l  = *target.leave;
       const double  tx = dv, ty = -du;
       const double  first  = std::pow(limits.g0 / (size * angle), 2);
+      const gp_Vec  su = t * tx + l * du, sv = t * ty + l * dv;
+      // Normalise the two tangent errors by the physical distance swept across
+      // the other tangent. At a conical end the transverse column tends to zero.
+      const double area = su.Crossed(sv).Magnitude();
+      const double hu   = target.normalBend && area > 0 ? area / sv.Magnitude() : 1.;
+      const double hv   = target.normalBend && area > 0 ? area / su.Magnitude() : 1.;
       for (int c = 1; c <= 3; ++c)
       {
         gp_XYZ axis(0, 0, 0);
@@ -136,8 +142,8 @@ std::vector<FitCondition> conditions(const std::vector<Target>&              tar
                          tol,
                          target.watch});
         };
-        add(1, 0, t * tx + l * du, first, flat);
-        add(0, 1, t * ty + l * dv, first, flat);
+        add(1, 0, su, first / (hu * hu), flat * hu);
+        add(0, 1, sv, first / (hv * hv), flat * hv);
         if (target.order == 2 && !target.normalBend)
         {
           const double k           = std::max({sharpest(jet), target.easing, flatShare / size});
@@ -152,8 +158,7 @@ std::vector<FitCondition> conditions(const std::vector<Target>&              tar
       if (target.order == 2 && target.normalBend)
       {
         const auto& [tt, tn, nn] = target.second;
-        const gp_Vec su = t * tx + l * du, sv = t * ty + l * dv;
-        const auto   curvature = [&](int a, int b, const gp_Vec& rhs, double metric) {
+        const auto curvature     = [&](int a, int b, const gp_Vec& rhs, double metric) {
           const double bending = rhs.Dot(jet.n);
           const double k =
             std::max(std::abs(bending), std::max(flatShare / size, target.easing) * metric);
