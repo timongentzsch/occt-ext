@@ -526,11 +526,27 @@ This is a Cauchy test: where the nets converge at least twice as fast as the lad
 1/2`), the kept net is within `d / (1 - rho) <= 2 d` of their limit, d the distance between the two. A share of
 the size makes the stop the same at every size and pose.
 
-A net free in space and a height over the plane minimise different energies and approach different surfaces;
-they are not one sequence, and once nets free in space meet the limits no height is tried after them. `settled`
-is a judgement (about the height by which a tilt of 0.1 degree moves a surface over half the loop's size). The
-cost is at least one net beyond the one kept; nets that a coarse net met only roughly come out finer. Where nets
-keep differing by more than `settled` the whole ladder is run.
+A net free in space and a height over the mean plane minimise different energies. The ladder ends
+at the spatial pole budget once a spatial fit meets its constraints, with one exception for eased
+G2 corners. There the first feasible net can already exhaust the budget while its interior still
+depends strongly on the directions of the tensor grid. The remaining rungs fit heights on the same
+projected rim. They use the linear graph curvature condition wherever the sampled support normals
+meet the existing slope limit. Feasible heights are compared within this second sequence. The
+spatial face remains available if every height misses a constraint.
+
+For a graph height composed with an in-plane rotation Q, the chain rule applies Q to each index
+of the second and third derivative tensors. In the sum of squared entries each pair contracts to
+QᵀQ = I. The continuous energy therefore respects the rotation. The rectangular spline space
+at a finite rung need not admit it. Fixing the two projected coordinates allows the scalar height to be refined beyond the
+coupled spatial budget. On three cyclic rims of convex and concave circular strips, an independent
+test rotates interior points through 120 degrees and measures their distances to the trimmed face,
+including after a similarity transform. This checks the sampled shape at the specified tolerance.
+[Refinement and graph constraints](../../../src/ModelingAlgorithms/TKAlgoExt/BRepPatchExt/BRepPatchExt_OverPlane.cxx)
+and [rotation test](../../../src/ModelingAlgorithms/TKAlgoExt/GTests/BRepPatchExt_Test.cxx).
+
+The `settled` share is a judgement, about the height by which a tilt of 0.1 degree moves a surface
+over half the loop's size. Where nets keep differing by more than this share, the ladder runs to
+its last allowed net.
 
 Open: the Cauchy bound needs the distances to fall, and they need not: on some loops (an eight-edge G0 opening
 with nets 2.38e-3, 7.0e-4 and 7.5e-4 of the size apart) the ratio is above 1/2, the nets stand on a plateau

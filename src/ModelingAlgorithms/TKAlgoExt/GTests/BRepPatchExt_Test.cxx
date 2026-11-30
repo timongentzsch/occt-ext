@@ -1033,6 +1033,40 @@ TEST(BRepPatchExt, ThreeArmCornersThatBendDifferentlyAreEasedAndTheFacesMetBetwe
   }
 }
 
+// The cyclic coordinate permutation is a third of a turn about the common diagonal.
+TEST(BRepPatchExt, EasedJunctionsPreserveTheRotationOfTheirSupportedRims)
+{
+  for (const auto& [radius, strip] :
+       {std::pair<double, double>{50, 50}, {39, 28}, {32, 47}})
+    for (const gp_Trsf& pose : {gp_Trsf(), turned(1.7)})
+    {
+      SCOPED_TRACE(::testing::Message() << radius << ", " << strip << ", " << pose.ScaleFactor());
+      const auto loop = threeArms(radius, strip, pose);
+      const auto built = loop.fill();
+      const auto face = onlyFace(BRepExt::get(session(), built.evolution.resultId));
+      const auto surface = BRep_Tool::Surface(face);
+      double u0, u1, v0, v1;
+      BRepTools::UVBounds(face, u0, u1, v0, v1);
+      double worst = 0;
+      int samples = 0;
+      for (int i = 0; i < 17; ++i)
+        for (int j = 0; j < 17; ++j)
+        {
+          const gp_Pnt2d uv(u0 + (u1 - u0) * (i + .5) / 17, v0 + (v1 - v0) * (j + .5) / 17);
+          if (BRepClass_FaceClassifier(face, uv, 1e-7).State() != TopAbs_IN)
+            continue;
+          const gp_Pnt p = surface->Value(uv.X(), uv.Y()).Transformed(pose.Inverted());
+          const gp_Pnt rotated = gp_Pnt(p.Y(), p.Z(), p.X()).Transformed(pose);
+          BRepExtrema_DistShapeShape distance(BRepBuilderAPI_MakeVertex(rotated), face);
+          ASSERT_TRUE(distance.IsDone());
+          worst = std::max(worst, distance.Value());
+          ++samples;
+        }
+      EXPECT_GT(samples, 50);
+      EXPECT_LE(worst, .01 * radius * pose.ScaleFactor());
+    }
+}
+
 // Straight-sided loops of three to six sides on rounds tangent to their plane, of one radius or
 // several, rising or falling, at rest or turned and scaled: every corner joins two straight edges
 // whose rounds bend across them, so the one bend a surface can have there is none, and the
