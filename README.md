@@ -91,20 +91,76 @@ int main()
 
 ## Results
 
-The v0.2.0 Linux native Release suite recorded 7,787 passes, four skips and zero failures. [Verification and limits](dox/extensions/releases/v0.2.0.md#verification)
+On 30 November 2026, the benchmark compared 31 inputs on kernel `890c777de8`: the original 22 and nine solid constructions added for v0.2.0. “Stock” calls the OCCT API in the same static Release build as occt-ext. The references come from analytic geometry, input sections and validity checks. A point on the accuracy chart represents a length in model units. The full table also gives volume errors in cubic model units. [Three recorded runs](adm/scripts/extensions/operation-benchmark-results.txt)
 
-The chart shows the earlier whole-operation measurements recorded on 4 November at `ead85d2deb`.
-It compares stock OCCT, stock with a result check, and the extension on named inputs. Hatched bars
-mark an invalid or incorrect result. The tables give the inputs, measured errors, hardware and
-reproduction commands. [Benchmark results](dox/extensions/benchmarks.md)
+![Measured length deviations for 24 inputs. Orange is stock OCCT, blue is occt-ext. Smaller is closer.](dox/extensions/operation-accuracy.svg)
 
-![Recorded CPU time per operation on stock and extended OCCT](dox/extensions/operation-benchmark.svg)
+**Where the results differ.** On the filleted box with a wall of 2, the stock thick-solid call returned a valid shape whose volume missed by 32,880. With a wall of 4 it returned an invalid shape. Both occt-ext walls were valid, with volume errors at most 1.46e−11. On the smooth loft through six circles, both interpolated the sections within 4e−8, yet stock reached a half-width of 19.251 between rings of radius at most 10. The occt-ext half-width was 10.000.
 
-| Input from the 4 November run | Stock ms | Stock + check ms | Extension ms |
-| --- | ---: | ---: | ---: |
-| Round all twelve edges of a box, radius 6 | 2.634 | 3.459 | 1.769 |
-| Round the intersection of cylinders R10/R6, radius 1 | 10.059 | 12.232 | 11.589 |
-| Smooth loft through a square, circle and square | 1.474 | 2.055 | 8.905 |
+On the two cubic fills, the largest sampled stock gaps from the defining surface were 0.1073 and 0.4499, versus at most 2.31e−12 for occt-ext. On five rounded junction or reblend inputs, stock's largest sampled rolling-ball defects ranged from 4.14e−6 to 7.34e−3. The largest for occt-ext was 2.95e−8.
+
+**Where both agree.** On 18 inputs the two implementations agree on the measured length or volume within relative error 1e−8 and pass the applicable section checks. These are the ten plate, box-round, offset and ruled-loft controls and eight new solids with analytic volumes. On three further smooth lofts both meet the section-gap check of 1e−7, which tests interpolation only. On the new square–ellipse–circle loft, the sampled maximum was 1.38e−8 for stock and 1.58e−8 for occt-ext.
+
+![CPU time ratios for all 31 inputs. Bars left of same are faster than stock and bars right of same are slower.](dox/extensions/operation-cost.svg)
+
+The square–ellipse–circle loft cost 30.01× stock time, the walled pipe 16.21× and the two-distance extrusion 15.57×. The stronger cubic fill took 0.15× stock time. The ratios use one pinned thread on a Ryzen 9 7950X3D. Across three runs the median timing spread was 1.48% and the largest was 6.79%. The 4 November record at `ead85d2deb` used GCC 12.2. This run used GCC 14.2 and averages the two central calls for the ten-call median. Use the stock and extension times from the same record for comparisons.
+
+**Reference exports for v0.2.0.** These gaps compare the release geometry with sampled reference exports on separate inputs. [v0.2.0 measurements](dox/extensions/releases/v0.2.0.md#verification)
+
+| v0.2.0 operation | Reference export input | Largest sampled gap (mm) |
+| --- | --- | ---: |
+| Extrusion | Signed distances, symmetric extrusion, wall | 0 |
+| Draft | Drafted extrusion / draft isocline | 0.0000047 / 0.0000034 |
+| Pipe | Five straight-path exports, including the wall at radii 5 and 6 mm | ≤ 0.0000063 |
+| Signed Hollow / two-sided Thicken | Four box walls / two-sided sheet | 0 |
+| Guided loft | Two profiles, 429 reference vertices | 0.0000064 |
+| Smooth loft | Three unlike ellipses, 1,048 reference vertices | 0.0370 |
+| Subdivide | Three parameter-line subdivisions | 0 |
+| Unjoin, imprint, sheet intersection | Unjoin, imprint without completion and three of four material policies | 0 on those trials |
+| Bridge walls | Right angle, width 5 mm, Chamfer / Smooth | 0.00000277 / 0.18431 |
+
+<details>
+<summary>Full table · 31 inputs</summary>
+
+Times are median CPU milliseconds per call. Errors are stock / occt-ext. Spread is the largest max/min − 1 of the three run medians for any timed implementation on that input. “Checked” adds the extension’s result validity check to the stock call where the driver records it.
+
+| Operation and input | Stock ms | Checked ms | occt-ext ms | Cost | Spread | Measured result (stock / occt-ext) |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Fillet · plate, hole r=1, round r=0.20 | 0.2345 | 0.3460 | 0.3695 | 1.58× | 3.9% | Volume error 3.64e−12 / 3.64e−12 |
+| Fillet · plate, hole r=1, round r=0.50 | 0.2360 | 0.3420 | 0.3690 | 1.56× | 3.0% | Volume error 5.46e−12 / 5.46e−12 |
+| Patch · cubic quad, a=0.50 | 2.5785 | — | 2.3860 | 0.93× | 1.7% | Surface gap 0.107 / 6.86e−13 |
+| Patch · cubic quad, a=2.00 | 12.9240 | — | 1.9380 | 0.15× | 1.2% | Surface gap 0.45 / 2.3e−12 |
+| Round · box, all 12 edges r=6 | 2.5710 | 3.3085 | 1.8900 | 0.74× | 3.2% | Volume error 2.91e−11 / 2.55e−11 |
+| Round · box, all 12 edges r=9 (2r near height) | 2.5440 | 3.3100 | 1.8765 | 0.74× | 0.8% | Volume error 3.27e−11 / 3.27e−11 |
+| Round · box, three edges at a corner r=7 | 0.8260 | 1.1780 | 0.6210 | 0.75× | 0.9% | Volume 23,111.026 / 23,111.026 |
+| Round · box, top r=8 then uprights r=3 | 5.6760 | 7.0790 | 8.4450 | 1.49× | 4.3% | Ball defect 0.00734 / 1.68e−9 · volume 22,140.537 / 22,141.014 |
+| Junction · crossed cylinders R10 and R6, r=1.0 | 10.1435 | 12.2855 | 13.4530 | 1.33× | 2.1% | Ball defect 0.000191 / 1.66e−8 · volume 14,917.596 / 14,917.588 |
+| Junction · crossed cylinders R10 and R6, r=2.5 | 11.1105 | 13.4665 | 15.9600 | 1.44× | 3.7% | Ball defect 0.00266 / 2.95e−8 · volume 14,829.835 / 14,829.566 |
+| Junction · sphere R14 on a box, r=2.0 | 0.9560 | 1.1680 | 0.5545 | 0.58× | 6.8% | Ball defect 4.14e−6 / 6.66e−15 · volume 31,447.225 / 31,447.225 |
+| Junction · sphere R14 on a box, r=6.0 | 0.9610 | 1.1690 | 0.5275 | 0.55× | 1.6% | Ball defect 4.7e−6 / 8.88e−15 · volume 31,818.494 / 31,818.494 |
+| Hollow · box, round r=3.0, wall t=2.0 | 2.4695 | — | 14.3625 | 5.82× | 3.6% | Volume error 3.29e4 / 7.28e−12 |
+| Hollow · box, round r=3.0, wall t=4.0 | 2.3635 | — | 8.2510 | 3.49× | 1.7% | Volume error 3.53e4 / 1.45e−11 · stock invalid |
+| Offset · rectangle, outward d=2.0 | 0.1325 | — | 0.1990 | 1.50× | 1.5% | Length error 2.84e−14 / 2.84e−14 |
+| Offset · rectangle, outward d=10.0 | 0.1315 | — | 0.1970 | 1.50× | 1.1% | Length error 0 / 0 |
+| Skin · 2 circles, ruled (frustum) | 0.2135 | 0.4035 | 0.5105 | 2.39× | 1.9% | Section gap 1.78e−15 / 1.78e−15 · volume error 1.73e−11 / 1.73e−11 |
+| Skin · 6 circles, ruled stack | 0.6410 | 1.3175 | 1.7960 | 2.80× | 1.2% | Section gap 3.2e−15 / 3.2e−15 · volume error 1.27e−11 / 1.27e−11 |
+| Skin · 6 circles, smooth | 0.9530 | 1.1265 | 1.1440 | 1.20× | 0.6% | Section gap 3.81e−8 / 1.42e−14 · volume 12,958.362 / 5,398.411 · half-width 19.251 / 10.000 |
+| Skin · 3 circles, smooth | 0.4810 | 0.6440 | 0.8815 | 1.83× | 3.3% | Section gap 1.49e−8 / 7.16e−15 · volume 3,465.071 / 3,741.578 |
+| Skin · square to circle, ruled | 1.0850 | 1.6785 | 1.8580 | 1.71× | 2.2% | Section gap 6.36e−15 / 6.36e−15 · volume 6,716.888 / 6,716.888 |
+| Skin · square, circle, square, smooth | 1.3920 | 1.9420 | 11.3500 | 8.15× | 3.0% | Section gap 4.97e−9 / 5.04e−15 · volume 7,502.189 / 7,900.665 |
+| Extrude · square, draft 1 in 8 | 0.1515 | — | 0.6735 | 4.45× | 3.4% | Section gap 9.93e−16 / 9.93e−16 · volume error 3.41e−13 / 3.41e−13 |
+| Extrude · square, distances -2 and +5 | 0.0210 | — | 0.3270 | 15.57× | 5.0% | Section gap 0 / 0 · volume error 2.27e−13 / 2.27e−13 |
+| Pipe · straight tube, radii 3 and 4 | 0.2825 | — | 4.5790 | 16.21× | 1.7% | Section gap 1.6e−15 / 1.6e−15 · volume error 7.96e−13 / 7.96e−13 |
+| Hollow · box, closed outward wall | 1.1885 | — | 3.5415 | 2.98× | 1.1% | Section gap 0 / 0 · volume error 4.55e−13 / 4.55e−13 |
+| Hollow · box, open inward wall | 1.5025 | — | 3.4000 | 2.26× | 0.8% | Section gap 0 / 0 · volume error 5.68e−14 / 5.68e−14 |
+| Loft · square, ellipse, circle | 1.5475 | — | 46.4475 | 30.01× | 4.4% | Section gap 1.38e−8 / 1.58e−8 |
+| Sweep · disk on a quarter circle | 0.1610 | — | 0.6390 | 3.97× | 2.8% | Section gap 2.16e−15 / 2.16e−15 · volume error 5.68e−13 / 5.68e−13 |
+| Thicken · quarter cylinder, +1 and -2 | 4.1040 | — | 4.4570 | 1.09× | 3.1% | Section gap 9.93e−16 / 9.93e−16 · volume error 5.47e−8 / 5.12e−13 |
+| Push · box top, outward by 3 | 0.4915 | — | 1.2375 | 2.52× | 0.5% | Section gap 0 / 0 · volume error 2.27e−13 / 0 |
+
+</details>
+
+For the build flags, input formulas, sampling method and commands to reproduce both charts, see the [benchmark method and reproduction](dox/extensions/benchmarks.md#reproduction). The v0.2.0 native suite recorded 7,787 passes, four skips and zero failures. [Release verification](dox/extensions/releases/v0.2.0.md#verification)
 
 ## Capabilities compared with stock OCCT
 

@@ -1,0 +1,227 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="708" viewBox="0 0 880 708" role="img">
+  <title>Deviation from the reference geometry · model units</title>
+  <style>
+svg {font: 15px Arial, Helvetica, sans-serif; color: #24292f}
+text {fill: currentColor} .bg {fill: #fff} .grid {stroke: #d8dee4}
+.axis {stroke: #59636e; stroke-width: 1.5} .join {stroke: #87929e; stroke-width: 2}
+.stock {fill: #f47230} .ext {fill: #257de0} .dot {stroke: #fff; stroke-width: 1}
+@media (prefers-color-scheme: dark) {
+ svg {color: #e6edf3} .bg {fill: #0d1117} .grid {stroke: #30363d}
+ .axis {stroke: #adb7c2} .join {stroke: #8b949e} .dot {stroke: #0d1117}
+ .stock {fill: #e76624} .ext {fill: #338ced}
+}
+</style>
+  <rect width="100%" height="100%" class="bg" />
+  <text x="12" y="25" text-anchor="start" font-size="20" font-weight="bold">Deviation from the reference geometry · model units</text>
+  <line x1="328" y1="76" x2="328" y2="676" class="grid" />
+  <text x="328" y="698" text-anchor="middle">zero</text>
+  <line x1="407.5" y1="76" x2="407.5" y2="676" class="grid" />
+  <text x="407.5" y="698" text-anchor="middle">1e−15</text>
+  <line x1="490.0" y1="76" x2="490.0" y2="676" class="grid" />
+  <text x="490.0" y="698" text-anchor="middle">1e−12</text>
+  <line x1="572.5" y1="76" x2="572.5" y2="676" class="grid" />
+  <text x="572.5" y="698" text-anchor="middle">1e−9</text>
+  <line x1="627.5" y1="76" x2="627.5" y2="676" class="axis" />
+  <text x="627.5" y="698" text-anchor="middle">1e−7</text>
+  <line x1="737.5" y1="76" x2="737.5" y2="676" class="grid" />
+  <text x="737.5" y="698" text-anchor="middle">1e−3</text>
+  <line x1="820.0" y1="76" x2="820.0" y2="676" class="grid" />
+  <text x="820.0" y="698" text-anchor="middle">1</text>
+  <text x="627.5" y="68" text-anchor="middle">modelling tolerance</text>
+  <circle cx="18" cy="49" r="5" class="stock" />
+  <text x="30" y="54" text-anchor="start">stock OCCT</text>
+  <circle cx="146" cy="49" r="5" class="ext" />
+  <text x="158" y="54" text-anchor="start">occt-ext</text>
+  <text x="308" y="93.5" text-anchor="end">Patch · cubic quad, a=2.00</text>
+  <line x1="810.460689812053" y1="85.5" x2="499.97345056745587" y2="91.5" class="join" />
+  <circle cx="810.460689812053" cy="85.5" r="4.6" class="stock dot">
+    <title>cubic quad, a=2.00 · stock: 0.4499</title>
+  </circle>
+  <circle cx="499.97345056745587" cy="91.5" r="4.6" class="ext dot">
+    <title>cubic quad, a=2.00 · ext: 2.305e-12</title>
+  </circle>
+  <text x="308" y="118.5" text-anchor="end">Patch · cubic quad, a=0.50</text>
+  <line x1="793.3414923540636" y1="110.5" x2="485.4971720786084" y2="116.5" class="join" />
+  <circle cx="793.3414923540636" cy="110.5" r="4.6" class="stock dot">
+    <title>cubic quad, a=0.50 · stock: 0.1073</title>
+  </circle>
+  <circle cx="485.4971720786084" cy="116.5" r="4.6" class="ext dot">
+    <title>cubic quad, a=0.50 · ext: 6.859e-13</title>
+  </circle>
+  <text x="308" y="143.5" text-anchor="end">Round · box, top r=8 then uprights r=3</text>
+  <line x1="761.306641647692" y1="135.5" x2="578.6960052474612" y2="141.5" class="join" />
+  <circle cx="761.306641647692" cy="135.5" r="4.6" class="stock dot">
+    <title>box, top r=8 then uprights r=3 · stock: 0.00734</title>
+  </circle>
+  <circle cx="578.6960052474612" cy="141.5" r="4.6" class="ext dot">
+    <title>box, top r=8 then uprights r=3 · ext: 1.68e-09</title>
+  </circle>
+  <text x="308" y="168.5" text-anchor="end">Junction · cylinders R10/R6, r=2.5</text>
+  <line x1="749.1842450073543" y1="160.5" x2="612.9201054393995" y2="166.5" class="join" />
+  <circle cx="749.1842450073543" cy="160.5" r="4.6" class="stock dot">
+    <title>crossed cylinders R10 and R6, r=2.5 · stock: 0.00266</title>
+  </circle>
+  <circle cx="612.9201054393995" cy="166.5" r="4.6" class="ext dot">
+    <title>crossed cylinders R10 and R6, r=2.5 · ext: 2.95e-08</title>
+  </circle>
+  <text x="308" y="193.5" text-anchor="end">Junction · cylinders R10/R6, r=1.0</text>
+  <line x1="717.7284175993125" y1="185.5" x2="606.0529724211015" y2="191.5" class="join" />
+  <circle cx="717.7284175993125" cy="185.5" r="4.6" class="stock dot">
+    <title>crossed cylinders R10 and R6, r=1.0 · stock: 0.000191</title>
+  </circle>
+  <circle cx="606.0529724211015" cy="191.5" r="4.6" class="ext dot">
+    <title>crossed cylinders R10 and R6, r=1.0 · ext: 1.66e-08</title>
+  </circle>
+  <text x="308" y="218.5" text-anchor="end">Junction · sphere R14 on a box, r=6.0</text>
+  <line x1="673.4826910932322" y1="210.5" x2="433.5813565589115" y2="216.5" class="join" />
+  <circle cx="673.4826910932322" cy="210.5" r="4.6" class="stock dot">
+    <title>sphere R14 on a box, r=6.0 · stock: 4.7e-06</title>
+  </circle>
+  <circle cx="433.5813565589115" cy="216.5" r="4.6" class="ext dot">
+    <title>sphere R14 on a box, r=6.0 · ext: 8.88e-15</title>
+  </circle>
+  <text x="308" y="243.5" text-anchor="end">Junction · sphere R14 on a box, r=2.0</text>
+  <line x1="671.9675093808247" y1="235.5" x2="430.1455413021833" y2="241.5" class="join" />
+  <circle cx="671.9675093808247" cy="235.5" r="4.6" class="stock dot">
+    <title>sphere R14 on a box, r=2.0 · stock: 4.14e-06</title>
+  </circle>
+  <circle cx="430.1455413021833" cy="241.5" r="4.6" class="ext dot">
+    <title>sphere R14 on a box, r=2.0 · ext: 6.66e-15</title>
+  </circle>
+  <text x="308" y="268.5" text-anchor="end">Skin · 6 circles, smooth</text>
+  <line x1="615.9754368310795" y1="260.5" x2="439.187929470534" y2="266.5" class="join" />
+  <circle cx="615.9754368310795" cy="260.5" r="4.6" class="stock dot">
+    <title>6 circles, smooth · stock: 3.81e-08</title>
+  </circle>
+  <circle cx="439.187929470534" cy="266.5" r="4.6" class="ext dot">
+    <title>6 circles, smooth · ext: 1.42e-14</title>
+  </circle>
+  <text x="308" y="293.5" text-anchor="end">Skin · 3 circles, smooth</text>
+  <line x1="604.7626223813375" y1="285.5" x2="431.010108113466" y2="291.5" class="join" />
+  <circle cx="604.7626223813375" cy="285.5" r="4.6" class="stock dot">
+    <title>3 circles, smooth · stock: 1.49e-08</title>
+  </circle>
+  <circle cx="431.010108113466" cy="291.5" r="4.6" class="ext dot">
+    <title>3 circles, smooth · ext: 7.16e-15</title>
+  </circle>
+  <text x="308" y="318.5" text-anchor="end">Loft · square, ellipse, circle</text>
+  <line x1="603.8293534832192" y1="310.5" x2="605.4706264231357" y2="316.5" class="join" />
+  <circle cx="603.8293534832192" cy="310.5" r="4.6" class="stock dot">
+    <title>square, ellipse, circle · stock: 1.378e-08</title>
+  </circle>
+  <circle cx="605.4706264231357" cy="316.5" r="4.6" class="ext dot">
+    <title>square, ellipse, circle · ext: 1.581e-08</title>
+  </circle>
+  <text x="308" y="343.5" text-anchor="end">Skin · square, circle, square, smooth</text>
+  <line x1="591.6498006901666" y1="335.5" x2="426.81683975225195" y2="341.5" class="join" />
+  <circle cx="591.6498006901666" cy="335.5" r="4.6" class="stock dot">
+    <title>square, circle, square, smooth · stock: 4.97e-09</title>
+  </circle>
+  <circle cx="426.81683975225195" cy="341.5" r="4.6" class="ext dot">
+    <title>square, circle, square, smooth · ext: 5.04e-15</title>
+  </circle>
+  <text x="308" y="368.5" text-anchor="end">Offset · rectangle, outward d=2.0</text>
+  <line x1="447.4746620237649" y1="360.5" x2="447.4746620237649" y2="366.5" class="join" />
+  <circle cx="447.4746620237649" cy="360.5" r="4.6" class="stock dot">
+    <title>rectangle, outward d=2.0 · stock: 2.842e-14</title>
+  </circle>
+  <circle cx="447.4746620237649" cy="366.5" r="4.6" class="ext dot">
+    <title>rectangle, outward d=2.0 · ext: 2.842e-14</title>
+  </circle>
+  <text x="308" y="393.5" text-anchor="end">Skin · square to circle, ruled</text>
+  <line x1="429.5950706803314" y1="385.5" x2="429.5950706803314" y2="391.5" class="join" />
+  <circle cx="429.5950706803314" cy="385.5" r="4.6" class="stock dot">
+    <title>square to circle, ruled · stock: 6.36e-15</title>
+  </circle>
+  <circle cx="429.5950706803314" cy="391.5" r="4.6" class="ext dot">
+    <title>square to circle, ruled · ext: 6.36e-15</title>
+  </circle>
+  <text x="308" y="418.5" text-anchor="end">Skin · 6 circles, ruled stack</text>
+  <line x1="421.39162440379744" y1="410.5" x2="421.39162440379744" y2="416.5" class="join" />
+  <circle cx="421.39162440379744" cy="410.5" r="4.6" class="stock dot">
+    <title>6 circles, ruled stack · stock: 3.2e-15</title>
+  </circle>
+  <circle cx="421.39162440379744" cy="416.5" r="4.6" class="ext dot">
+    <title>6 circles, ruled stack · ext: 3.2e-15</title>
+  </circle>
+  <text x="308" y="443.5" text-anchor="end">Sweep · disk on a quarter circle</text>
+  <line x1="416.6753408041543" y1="435.5" x2="416.6753408041543" y2="441.5" class="join" />
+  <circle cx="416.6753408041543" cy="435.5" r="4.6" class="stock dot">
+    <title>disk on a quarter circle · stock: 2.156e-15</title>
+  </circle>
+  <circle cx="416.6753408041543" cy="441.5" r="4.6" class="ext dot">
+    <title>disk on a quarter circle · ext: 2.156e-15</title>
+  </circle>
+  <text x="308" y="468.5" text-anchor="end">Skin · 2 circles, ruled (frustum)</text>
+  <line x1="414.3865500634946" y1="460.5" x2="414.3865500634946" y2="466.5" class="join" />
+  <circle cx="414.3865500634946" cy="460.5" r="4.6" class="stock dot">
+    <title>2 circles, ruled (frustum) · stock: 1.78e-15</title>
+  </circle>
+  <circle cx="414.3865500634946" cy="466.5" r="4.6" class="ext dot">
+    <title>2 circles, ruled (frustum) · ext: 1.78e-15</title>
+  </circle>
+  <text x="308" y="493.5" text-anchor="end">Pipe · straight tube, radii 3 and 4</text>
+  <line x1="413.1207616277808" y1="485.5" x2="413.1207616277808" y2="491.5" class="join" />
+  <circle cx="413.1207616277808" cy="485.5" r="4.6" class="stock dot">
+    <title>straight tube, radii 3 and 4 · stock: 1.601e-15</title>
+  </circle>
+  <circle cx="413.1207616277808" cy="491.5" r="4.6" class="ext dot">
+    <title>straight tube, radii 3 and 4 · ext: 1.601e-15</title>
+  </circle>
+  <text x="308" y="518.5" text-anchor="end">Extrude · square, draft 1 in 8</text>
+  <line x1="407.41610433362297" y1="510.5" x2="407.41610433362297" y2="516.5" class="join" />
+  <circle cx="407.41610433362297" cy="510.5" r="4.6" class="stock dot">
+    <title>square, draft 1 in 8 · stock: 9.93e-16</title>
+  </circle>
+  <circle cx="407.41610433362297" cy="516.5" r="4.6" class="ext dot">
+    <title>square, draft 1 in 8 · ext: 9.93e-16</title>
+  </circle>
+  <text x="308" y="543.5" text-anchor="end">Thicken · quarter cylinder, +1 and -2</text>
+  <line x1="407.41610433362297" y1="535.5" x2="407.41610433362297" y2="541.5" class="join" />
+  <circle cx="407.41610433362297" cy="535.5" r="4.6" class="stock dot">
+    <title>quarter cylinder, +1 and -2 · stock: 9.93e-16</title>
+  </circle>
+  <circle cx="407.41610433362297" cy="541.5" r="4.6" class="ext dot">
+    <title>quarter cylinder, +1 and -2 · ext: 9.93e-16</title>
+  </circle>
+  <text x="308" y="568.5" text-anchor="end">Offset · rectangle, outward d=10.0</text>
+  <line x1="328" y1="560.5" x2="328" y2="566.5" class="join" />
+  <circle cx="328" cy="560.5" r="4.6" class="stock dot">
+    <title>rectangle, outward d=10.0 · stock: 0</title>
+  </circle>
+  <circle cx="328" cy="566.5" r="4.6" class="ext dot">
+    <title>rectangle, outward d=10.0 · ext: 0</title>
+  </circle>
+  <text x="308" y="593.5" text-anchor="end">Extrude · square, distances -2 and +5</text>
+  <line x1="328" y1="585.5" x2="328" y2="591.5" class="join" />
+  <circle cx="328" cy="585.5" r="4.6" class="stock dot">
+    <title>square, distances -2 and +5 · stock: 0</title>
+  </circle>
+  <circle cx="328" cy="591.5" r="4.6" class="ext dot">
+    <title>square, distances -2 and +5 · ext: 0</title>
+  </circle>
+  <text x="308" y="618.5" text-anchor="end">Hollow · box, closed outward wall</text>
+  <line x1="328" y1="610.5" x2="328" y2="616.5" class="join" />
+  <circle cx="328" cy="610.5" r="4.6" class="stock dot">
+    <title>box, closed outward wall · stock: 0</title>
+  </circle>
+  <circle cx="328" cy="616.5" r="4.6" class="ext dot">
+    <title>box, closed outward wall · ext: 0</title>
+  </circle>
+  <text x="308" y="643.5" text-anchor="end">Hollow · box, open inward wall</text>
+  <line x1="328" y1="635.5" x2="328" y2="641.5" class="join" />
+  <circle cx="328" cy="635.5" r="4.6" class="stock dot">
+    <title>box, open inward wall · stock: 0</title>
+  </circle>
+  <circle cx="328" cy="641.5" r="4.6" class="ext dot">
+    <title>box, open inward wall · ext: 0</title>
+  </circle>
+  <text x="308" y="668.5" text-anchor="end">Push · box top, outward by 3</text>
+  <line x1="328" y1="660.5" x2="328" y2="666.5" class="join" />
+  <circle cx="328" cy="660.5" r="4.6" class="stock dot">
+    <title>box top, outward by 3 · stock: 0</title>
+  </circle>
+  <circle cx="328" cy="666.5" r="4.6" class="ext dot">
+    <title>box top, outward by 3 · ext: 0</title>
+  </circle>
+</svg>
