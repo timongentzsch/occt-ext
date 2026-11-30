@@ -4,6 +4,7 @@
 #include <BRepPatchExt_FairnessData.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepTools.hxx>
+#include <TopoDS_Wire.hxx>
 #include <BRepTools_WireExplorer.hxx>
 #include <GeomAPI_ProjectPointOnCurve.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
