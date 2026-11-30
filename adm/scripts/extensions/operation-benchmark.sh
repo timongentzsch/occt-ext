@@ -5,6 +5,7 @@
 #   operation-benchmark.sh NATIVE_BUILD_DIRECTORY [GROUP [INPUT_FILTER]]
 # NATIVE_BUILD_DIRECTORY is a static Release build of this tree with the toolkits TKAlgoExt,
 # TKGeomAlgo, TKMesh, TKFillet, TKOffset, TKHLR and TKBO built (their dependencies come along).
+# Use the comparison group for the accuracy and cost charts.
 # Requires a C++17 compiler. Prints one row per operation, input and implementation.
 set -euo pipefail
 build="${1:?usage: operation-benchmark.sh NATIVE_BUILD_DIRECTORY}"

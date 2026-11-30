@@ -2,27 +2,27 @@
 // SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
 
 // Whole-operation comparison of TKAlgoExt against the closest stock OCCT facility, on inputs
-// with a closed-form answer. CPU time is std::clock() (process CPU), one warm-up and ten
+// with analytic references or geometric checks. CPU time is std::clock() (process CPU), one warm-up and ten
 // measured runs per row. Build and run with adm/scripts/extensions/operation-benchmark.sh.
 //
 // Rows (each stock call is made with the same input as the extension call):
 //   fillet  a plate with one through hole, the hole's top edge rounded: BRepFilletAPI_MakeFillet
 //           against filletRange. Quality: the volume removed has the closed form
-//           follows from Pappus's theorem, see removedByHoleFillet.
+//           given by Pappus's theorem, see removedByHoleFillet.
 //   patch   four cubic Bezier sides of one analytic surface: BRepFill_Filling (G0 on the sides)
 //           against patch. Quality: the largest distance of the result from the analytic surface
 //           and from the sides, sampled on 33 x 33 and 129 points.
 //   hollow  a box with one rounded edge, hollowed to a wall t: BRepOffsetAPI_MakeThickSolid
 //           against hollow. Quality: validity (BRepCheck_Analyzer) and the closed-form volume.
 //   ball    for the rounds and junctions that have no closed form: how far a result is from the
-//   exact
-//           rolling-ball blend, see ballDefect.
+//           exact rolling-ball blend, see ballDefect.
 //   offset  a rectangle's outline moved outwards by d with arcs at the corners:
 //           BRepOffsetAPI_MakeOffset against offsetCurve. Quality: the length P + 2 pi d.
 //   skin    a solid through sections: BRepOffsetAPI_ThruSections against skinThrough. Quality:
 //           validity, the closed-form volume of ruled stacks of frusta, the half-width of the
 //           result (a smooth skin may overshoot the sections but not by a factor) and how far the
 //           sections lie from the result.
+//   construction   v0.2.0 solid operations, checked against sections and analytic volumes.
 
 #include <BRepToolsExt_Checks.hxx>
 #include <BRepToolsExt_Operations.hxx>
@@ -39,6 +39,14 @@
 #include <BRepFill_Filling.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepGProp.hxx>
+#include <BRepLib.hxx>
+#include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepOffsetAPI_DraftAngle.hxx>
+#include <BRepOffsetAPI_MakePipe.hxx>
+#include <BRepPrimAPI_MakePrism.hxx>
+#include <gp_Cylinder.hxx>
+#include <gp_Elips.hxx>
+#include <gp_Pln.hxx>
 #include <BRepOffsetAPI_MakeOffset.hxx>
 #include <BRepOffsetAPI_MakeThickSolid.hxx>
 #include <BRepOffsetAPI_ThruSections.hxx>
@@ -83,6 +91,7 @@
 #include <ctime>
 #include <deque>
 #include <functional>
+#include <limits>
 #include <string>
 #include <typeinfo>
 #include <vector>
@@ -195,7 +204,7 @@ Stats measure(const std::function<bool()>& work)
     std::sort(times.begin(), times.end());
     s.low    = times.front();
     s.high   = times.back();
-    s.median = times[times.size() / 2];
+    s.median = 0.5 * (times[(times.size() - 1) / 2] + times[times.size() / 2]);
   }
   return s;
 }
@@ -342,7 +351,7 @@ void row(const char*  operation,
   const std::string refused = "REFUSED: " + s.refusal;
   if (s.ok == 0)
     quality = refused.c_str();
-  std::printf("%-8s | %-34s | %-9s | %2d/%2d | %9.3f [%9.3f, %9.3f] | %s\n",
+  std::printf("%-8s | %-34s | %-9s | %2d/%2d | %9.4f [%9.4f, %9.4f] | %s\n",
               operation,
               input,
               who,
@@ -517,8 +526,8 @@ void patch(double a)
                                        edges,
                                        std::vector<uint32_t>(4, 0),
                                        std::vector<int>(4, 0),
-                                                       {},
-                                                       {},
+                                       {},
+                                       {},
                                        1e-6,
                                        1,
                                        0.1,
@@ -884,8 +893,9 @@ double sectionGap(const TopoDS_Shape& result, const std::vector<TopoDS_Wire>& se
         const gp_Pnt                     p = curve.Value(curve.FirstParameter()
                                      + (curve.LastParameter() - curve.FirstParameter()) * k / 16.);
         const BRepExtrema_DistShapeShape d(BRepBuilderAPI_MakeVertex(p).Vertex(), skin);
-        if (d.IsDone())
-          worst = std::max(worst, d.Value());
+        if (!d.IsDone())
+          return std::numeric_limits<double>::infinity();
+        worst = std::max(worst, d.Value());
       }
     }
   return worst;
@@ -951,6 +961,251 @@ void skin(const char* name, const std::vector<TopoDS_Wire>& sections, bool ruled
   row("skin", name, "stock+check", checked, q);
   text(resultExt);
   row("skin", name, "extension", ext, q);
+}
+
+bool comparisonFailed = false;
+
+// Compare the same public operation on each side. The independently specified sections
+// belong on the boundary. Volume and section sampling both run after the timed calls.
+void compareSolid(const char*                                    operation,
+                  const char*                                    input,
+                  const std::vector<TopoDS_Wire>&                sections,
+                  double                                         expectedVolume,
+                  const std::function<TopoDS_Shape()>&           stock,
+                  const std::function<BRepExt::EvolutionData()>& extension)
+{
+  if (std::string(input).find(inputFilter) == std::string::npos)
+    return;
+  const auto run = [&](const char* who, const std::function<TopoDS_Shape()>& build) {
+    TopoDS_Shape made;
+    const Stats  times        = measure([&] {
+      made = build();
+      return !made.IsNull();
+    });
+    char         quality[180] = {};
+    bool         ok           = times.ok == times.runs && valid(made);
+    if (!made.IsNull())
+    {
+      NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> solids;
+      TopExp::MapShapes(made, TopAbs_SOLID, solids);
+      const double gap = sectionGap(made, sections);
+      ok               = ok && solids.Extent() == 1 && gap <= 1.e-7;
+      std::snprintf(quality,
+                    sizeof quality,
+                    "%d solid(s), sections %.3e off",
+                    solids.Extent(),
+                    gap);
+      if (expectedVolume > 0)
+      {
+        const double error = std::abs(volume(made) - expectedVolume);
+        ok                 = ok && error <= 1.e-8 * expectedVolume;
+        std::snprintf(quality + std::strlen(quality),
+                      sizeof quality - std::strlen(quality),
+                      ", expected V %.12g, |dV| %.3e",
+                      expectedVolume,
+                      error);
+      }
+      std::strcat(quality, ok ? ", PASS" : ", FAIL");
+    }
+    row(operation, input, who, times, quality);
+    if (!ok && std::strcmp(who, "extension") == 0)
+      comparisonFailed = true;
+  };
+  run("stock", stock);
+  run("extension", [&] { return BRepExt::get(session(), extension().resultId); });
+}
+
+void constructionBenchmarks()
+{
+  constexpr double tol = 1.e-6;
+  const auto       id  = [](const TopoDS_Shape& shape) { return BRepExt::store(session(), shape); };
+  const auto       wire = [](const gp_Ax2& axes, double radius, double angle = 2 * M_PI) {
+    return BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(gp_Circ(axes, radius), 0., angle).Edge())
+      .Wire();
+  };
+  const double      quarter = M_PI / 2;
+  const gp_Ax2      xy(gp::Origin(), gp::DZ());
+  const TopoDS_Face profile   = BRepBuilderAPI_MakeFace(squareWire(0, 6));
+  const auto        profileId = id(profile);
+  compareSolid(
+    "extrude",
+    "square, draft 1 in 8",
+    {squareWire(2, 5.75)},
+    4. * (144 + 132 + 121) / 3,
+    [&] {
+      BRepPrimAPI_MakePrism    prism(profile, gp_Vec(0, 0, 4));
+      BRepOffsetAPI_DraftAngle draft(prism.Shape());
+      for (TopExp_Explorer f(prism.Shape(), TopAbs_FACE); f.More(); f.Next())
+        if (!f.Current().IsSame(prism.FirstShape()) && !f.Current().IsSame(prism.LastShape()))
+          draft.Add(TopoDS::Face(f.Current()),
+                    gp::DZ(),
+                    std::atan(0.125),
+                    gp_Pln(gp::Origin(), gp::DZ()));
+      draft.Build();
+      return draft.Shape();
+    },
+    [&] {
+      BRepExt::ExtrudeControls controls;
+      controls.draftAngle = std::atan(0.125);
+      return BRepExt::extrudeProfiles(session(), {profileId}, {0, 0, 1}, 4, controls);
+    });
+
+  compareSolid(
+    "extrude",
+    "square, distances -2 and +5",
+    {squareWire(-2, 6), squareWire(5, 6)},
+    144 * 7,
+    [&] {
+      gp_Trsf start;
+      start.SetTranslation(gp_Vec(0, 0, -2));
+      return BRepPrimAPI_MakePrism(profile.Moved(TopLoc_Location(start)), gp_Vec(0, 0, 7)).Shape();
+    },
+    [&] {
+      BRepExt::ExtrudeControls controls;
+      controls.secondDistance = -2;
+      return BRepExt::extrudeProfiles(session(), {profileId}, {0, 0, 1}, 5, controls);
+    });
+
+  const TopoDS_Wire straight =
+    BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(gp::Origin(), gp_Pnt(0, 0, 12)).Edge());
+  const auto pathId = id(straight);
+  compareSolid(
+    "pipe",
+    "straight tube, radii 3 and 4",
+    {circleWire(6, 3), circleWire(6, 4)},
+    M_PI * (16 - 9) * 12,
+    [&] {
+      BRepBuilderAPI_MakeFace annulus(circleWire(0, 4));
+      annulus.Add(TopoDS::Wire(circleWire(0, 3).Reversed()));
+      return BRepOffsetAPI_MakePipe(straight, annulus.Face()).Shape();
+    },
+    [&] {
+      BRepExt::PipeOptions options;
+      options.diameter  = 6;
+      options.thickness = 1;
+      return BRepExt::pipe(session(), {pathId}, options, tol);
+    });
+
+  BRepPrimAPI_MakeBox box(gp_Pnt(-6, -6, 0), 12, 12, 8);
+  const auto          body   = box.Shape();
+  const auto          bodyId = id(body), topId = id(box.TopFace());
+  compareSolid(
+    "hollow",
+    "box, closed outward wall",
+    {squareWire(4, 6), squareWire(4, 7)},
+    14 * 14 * 10 - 12 * 12 * 8,
+    [&] {
+      BRepOffsetAPI_MakeOffsetShape offset;
+      offset.PerformByJoin(body, 1, tol, BRepOffset_Skin, false, false, GeomAbs_Intersection);
+      return BRepAlgoAPI_Cut(offset.Shape(), body).Shape();
+    },
+    [&] {
+      return BRepExt::hollowByOffset(session(), bodyId, {}, 1, tol, {}, BRepExt::failureHashBound);
+    });
+  compareSolid(
+    "hollow",
+    "box, open inward wall",
+    {squareWire(4, 5), squareWire(8, 6)},
+    12 * 12 * 8 - 10 * 10 * 7,
+    [&] {
+      NCollection_List<TopoDS_Shape> openings;
+      openings.Append(box.TopFace());
+      BRepOffsetAPI_MakeThickSolid thick;
+      thick.MakeThickSolidByJoin(body,
+                                 openings,
+                                 -1,
+                                 tol,
+                                 BRepOffset_Skin,
+                                 false,
+                                 false,
+                                 GeomAbs_Intersection);
+      return thick.Shape();
+    },
+    [&] {
+      return BRepExt::hollowByOffset(session(),
+                                     bodyId,
+                                     {topId},
+                                     -1,
+                                     tol,
+                                     {},
+                                     BRepExt::failureHashBound);
+    });
+
+  const std::vector<TopoDS_Wire> rings{
+    squareWire(0, 5),
+    BRepBuilderAPI_MakeWire(
+      BRepBuilderAPI_MakeEdge(gp_Elips(gp_Ax2(gp_Pnt(0, 0, 6), gp::DZ()), 6, 3)).Edge())
+      .Wire(),
+    circleWire(15, 4)};
+  std::vector<BRepExt::LoftRange> ranges;
+  for (const auto& ring : rings)
+    ranges.push_back({id(ring)});
+  compareSolid(
+    "loft",
+    "square, ellipse, circle",
+    rings,
+    0.,
+    [&] {
+      BRepOffsetAPI_ThruSections loft(true, false, tol);
+      for (const auto& ring : rings)
+        loft.AddWire(ring);
+      loft.Build();
+      return loft.Shape();
+    },
+    [&] {
+      BRepExt::LoftOptions options;
+      options.solid = true;
+      return BRepExt::skinSections(session(), ranges, options, tol);
+    });
+
+  const TopoDS_Wire arc   = wire(xy, 10, quarter);
+  const TopoDS_Wire disk  = wire(gp_Ax2(gp_Pnt(10, 0, 0), gp::DY()), 2);
+  const auto        arcId = id(arc), diskId = id(disk);
+  const double      mid = 10 / std::sqrt(2.);
+  compareSolid(
+    "sweep",
+    "disk on a quarter circle",
+    {wire(gp_Ax2(gp_Pnt(mid, mid, 0), gp_Dir(-1, 1, 0)), 2)},
+    M_PI * 4 * 10 * quarter,
+    [&] { return BRepOffsetAPI_MakePipe(arc, BRepBuilderAPI_MakeFace(disk)).Shape(); },
+    [&] {
+      BRepExt::SweepOptions options;
+      options.solid = true;
+      return BRepExt::sweep(session(), diskId, arcId, options, tol);
+    });
+
+  const TopoDS_Face sheet   = BRepBuilderAPI_MakeFace(gp_Cylinder(xy, 8), 0, quarter, 0, 10);
+  const auto        sheetId = id(sheet);
+  const gp_Ax2      middle(gp_Pnt(0, 0, 5), gp::DZ());
+  compareSolid(
+    "thicken",
+    "quarter cylinder, +1 and -2",
+    {wire(middle, 6, quarter), wire(middle, 9, quarter)},
+    quarter * (81 - 36) * 10 / 2,
+    [&] {
+      BRepOffsetAPI_MakeThickSolid front, back;
+      front.MakeThickSolidBySimple(sheet, 1);
+      back.MakeThickSolidBySimple(sheet, -2);
+      auto a = TopoDS::Solid(front.Shape()), b = TopoDS::Solid(back.Shape());
+      if (!BRepLib::OrientClosedSolid(a) || !BRepLib::OrientClosedSolid(b))
+        return TopoDS_Shape();
+      return BRepAlgoAPI_Fuse(a, b).Shape();
+    },
+    [&] {
+      return BRepExt::thickenSides(session(), sheetId, 1, 2, tol, {}, BRepExt::failureHashBound);
+    });
+
+  compareSolid(
+    "push",
+    "box top, outward by 3",
+    {squareWire(11, 6)},
+    12 * 12 * 11,
+    [&] {
+      return BRepAlgoAPI_Fuse(body, BRepPrimAPI_MakePrism(box.TopFace(), gp_Vec(0, 0, 3))).Shape();
+    },
+    [&] {
+      return BRepExt::pushFace(session(), bodyId, topId, 3, tol, {}, BRepExt::failureHashBound);
+    });
 }
 
 double steiner(double r)
@@ -1039,15 +1294,16 @@ void supportBenchmarks()
 
 int main(int argc, char** argv)
 {
-  // With an argument, only that group is run (for debugging one group: fillet, patch, rounds,
-  // junction, hollow, offset, skin, volume or support).
+  // "comparison" runs every stock/extension pair. Volume and support are standalone groups.
   const std::string only = argc > 1 ? argv[1] : "";
   inputFilter            = argc > 2 ? argv[2] : "";
-  const auto want        = [&](const char* group) { return only.empty() || only == group; };
+  const auto want = [&](const char* group) {
+    return only.empty() || only == "comparison" || only == group;
+  };
   std::printf("operation | input | who | ok/runs | CPU median [min, max] ms | quality\n");
-  if (want("volume"))
+  if (only.empty() || only == "volume")
     volumeBenchmarks();
-  if (want("support"))
+  if (only.empty() || only == "support")
     supportBenchmarks();
   if (want("fillet"))
     for (double r : {0.2, 0.5})
@@ -1124,5 +1380,7 @@ int main(int argc, char** argv)
          false,
          0);
   }
-  return 0;
+  if (want("construction"))
+    constructionBenchmarks();
+  return comparisonFailed ? 1 : 0;
 }
