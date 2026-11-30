@@ -36,13 +36,13 @@ The operations of `TKAlgoExt`:
 | `BRepPatchExt` | Fill a boundary with G0/G1/G2 to neighbouring faces and interior guides. Auto and Fitted can bridge open runs when requested. |
 | `BRepSurfaceExt` | Surface alignment, bridging, constraint jets, deformation, face support and rebuild, face separation proofs |
 | `BRepCurveExt` | Planar and 3D curve offset, outline, tangent circles, projection, rebuild, refinement, regions, spiral |
-| `BRepOffsetExt` | Solid offset, hollow, shell, thicken, push-pull, face offset that keeps every face, defeaturing, sewing history |
+| `BRepOffsetExt` | Solid offset, hollow, shell, thicken, push-pull, face offset with construction history, defeaturing, sewing history |
 | `BRepSkinExt` | Gordon and guided skins, unguided lofts with point ends, framed sweeps of wire profiles, draft |
 | `BRepBooleanExt` | Cell-based Booleans with a ladder of fallbacks, checked solids, imprints |
 | `BRepToolsExt` | Properties, bounding boxes, dimensions, fairness, hidden-line, failure hints, shared checks and history |
 
-Each operation is described, with its construction, mathematics, sources, unproven choices and stock
-counterpart, in the [operations reference](dox/extensions/operations.md). The utilities and their error budgets are in
+The [C++ reference](dox/extensions/cpp-operations.md) lists calls and arguments. The
+[operation guides](dox/extensions/operations.md) explain the constructions. The utilities and their error budgets are in
 [utilities.md](dox/extensions/utilities.md), the literature in [references.md](dox/extensions/references.md).
 
 ## Quick start
@@ -91,9 +91,7 @@ int main()
 
 ## Results
 
-At `93e84d4ca4` the Linux native Release suite passed 7,539 tests with four skips and zero failures.
-The last day of the release cycle covered native correctness. WebAssembly consumers await a run with
-the new kernel. [Verification and limits](dox/extensions/releases/v0.2.0.md#verification)
+The v0.2.0 Linux native Release suite recorded 7,787 passes, four skips and zero failures. [Verification and limits](dox/extensions/releases/v0.2.0.md#verification)
 
 The chart shows the earlier whole-operation measurements recorded on 4 November at `ead85d2deb`.
 It compares stock OCCT, stock with a result check, and the extension on named inputs. Hatched bars

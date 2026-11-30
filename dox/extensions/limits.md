@@ -112,9 +112,10 @@ closed arrangement. Endpoint gaps are checked independently of result tolerances
 See [the endpoint certificate limits](operations/BRepOffsetExt.md#face-offset-endpoint-certificate-limits) and
 [separated tangent junctions](operations/BRepOffsetExt.md#separated-tangent-junctions).
 
-The clipped conical cavity applies to a complete cone or frustum with axial disk ends and a
-selected opening. The cylindrical sheet check reports the original rims when an inward thickness
-reaches the axis. General self-contact on surfaces of revolution remains open.
+Conical walls can be clipped at the apex on composite solids when their attachment and
+clearance checks succeed. Thickening checks axis crossings on elementary and general
+revolved supports. Cylinders report the original rims at collapse. General meridians
+use numerical extrema, and self-contact away from the axis remains open.
 
 ## Lofts and sweeps
 
@@ -125,15 +126,13 @@ open path, and guides constrain their usable path interval. [Skins and sweeps](o
 
 ## Speed
 
-Operation timings describe the revisions, fixtures and hardware in the benchmark record. The final
-native run at `93e84d4ca4` measured correctness only. [Benchmark records](benchmarks.md)
+Operation timings describe the revisions, fixtures and hardware in the benchmark record. The release verification records correctness only. [Benchmark records](benchmarks.md)
 
 ## Tests
 
-The package GTests exercise UVN deformation of curves and directional imprinting. Whole-body
-deformation (`deformBody`, `deformSupports`) and imprinting along face normals still lack their
-own tests there. The Linux native results apply to the configured modules. WebAssembly consumers
-await verification on the new kernel. [Test suite](../../README.md#tests) · [Release verification](releases/v0.2.0.md#verification)
+The native suite includes body and curve deformation and imprinting by direction and face
+normal. Its totals apply to the configured modules. The WebAssembly check covers the host
+application's suite. [Test suite](../../README.md#tests) · [Release verification](releases/v0.2.0.md#verification)
 
 ## Conventions
 

@@ -2,9 +2,8 @@
 
 # Benchmark and verification scripts
 
-Every benchmark is a single C++ file that is compiled against the static libraries of a native Release build
-(`libTK*.a` found in the build directory) by its shell driver. CPU time is `std::clock()`: one warm-up and ten
-measured runs, reported as median, minimum and maximum. The method and the caveats are in
+The shell drivers compile the benchmark programs against a native Release build.
+The whole-operation benchmark reports process CPU time as a median, minimum and maximum. The method and the caveats are in
 [benchmarks.md](../../../dox/extensions/benchmarks.md) and [utilities.md](../../../dox/extensions/utilities.md).
 
 ## Scripts
@@ -20,6 +19,8 @@ measured runs, reported as median, minimum and maximum. The method and the cavea
 | `patch-chart-benchmark.cxx` | Boundary-first chart of a loop (`BRepAlgoExt_PatchFlow`) against `BRepMesh` with carrier parameters. Run through `module-benchmark.sh patch-chart`. |
 | `fit-aux-benchmark.cxx` | Rim fit and certified knot compaction (`GeomAlgoExt_PatchRim`, `GeomAlgoExt_PatchCompact`). Run through `module-benchmark.sh fit-aux`. |
 | `utilities.sh`, `utilities.cxx` | Oracle checks of the numerical utilities (Bernstein, interval, Hermite, cubic, surface bounds) against independent polynomials and long-double inclusions. No timing. |
+| `compile-benchmark.sh` | Shared build settings for benchmark and utility drivers. |
+| `test-shards.sh` | Run a GoogleTest binary in separate working directories, four shards by default. |
 | `band-parity.cxx` | Digest of the banded solver's factors and solutions. It must agree between native, WebAssembly SIMD and forced scalar builds. |
 
 The benchmark sources compile against a stock tree too, with `-DOCCT_EXTENSION_STOCK_ONLY`, which leaves out

@@ -7,7 +7,32 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-## [0.1.1] - 2026-11-09
+## [0.2.0](dox/extensions/releases/v0.2.0.md)
+
+### Added
+
+- Signed and two-sided wall operations, reference-based push and draft, pipe profiles,
+  loft end conditions and trimming, sheet extension and wall bridges.
+- Surface control-net edits and parameter-line families, constrained and planar patches,
+  sheet-hole filling, fillet selection and removal filters, sheet material, imprinting and cuts.
+  [Operation guides](dox/extensions/operations.md)
+
+### Changed
+
+- `shell` and `hollowByOffset` end at the face-history hash bound. Drop the trailing
+  `local` argument when updating an older call. New calls use scoped mode enums.
+  [C++ migration](dox/extensions/releases/v0.2.0.md#c-migration)
+- Guided lofts use arc-length correspondence between guide crossings. Patch preserves joined
+  rim runs before closing gaps. Replaced spline supports continue along their boundary
+  tangents and retain exact parameter bounds and natural sides.
+
+### Fixed
+
+- Stock OCCT fixes cover spline evaluation and projection, extrema, Gordon crossings,
+  offsets, meshing, LU factorization and export of bounded meridians to STEP.
+  [Correction records](dox/extensions/corrections.md)
+
+## 0.1.1 development changes (2026-11-09)
 
 ### Added
 
@@ -20,22 +45,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- The operations reference is one page per package (`dox/extensions/operations/`), with an index.
+- Added package guides and an index under `dox/extensions/`.
 - Source files of the extension packages carry one header: a copyright line and the SPDX identifier
   `LGPL-2.1-only WITH OCCT-exception-1.0`. The offer of Open CASCADE's commercial licence is dropped from files
   authored here; OCCT's own files keep their notices.
 - The upstream all-platform workflow runs by hand only.
 - The benchmark sources and shell drivers are formatted and commented.
-- Comments and documentation no longer compare with unnamed external modellers.
-- The public operations (`BRepToolsExt_Operations.hxx`, `BRepSurfaceExt_Tools.hxx` and their neighbours) name
-  every parameter and document each function in a line. Integer mode codes are scoped enumerations with the same
+- The public operations (`BRepToolsExt_Operations.hxx`, `BRepSurfaceExt_Tools.hxx` and their neighbours) now document
+  their named arguments. Integer mode codes are scoped enumerations with the same
   values (`OffsetJoin`, `CurveExtension`, `PatchMethod`, `PatchFlow` and others); Booleans take `Select` and blends
   `blending::Law`. Source change for callers; no behaviour change.
 - `Rung` is `BooleanAttempt` (`BooleanResult::attempts`), and `BooleanRequest::journal` is `subShapeHistory`.
 - `BRepBlendExt`: the attachment is split into one source file per stage with a shared header, the solver into
   its entry and its stages, and its longest functions into named steps. No behaviour change.
 - `BRepPatchExt`, `BRepSkinExt`, `BRepSurfaceExt`, `GeomAlgoExt`: the Patch fill is split into one source file per
-  stage, no function is longer than 150 lines, and the fill's inline tolerances are named constants. No behaviour
+  stage, and the fill's inline tolerances are named constants. No behaviour
   change.
 
 ### Fixed

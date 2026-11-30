@@ -9,7 +9,7 @@ These changes affect existing OCCT algorithms. The comparison base is OCCT 8.0.1
 
 | Operation | What changed in OCCT | Fork commits |
 | --- | --- | --- |
-| B-spline curve and surface evaluation | Grid evaluation uses the containing knot span even for unordered samples. Rational derivatives above the polynomial degree are retained. The fixes were backported from upstream commits `8a817a4a19`, `8353236d05` and `71658f6c8f`. | `72823c9285` |
+| B-spline curve and surface evaluation | Grid evaluation uses the containing knot span even for unordered samples. Rational derivatives above the polynomial degree are retained. The fixes were backported from upstream [#1511](https://github.com/Open-Cascade-SAS/OCCT/pull/1511), [#1512](https://github.com/Open-Cascade-SAS/OCCT/pull/1512) and [#1644](https://github.com/Open-Cascade-SAS/OCCT/pull/1644). | `72823c9285` |
 | Point-to-surface projection | `ShapeAnalysis_Surface` accepts a local inverse on a regular open multi-span spline only after checking the distance in 3D. Off-surface or ambiguous queries retain the extrema search. | `bc934d334f` |
 | Curve and surface distance | Curve extrema differentiate Euclidean distance consistently. A near-zero minimum can be refined to a crossing within both parameter ranges. Surface extrema use the requested domains and clear the parallel flag between queries. | `01faf1328d`, `525dc4a4cd`, `8a7cf7858e` |
 | Curves on surfaces and Gordon networks | `GeomLib::BuildCurve3d` handles infinite ranges before approximation. An exact elementary isoline can be returned directly. Gordon interpolation keeps the curve parameters of crossings inside rational line segments. | `59469402b2`, `416d28083a` |
@@ -21,7 +21,7 @@ These changes affect existing OCCT algorithms. The comparison base is OCCT 8.0.1
 ## Correction records and upstream comparison
 
 Read a change with `git show COMMIT`. The upstream column records a comparison with OCCT
-`master` at `53706f78a8`. “Applies” means the change cherry-picked and its toolkit built at
+`master` after [#1653](https://github.com/Open-Cascade-SAS/OCCT/pull/1653) on 20 October 2026. “Applies” means the change cherry-picked and its toolkit built at
 that revision. “Changed upstream” records a redesign in that revision. The offset tolerance
 cancellation change depends on the offset progress guard. Later changes without an upstream
 comparison carry “not assessed”.

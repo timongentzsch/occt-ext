@@ -13,10 +13,8 @@ apply to every shard.
 adm/scripts/extensions/test-shards.sh build/native/lin64/gcc/bin/OpenCascadeGTest "${TMPDIR:-/tmp}/occt-tests"
 ```
 
-The four-shard Linux Release run at `93e84d4ca4` recorded 7,539 passes, four skipped stock
-exception tests and zero failures. It covered Foundation Classes, Modeling Data and Modeling
-Algorithms. The final day was a correctness run. All timing tables below come from earlier
-measurements. [Release verification](releases/v0.2.0.md#verification) · [GoogleTest sharding](https://google.github.io/googletest/advanced.html#distributing-test-functions-to-multiple-machines)
+The timing tables below come from earlier measured revisions. For the Linux native Release
+suite on the final modelling code, see the release verification. [Release verification](releases/v0.2.0.md#verification) · [GoogleTest sharding](https://google.github.io/googletest/advanced.html#distributing-test-functions-to-multiple-machines)
 
 ## Whole operations against stock OCCT
 
