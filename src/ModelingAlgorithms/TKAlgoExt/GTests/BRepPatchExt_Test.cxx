@@ -57,6 +57,11 @@
 
 #include <gtest/gtest.h>
 #include <Geom_Ellipse.hxx>
+#include <Geom_SurfaceOfRevolution.hxx>
+#include <GeomAlgoExt_Bernstein.hxx>
+#include <math_Gauss.hxx>
+#include <math_Matrix.hxx>
+#include <math_Vector.hxx>
 #include <Geom_SurfaceOfLinearExtrusion.hxx>
 
 #include <functional>
@@ -2805,12 +2810,108 @@ void checkSteepCap(const Rounds&           rim,
   EXPECT_FALSE(BRepExt::insideFault(face, rimBend).has_value());
 }
 
-void wingCap(bool cambered, const gp_Trsf& pose, bool guided)
+// Collocate a polynomial of known degree in the Bernstein basis. The airfoil
+// thickness is degree eight in sqrt(x/chord), including its round nose.
+std::vector<gp_Pnt> polynomialPoles(int degree, const std::function<gp_Pnt(double)>& value)
+{
+  math_Matrix         matrix(1, degree + 1, 1, degree + 1);
+  std::vector<gp_Pnt> points;
+  for (int i = 0; i <= degree; ++i)
+  {
+    const double t = (1 - std::cos(M_PI * i / degree)) / 2;
+    points.push_back(value(t));
+    for (int j = 0; j <= degree; ++j)
+      matrix(i + 1, j + 1) =
+        GeomAlgoExt::choose(degree, j) * std::pow(t, j) * std::pow(1 - t, degree - j);
+  }
+  math_Gauss          solve(matrix);
+  std::vector<gp_Pnt> poles(degree + 1);
+  for (int axis = 1; axis <= 3; ++axis)
+  {
+    math_Vector values(1, degree + 1);
+    for (int i = 0; i <= degree; ++i)
+      values(i + 1) = points[i].Coord(axis);
+    solve.Solve(values);
+    for (int i = 0; i <= degree; ++i)
+      poles[i].SetCoord(axis, values(i + 1));
+  }
+  return poles;
+}
+
+struct RoundedSection
+{
+  bool cambered;
+
+  double chord() const { return cambered ? 70 : 80; }
+
+  double thickness(double t) const
+  {
+    const double x = t * t;
+    return (cambered ? .75 : .6) * chord()
+           * (.2969 * t + x * (-.126 + x * (-.3516 + x * (.2843 - .1036 * x))));
+  }
+
+  double bow(double t) const { return cambered ? .16 * chord() * t * t * (1 - t * t) : 0; }
+
+  gp_Pnt crest(double t) const { return {chord() * t * t, thickness(t), bow(t)}; }
+
+  occ::handle<Geom_BezierCurve> crestCurve() const
+  {
+    const auto                 points = polynomialPoles(8, [&](double t) { return crest(t); });
+    NCollection_Array1<gp_Pnt> poles(1, 9);
+    for (int i = 0; i <= 8; ++i)
+      poles(i + 1) = points[i];
+    return new Geom_BezierCurve(poles);
+  }
+
+  // A polynomial arc at fixed x. Its endpoint slope dz/dy is that of the
+  // actual tapered skin in this section, (z - x dz/dx) / (4 span).
+  gp_Pnt camberedArc(double t, double v) const
+  {
+    const double x = t * t, h = thickness(t), b = bow(t), w = 1 - 2 * v;
+    const double y     = 4 * h * v * (1 - v);
+    const double taper = .25 / 60;
+    const double mean  = taper * .16 * chord() * x * x;
+    const double delta =
+      taper * .75 * chord() * (.14845 * t + x * x * (.3516 + x * (-.5686 + .3108 * x)));
+    return {chord() * x, y, b + h * (1 - 2 * v * v * (3 - 2 * v)) + y * w * w * (mean + w * delta)};
+  }
+
+  occ::handle<Geom_BSplineSurface> surface() const
+  {
+    if (!cambered)
+    {
+      auto profile = crestCurve();
+      profile->Rotate(gp::OX(), M_PI / 2);
+      const occ::handle<Geom_Surface> rev =
+        new Geom_SurfaceOfRevolution(profile, gp_Ax1(gp::Origin(), -gp::DX()));
+      const occ::handle<Geom_Surface> half =
+        new Geom_RectangularTrimmedSurface(rev, 0., M_PI, 0., 1.);
+      auto surface = GeomConvert::SurfaceToBSplineSurface(half);
+      surface->ExchangeUV();
+      return surface;
+    }
+    // The product of the thickness and the taper slope has degree sixteen
+    // along the chord. The cross-section has degree five.
+    NCollection_Array2<gp_Pnt> poles(1, 17, 1, 6);
+    for (int j = 0; j <= 5; ++j)
+    {
+      const auto column = polynomialPoles(16, [&](double t) {
+        return polynomialPoles(5, [&](double v) { return camberedArc(t, v); })[j];
+      });
+      for (int i = 0; i <= 16; ++i)
+        poles(i + 1, j + 1) = column[i];
+    }
+    return GeomConvert::SurfaceToBSplineSurface(new Geom_BezierSurface(poles));
+  }
+};
+
+Rounds taperedRim(bool cambered, const gp_Trsf& pose)
 {
   const double chord = cambered ? 70 : 80, thick = cambered ? 0.15 : 0.12;
-  const double span = cambered ? 60 : 90, reach = cambered ? 10 : 8;
-  const double cut = std::acos(1 - 2 * (cambered ? 0.7 : 0.72));
-  const auto   bow = [&](double c) { return (cambered ? 0.04 : 0.0) * chord * 4 * c * (1 - c); };
+  const double span = cambered ? 60 : 90;
+  const double cut  = std::acos(1 - 2 * (cambered ? 0.7 : 0.72));
+  const auto   bow  = [&](double c) { return (cambered ? 0.04 : 0.0) * chord * 4 * c * (1 - c); };
   Rounds       rim;
   for (int sign : {1, -1})
     for (bool tail : {false, true})
@@ -2835,8 +2936,22 @@ void wingCap(bool cambered, const gp_Trsf& pose, bool guided)
         BRepExt::surfaceThroughGrid(session(), grid, 25, 5, 1e-7 * pose.ScaleFactor());
       rim.hold(onlyFace(BRepExt::get(session(), made.resultId)), point(0.5, 0));
     }
-  TopoDS_Edge guide;
-  if (guided)
+  return rim;
+}
+
+void wingCap(bool cambered, const gp_Trsf& pose, bool guided, bool rounded = false)
+{
+  const auto   rim   = taperedRim(cambered, pose);
+  const double chord = cambered ? 70 : 80, reach = cambered ? 10 : 8;
+  const auto   bow = [&](double c) { return (cambered ? .04 : 0.) * chord * 4 * c * (1 - c); };
+  TopoDS_Edge  guide;
+  if (rounded)
+  {
+    auto curve = RoundedSection{cambered}.crestCurve();
+    curve->Transform(pose);
+    guide = BRepBuilderAPI_MakeEdge(curve, std::sqrt(.1), std::sqrt(.9));
+  }
+  else if (guided)
   {
     occ::handle<NCollection_HArray1<gp_Pnt>> pts = new NCollection_HArray1<gp_Pnt>(1, 9);
     for (int i = 0; i < 9; ++i)
@@ -2913,4 +3028,75 @@ TEST(BRepPatchExt, GuidedCapStaysInsideThePositionalTubeWall) {
         over = std::max(over, std::hypot(p.X(), p.Y()) * (1 - 1 / r));
     }
   EXPECT_LE(over, .001);
+}
+
+TEST(BRepPatchExt, RoundedSectionHasACollapsedTailAndContainsItsCrest)
+{
+  for (bool cambered : {false, true})
+  {
+    const RoundedSection section{cambered};
+    const auto           surface = section.surface();
+    double               u0, u1, v0, v1;
+    surface->Bounds(u0, u1, v0, v1);
+    const double split = cambered ? .7 : .72;
+    const auto   tail =
+      BRepBuilderAPI_MakeFace(surface, std::sqrt(split), 1, v0, v1, Precision::Confusion()).Face();
+    ASSERT_TRUE(BRepCheck_Analyzer(tail).IsValid());
+    int collapsed = 0;
+    for (TopExp_Explorer it(tail, TopAbs_EDGE); it.More(); it.Next())
+      collapsed += BRep_Tool::Degenerated(TopoDS::Edge(it.Current()));
+    EXPECT_EQ(collapsed, 1);
+    for (int i = 0; i <= 100; ++i)
+    {
+      const double t = i / 100.;
+      EXPECT_LT(surface->Value(t, (v0 + v1) / 2).Distance(section.crest(t)), 1.e-8);
+      const double h = section.thickness(t), b = section.bow(t), x = section.chord() * t * t;
+      EXPECT_LT(surface->Value(t, v0).Distance({x, 0, b + h}), 1.e-8);
+      EXPECT_LT(surface->Value(t, v1).Distance({x, 0, b - h}), 1.e-8);
+    }
+    const auto rim   = taperedRim(cambered, gp_Trsf());
+    double     angle = 0;
+    for (size_t k = 0; k < rim.edges.size(); ++k)
+    {
+      const BRepAdaptor_Curve edge(rim.edges[k]);
+      for (int i = 0; i < 128; ++i)
+      {
+        const double t =
+          edge.FirstParameter() + (edge.LastParameter() - edge.FirstParameter()) * (i + .5) / 128;
+        const gp_Pnt p = edge.Value(t);
+        const auto jet = BRepExt::surfaceJet("control",
+                                             surface,
+                                             std::sqrt(std::clamp(p.X() / section.chord(), 0., 1.)),
+                                             k < 2 ? v0 : v1);
+        EXPECT_LT(jet.p.Distance(p), 1.e-3);
+        if (k % 2 == 0)
+        {
+          const auto skin = BRepExt::surfaceJet("control", rim.edges[k], rim.faces[k], t);
+          angle =
+            std::max(angle, std::acos(std::min(1., std::abs(skin.n.Dot(jet.n)))) * 180 / M_PI);
+        }
+      }
+    }
+    if (cambered)
+    {
+      EXPECT_LT(angle, .1);
+    }
+    else
+    {
+      EXPECT_GT(angle, 1.);
+      EXPECT_LT(angle, 1.5);
+    }
+    // Circumferential curvature diverges at a cone point, but the local
+    // radius times the principal curvature has a nonzero, finite limit.
+    for (double d : {1., .1, .01, .001})
+    {
+      double            t = std::sqrt(1 - d / section.chord());
+      GeomLProp_SLProps jet(surface, t, (v0 + v1) / 2, 2, 1.e-12);
+      ASSERT_TRUE(jet.IsCurvatureDefined());
+      double scaled =
+        section.thickness(t) * std::max(std::abs(jet.MaxCurvature()), std::abs(jet.MinCurvature()));
+      EXPECT_GT(scaled, .1);
+      EXPECT_LT(scaled, 2.);
+    }
+  }
 }
