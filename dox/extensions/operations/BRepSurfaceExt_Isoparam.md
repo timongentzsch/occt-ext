@@ -6,11 +6,9 @@ face history. U holds the U parameter fixed, V holds V fixed. Curves returns cli
 edges. Edges cuts the face inside its owner and retains the existing support.
 Subdivide also gives each resulting region its own bounded spline support, with
 compatible boundary poles along the cut. Selection and tool retention belong to
-the caller. The manual describes the axes, parameter, count and layout switch.
-[Isoparam](https://doc.plasticity.xyz/solid/isoparam)
+the caller.
 
-For one line its position is the supplied parameter. The public manual does not
-place a family of several lines relative to that parameter. The fork specifies the
+For one line its position is the supplied parameter. For a family, supply the
 centre and optional nonnegative normalized spacing. For count `n` the positions
 are `centre + (i - (n-1)/2) * spacing` for zero-based `i`. A spacing of zero
 chooses `1/(n+1)`, which gives equal interior and exterior gaps at centre 0.5.
@@ -31,8 +29,8 @@ The operation accepts finite planar and nonperiodic B-spline faces on faces,
 shells and solids. Other supports report `unsupported_geometry`. A failed split
 or invalid result reports `no_solution`. The original owner remains available.
 
-The archived trial used a 20 × 30 mm XY rectangle with U at 0.5 and count one.
+The reference export used a 20 × 30 mm XY rectangle with U at 0.5 and count one.
 Its Subdivide OBJ has a shared straight cut from (10, 0, 0) to (10, 30, 0) mm,
 two rectangles, six vertices and four triangles. The mesh records the cut and
 its position. The maximum nearest-vertex distance in both directions is 0 mm
-on the archived rectangle input. The OBJ carries no spline degrees, knots or weights.
+for this rectangle. The OBJ carries no spline degrees, knots or weights.

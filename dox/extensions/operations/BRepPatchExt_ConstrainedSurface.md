@@ -8,9 +8,7 @@ in degrees greater than zero and at most 180, and either Performance or Smoothne
 These three settings are explicit. The optional margin is a nonnegative length on each
 side, default 0.05 model units. An optional direction sets the rectangle's first axis
 by projection into the reference plane. Its default, the zero vector, selects the
-diameter of the picks. The manual describes point contacts, the two tolerances and the
-two optimization choices. Picking, undo and confirmation belong to the caller.
-[Constrained Surface manual](https://doc.plasticity.xyz/solid/constrained-surface)
+diameter of the picks.
 
 ## Rectangle and planar solution
 
@@ -22,14 +20,13 @@ orthonormal axes in that plane gives the tight coordinate intervals. Adding the 
 to each end places every projection inside the face. When each pick already lies within
 tolerance of the plane, it supplies a solution of exactly zero bending in either mode.
 
-Both archived OBJ exports of the (0,0,0), (20,0,0), (0,30,0) mm picks have the same six
+Both reference exports (OBJ) of the (0,0,0), (20,0,0), (0,30,0) mm picks have the same six
 vertices and four coplanar triangles. Projecting them onto the 20-by-30 triangle's
 hypotenuse and its perpendicular gives 0.05000 mm of extra extent on each of the four
 sides at 0.01 mm positional tolerance and 5 degrees. With margin m, the reconstructed
 area is (L + 2m)(600/L + 2m) square millimetres, where L is the hypotenuse length.
 The exports determine the frame and margin for this input. The diameter convention and
-explicit controls define the fork's behaviour on other inputs. Relating margin or frame
-to scale, pick order or tolerance in Plasticity requires further exports.
+explicit controls define the fork's behaviour on other inputs.
 
 ## Spatial contacts
 
@@ -37,13 +34,11 @@ For picks outside the plane's tolerance, orthogonal projection assigns each cont
 a parameter pair. The fork fits OCCT's order-three variational plate to the positional
 constraints in this frame. It approximates that plate on the requested rectangle as a
 B-spline, with C1 inter-span continuity in Performance and C2 in Smoothness.
-These are fork choices for the manual's speed and smoothness objectives. The degree and
-segment budgets are the stock OCCT filling defaults. At every contact the delivered
+The degree and segment budgets are the stock OCCT filling defaults. At every contact the delivered
 position must be within the requested distance of the pick. The angle between the
 delivered normal and the plate normal at that parameter must also fit the requested
 angle. The stock plate G1 criterion uses these normals when refining the approximation. A bare position supplies no target normal of its own. This angular check measures
-the loss in converting the fitted surface to a B-spline. The manual gives no reference
-normal or quantitative optimization rule for noncoplanar picks.
+the loss in converting the fitted surface to a B-spline.
 
 `invalid_input` reports nonfinite arguments, invalid controls, absence of three
 resolvably noncollinear picks, or a supplied direction perpendicular to the plane.

@@ -5,8 +5,7 @@ or wires. The two curves must define a straight reference and a regular planar t
 The moving input is a whole rectangular sheet, a supported sheet shell, or a planar
 cuboid aligned to the reference frame. The fit, topology checks, face history and
 residuals are those of the face-based deformation. A model-space tolerance of at
-least the kernel precision is required. The manual allows curve pairs and advises
-using a straight reference curve. [Deform Solid and Sheet](https://doc.plasticity.xyz/solid/deform-solid-and-sheet)
+least the kernel precision is required.
 
 The public `deformSupports` construction pairs equal fractions of the curves'
 arc lengths and preserves the lateral distance in the reference strip. The curve
@@ -15,8 +14,7 @@ The moving plane, target plane and displacement from the reference to the moving
 body supply the existing fork frame convention. A target whose chord opposes the
 reference is traversed backwards. The normal is chosen consistently between the
 planes. The strip is fitted to the specified tolerance and the resulting support
-feeds the same UVN map as a face target. The manual does not determine the roll
-of a straight curve, the endpoint pairing, or the station law.
+feeds the same UVN map as a face target.
 
 The fork defaults to unit U,V,N scales, zero offsets and all switches off. U and V
 offsets are fractions of the target support ranges, N offset is a signed model-space

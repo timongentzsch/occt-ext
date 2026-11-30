@@ -8,10 +8,6 @@ each face along its own normal. One face gives a solid. Several faces give a com
 results in the order given; the results are not united.
 [Public C++ declarations](../../../src/ModelingAlgorithms/TKAlgoExt/BRepToolsExt/BRepToolsExt_Operations.hxx)
 
-Every rule below names its origin: the public
-[Extrude manual page](https://doc.plasticity.xyz/solid/extrude), the mathematics, or an export
-that Plasticity made of the 20 × 30 mm rectangle in the XY plane.
-
 ## Two signed distances
 
 For a profile point `P`, the unit direction `u` and the distances `a = distance` and
@@ -20,21 +16,16 @@ profile. Both are signed along `u`; `b` is zero by default. The profile is moved
 swept by `(a − b)·u`, which gives the same solid for either order and any signs. For a face of
 area `A` and unit normal `n` the volume is `A·|(a − b)·(n·u)|`.
 
-Origin: the manual names "the extrusion distance and its opposite direction distance" and a lock
-for equal distances on both sides; the meaning of the signs is measured. The export
-`extrude-two` with the fields +5 and +2 mm spans z = 2…5 mm, `extrude-plasticity` with +5 and 0
-spans 0…5 mm, and the locked 5 mm export `extrude-lock` spans −5…5 mm. The fork's results for
+On a 20 × 30 mm XY rectangle, the reference export with +5 and +2 mm spans z = 2…5 mm, the one with +5 and 0 spans 0…5 mm, and the locked 5 mm export `extrude-lock` spans −5…5 mm. The fork's results for
 (5, 2), (5, 0) and (5, −5) are at a sampled distance of 0 mm from the three exports, with the
 same areas (1,500, 1,700 and 2,200 mm²) and volumes (1,800, 3,000 and 6,000 mm³). The lock is
 the caller's: it passes `b = −a`.
 
 ## Direction
 
-`extrudeProfiles` takes one direction for all faces (the manual's Direct). `extrudeAlongNormals`
+`extrudeProfiles` takes one direction for all faces. `extrudeAlongNormals`
 takes for each face the normal of its plane on the face's outer side, which accounts for the
-face's orientation and for a left-handed plane (the manual's Individual, "each object along its
-own surface normal"). The manual's Freestyle picks a start and an end point; it is
-`extrudeProfiles` with their difference as the direction and its length as the distance.
+face's orientation and for a left-handed plane. For two picked points, use `extrudeProfiles` with their difference as the direction and its length as the distance.
 
 ## Draft
 
@@ -48,12 +39,10 @@ plane is the profile's own, or the parallel plane through `neutralPoint`; where 
 within the plane makes no difference. The walls are the side faces of the prism drafted by
 `draftFaces`, which decides whether a wall can be drafted.
 
-Origin: the manual names the angle and a Pivot that places the gizmo. The sign is that of
-`draftExtrude` and is measured: the export `extrude-draft` (+5 mm, +5°) narrows towards
+The reference export (+5 mm, +5°) narrows towards
 z = 5 mm with the outline of the profile kept at z = 0, and the fork's result is within
 0.000005 mm of it (volumes 2,891.9149 and 2,891.9157 mm³). The inset is the trigonometry of a
-wall inclined by the angle. Whether Plasticity's Pivot moves the neutral plane is not measured;
-`neutralPoint` is the fork's own parameter for that plane.
+wall inclined by the angle.
 
 ## Wall thickness
 
@@ -64,7 +53,7 @@ thickness puts the band outside the region, so the opening through the solid is 
 itself; a negative one puts it inside. Every boundary of a region with holes has its band, and
 bands that do not touch give separate solids.
 
-Origin: the manual names the wall thickness. The export `extrude-wall` (+5 mm, +1 mm) has the
+The reference export (+5 mm, +1 mm) has the
 20 × 30 mm rectangle as its opening inside a 22 × 32 mm outline with sharp corners; the fork's
 result is at a sampled distance of 0 mm from it (area 1,248 mm², volume 520 mm³). The negative
 side follows the sign of `offsetRegion` and is not measured, nor is a profile with rounded

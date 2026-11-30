@@ -9,12 +9,6 @@ tolerance is the fuzzy value of the split, the bound on how much of the rim may 
 the target, and the sewing tolerance. Nothing else is implicit: no direction, side or
 extension.
 
-The manual's Trim Sheet with Patch selects a target sheet, a base sheet with an edge
-loop round a hole, and the method Trim to hole: "Trim the target sheet to hole of base
-sheet". Its example passes a long quarter-round sheet through the open corner of a box
-and ends with the box closed by the part of that sheet between the hole's edges.
-[Patch manual, Trim Sheet with Patch](https://doc.plasticity.xyz/solid/patch)
-
 ## The part that the rim bounds
 
 The target is split along the rim by OCCT's splitter, which keeps the relation between
@@ -43,11 +37,3 @@ tolerance and a selection that is not one whole closed free rim of the base repo
 one part of it, and parts that do not sew into one sheet report `no_solution`. A
 result that fails the final check reports `invalid_result`. Nothing is stored unless
 the operation succeeds.
-
-## Trim to sheet
-
-The manual's second method, "Trim the target sheet to align with the end section of
-the base sheet", is not implemented. Its example toggles the method on two overlapping
-box sheets and the joint moves, but neither the text nor the example determines which
-sheet is cut where. To settle it, export from Plasticity the two overlapping box sheets
-of that example, with stated sizes and overlap, once with each method.

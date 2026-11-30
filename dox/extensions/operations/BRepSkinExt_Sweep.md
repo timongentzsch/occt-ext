@@ -4,15 +4,12 @@
 
 `BRepExt::sweep(kernel, profile, path, options, tolerance)` sweeps a profile
 wire along a path wire. Both wires and the positive tolerance use model units.
-The Sweep dialog offers Normal and Parallel alignment, twist, end scale,
-guides, corner treatment and Simplify. [Sweep manual](https://doc.plasticity.xyz/solid/sweep)
 
 ## Settings
 
 With the default options the operation makes a sheet with Normal alignment,
 mitred corners, zero twist and an end scale of 1. Set `solid` for a closed,
-planar profile. The caller converts the dialog's twist in degrees to radians
-and applies Distance with `trimPath` before sweeping. A framed solid request
+planar profile. Twist is in radians. To limit the path distance, call `trimPath` before sweeping. A framed solid request
 returns one solid. Failed caps and self-interference raise `no_solution`.
 
 A twist or up to three guide wires select `sweepFramed`, which requires a
@@ -23,7 +20,7 @@ no guides, `sweepSection` supplies the alignment and corner transition.
 
 ## Simplify
 
-The manual describes trimmed planar sections and gives OFF as the default.
+Simplify defaults to false.
 With Simplify off, the operation returns the selected builder's result.
 With Simplify on, it replaces flat B-spline and Bezier supports with planes,
 preserving their oriented boundary wires, face count and sheet or solid type.
@@ -35,9 +32,3 @@ normal must fit within both the sweep tolerance and the face tolerance.
 The plane follows the orientation of the spline's parameter directions.
 If substituting the planes produces an invalid shape, the operation raises
 `no_solution`.
-
-No paired Plasticity exports with Simplify off and on are available.
-To measure seam removal and recognition of curved supports, sweep a straight
-profile split into two collinear edges, then a circular arc, along a straight
-path with one straight guide. Export each sheet as STEP with Simplify off
-and on. Compare the face supports and the number of edges between faces.

@@ -5,9 +5,8 @@
 `pushFace` moves one face of a solid or sheet by a signed distance in model units along its
 oriented normal. `pushFaceTo` obtains the distance from a distinct reference face. Both accept a
 positive finite tolerance, face-history selection and optional `PushFaceOptions`. Plain pushes use
-the existing `offsetFaces` operation. The Plasticity box exports at +2 and −2 mm move the top
-from z = 10 to 12 and 8 mm. The manual describes optional adjacent angling, a second face as
-target, and the three wall-contact choices. [Push Face manual](https://doc.plasticity.xyz/solid/offset-face)
+the existing `offsetFaces` operation. The reference exports of a box at +2 and −2 mm move the top
+from z = 10 to 12 and 8 mm.
 
 A single offset reaches the entire reference support for parallel planes, coaxial cylinders
 and concentric spheres. For planes the displacement solves `(p + d n − q) · m = 0`, where
@@ -40,6 +39,4 @@ topology change that loses the moving face or an unbuildable draft raises a type
 returned history follows the push and the draft.
 
 The fork defaults to no angle, zero neutral offset and `FaceGrow::None`. The defaults reproduce
-a plain normal push. The manual leaves the hinge, angle sign and order of the combined edit
-unspecified, and does not say whether an already leaning neighbour is turned by the angle or set
-to it. The first three are explicit fork conventions pending a same-setting angled export.
+a plain normal push. Reference measurements cover plain pushes only.

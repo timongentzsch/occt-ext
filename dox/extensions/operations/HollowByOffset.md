@@ -5,13 +5,12 @@
 `hollowByOffset` takes one solid, its opening faces, a signed normal distance, a positive tolerance,
 face-history hashes and their bound. Distances and tolerance use the input model's length unit.
 Select the whole solid with an empty list to make a closed wall. Select faces to leave openings.
-These two selection modes come from the [Hollow manual](https://doc.plasticity.xyz/solid/hollow).
 
 Positive distance puts the wall outside the original solid. Negative distance puts it inside.
 The measured 20 × 30 × 10 mm box establishes the sign and sharp intersection joins. With a
 1 mm outward wall, the closed and top-open volumes are 2,448 and 1,744 mm³. With a 1 mm inward
 wall they are 1,968 and 1,464 mm³. In both open exports the rim stays at z = 10 mm.
-The four measurements are from the Plasticity exports `hollow-{closed,face}-{plus,minus}`.
+The four reference exports are `hollow-{closed,face}-{plus,minus}`.
 
 A closed wall is the difference of the enclosing and enclosed solids. The signed distance
 selects which one is the uniform offset. The offset and cut carry the input face history.

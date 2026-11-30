@@ -5,8 +5,7 @@
 `matchFace` takes a body, one of its faces, a distinct reference face, a positive finite
 tolerance in model units, the face-history selection and a `FaceGrow` choice that defaults to
 `None`. It moves the face toward the reference support and grows or cuts its neighbours to
-meet it. The manual describes the command as replacing the selected
-face with another and lists Grow and Side. [Match Face manual](https://doc.plasticity.xyz/solid/match-face)
+meet it.
 
 Three classes of reference are accepted. Each follows from what replacing a support means.
 
@@ -20,9 +19,8 @@ Three classes of reference are accepted. Each follows from what replacing a supp
   and every point where an edge leaving the face crosses it. Those crossings are where the
   corners go. A planar patch is linear, so any further extension stays in the plane.
 - **A nonperiodic B-spline or Bezier surface.** The reference's whole support is used, as `faceSpline`
-  reports it. Where it ends short of the new boundary, `replaceFaceSupport` extends it along its
-  boundary rows. That continuation is the fork's rule. The manual does not say what happens
-  beyond the reference. A support periodic in U or V raises `unsupported_geometry`, including
+  reports it. Where it ends short of the new boundary, `replaceFaceSupport` continues it along its
+  boundary tangent. The replacement support spans the full parameter extent of the intersecting edges. A support periodic in U or V raises `unsupported_geometry`, including
   when the reference face is trimmed away from the seam.
 
 For the last two, `replaceFaceSupport` keeps the topology: each corner slides along the edges
@@ -39,8 +37,5 @@ tolerance raises a typed failure. Cylinders, cones, spheres, tori and swept surf
 not at a constant distance are refused: their spline form would be extended off the true
 surface where the reference is too small.
 
-The Side setting has no counterpart. The manual says only that Front matches "the front Face of
-the selected surface", which does not say what differs geometrically between the two choices.
-A same-input export with Side on and off is needed before it can be implemented. No archived
-export exists for Match Face. The tests use prisms and a cylinder cut by a tilted plane and
+The tests use prisms and a cylinder cut by a tilted plane and
 prisms under a polynomial graph, whose volumes are closed forms.

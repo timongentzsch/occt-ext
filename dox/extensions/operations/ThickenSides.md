@@ -7,12 +7,11 @@ tolerance and the input face history selection. All lengths use model units. The
 follows the oriented surface normal and the back extent follows its negative. Both extents
 are finite and nonnegative. Either one may be zero. Two zero extents enclose no volume.
 
-The manuals give both sides independent distances. On the exported 20 × 30 mm XY sheet,
+In the reference export of a 20 × 30 mm XY sheet,
 2 and 1 mm put the skins at z = 2 and −1 mm. On the box lid at z = 10 mm, the same settings
 put the skins at z = 12 and 9 mm. The face export contains a separate solid of 1,800 mm³.
 A single 2 mm extent gives 1,200 mm³ on either input. A face handle selects only that face
-even when it also belongs to a solid. [Thicken Face](https://doc.plasticity.xyz/solid/thicken-face)
-and [Thicken](https://doc.plasticity.xyz/solid/thicken)
+even when it also belongs to a solid.
 
 The wall is the union of the two one-sided normal sweeps. At a regular point with unit normal
 `n`, the sweep spans `p − back n` to `p + front n`. A zero extent needs only one construction.

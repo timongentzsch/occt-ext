@@ -2,10 +2,7 @@
 
 Pass `EdgePropagation::Tangent` or `EdgePropagation::SelectedOnly` to the
 `BRepExt::blending::blendSelected` operation in `BRepToolsExt_Operations.hxx`.
-`blendStored` follows tangent edges. The Fillet Shell command's Add tangent Edges
-control switches between a connected run and the original selection. Its public example
-selects a straight rim edge beside a rounded vertical corner.
-[Fillet Shell](https://doc.plasticity.xyz/solid/fillet-shell)
+`blendStored` follows tangent edges.
 
 The fork follows its existing blend contour rule. Two edges continue each other when
 their tangents point along one another through their common vertex and their support
@@ -23,5 +20,4 @@ have the same meaning in both modes. The result carries the usual blend history 
 Where three selected orthogonal plane intersections have equal circular fillets, a ball
 tangent to all three planes has its centre one radius inside each plane. Its spherical
 octant joins the three cylindrical strips. This supplies a closed-form check of a
-three-way round. The manual also shows a Y-Blend attempt at a cylinder meeting a block.
-The placement of the extra seams in that example requires a same-input export.
+three-way round.

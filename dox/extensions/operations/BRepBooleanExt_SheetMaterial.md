@@ -4,11 +4,6 @@
 
 `BRepExt::intersectSheet(kernel, solid, sheet, material, fuzzy, hashes, bound)`
 uses the ordinary solid as the target and the oriented sheet as the tool.
-The [Boolean manual](https://doc.plasticity.xyz/solid/boolean) gives four
-tool material settings. In its **Advanced Boolean Operation Differences**
-illustration for a solid target and sheet tool, the Intersect column with
-target Default shows the same sheet result for tool Default and Empty, and
-complementary solid portions for Inside and Outside.
 
 | Tool material | Selected target geometry |
 | --- | --- |
@@ -20,10 +15,10 @@ complementary solid portions for Inside and Outside.
 For a plane through P with oriented unit normal N, the signed side of a point X
 is the sign of (X − P) · N. Reversing the sheet exchanges Inside and Outside.
 For a curved dividing sheet, the cell boundary orientation supplies the local
-side. The signs agree with the archived Outside excerpt for an oversized +Z
+side. The signs agree with the Outside reference export for an oversized +Z
 sheet at z = 3 mm through a 20 × 30 × 10 mm box. It names a solid with vertices
-at z = 3 and 10 mm. The Inside excerpt names a solid and includes points only
-on the section. Neither excerpt measures the volume. No Empty export is available.
+at z = 3 and 10 mm. The Inside reference export names a solid and includes points only
+on the section. Neither reference measurement measures the volume. No Empty export is available.
 
 `fuzzy` is a finite nonnegative distance in model units. Zero requests the
 ordinary Boolean tolerance policy. `material` is explicit and Default uses the

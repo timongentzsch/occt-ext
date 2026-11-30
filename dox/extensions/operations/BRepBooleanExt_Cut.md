@@ -5,15 +5,12 @@
 `BRepExt::cutBodies(kernel, target, cutters, direction, extension, fuzzy,
 hashes, bound)` partitions the target and returns a compound of its pieces.
 A solid cuts along its boundary, including cavity shells. A sheet cuts along its trimmed faces. An edge or wire generates a cutting surface
-along the supplied direction, in both senses. These are the [Cut manual's
-body and curve cutters](https://doc.plasticity.xyz/solid/cut). The caller
+along the supplied direction, in both senses. The caller
 supplies the view direction for a screen-space cut.
 
 Choose Trimmed to use each curve as drawn. Tangent extends both ends of an
 open curve along their outgoing tangents. These are the unique straight-line
-continuations for straight ends. The manual says to extend short curve cutters
-and leaves the law for curved ends unspecified. Tangent explicitly chooses
-that law. Closed curves have no ends. Face trims are kept with either choice.
+continuations for straight ends. Closed curves have no ends. Face trims are kept with either choice.
 There is no signed distance input. Direction is dimensionless, need not be
 unit length, and is used only for curves. Fuzzy is a finite nonnegative length
 in model units, with zero selecting the usual checked Boolean policy.

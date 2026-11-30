@@ -3,9 +3,7 @@
 # Extend Sheet
 
 `BRepExt::extendSheetEdge` grows a planar face from one straight outer edge.
-Its remaining boundary may be curved or concave and may enclose holes. The command describes selection
-of outside edges and an outward distance or target. One edge and one finite planar target give an
-unambiguous construction. `BRepExt::extendSheet` takes a UV side of a rectangular sheet and a continuity order. [Extend Sheet manual](https://doc.plasticity.xyz/solid/extend-sheet)
+Its remaining boundary may be curved or concave and may enclose holes. Supply an outward distance or a target. `BRepExt::extendSheet` takes a UV side of a rectangular sheet and a continuity order.
 
 On the forward face, let **t** follow the selected edge and **n** be the parameter normal.
 The outward unit vector is **d** = unit(**t** × **n**). At a specified positive distance L,
@@ -21,9 +19,7 @@ zero distance suffices and a supplied nonnegative distance is ignored. Without a
 must exceed tolerance. Invalid selection or arguments raise `invalid_input`. An unsupported support
 or boundary raises `unsupported_geometry`. A parallel, rearward or partial target, overlap with the
 original face or an invalid result raises `no_solution`. The operation stores only a complete result.
-The manual leaves side-rail behavior on an oblique trim unspecified. The operation extends perpendicular
-to the selected edge within the plane. A same-input export on a trapezoid would discriminate between
-this construction and continuation of its adjacent edges.
+On an oblique planar trim the extension is perpendicular to the selected edge.
 
 ## Shapes and output
 
@@ -38,22 +34,17 @@ edge across the rulings the continuation is simply more of the same straight rul
 Natural continues the section's own geometry. Linear follows its tangent. Soft joins at G2,
 with zero terminal curvature for the selected cubic continuation. Reflective mirrors the part
 of the section within the requested arc length and refuses a length exceeding the section.
-On a flat support all four continuations coincide. These shape descriptions come from the
-manual. The choice of the Soft end condition and the distance convention come from the fork's
+On a flat support all four continuations coincide. The choice of the Soft end condition and the distance convention come from the fork's
 documented curve law, applied to translated sections. Curve-only Arc, a seam, an oblique
 section, a partial side of a curved face, or a curved sheet extended to a target is refused.
-[Extend Sheet manual](https://doc.plasticity.xyz/solid/extend-sheet)
 
 The fork defaults to Linear and Modify on for `extendSheetEdge`. With Modify the result
 is a single connected sheet: one face where the strip continues the support, otherwise a shell of
 the face and the strip. Without it the returned face is the new strip and the caller owns
 document retention. This is an explicit output convention. Strip and sheet keep the side of the
-input face, which the tangent plane they share at the join determines. The archived Linear, Soft
-and Reflective trials on `rectangle.step` (y = 0 edge, 5 mm, Modify on) establish the joined
+input face, which the tangent plane they share at the join determines. The Linear, Soft and Reflective reference exports of `rectangle.step` (y = 0 edge, 5 mm, Modify on) establish the joined
 planar outline: every exported vertex and triangle sample lies on the fork's sheet, with zero gap
-and 700 mm² on both sides. They do not settle the dialog defaults, the topology returned with
-Modify off, or any difference between the shapes, which a plane cannot show.
-[Extend Sheet manual](https://doc.plasticity.xyz/solid/extend-sheet)
+and 700 mm² on both sides. These planar measurements do not distinguish the three continuations.
 
 ## Target intersections
 
@@ -66,8 +57,3 @@ interval on each line. First and Last select the nearest and farthest forward cr
 edge starts inside the solid both select its exit. An edge straddling the entry wall needs an
 explicit OutsideOnly choice, which grows only the portion before that wall and stops on it.
 The zero of the affine entry distance locates the dividing point exactly.
-
-The manual calls its limits Minimal, Outside and Inside. It specifies outside-only growth for
-Inside when part of the starting sheet is inside. A single finite face has one forward hit.
-First and Last are explicit choices for a two-wall target. A paired slab export is needed to
-map the dialog's “outer” and “inner” descriptions to those two crossings. [Extend Sheet manual](https://doc.plasticity.xyz/solid/extend-sheet)

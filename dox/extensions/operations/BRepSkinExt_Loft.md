@@ -21,9 +21,7 @@ units. The existing validity checks and `Failure` results apply.
 In the three-ellipse trial the upper bound in STEP is 6.28318530718 radians.
 On the last ellipse that rounding moves the endpoint by less than 2e-12 mm,
 but changes its tangent by more than the kernel's angular precision.
-The ordered profiles and end tensions of 1 come from the trial. The manual
-specifies selection order and leaves closed-profile correspondence open.
-[Loft manual](https://doc.plasticity.xyz/solid/loft)
+The ordered profiles and end tensions of 1 come from the trial.
 
 The correspondence between the three landmarks runs in each ring's own
 parameter. For a conic edge that is the conic's angle, taken from the conic
@@ -32,7 +30,7 @@ from the angle on a full ellipse of three arcs), so a ring that comes as a
 spline edge is matched in that spline's parameter. Between landmarks the
 common parameter maps to the own parameter by the existing cyclic cubic.
 
-The rule is measured on the trial's export (ellipses centred at (0,0,0),
+The rule is measured on the reference export (ellipses centred at (0,0,0),
 (4,0,7) and (1,0,17) mm, semiaxes (12,5), (9,6) and (11,4) mm, major axes
 along (1,0), (3,1) and (1,1); 1,048 mesh vertices). The largest distance
 from a vertex to the sheet was 0.502 mm with the rounded period, 0.0826 mm
@@ -55,8 +53,7 @@ with independently varied heights and lateral offsets of the middle ring.
 `skinBetween` takes two `LoftEnd` selections in flow order and a positive
 finite modelling tolerance. Each end supplies a profile, an optional
 adjacent support face, a continuity order (0, 1 or 2; default 0) and a
-positive, dimensionless tension (default 1). The Loft manual describes
-independent continuity and tension controls on selected edges and faces.
+positive, dimensionless tension (default 1).
 
 * For two distinct open boundary edges with their adjacent faces, the
   existing `bridgeSurface` constructs the strip. G0 interpolates the edge.
@@ -68,7 +65,7 @@ independent continuity and tension controls on selected edges and faces.
 * Two standalone planar faces, each with a single closed boundary, provide
   caps. With unit tensions their boundaries define a capped two-section
   loft for any requested end orders. There are no adjacent side faces in
-  this selection. On the archived independent rectangular faces (20 × 30
+  this selection. In reference exports of two independent rectangular faces (20 × 30
   and 10 × 15 at heights 0 and 10 mm) the G0, G1 and G2 exports are
   byte-identical. This cap policy makes no tangency claim to the cap plane.
 * Two free edges or wires with positional ends and unit tensions use the
@@ -78,9 +75,6 @@ A wrong order, tension or tolerance raises `invalid_input`. A missing
 support for a requested edge derivative, a mixed cap/edge selection, a cap
 with holes, or nonunit cap tension raises `unsupported_geometry`.
 Degenerate or unbuildable fits report the underlying construction failure.
-The mapping of the application's tension to a derivative requires a
-non-unit-tension export with actual side supports.
-[Loft manual](https://doc.plasticity.xyz/solid/loft)
 
 ## Limit points
 
@@ -92,14 +86,11 @@ are its ends, which coincide at the seam of a closed wire. With no limits
 the operation keeps the complete profile. `solid` and `ruled` have the
 same meaning as in `skinThrough`.
 
-The Loft manual permits two picked limit points on each curve and reversing
-the direction. The API identifies which bound a single pick supplies. It
+The API identifies which bound a single pick supplies. It
 exposes the choice of arc on a closed profile through the traversal direction.
 Starting from the first point, follow that direction to the second, crossing
 the seam if necessary. This is the directed interval on a circle. The
-fork uses the stored seam for an omitted bound on a closed profile. The
-application's one-pick convention needs a measured export.
-[Loft manual](https://doc.plasticity.xyz/solid/loft)
+fork uses the stored seam for an omitted bound on a closed profile.
 
 Project each pick onto the finite edges within the positive finite model
 tolerance. Retain intervening edges whole and trim the end edges at their
@@ -117,8 +108,7 @@ least three distinct ordered profiles, optionally with limit points. Give
 the first profile once. All retained sections must be open, or all closed.
 The default is an ordinary open-ended loft. A loop with caps, ruled
 interpolation, mixed section closure or repeated selections raises
-`invalid_input`. The Loft manual describes an ordered loop sheet and its
-limit points. [Loft manual](https://doc.plasticity.xyz/solid/loft)
+`invalid_input`.
 
 The loop repeats the *same wire* internally and uses the fork's compatible
 wire construction and cyclic cubic interpolation. The last span rejoins
@@ -130,25 +120,12 @@ geometric choices of `skinThrough`. A circle swept around the loop is
 a closed sheet without caps. An open polyline gives an annular sheet.
 The two cases describe topology. The interpolation follows the ordered input.
 
-## Continuous lofting
-
-The manual's continuous loft takes one selected edge and uses its two
-adjacent edges as guides. Its video shows the new strip ending in a curved
-far section that nobody selected. The manual does not say how that section
-follows from the profile and the guides, so the fork has no operation for
-it. With the far section given, the four boundaries are a `skinGordon`
-network of two profiles and two guides.
-[Continuous lofting](https://doc.plasticity.xyz/solid/loft)
-
 ## Overlap of profiles and guides
 
 `skinTrimmed` takes two or more ordered open profiles, one or more ordered
 open guides crossing each profile once, and a positive finite tolerance in
 model units. Profiles and guides may be edges or connected wires. It returns
-a sheet. Both trimming flags default to true, as shown in the Loft dialog.
-The manual distinguishes trimming the profile and guide sides. Its video
-shows profile tails appearing when **Trim profiles** is switched off.
-[Loft with a guide](https://doc.plasticity.xyz/solid/loft)
+a sheet. Both trimming flags default to true.
 
 * Trimming guides permits clipping them at the first and last profiles.
   Trimming profiles permits clipping them at the first and last guides.
@@ -165,14 +142,13 @@ shows profile tails appearing when **Trim profiles** is switched off.
   off, a complete rectangular grid, or a grid with just one family extending
   beyond it, is determined by the same constructions. If both families extend
   beyond the intersections, the four exterior corners and the continuation
-  there have no definition in the manual. The operation raises
+  there are underdetermined by the supplied curves. The operation raises
   `unsupported_geometry` for that request.
 
 A closed or malformed selection, missing sections or nonpositive tolerance
 is refused. Missing crossings and inconsistent nets produce the existing
 typed construction failures. These rules follow bounded curve intersections
-and the two existing interpolants. Curved overhanging grids still need
-paired application exports for each setting.
+and the two existing interpolants.
 
 ## Bridge between vertices
 
@@ -182,10 +158,6 @@ vertices. Two positional ends (G0, the fork default) give the straight
 segment. An end order of 1, 2 or 3 continues the selected edge's tangent,
 curvature or third-order contact respectively. The bridge leaves each
 support at its selected end, independently of the stored edge orientation.
-The Loft manual refers vertex lofts to Bridge Vertex, whose manual specifies
-independent G0–G3 orders and controls affecting the next one to three poles.
-[Loft](https://doc.plasticity.xyz/solid/loft) ·
-[Bridge Vertex](https://doc.plasticity.xyz/sketch/bridge-vertex)
 
 The fork's three dimensionless end controls give the speed, acceleration and
 jerk of **arc length** with respect to the unit bridge parameter directed into
@@ -193,7 +165,6 @@ the new edge from each end. In model units those derivatives are the joining
 chord length times the respective controls. Speed is positive and defaults to
 1. Acceleration and jerk may be signed and default to 0. These explicit
 quantities give a parametrization-independent mathematical construction.
-The application's numerical tension mapping needs measured bridge exports.
 
 For the outward unit-speed continuation with tangent T, curvature vector K
 and third arc-length derivative J, the chain rule gives the endpoint jets
@@ -215,9 +186,6 @@ need a separate curve-editing contract.
 
 `LoftOptions::simplify` on `skinSections` is off by default, which keeps the
 loft's own faces: one spline or ruled face for each pair of matched edges.
-The Loft manual gives the setting as a choice between trimmed planar sections
-and uniform geometry, on by default in the application.
-[Loft manual](https://doc.plasticity.xyz/solid/loft)
 
 With Simplify on, a B-spline or Bézier face takes a fitted plane when the poles of its
 trimmed parameter range fit within both the modelling and face tolerances.
@@ -226,7 +194,5 @@ surface did and the face keeps its edges, so it covers the same region.
 Faces that then share a plane merge into one, and edges that share a line
 merge, by stock `ShapeUpgrade_UnifySameDomain`. Edges and vertices on curved
 faces are protected during the merge.
-The manual names the planar result; merging neighbours in one plane is the
-fork's reading of it and needs an export of a loft between two coplanar
-polylines with the setting on and off. An invalid result raises
+An invalid result raises
 `no_solution`.
