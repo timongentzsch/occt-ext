@@ -424,7 +424,8 @@ Built patchFace(Asked asked, PatchMethod method, std::vector<std::string>* ends 
   controls.open =
     std::any_of(asked.sides.begin(), asked.sides.end(), [](const Side& side) { return side.free; });
   std::string forcedTurn;
-  const auto  arrivals = freeGuideEnds(asked, forcedTurn);
+  const auto  arrivals =
+    method == PatchMethod::Plate ? std::vector<std::string>{} : freeGuideEnds(asked, forcedTurn);
   if (ends)
     *ends = arrivals;
   if (!forcedTurn.empty())
