@@ -1248,6 +1248,14 @@ Standard_EXPORT EvolutionData completeEdges(OcctKernel&                  kernel,
                                             const std::vector<int>&      hashes,
                                             int                          bound);
 
+//! Merge same-domain faces and edges of a body. An empty selection permits all merges.
+//! Selected edges and edges incident to selected faces may be dissolved, with face history.
+Standard_EXPORT EvolutionData cleanTopology(OcctKernel&                  kernel,
+                                            uint32_t                     shape,
+                                            const std::vector<uint32_t>& selected,
+                                            const std::vector<int>&      hashes,
+                                            int                          bound);
+
 //! Every face of a solid moved by `distance` along its outward normal (negative: inwards).
 //! Faces that the distance shrinks to nothing are removed first; a face that is too tight in
 //! part only is refused, naming it.

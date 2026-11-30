@@ -176,3 +176,80 @@ TEST(BRepToolsExtOperations, PatchOfFourCubicSidesContainsItsSides)
   }
   EXPECT_LE(worst, 1e-5);
 }
+
+TEST(BRepToolsExtOperations, BoxMeasuresAndHalfSpaceFollowItsDimensions)
+{
+  auto&      k    = session();
+  const auto id   = BRepExt::makeBox(k, 2, 3, 5).resultId;
+  const auto mass = BRepExt::volumeResult(k, id);
+  const auto area = BRepExt::surfaceAreaResult(k, id);
+  ASSERT_EQ(mass.size(), 2u);
+  ASSERT_EQ(area.size(), 2u);
+  EXPECT_NEAR(mass[0], 30., 1e-9);
+  EXPECT_NEAR(area[0], 62., 1e-9);
+  EXPECT_EQ(mass[1], 1.);
+  EXPECT_EQ(area[1], 1.);
+  EXPECT_NEAR(BRepExt::volume(k, id), 30., 1e-9);
+  EXPECT_NEAR(BRepExt::volumeEstimate(k, id), 30., 1e-9);
+  EXPECT_NEAR(BRepExt::surfaceArea(k, id), 62., 1e-9);
+  EXPECT_NEAR(BRepExt::surfaceAreaEstimate(k, id), 62., 1e-9);
+  const auto centre = BRepExt::surfaceCenter(k, id);
+  ASSERT_EQ(centre.size(), 3u);
+  EXPECT_NEAR(centre[0], 1., 1e-9);
+  EXPECT_NEAR(centre[1], 1.5, 1e-9);
+  EXPECT_NEAR(centre[2], 2.5, 1e-9);
+  const auto clipped =
+    BRepExt::clipPlane(k, id, {0, 0, 2}, {0, 0, 1}, true, {}, BRepExt::failureHashBound);
+  EXPECT_NEAR(volume(BRepExt::get(k, clipped.resultId)), 18., 1e-9);
+  const auto resized = BRepExt::setPrimitiveDimensions(k,
+                                                       id,
+                                                       BRepExt::PrimitiveKind::Box,
+                                                       3,
+                                                       4,
+                                                       6,
+                                                       1e-7,
+                                                       {},
+                                                       BRepExt::failureHashBound);
+  EXPECT_NEAR(volume(BRepExt::get(k, resized.resultId)), 72., 1e-9);
+}
+
+TEST(BRepToolsExtOperations, BoxDiagnosticsIdentifyItsFacesAndRightAngle)
+{
+  auto&               k = session();
+  BRepPrimAPI_MakeBox box(2, 3, 5);
+  const auto          body = BRepExt::store(k, box.Shape());
+  const auto          top  = BRepExt::store(k, box.TopFace());
+  const auto          base = BRepExt::store(k, box.BottomFace());
+  EXPECT_TRUE(BRepExt::boundaryEdgeIndices(k, body).empty());
+  EXPECT_EQ(BRepExt::boundaryEdgeIndices(k, top), (std::vector<int>{0, 1, 2, 3}));
+  const auto distance = BRepExt::minimumDistance(k, base, top);
+  ASSERT_EQ(distance.size(), 7u);
+  EXPECT_NEAR(distance[0], 5., 1e-9);
+  EXPECT_NEAR(distance[3], 0., 1e-9);
+  EXPECT_NEAR(distance[6], 5., 1e-9);
+
+  TopExp_Explorer edge(box.TopFace(), TopAbs_EDGE);
+  ASSERT_TRUE(edge.More());
+  for (TopExp_Explorer f(box.Shape(), TopAbs_FACE); f.More(); f.Next())
+  {
+    if (f.Current().IsSame(box.TopFace()))
+      continue;
+    for (TopExp_Explorer e(f.Current(), TopAbs_EDGE); e.More(); e.Next())
+      if (e.Current().IsSame(edge.Current()))
+      {
+        const auto jets = BRepExt::faceContinuity(k,
+                                                  top,
+                                                  BRepExt::store(k, f.Current()),
+                                                  BRepExt::store(k, edge.Current()),
+                                                  3);
+        ASSERT_EQ(jets.size(), 21u);
+        for (int i = 0; i < 3; ++i)
+        {
+          EXPECT_NEAR(jets[7 * i + 3], 0., 1e-9);
+          EXPECT_NEAR(jets[7 * i + 4], 90., 1e-9);
+        }
+        return;
+      }
+  }
+  FAIL() << "Box rim has no adjacent side face";
+}

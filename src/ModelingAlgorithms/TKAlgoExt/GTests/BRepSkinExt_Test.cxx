@@ -1210,3 +1210,37 @@ TEST(BRepSkinExt, GordonNetworkCannotHideAReversalInANarrowKnotSpan)
     }
   }
 }
+
+TEST(BRepSkinExt, PeriodicSkinReturnsToItsFirstOpenSection)
+{
+  auto&                 k = session();
+  std::vector<uint32_t> sections;
+  for (const auto& p : {gp_Pnt(2, 0, 0), gp_Pnt(0, 2, 0), gp_Pnt(-2, 0, 0), gp_Pnt(0, -2, 0)})
+    sections.push_back(
+      BRepExt::store(k, BRepBuilderAPI_MakeEdge(p, p.Translated(gp_Vec(0, 0, 3))).Edge()));
+  const auto                made = BRepExt::skinPeriodic(k, sections, 1e-7);
+  const BRepAdaptor_Surface surface(TopoDS::Face(BRepExt::get(k, made.resultId)));
+  EXPECT_TRUE(surface.IsUPeriodic());
+  const double v = .5 * (surface.FirstVParameter() + surface.LastVParameter());
+  EXPECT_NEAR(surface.Value(surface.FirstUParameter(), v).Distance(gp_Pnt(2, 0, 1.5)), 0., 1e-7);
+}
+
+TEST(BRepSkinExt, SweptSquareAndDiskFillMatchTheirSectionAreas)
+{
+  auto&      k      = session();
+  const auto square = BRepExt::store(k, squareAt(0., 2.));
+  const auto path =
+    BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(gp_Pnt(0, 0, 0), gp_Pnt(0, 0, 3)).Edge())
+      .Wire();
+  const auto prism = BRepExt::sweepSection(k,
+                                           square,
+                                           BRepExt::store(k, path),
+                                           1.,
+                                           BRepExt::SweepCorner::Right,
+                                           true,
+                                           true,
+                                           1e-7);
+  EXPECT_NEAR(volume(BRepExt::get(k, prism.resultId)), 48., 1e-7);
+  const auto disk = BRepExt::fillBoundary(k, BRepExt::store(k, circleAt(0, 2.)), 1e-7);
+  EXPECT_NEAR(area(BRepExt::get(k, disk.resultId)), 4. * M_PI, 1e-6);
+}

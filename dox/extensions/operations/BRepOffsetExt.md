@@ -7,6 +7,7 @@
 ## Contents
 
 - [Offsets and shells](#offsets-and-shells)
+- [Removing redundant topology](#removing-redundant-topology)
 - [Construction lineage](#construction-lineage)
 - [Face offset that keeps the topology](#face-offset-that-keeps-the-topology)
 - [Local focal witnesses for a sheet's normal sweep](#local-focal-witnesses-for-a-sheets-normal-sweep)
@@ -82,6 +83,10 @@ planes meet exactly and their common plane still contains a point satisfying all
 other bounds, the cavity has zero volume. Hollow then returns the original solid with
 its faces intact. This test uses the requested thickness directly so a small positive
 gap still goes through the ordinary shell construction.
+
+### Removing redundant topology
+
+`cleanTopology` merges faces on a common support and edges on a common curve. Pass an empty selection to clean the whole body. An edge selection permits that edge to dissolve. A face selection permits its incident edges to dissolve. Other dividing edges stay in place. A foreign selection raises `invalid_input`. A selected sharp or boundary edge, or a face selection that removes no edge, raises `unsupported_geometry`. The result includes the history of tracked faces.
 
 ### Construction lineage
 

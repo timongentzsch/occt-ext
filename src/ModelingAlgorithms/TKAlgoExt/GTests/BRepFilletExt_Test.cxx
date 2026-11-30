@@ -779,3 +779,27 @@ TEST(BRepFilletExt, OpenLimitedContourCannotRetainTwoRuns)
     }
   }
 }
+
+TEST(BRepFilletExt, ReplacingAnUprightRoundChangesItsMeasuredRadiusAndVolume)
+{
+  auto&                    k   = session();
+  const auto               box = BRepPrimAPI_MakeBox(8, 6, 4).Shape();
+  BRepFilletAPI_MakeFillet round(box);
+  round.Add(1., uprightAtFarCorner(box, 8, 6));
+  round.Build();
+  ASSERT_TRUE(round.IsDone());
+  const auto body = BRepExt::store(k, round.Shape());
+  for (TopExp_Explorer f(round.Shape(), TopAbs_FACE); f.More(); f.Next())
+  {
+    if (BRepAdaptor_Surface(TopoDS::Face(f.Current())).GetType() != GeomAbs_Cylinder)
+      continue;
+    const auto face       = BRepExt::store(k, f.Current());
+    const auto dimensions = BRepExt::filletDimension(k, body, face, 1e-7);
+    ASSERT_EQ(dimensions.size(), 7u);
+    EXPECT_NEAR(dimensions[0], 1., 1e-9);
+    const auto changed = BRepExt::refillet(k, body, face, 2., 1e-7, {}, BRepExt::failureHashBound);
+    EXPECT_NEAR(volume(BRepExt::get(k, changed.resultId)), 192. - 16. * (1. - M_PI / 4.), 1e-7);
+    return;
+  }
+  FAIL() << "Missing cylindrical blend";
+}

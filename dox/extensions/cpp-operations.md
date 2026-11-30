@@ -160,6 +160,7 @@ See the [operation guides](operations.md) for constructions, option semantics an
 
 | Call | Result |
 | --- | --- |
+| [`cleanTopology(kernel, shape, selected, hashes, bound)`](operations/BRepOffsetExt.md#removing-redundant-topology) | Merge redundant dividing edges throughout a body or on selected edges and faces. |
 | `offsetSolid(kernel, shape, distance, tolerance, join, hashes, bound)` | Offset every face along its outward normal and remove faces that vanish at the requested distance. |
 | `offsetShellFaces(kernel, body, distance)` | Construct the separate untrimmed offset supports of a body. |
 | `offsetFaces(kernel, body, faces, distance, tolerance, hashes, bound, grow = FaceGrow::None)` | Offset selected faces, update their neighbours and return construction history. |

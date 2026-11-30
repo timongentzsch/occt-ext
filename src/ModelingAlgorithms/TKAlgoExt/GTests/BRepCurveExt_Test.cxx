@@ -39,6 +39,7 @@
 #include <BRep_Tool.hxx>
 #include <gp_Circ.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
+#include <BRepPrimAPI_MakeBox.hxx>
 #include <GeomConvert.hxx>
 #include <GeomAPI_Interpolate.hxx>
 #include <NCollection_HArray1.hxx>
@@ -906,4 +907,76 @@ TEST(BRepCurveExt, ProjectionDistinguishesMissingRaysFromAnEmptySection)
       EXPECT_EQ(e.message, message);
     }
   }
+}
+
+TEST(BRepCurveExt, TrimmedPolylineKeepsItsLengthAndInsertsStationsAboutTheCorner)
+{
+  auto&      k    = session();
+  const auto wire = polyline({{0, 0, 0}, {4, 0, 0}, {4, 8, 0}}, false);
+  const auto id   = BRepExt::store(k, wire);
+  const auto part = BRepExt::trimPath(k, id, .25, .75);
+  EXPECT_NEAR(length(BRepExt::get(k, part.resultId)), 6., 1e-9);
+  const auto corner = subShapesWhere(wire, TopAbs_VERTEX, [](const double* b) {
+    return near(b[0], 4) && near(b[1], 0);
+  });
+  ASSERT_EQ(corner.size(), 1u);
+  const auto  split = BRepExt::offsetVertex(k, id, BRepExt::store(k, corner.front()), 1., 1e-7);
+  const auto& made  = BRepExt::get(k, split.resultId);
+  EXPECT_NEAR(length(made), 12., 1e-9);
+  for (const auto& point : {gp_Pnt(3, 0, 0), gp_Pnt(4, 1, 0)})
+  {
+    EXPECT_EQ(subShapesWhere(
+                made,
+                TopAbs_VERTEX,
+                [&](const double* b) { return near(b[0], point.X()) && near(b[1], point.Y()); })
+                .size(),
+              1u);
+  }
+}
+
+TEST(BRepCurveExt, TrimmedSplineStoresJustTheRetainedParameterInterval)
+{
+  auto&           k     = session();
+  const auto      curve = interpolatedSpline({{0, 0, 0}, {2, 3, 1}, {5, -1, 2}, {8, 2, 0}});
+  const double    lo = curve->FirstParameter(), span = curve->LastParameter() - lo;
+  const double    first = lo + .2 * span, last = lo + .7 * span;
+  const auto      edge = BRepBuilderAPI_MakeEdge(curve, first, last).Edge();
+  const auto      wire = BRepBuilderAPI_MakeWire(edge).Wire();
+  const auto      made = BRepExt::untrimCurve(k, BRepExt::store(k, wire));
+  TopExp_Explorer it(BRepExt::get(k, made.resultId), TopAbs_EDGE);
+  ASSERT_TRUE(it.More());
+  double     a, b;
+  const auto part = BRep_Tool::Curve(TopoDS::Edge(it.Current()), a, b);
+  EXPECT_NEAR(part->FirstParameter(), first, 1e-12);
+  EXPECT_NEAR(part->LastParameter(), last, 1e-12);
+  for (double t : {first, .5 * (first + last), last})
+    EXPECT_NEAR(part->Value(t).Distance(curve->Value(t)), 0., 1e-9);
+}
+
+TEST(BRepCurveExt, StraightSlotAndOrientedOffsetHaveTheirAnalyticLengths)
+{
+  auto&      k    = session();
+  const auto wire = polyline({{0, 0, 0}, {5, 0, 0}}, false);
+  const auto slot = BRepExt::slot(k, BRepExt::store(k, wire), 2., {0, 0, 1});
+  EXPECT_NEAR(length(BRepExt::get(k, slot.resultId)), 10. + 2. * M_PI, 1e-7);
+  const auto ring = BRepExt::store(k, rectangle(0, 0, 5, 3));
+  const auto out  = BRepExt::offsetCurveOn(k, ring, 1., BRepExt::OffsetGap::Round, {0, 0, 1});
+  EXPECT_NEAR(length(BRepExt::get(k, out.resultId)), 16. + 2. * M_PI, 1e-7);
+  TopExp_Explorer segment(wire, TopAbs_EDGE);
+  const auto      sample = BRepExt::curvature(k, BRepExt::store(k, segment.Current()), {.4});
+  ASSERT_EQ(sample.size(), 9u);
+  EXPECT_EQ(sample, (std::vector<double>{2, 0, 0, 1, 0, 0, 0, 0, 0}));
+}
+
+TEST(BRepCurveExt, VisibleProjectionKeepsOnlyTheNearBoxFace)
+{
+  auto&       k     = session();
+  const auto  wire  = BRepExt::store(k, polyline({{1, 2, 7}, {4, 2, 7}}, false));
+  const auto  box   = BRepExt::store(k, BRepPrimAPI_MakeBox(5, 4, 3).Shape());
+  const auto  made  = BRepExt::projectCurveVisible(k, wire, box, {0, 0, -1}, false);
+  const auto& shape = BRepExt::get(k, made.resultId);
+  EXPECT_NEAR(length(shape), 3., 1e-8);
+  EXPECT_EQ(
+    edgesWhere(shape, [](const double* b) { return near(b[2], 3) && near(b[5], 3); }).size(),
+    1u);
 }

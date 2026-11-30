@@ -2546,3 +2546,71 @@ TEST(BRepOffsetExt, OneSidedSplineOffsetsMeetTheTwoHalfPlanesAtTheRequestedDista
         }
       }
 }
+
+TEST(BRepOffsetExt, CleanupDissolvesOnlyPermittedCoplanarDividers)
+{
+  const auto left  = BRepPrimAPI_MakeBox(3, 4, 5).Shape();
+  const auto right = BRepPrimAPI_MakeBox(gp_Pnt(3, 0, 0), 2, 4, 5).Shape();
+  const auto split = BRepAlgoAPI_Fuse(left, right).Shape();
+  ASSERT_EQ(faceCount(split), 10);
+  const auto topDivider = edgesWhere(split, [](const double* l) {
+    return near(l[0], 3) && near(l[3], 3) && near(l[2], 5) && near(l[5], 5);
+  });
+  ASSERT_EQ(topDivider.size(), 1u);
+  const auto body = keep(split);
+  for (const auto& selected :
+       {std::vector<uint32_t>{keep(topDivider.front())}, std::vector<uint32_t>{}})
+  {
+    const auto result =
+      BRepExt::cleanTopology(session(), body, selected, {}, BRepExt::failureHashBound);
+    const auto& made = BRepExt::get(session(), result.resultId);
+    EXPECT_EQ(faceCount(made), selected.empty() ? 6 : 9);
+    EXPECT_NEAR(volume(made), 100., 1e-8);
+  }
+  EXPECT_EQ(faceCount(split), 10);
+}
+
+TEST(BRepOffsetExt, OffsetDiagnosticsMeasureTheBoxAndItsPlanarSections)
+{
+  auto&               k = session();
+  BRepPrimAPI_MakeBox box(3, 5, 7);
+  const auto          body   = keep(box.Shape());
+  const auto          result = BRepExt::offsetShellFaces(k, body, 1.);
+  const auto&         faces  = BRepExt::get(k, result.resultId);
+  EXPECT_EQ(faceCount(faces), 6);
+  EXPECT_EQ(
+    facesWhere(faces, [](const double* l) { return near(l[2], 8) && near(l[5], 8); }).size(),
+    1u);
+  const auto counts = BRepExt::faceSeparation(k, body);
+  ASSERT_EQ(counts.size(), 5u);
+  EXPECT_EQ(counts[2], 6.);
+  const auto planar = keep(box.TopFace());
+  EXPECT_THROW(BRepExt::thickenFailure(k, planar, 1.), BRepExt::Failure);
+  const auto cuttingPlane =
+    BRepBuilderAPI_MakeFace(gp_Pln(gp_Pnt(1, 0, 7), gp::DX()), -20, 20, -20, 20).Face();
+  const auto open = BRepExt::openSections(k, planar, keep(cuttingPlane), 1e-7);
+  EXPECT_NEAR(length(BRepExt::get(k, open.resultId)), 5., 1e-8);
+}
+
+TEST(BRepOffsetExt, OffsettingACylinderRimKeepsItsRadiusAndShiftsItsHeight)
+{
+  auto&                    k = session();
+  BRepPrimAPI_MakeCylinder cylinder(3, 5);
+  for (TopExp_Explorer f(cylinder.Shape(), TopAbs_FACE); f.More(); f.Next())
+  {
+    const auto face = TopoDS::Face(f.Current());
+    if (BRepAdaptor_Surface(face).GetType() != GeomAbs_Cylinder)
+      continue;
+    const auto rims =
+      edgesWhere(face, [](const double* l) { return near(l[2], 5) && near(l[5], 5); });
+    ASSERT_EQ(rims.size(), 1u);
+    const auto  result = BRepExt::offsetSheetEdge(k, keep(face), {keep(rims.front())}, 2., 1e-7);
+    const auto& made   = BRepExt::get(k, result.resultId);
+    EXPECT_NEAR(length(made), 6. * M_PI, 1e-7);
+    EXPECT_EQ(
+      edgesWhere(made, [](const double* l) { return near(l[2], 7) && near(l[5], 7); }).size(),
+      1u);
+    return;
+  }
+  FAIL() << "Missing cylindrical side";
+}

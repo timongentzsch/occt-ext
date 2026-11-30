@@ -1513,3 +1513,41 @@ TEST(BRepSurfaceExt, AnalyticSeparationProvesEachCircularCapMeetsOnlyItsWall)
     EXPECT_EQ(audit[4], 0.);
   }
 }
+
+TEST(BRepSurfaceExt, SplineSheetReadbackAndUntrimRecoverTheWholeSupport)
+{
+  auto& k = session();
+  // A bilinear rectangle spanning (1,2,3) to (5,8,3), in the public net format.
+  const std::vector<double> net = {1, 1, 2, 2, 2, 2, 0, 1, 2, 2, 0, 1, 2, 2, 1,
+                                   2, 3, 1, 1, 8, 3, 1, 5, 2, 3, 1, 5, 8, 3, 1};
+  const auto                id  = BRepExt::splineFace(k, net).resultId;
+  EXPECT_EQ(BRepExt::surfaceSplineInfo(k, id), (std::vector<int>{1, 1, 1, 1}));
+  EXPECT_EQ(BRepExt::faceSpline(k, id), net);
+  const auto surface = BRep_Tool::Surface(TopoDS::Face(BRepExt::get(k, id)));
+  const auto middle  = BRepBuilderAPI_MakeFace(surface, .25, .75, .25, .75, 1e-7).Face();
+  EXPECT_NEAR(area(middle), 6., 1e-8);
+  const auto whole = BRepExt::untrimFace(k, BRepExt::store(k, middle), false, 1e-7);
+  EXPECT_NEAR(area(BRepExt::get(k, whole.resultId)), 24., 1e-8);
+}
+
+TEST(BRepSurfaceExt, ParameterLineAndFaceSplitsPreserveTheRectangle)
+{
+  auto&      k    = session();
+  const auto face = BRepBuilderAPI_MakeFace(gp_Pln(gp::XOY()), 0, 4, 0, 6).Face();
+  const auto id   = BRepExt::store(k, face);
+  const auto line = BRepExt::isoparam(k, id, true, {.25}, 1e-7).resultId;
+  EXPECT_NEAR(length(BRepExt::get(k, line)), 6., 1e-8);
+  constexpr int bound = BRepExt::failureHashBound;
+  for (const auto& split : {BRepExt::isoparamEdges(k, id, id, true, {.25}, false, 1e-7, {}, bound),
+                            BRepExt::splitFaceEdges(k, id, id, {line}, 1e-7, {}, bound),
+                            BRepExt::splitOnFaces(k, id, {line}, 1e-7, {}, bound)})
+  {
+    std::vector<double> areas;
+    for (TopExp_Explorer it(BRepExt::get(k, split.resultId), TopAbs_FACE); it.More(); it.Next())
+      areas.push_back(area(it.Current()));
+    std::sort(areas.begin(), areas.end());
+    ASSERT_EQ(areas.size(), 2u);
+    EXPECT_NEAR(areas[0], 6., 1e-7);
+    EXPECT_NEAR(areas[1], 18., 1e-7);
+  }
+}
