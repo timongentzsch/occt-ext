@@ -6,6 +6,7 @@
 
 #include <BRepPatchExt_Fill.hxx>
 #include <GeomAlgoExt_ModelTolerance.hxx>
+#include <GeomAlgoExt_PatchRim.hxx>
 
 #include <BRepAlgoExt_PatchFlow.hxx>
 #include <GeomAlgoExt_Failure.hxx>
@@ -398,7 +399,12 @@ private:
   // outward excursion on each inward ray of a supported positional edge.
   std::vector<Target> overhang(const occ::handle<Geom_BSplineSurface>& surface,
                                int&                                    bank,
-                               double&                                 miss) const;
+                               double&                                 miss,
+                               bool                                    resolveEnds = false) const;
+
+  //! Correct the planar silhouette without disturbing the smooth seam's jets.
+  std::optional<Built> constrainShoulder(occ::handle<Geom_BSplineSurface>& surface,
+                                         double                            spacing) const;
 
   std::vector<Target> placeTargets(double smallest) const;
 
@@ -521,7 +527,17 @@ std::optional<Built> DiscFill::run()
       double miss    = 0;
       auto   outside = overhang(surface, bank, miss);
       if (outside.empty())
+        outside = overhang(surface, bank, miss, true);
+      if (outside.empty())
         break;
+      // The displacement energy uses a regular transverse chart metric. At a
+      // cone the metric vanishes, so keep its contacts in the physical solve.
+      if (!cone && correction == 0)
+        if (auto corrected = constrainShoulder(surface, smallest))
+        {
+          built = std::move(*corrected);
+          break;
+        }
       built.measured.within = false;
       built.measured.worst =
         "the fitted face projects " + number(miss) + " model units past supported positional edge "
@@ -691,9 +707,11 @@ Built DiscFill::certify(const occ::handle<Geom_BSplineSurface>& surface) const
 
 std::vector<Target> DiscFill::overhang(const occ::handle<Geom_BSplineSurface>& surface,
                                        int&                                    bank,
-                                       double&                                 miss) const
+                                       double&                                 miss,
+                                       bool                                    resolveEnds) const
 {
   std::vector<Target> active;
+
   if (!planar)
     return active;
   for (const Side& side : asked.sides)
@@ -702,12 +720,27 @@ std::vector<Target> DiscFill::overhang(const occ::handle<Geom_BSplineSurface>& s
       continue;
     // Each curve parameter starts a ray into the parameter domain. Compare
     // its projected points to the actual curve at their nearest parameter.
-    for (int i = 0; i < 2 * places; ++i)
+    // At an order transition the surface can project past the bank from
+    // the preceding side. Extend the launch stations along the end tangents.
+    constexpr int extra = 24;
+    for (int i = resolveEnds ? -extra : 0; i < 2 * places + (resolveEnds ? extra : 0); ++i)
     {
-      const double f       = (i + 0.5) / (2 * places);
-      const gp_XY  start   = frame.project(side.at(f));
-      const gp_Vec tangent = side.tangent(f).Normalized();
-      const gp_Vec inward  = frame.z.Crossed(tangent);
+      const double fraction = (i + 0.5) / (2 * places);
+      const double f =
+        !resolveEnds ? fraction : .5 * (1 - std::cos(M_PI * std::clamp(fraction, 0., 1.)));
+      gp_Vec tangent = side.tangent(f);
+      if (tangent.Magnitude() <= vanishing * side.length)
+        tangent = side.tangent(std::clamp(f, cornerInset, 1 - cornerInset));
+      if (tangent.Magnitude() <= vanishing * side.length)
+        continue;
+      tangent.Normalize();
+      gp_XY       start = frame.project(side.at(f));
+      const gp_XY along(tangent.Dot(frame.x), tangent.Dot(frame.y));
+      if (fraction < 0)
+        start -= along * (fraction * fraction * side.length);
+      if (fraction > 1)
+        start += along * ((fraction - 1) * (fraction - 1) * side.length);
+      const gp_Vec inward = frame.z.Crossed(tangent);
       const gp_XY  ray(inward.Dot(frame.x), inward.Dot(frame.y));
       double       width = HUGE_VAL;
       for (size_t j = 0; j < chart.flat.size(); ++j)
@@ -754,10 +787,10 @@ std::vector<Target> DiscFill::overhang(const occ::handle<Geom_BSplineSurface>& s
         // Limit the comparison to this bank, where the projected point is in
         // the local normal section. Distant branches can share a normal line.
         const double excess = -gp_Vec(foot, p).Dot(normal);
-        if (excess > largest
+        if (excess > (resolveEnds ? asked.limits.g0 : largest)
             && std::abs(gp_Vec(foot, p).Dot(velocity.Normalized())) < asked.limits.g0)
         {
-          largest = excess;
+          largest = std::max(largest, excess);
           contact = {p.Translated(normal * (excess + asked.limits.g0)),
                      uv,
                      0,
@@ -768,11 +801,17 @@ std::vector<Target> DiscFill::overhang(const occ::handle<Geom_BSplineSurface>& s
             contact.positionNormal = normal;
           else
             contact.share = 1;
+          if (resolveEnds)
+          {
+            contact.point = p.Translated(normal * (excess - .4 * asked.limits.g0));
+            active.push_back(contact);
+          }
         }
       }
       if (largest > asked.limits.g0)
       {
-        active.push_back(contact);
+        if (!resolveEnds)
+          active.push_back(contact);
         if (largest > miss)
         {
           miss = largest;
@@ -782,6 +821,154 @@ std::vector<Target> DiscFill::overhang(const occ::handle<Geom_BSplineSurface>& s
     }
   }
   return active;
+}
+
+std::optional<Built> DiscFill::constrainShoulder(occ::handle<Geom_BSplineSurface>& surface,
+                                                 double                            spacing) const
+{
+  // Classify basis supports against the actual pcurves. A support touching a
+  // smooth edge is frozen, preserving position and both derivatives there.
+  std::vector<std::pair<gp_XY, gp_XY>> seams;
+  std::vector<gp_XY>                   pins    = pointPlaces;
+  constexpr int                        samples = 1024;
+  for (size_t i = 0; i < count; ++i)
+  {
+    const Side& side = asked.sides[i];
+    if (side.free)
+      continue;
+    const auto trace =
+      preimage(surface, side, frame, asked.limits.g0, asked.size, {}, layout[i]).onSurface;
+    gp_XY previous;
+    for (int j = 0; j <= samples; ++j)
+    {
+      const gp_XY uv = trace->Value(side.parameter(double(j) / samples)).XY();
+      if (!side.order)
+        pins.push_back(uv);
+      else if (j)
+        seams.emplace_back(previous, uv);
+      previous = uv;
+    }
+  }
+  for (const auto& trace : guideLayout)
+    for (int j = 0; j <= samples / 2; ++j)
+      pins.push_back(trace(2. * j / samples));
+
+  auto         fine = occ::down_cast<Geom_BSplineSurface>(surface->Copy());
+  const gp_XYZ axis = frame.y.XYZ();
+  for (int pass = 0; pass < 32; ++pass)
+  {
+    int        bank     = -1;
+    double     miss     = 0;
+    const auto contacts = overhang(fine, bank, miss, true);
+    if (contacts.empty())
+    {
+      auto result = certify(fine);
+      if (!result.measured.within)
+        return {};
+      surface = fine;
+      return result;
+    }
+    auto        delta = netOf(fine);
+    const auto& ku    = delta.knotsU;
+    const auto& kv    = delta.knotsV;
+    const int du = fine->UDegree(), dv = fine->VDegree(), nu = delta.countU(), nv = delta.countV();
+    std::vector<signed char> eligible(nu * nv, -1);
+    const auto               movable = [&](int i, int j) {
+      auto& value = eligible[i * nv + j];
+      if (value < 0)
+        value = std::none_of(seams.begin(), seams.end(), [&](const auto& segment) {
+          const auto& [a, b] = segment;
+          return std::max(a.X(), b.X()) >= ku[i] && std::min(a.X(), b.X()) <= ku[i + du + 1]
+                 && std::max(a.Y(), b.Y()) >= kv[j] && std::min(a.Y(), b.Y()) <= kv[j + dv + 1];
+        });
+      return value != 0;
+    };
+    std::vector<char>         frozen(nu * nv, 1);
+    std::vector<FitCondition> conditions;
+    std::vector<gp_XY>        unresolved;
+    for (const Target& c : contacts)
+    {
+      const auto u = splineBasis(op, ku, du, c.uv.X()), v = splineBasis(op, kv, dv, c.uv.Y());
+      double     partition = 0;
+      for (int i = 0; i <= du; ++i)
+        for (int j = 0; j <= dv; ++j)
+          if (movable(u.first + i, v.first + j))
+            partition += u.value[0][i] * v.value[0][j];
+      if (partition < .2)
+      {
+        unresolved.push_back(c.uv);
+        continue;
+      }
+      const gp_Vec move(fine->Value(c.uv.X(), c.uv.Y()), c.point);
+      if (move.Magnitude() <= Precision::Confusion())
+        continue;
+      const gp_Vec normal = move.Normalized();
+      if (std::abs(normal.Dot(frame.y)) < .2)
+        return {};
+      conditions.push_back({c.uv.X(),
+                            c.uv.Y(),
+                            {{0, 0, normal.XYZ()}},
+                            1,
+                            move.Magnitude(),
+                            1.,
+                            false,
+                            .1 * asked.limits.g0});
+      for (int i = std::max(0, u.first - du); i < std::min(nu, u.first + 2 * du + 1); ++i)
+        for (int j = std::max(0, v.first - dv); j < std::min(nv, v.first + 2 * dv + 1); ++j)
+          if (movable(i, j))
+            frozen[i * nv + j] = 0;
+    }
+    if (!unresolved.empty())
+    {
+      if (nu * nv > 100000)
+        return {};
+      const auto split = [&](bool inU) {
+        const auto knots = inU ? fine->UKnots() : fine->VKnots();
+        for (int i = 1; i < knots.Length(); ++i)
+        {
+          const double a = knots(i), b = knots(i + 1);
+          if (std::any_of(unresolved.begin(), unresolved.end(), [&](const gp_XY& p) {
+                const double t = inU ? p.X() : p.Y();
+                return t >= a - 2 * (b - a) && t <= b + 2 * (b - a);
+              }))
+          {
+            if (inU)
+              fine->InsertUKnot((a + b) / 2, 1, 0.);
+            else
+              fine->InsertVKnot((a + b) / 2, 1, 0.);
+          }
+        }
+      };
+      split(true);
+      split(false);
+      continue;
+    }
+    for (const gp_XY& uv : pins)
+    {
+      const auto u = splineBasis(op, ku, du, uv.X()), v = splineBasis(op, kv, dv, uv.Y());
+      bool       affected = false;
+      for (int i = 0; i <= du && !affected; ++i)
+        for (int j = 0; j <= dv; ++j)
+          affected |= !frozen[(u.first + i) * nv + v.first + j];
+      if (affected)
+      {
+        const double shift =
+          gp_Vec(fine->Value(uv.X(), uv.Y()), surface->Value(uv.X(), uv.Y())).Dot(frame.y);
+        conditions.push_back(
+          {uv.X(), uv.Y(), {{0, 0, axis}}, 1, shift, 1., false, .05 * asked.limits.g0});
+      }
+    }
+    const auto base = delta.poles;
+    std::fill(delta.poles.begin(), delta.poles.end(), gp_XYZ(0, 0, 0));
+    const auto   zero = delta.poles;
+    const double w    = spacing * spacing;
+    fitNet(op, delta, frozen, conditions, {w, w * w}, {}, &axis, {}, false, nullptr, &zero, .01);
+    for (int i = 0; i < nu; ++i)
+      for (int j = 0; j < nv; ++j)
+        if (!frozen[i * nv + j])
+          fine->SetPole(i + 1, j + 1, gp_Pnt(base[i * nv + j] + delta.poles[i * nv + j]));
+  }
+  return {};
 }
 
 double DiscFill::sectionStretch(const Side& guide, double fraction) const

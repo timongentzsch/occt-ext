@@ -455,7 +455,15 @@ single guide, sample 32 sections across it. Stretch the short chart axis
 uniformly by their mean ratio of rim-to-guide-to-rim length to projected
 width. The guide constrains position and leaves transverse speed free.
 On a supported positional edge, a sampled collar is checked for outward
-projection past the rim. Violating stations supply inward position corrections.
+projection past the rim. The check also clusters stations beside order changes
+and extends its rays from the neighbouring side at an endpoint. Violating
+stations supply inward position corrections. On a regular planar chart a
+scalar displacement of the net can move the shoulder while fixing every basis
+support that touches a smooth pcurve. Knot insertion separates those supports
+where needed. Positional edges, interior points and guides retain position
+constraints. The adjusted face passes through the same seam, validity and
+interior checks as the original fit. The projection test samples the collar,
+so its reported maximum depends on the stations used.
 Stations along the curve carry their share
 of its length. Each endpoint also has a point constraint of unit weight, so
 refining the line quadrature preserves the positional condition at the end.
@@ -486,7 +494,11 @@ can meet the trim, including the limit at the apex. Along the two incident
 edges the physical distance between banks is the section width. The interior
 curvature check uses twice its reciprocal alongside the rim curvature. This
 allows circumferential curvature proportional to inverse width at a cone.
-The former guide-end volume is no longer used.
+The rim fixes the normal component of the three second partials through its
+second fundamental form. The transverse chart metric vanishes at the apex.
+The ordinary planar shoulder displacement therefore applies only on regular
+charts. A collapsed chart uses the physical contact conditions in the net
+solve and can be refused if they conflict with the seam or curvature checks.
 
 #### Chart constants not derived (judgements)
 

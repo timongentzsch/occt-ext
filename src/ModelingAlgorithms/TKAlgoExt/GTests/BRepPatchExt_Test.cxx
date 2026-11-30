@@ -2902,7 +2902,11 @@ Rounds taperedRim(bool cambered, const gp_Trsf& pose)
   return rim;
 }
 
-void wingCap(bool cambered, const gp_Trsf& pose, bool guided, bool rounded = false)
+void wingCap(bool           cambered,
+             const gp_Trsf& pose,
+             bool           guided,
+             bool           rounded = false,
+             TopoDS_Face*   output  = nullptr)
 {
   const auto   rim   = taperedRim(cambered, pose);
   const double chord = cambered ? 70 : 80, reach = cambered ? 10 : 8;
@@ -2926,7 +2930,69 @@ void wingCap(bool cambered, const gp_Trsf& pose, bool guided, bool rounded = fal
     interp.Perform();
     guide = BRepBuilderAPI_MakeEdge(interp.Curve());
   }
-  checkSteepCap(rim, {2, 0, 2, 0}, guide, 1e-3);
+  checkSteepCap(rim, {2, 0, 2, 0}, guide, 1e-3, output);
+}
+
+// Read the positional silhouette across the actual trimmed face at equal
+// physical chord stations, independently of the solver's normal rays.
+void checkWingShoulders(const Rounds& rim, const TopoDS_Face& face)
+{
+  std::vector<std::pair<gp_XY, gp_XY>> outline;
+  for (TopExp_Explorer it(face, TopAbs_EDGE); it.More(); it.Next())
+  {
+    double     first, last;
+    const auto pc       = BRep_Tool::CurveOnSurface(TopoDS::Edge(it.Current()), face, first, last);
+    gp_XY      previous = pc->Value(first).XY();
+    for (int i = 1; i <= 256; ++i)
+    {
+      const gp_XY next = pc->Value(first + (last - first) * i / 256.).XY();
+      outline.emplace_back(previous, next);
+      previous = next;
+    }
+  }
+  const auto surface = BRep_Tool::Surface(face);
+  double     u0, u1, v0, v1;
+  BRepTools::UVBounds(face, u0, u1, v0, v1);
+  for (size_t edge : {1u, 3u})
+  {
+    const BRepAdaptor_Curve                curve(rim.edges[edge]);
+    std::vector<std::pair<double, double>> bank;
+    for (int i = 0; i <= 1024; ++i)
+    {
+      const gp_Pnt p = curve.Value(curve.FirstParameter()
+                                   + (curve.LastParameter() - curve.FirstParameter()) * i / 1024.);
+      bank.emplace_back(p.X(), p.Z());
+    }
+    std::sort(bank.begin(), bank.end());
+    double largest = 0;
+    for (int i = 0; i < 1601; ++i)
+    {
+      const double        u = u0 + (u1 - u0) * (i + .5) / 1601;
+      std::vector<double> cuts;
+      for (const auto& [a, b] : outline)
+        if ((a.X() > u) != (b.X() > u))
+          cuts.push_back(a.Y() + (b.Y() - a.Y()) * (u - a.X()) / (b.X() - a.X()));
+      std::sort(cuts.begin(), cuts.end());
+      for (size_t k = 1; k < cuts.size(); k += 2)
+        for (int j = 0; j < 129; ++j)
+        {
+          const gp_Pnt p =
+            surface->Value(u, cuts[k - 1] + (cuts[k] - cuts[k - 1]) * (j + .5) / 129);
+          const auto high =
+            std::lower_bound(bank.begin(), bank.end(), p.X(), [](const auto& a, double x) {
+              return a.first < x;
+            });
+          if (high == bank.end() || high == bank.begin())
+            continue;
+          const auto   low = high - 1;
+          const double z =
+            low->second
+            + (high->second - low->second) * (p.X() - low->first) / (high->first - low->first);
+          largest = std::max(largest, (edge == 1 ? 1 : -1) * (p.Z() - z));
+        }
+    }
+    EXPECT_LE(largest, .001) << "positional bank " << edge;
+  }
 }
 } // namespace
 
@@ -2978,9 +3044,12 @@ TEST(BRepPatchExt, RoundedGuidesOnTaperedSkinsReportBothEnds)
           EXPECT_NE(failure.message.find("first free end projects to rim edge"), std::string::npos)
             << failure.message;
           EXPECT_NE(failure.message.find("last free end projects to rim edge"), std::string::npos);
-          EXPECT_TRUE(failure.message.find("boundary edge") != std::string::npos
-                      || failure.message.find("supported positional edge") != std::string::npos
-                      || failure.message.find("regular over the loop") != std::string::npos)
+          EXPECT_TRUE(
+            failure.message.find("boundary edge") != std::string::npos
+            || failure.message.find("supported positional edge") != std::string::npos
+            || failure.message.find("regular over the loop") != std::string::npos
+            || failure.message.find("times more tightly than its rim and local section width allow")
+                 != std::string::npos)
             << failure.message;
         }
       }
@@ -2990,7 +3059,12 @@ TEST(BRepPatchExt, RoundedGuidesOnTaperedSkinsReportBothEnds)
 TEST(BRepPatchExt, UnguidedTaperedCapsMeetTheRimCurvatureLimit)
 {
   for (bool cambered : {false, true})
-    wingCap(cambered, gp_Trsf(), false);
+  {
+    TopoDS_Face face;
+    wingCap(cambered, gp_Trsf(), false, false, &face);
+    ASSERT_FALSE(face.IsNull());
+    checkWingShoulders(taperedRim(cambered, gp_Trsf()), face);
+  }
 }
 
 TEST(BRepPatchExt, GuidedCapStaysInsideThePositionalTubeWall)
