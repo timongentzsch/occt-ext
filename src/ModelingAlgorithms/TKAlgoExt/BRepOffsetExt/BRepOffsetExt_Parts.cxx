@@ -84,7 +84,8 @@ TopoDS_Shape surfaceTrims(const TopoDS_Shape& input)
   builder.MakeCompound(out);
   for (TopExp_Explorer ff(input, TopAbs_FACE); ff.More(); ff.Next())
   {
-    BRepBuilderAPI_Copy copy(ff.Current(), true, false);
+    // Rebuild the copied topology. The support and its p-curves are read only.
+    BRepBuilderAPI_Copy copy(ff.Current(), false, false);
     const auto          face    = TopoDS::Face(copy.Shape());
     const auto          support = BRep_Tool::Surface(face);
     for (TopExp_Explorer ee(face, TopAbs_EDGE); ee.More(); ee.Next())
@@ -285,10 +286,12 @@ Clearance clearance(const std::vector<TopoDS_Shape>& faces,
   Bnd_Box openingBounds;
   try
   {
-    skin     = TopoDS::Compound(surfaceTrims(skin));
-    openings = TopoDS::Compound(surfaceTrims(openings));
+    skin = TopoDS::Compound(surfaceTrims(skin));
     if (!opened.empty())
+    {
+      openings = TopoDS::Compound(surfaceTrims(openings));
       BRepBndLib::Add(openings, openingBounds, false);
+    }
   }
   catch (const Standard_Failure& error)
   {
