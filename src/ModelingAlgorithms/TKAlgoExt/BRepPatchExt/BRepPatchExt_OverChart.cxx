@@ -31,6 +31,8 @@ constexpr double sideProbe = 1e-4;
 
 //! The places along a guide that the loop's chart is drawn through (see proxyChart).
 constexpr int guidePins = 32;
+// Active contacts can move after solving on the preceding contacts.
+constexpr int placeRoundsEnvelope = 10;
 
 //! The places the loop is spanned by round it for its chart (see proxyChart): the disc inside
 //! has about a tenth of the square of that many nodes.
@@ -216,8 +218,8 @@ bool tooManyPoles(const ConformalChart& chart, const std::vector<double>& spacin
   const auto [low, high] = boundsOf(chart.flat);
   const gp_XY margin     = (high - low) * marginShare;
   const int   spansU     = needed(1, low.X() - margin.X(), high.X() + margin.X()),
-            spansV       = needed(2, low.Y() - margin.Y(), high.Y() + margin.Y());
-  const int limit        = std::end(ladder)[-1] + degree;
+              spansV     = needed(2, low.Y() - margin.Y(), high.Y() + margin.Y());
+  const int   limit      = std::end(ladder)[-1] + degree;
   return (static_cast<double>(spansU) + degree) * (static_cast<double>(spansV) + degree)
          > limit * limit;
 }
@@ -263,7 +265,7 @@ public:
     }
     for (const Side& guide : asked.guides)
     {
-      constexpr int       guidePlaces = 64;
+      constexpr int guidePlaces = 64;
       if (planar)
       {
         guideLayout.push_back([this, &guide](double f) { return onDisc(guide.at(f)); });
@@ -298,10 +300,14 @@ private:
   //! and one to keep where the face uses it.
   Built certify(const occ::handle<Geom_BSplineSurface>& surface) const;
 
+  // Project a collar of the fitted face onto the rim plane. Return the worst
+  // outward excursion on each inward ray of a supported positional edge.
+  std::vector<Target> overhang(const occ::handle<Geom_BSplineSurface>& surface) const;
+
   std::vector<Target> placeTargets(double smallest) const;
 
-  //! Space the transverse chart coordinate by the two secants from the guide to the rim.
-  void spaceGuide(const Side& guide, double fraction, Target& target) const;
+  //! Length of a rim-to-guide-to-rim section relative to its projected width.
+  double sectionStretch(const Side& guide, double f) const;
 
   const Asked&                              asked;
   const Frame&                              frame;
@@ -322,9 +328,17 @@ std::optional<Built> DiscFill::run()
 {
   std::optional<Built>      best;
   occ::handle<Geom_Surface> previous;
-  int                       idle = 0;
-  std::vector<double>       u, v;
-  initialChartBreaks(low, high, u, v);
+  int                       idle    = 0;
+  double                    stretch = 1;
+  if (planar && asked.guides.size() == 1)
+  {
+    double sum = 0;
+    for (int i = 0; i < guidePins; ++i)
+      sum += sectionStretch(asked.guides.front(), (i + .5) / guidePins);
+    stretch = sum / guidePins;
+  }
+  std::vector<double> u, v;
+  initialChartBreaks({low.X(), low.Y() * stretch}, {high.X(), high.Y() * stretch}, u, v);
   int       nu = static_cast<int>(u.size()) - 1, nv = static_cast<int>(v.size()) - 1;
   const int finest = std::end(ladder)[-1];
   bool      relaid = false;
@@ -335,18 +349,58 @@ std::optional<Built> DiscFill::run()
                                     clampedKnots(u.front(), u.back(), nu, degree),
                                     clampedKnots(v.front(), v.back(), nv, degree));
     const double smallest = std::min((u.back() - u.front()) / nu, (v.back() - v.front()) / nv);
-    const occ::handle<Geom_BSplineSurface> surface = fit(
-      net,
-      std::vector<char>(net.poles.size(), 0),
-      placeTargets(smallest),
-      asked.size,
-      asked.limits,
-      {},
-      [&](double u, double v) { return within(gp_XY(u, v)) ? 1 : outsideWeight; },
-      nullptr,
-      {},
-      &frame);
-    Built        built  = certify(surface);
+    // Express the physical rim derivatives in (u, stretch * v) by the chain rule.
+    std::vector<Target>              active;
+    occ::handle<Geom_BSplineSurface> surface;
+    Built                            built;
+    for (int correction = 0; correction <= placeRoundsEnvelope; ++correction)
+    {
+      auto targets = placeTargets(smallest);
+      targets.insert(targets.end(), active.begin(), active.end());
+      for (auto& t : targets)
+      {
+        t.uv.SetY(t.uv.Y() * stretch);
+        if (!t.along || stretch == 1)
+          continue;
+        const auto   forward = *t.along, leave = *t.leave;
+        const double du = t.across.X(), dv = t.across.Y(), tx = dv, ty = -du;
+        const auto [tt, tn, nn] = t.second;
+        t.along                 = forward * tx + leave * du;
+        t.leave                 = (forward * ty + leave * dv) / stretch;
+        t.across                = {0, 1};
+        t.second = {tt * (tx * tx) + tn * (2 * tx * du) + nn * (du * du),
+                    (tt * (tx * ty) + tn * (tx * dv + ty * du) + nn * (du * dv)) / stretch,
+                    (tt * (ty * ty) + tn * (2 * ty * dv) + nn * (dv * dv)) / (stretch * stretch)};
+      }
+      surface = fit(
+        net,
+        std::vector<char>(net.poles.size(), 0),
+        std::move(targets),
+        asked.size,
+        asked.limits,
+        {},
+        [&](double u, double v) { return within(gp_XY(u, v / stretch)) ? 1 : outsideWeight; },
+        nullptr,
+        {},
+        &frame);
+      if (stretch != 1)
+      {
+        auto knots = surface->VKnots();
+        for (double& k : knots)
+          k /= stretch;
+        surface->SetVKnots(knots);
+      }
+      built = certify(surface);
+      if (!built.measured.within)
+        break;
+      auto outside = overhang(surface);
+      if (outside.empty())
+        break;
+      built.measured.within = false;
+      built.measured.worst  = "the fitted face projects past a supported positional edge";
+      built.measured.excess = unkeptExcess;
+      active.insert(active.end(), outside.begin(), outside.end());
+    }
     // The first net that meets the curves provides a branch-local projection for
     // each guide. The next fit still checks the original spatial curve.
     if (!relaid && !asked.guides.empty()
@@ -376,7 +430,7 @@ std::optional<Built> DiscFill::run()
     }
     const double change =
       previous.IsNull() ? HUGE_VAL : apart(previous, surface, 2 * nu, 2 * nv, low, high, within);
-    previous            = surface;
+    previous = surface;
     // As over the mean plane: a net that meets every limit is kept once the next finer one lies
     // within `settled` of it, and until then the finest that meets them.
     const bool split = built.measured.within || best.has_value();
@@ -478,19 +532,96 @@ Built DiscFill::certify(const occ::handle<Geom_BSplineSurface>& surface) const
   return built;
 }
 
-void DiscFill::spaceGuide(const Side& guide, double fraction, Target& target) const
+std::vector<Target> DiscFill::overhang(const occ::handle<Geom_BSplineSurface>& surface) const
 {
+  std::vector<Target> active;
+  if (!planar)
+    return active;
+  for (const Side& side : asked.sides)
+  {
+    if (side.free || side.order != 0 || side.support.IsNull())
+      continue;
+    // Each curve parameter starts a ray into the parameter domain. Compare
+    // its projected points to the actual curve at their nearest parameter.
+    for (int i = 0; i < 2 * places; ++i)
+    {
+      const double f       = (i + 0.5) / (2 * places);
+      const gp_XY  start   = frame.project(side.at(f));
+      const gp_Vec tangent = side.tangent(f).Normalized();
+      const gp_Vec inward  = frame.z.Crossed(tangent);
+      const gp_XY  ray(inward.Dot(frame.x), inward.Dot(frame.y));
+      double       width = HUGE_VAL;
+      for (size_t j = 0; j < loop.size(); ++j)
+      {
+        const gp_XY  edge = loop[(j + 1) % loop.size()] - loop[j], offset = loop[j] - start;
+        const double det = ray.Crossed(edge);
+        if (det <= vanishing * edge.Modulus())
+          continue;
+        const double t = offset.Crossed(ray) / det, d = offset.Crossed(edge) / det;
+        if (t >= 0 && t <= 1 && d > asked.limits.g0 && d < width)
+          width = d;
+      }
+      if (!std::isfinite(width))
+        continue;
+      double largest = asked.limits.g0;
+      Target contact{};
+      for (int j = 1; j < 48; ++j)
+      {
+        const double part = j / 48.;
+        const gp_XY  uv   = start + ray * (width * part * part);
+        const gp_Pnt p    = surface->Value(uv.X(), uv.Y());
+        double       t    = side.parameter(f);
+        gp_Pnt       foot;
+        gp_Vec       velocity;
+        for (int k = 0; k < 4; ++k)
+        {
+          side.curve->D1(t, foot, velocity);
+          if (velocity.SquareMagnitude() <= vanishing * vanishing)
+            break;
+          t = std::clamp(t + gp_Vec(foot, p).Dot(velocity) / velocity.SquareMagnitude(),
+                         std::min(side.from, side.to),
+                         std::max(side.from, side.to));
+        }
+        if (t == side.from || t == side.to)
+          continue;
+        side.curve->D1(t, foot, velocity);
+        if (velocity.SquareMagnitude() <= vanishing * vanishing)
+          continue;
+        gp_Vec normal = frame.z.Crossed(velocity).Normalized();
+        if (side.to < side.from)
+          normal.Reverse();
+        // Limit the comparison to this bank, where the projected point is in
+        // the local normal section. Distant branches can share a normal line.
+        const double excess = -gp_Vec(foot, p).Dot(normal);
+        if (excess > largest
+            && std::abs(gp_Vec(foot, p).Dot(velocity.Normalized())) < asked.limits.g0)
+        {
+          largest = excess;
+          contact = {p.Translated(normal * (excess + asked.limits.g0)), uv, 0, {}, {}, 1};
+        }
+      }
+      if (largest > asked.limits.g0)
+        active.push_back(contact);
+    }
+  }
+  return active;
+}
+
+double DiscFill::sectionStretch(const Side& guide, double fraction) const
+{
+  const gp_Pnt point   = guide.at(fraction);
+  const gp_XY  uv      = frame.project(point);
   const gp_Vec tangent = guide.tangent(fraction);
   gp_XY        normal(-tangent.Dot(frame.y), tangent.Dot(frame.x));
   if (normal.Modulus() <= std::numeric_limits<double>::epsilon() * tangent.Magnitude())
-    return;
+    return 1;
   normal.Normalize();
   double hit[2] = {HUGE_VAL, HUGE_VAL};
   gp_Pnt ends[2];
   for (size_t i = 0; i < loop.size(); ++i)
   {
     const size_t j    = (i + 1) % loop.size();
-    const gp_XY  edge = loop[j] - loop[i], offset = loop[i] - target.uv;
+    const gp_XY  edge = loop[j] - loop[i], offset = loop[i] - uv;
     const double det = normal.Crossed(edge);
     if (std::abs(det) <= std::numeric_limits<double>::epsilon() * edge.Modulus())
       continue;
@@ -502,17 +633,11 @@ void DiscFill::spaceGuide(const Side& guide, double fraction, Target& target) co
     ends[side] = chart.point[i].XYZ() * (1 - along) + chart.point[j].XYZ() * along;
   }
   if (!std::isfinite(hit[0] + hit[1]) || std::min(hit[0], hit[1]) <= asked.limits.g0)
-    return;
-  const gp_Vec left(ends[0], target.point), right(target.point, ends[1]);
+    return 1;
+  const gp_Vec left(ends[0], point), right(point, ends[1]);
   if (left.Magnitude() <= asked.limits.g0 || right.Magnitude() <= asked.limits.g0)
-    return;
-  const gp_Vec bisector = left.Normalized() + right.Normalized();
-  if (bisector.SquareMagnitude() > std::numeric_limits<double>::epsilon())
-  {
-    target.across = normal;
-    target.leave =
-      bisector.Normalized() * ((left.Magnitude() + right.Magnitude()) / (hit[0] + hit[1]));
-  }
+    return 1;
+  return (left.Magnitude() + right.Magnitude()) / (hit[0] + hit[1]);
 }
 
 std::vector<Target> DiscFill::placeTargets(double smallest) const
@@ -543,11 +668,11 @@ std::vector<Target> DiscFill::placeTargets(double smallest) const
       }
       const bool smooth = side.order > 0 && !end;
       Target     target{side.meet(f),
-                    layout[s](side.parameter(f)),
-                    smooth ? side.order : 0,
+                        layout[s](side.parameter(f)),
+                        smooth ? side.order : 0,
                         {},
                         {},
-                    step * side.length / asked.size};
+                        step * side.length / asked.size};
       target.watch = watch;
       if (smooth)
       {
@@ -608,8 +733,6 @@ std::vector<Target> DiscFill::placeTargets(double smallest) const
       const double f = static_cast<double>(i) / (2 * places);
       targets.push_back(
         {guide.meet(f), guideLayout[g](f), 0, {}, {}, guide.length / places / asked.size});
-      if (planar)
-        spaceGuide(guide, f, targets.back());
       targets.back().watch = i % 2 != 0;
       // An endpoint has a positional condition of its own; quadrature along the guide
       // gives it vanishing weight as the number of stations increases.
@@ -657,7 +780,7 @@ std::optional<Built> overChart(const Asked& asked, const Frame& frame)
   int order = 0;
   for (const Side& side : asked.sides)
     order = std::max(order, side.order);
-  const int                 degree  = order > 0 || !asked.guides.empty() ? 5 : 3;
+  const int degree = order > 0 || !asked.guides.empty() ? 5 : 3;
   // A positional edge leaves the transverse direction free. When its mixed-order
   // rim lies in one plane, the rim itself supplies orthonormal chart coordinates.
   // Fully supported rims and nonplanar rims keep their support-drawn disc.

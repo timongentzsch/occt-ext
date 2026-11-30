@@ -450,12 +450,13 @@ convergence, then refinement where the verified geometric residual requires it.
 
 #### A guide ending inside a supported cap
 
-On the plane chart a guide initially uses its orthogonal projection. At each
-station take the first rim crossings on either side of the projected guide
-normal. Let A and B be their spatial points, Q the guide point, and w the chart
-distance between the crossings. The transverse derivative follows the bisector
-of AQ and QB and has magnitude (|AQ| + |QB|)/w. This spaces the transverse
-parameter by the section lengths. Stations along the curve carry their share
+On the plane chart a guide initially uses its orthogonal projection. For a
+single guide, sample 32 sections across it. Stretch the short chart axis
+uniformly by their mean ratio of rim-to-guide-to-rim length to projected
+width. The guide constrains position and leaves transverse speed free.
+On a supported positional edge, a sampled collar is checked for outward
+projection past the rim. Violating stations supply inward position corrections.
+Stations along the curve carry their share
 of its length. Each endpoint also has a point constraint of unit weight, so
 refining the line quadrature preserves the positional condition at the end.
 The fit checks the original spatial guide after laying it out again on the

@@ -56,6 +56,8 @@
 #include <NCollection_HArray1.hxx>
 
 #include <gtest/gtest.h>
+#include <Geom_Ellipse.hxx>
+#include <Geom_SurfaceOfLinearExtrusion.hxx>
 
 #include <functional>
 #include <regex>
@@ -2709,7 +2711,8 @@ namespace
 void checkSteepCap(const Rounds&           rim,
                    const std::vector<int>& orders,
                    const TopoDS_Edge&      guide,
-                   double                  tol)
+                   double                  tol,
+                   TopoDS_Face* output = nullptr)
 {
   const auto             request = asking(rim);
   BRepExt::PatchControls controls;
@@ -2733,6 +2736,7 @@ void checkSteepCap(const Rounds&           rim,
   TopExp_Explorer faces(shape, TopAbs_FACE);
   ASSERT_TRUE(faces.More());
   const TopoDS_Face face = TopoDS::Face(faces.Current());
+  if (output) *output = face;
   faces.Next();
   ASSERT_FALSE(faces.More());
   ASSERT_TRUE(BRepCheck_Analyzer(face).IsValid());
@@ -2868,4 +2872,45 @@ TEST(BRepPatchExt, UnguidedTaperedCapsMeetTheRimCurvatureLimit)
 {
   for (bool cambered : {false, true})
     wingCap(cambered, gp_Trsf(), false);
+}
+
+TEST(BRepPatchExt, GuidedCapStaysInsideThePositionalTubeWall) {
+  auto curve = occ::handle<Geom_Ellipse>(new Geom_Ellipse(gp_Ax2(gp::Origin(), gp::DZ()), 18, 12));
+  auto shell =
+    occ::handle<Geom_SurfaceOfLinearExtrusion>(new Geom_SurfaceOfLinearExtrusion(curve, gp::DZ()));
+  Rounds rim;
+  for (int i = 0; i < 4; ++i)
+  {
+    double a = i * M_PI / 2, b = (i + 1) * M_PI / 2;
+    auto   f = BRepBuilderAPI_MakeFace(shell, a, b, -9, 0, 1e-8).Face();
+    rim.hold(f, curve->Value((a + b) * .5));
+  }
+  NCollection_Array1<gp_Pnt> poles(1, 3);
+  poles(1) = {-10, 2, 5.5};
+  poles(2) = {0, 2, 12};
+  poles(3) = {10, 2, 5.5};
+  TopoDS_Face result;
+  checkSteepCap(rim,
+                {2, 2, 2, 0},
+                BRepBuilderAPI_MakeEdge(new Geom_BezierCurve(poles)).Edge(),
+                .001,
+                &result);
+  ASSERT_FALSE(result.IsNull());
+  // Radial distance to the exact ellipse bounds the nearest-outline distance.
+  double u0, u1, v0, v1;
+  BRepTools::UVBounds(result, u0, u1, v0, v1);
+  const auto surface = BRep_Tool::Surface(result);
+  double     over    = 0;
+  for (int i = 0; i <= 256; ++i)
+    for (int j = 0; j <= 256; ++j)
+    {
+      const gp_Pnt2d uv(u0 + (u1 - u0) * i / 256., v0 + (v1 - v0) * j / 256.);
+      const gp_Pnt   p = surface->Value(uv.X(), uv.Y());
+      const double   r = std::hypot(p.X() / 18, p.Y() / 12);
+      if (p.X() <= 0 || p.Y() >= 0 || r <= 1)
+        continue;
+      if (BRepClass_FaceClassifier(result, uv, Precision::PConfusion()).State() == TopAbs_IN)
+        over = std::max(over, std::hypot(p.X(), p.Y()) * (1 - 1 / r));
+    }
+  EXPECT_LE(over, .001);
 }
