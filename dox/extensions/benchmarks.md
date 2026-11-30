@@ -14,11 +14,9 @@ On the two cubic fills, the largest sampled stock gaps from the defining surface
 
 **Where both agree.** On 18 inputs the two implementations agree on the measured length or volume within relative error 1e−8 and pass the applicable section checks. These are the ten plate, box-round, offset and ruled-loft controls and eight new solids with analytic volumes. On three further smooth lofts both meet the section-gap check of 1e−7, which tests interpolation only. On the new square–ellipse–circle loft, the sampled maximum was 1.38e−8 for stock and 1.58e−8 for occt-ext.
 
-![CPU time ratios for all 31 inputs. Bars left of same are faster than stock and bars right of same are slower.](operation-cost.svg)
+![CPU time for all 31 benchmark inputs, from slowest to fastest relative to stock OCCT. Each bar shows time spent building and checking.](operation-cost.svg)
 
-![Building and checking CPU time for 39 inputs, relative to stock OCCT.](operation-cost-parts.svg)
-
-Checking covers operation-level input and result validity, self-interference, and the measured wall clearance for Hollow.
+A stock call does not validate its result. The 1× line marks its CPU time on the same input. Blue shows occt-ext building the result and yellow shows its explicit checks, including validity, self-interference and clearance. The percentage at the end of each bar is the share of the occt-ext call spent checking.
 
 The drafted square took 0.3895 ms per call, down from 0.6555 ms. The square–ellipse–circle loft took 18.1810 ms, down from 22.5885 ms. The straight two-distance extrusion took 15.38× stock time. Input and result validity accounted for 90% of that call in the profile. Across the 78 timed rows, the median spread of the three final process medians was 2.69% and the largest was 12.71%.
 
@@ -38,9 +36,9 @@ The drafted square took 0.3895 ms per call, down from 0.6555 ms. The square–el
 
 ## Full results
 
-Times are median CPU milliseconds per call. Errors are stock / occt-ext. Spread is the largest max/min − 1 of the three run medians for any timed implementation on that input. “Checked” times the stock call with the extension’s invalidity diagnostic where recorded. Each extension operation also retains its own checks.
+Times are median CPU milliseconds per call. Errors are stock / occt-ext. Spread is the largest max/min − 1 of the three run medians for any timed implementation on that input. “Stock + check” times the stock call followed by the extension’s validity check where recorded. Each extension operation also retains its own checks.
 
-| Operation and input | Stock ms | Checked ms | occt-ext ms | Cost | Spread | Measured result (stock / occt-ext) |
+| Operation and input | Stock ms | Stock + check ms | occt-ext ms | Cost | Spread | Measured result (stock / occt-ext) |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | Fillet · plate, hole r=1, round r=0.20 | 0.2435 | 0.3480 | 0.3760 | 1.54× | 4.8% | Volume error 3.64e−12 / 3.64e−12 |
 | Fillet · plate, hole r=1, round r=0.50 | 0.2420 | 0.3450 | 0.3660 | 1.51× | 4.9% | Volume error 5.46e−12 / 5.46e−12 |
@@ -76,7 +74,11 @@ Times are median CPU milliseconds per call. Errors are stock / occt-ext. Spread 
 
 ### Where construction time goes
 
-The 39 bars cover 13 benchmark inputs and two dimension variations of each. Their lengths use the uninstrumented extension and stock times. Their colors use exclusive thread CPU time from a separate profile of the complete public call. Orienting a solid, fitting a surface, and work internal to a stock builder count towards construction. The record gives the three uninstrumented process medians and their spread, the five stage shares, and the exclusive stage times for every bar.
+Bar lengths use the median uninstrumented occt-ext time divided by the median stock time. The split uses exclusive thread CPU time inside the public operation, summed across one warm-up and ten measured iterations. A two-step round includes both blend calls. Orientation, sewing, parameter guards and work inside stock builders count towards building. External geometry measurements run outside the profile. Every published input reached an explicit check. An operation with no such stage would measure 0% checks.
+
+The two cubic patches spent 97% of the call checking the fitted face and its boundary. The three single-step box rounds spent 1–2% on checks.
+
+Thirteen inputs were also measured at two other sizes. The table below summarizes those measurements across sizes.
 
 | Operation | Share of the profiled call across the three sizes |
 | --- | --- |
@@ -88,6 +90,42 @@ The 39 bars cover 13 benchmark inputs and two dimension variations of each. Thei
 | Extrusion | Checking took 90% for two distances and 58% with draft. |
 | Quarter-circle sweep | Self-interference 53%, result validity 16%. |
 | Filleted hollow | Whole-wall clearance 60–63% below fillet collapse and 18% above it. |
+
+<details>
+<summary>Timings for the 26 size variations</summary>
+
+Dimensions are in model units. Ring sizes are radii and square sizes are side lengths.
+
+| Operation and dimensions | Stock ms | occt-ext ms | Cost | Checks |
+| --- | ---: | ---: | ---: | ---: |
+| Extrude · side 16, ends −2, +5 | 0.0210 | 0.3275 | 15.60× | 89.5% |
+| Extrude · side 20, ends −2, +5 | 0.0210 | 0.3230 | 15.38× | 89.7% |
+| Extrude · side 16, draft 1 in 8 | 0.1560 | 0.4155 | 2.66× | 57.5% |
+| Extrude · side 20, draft 1 in 8 | 0.1530 | 0.4170 | 2.73× | 57.5% |
+| Ruled skin · rings 13, 6, height 33 | 0.1900 | 0.3080 | 1.62× | 36.0% |
+| Ruled skin · rings 14, 7, height 36 | 0.1835 | 0.2970 | 1.62× | 36.1% |
+| Ruled skin · rings 11, 6, 9, 3, 7, 5 | 0.4750 | 0.7820 | 1.65× | 35.6% |
+| Ruled skin · rings 12, 6, 10, 3, 7, 6 | 0.4620 | 0.7490 | 1.62× | 35.4% |
+| Ruled skin · square 20, ring 8, z=27 | 1.0705 | 1.5365 | 1.44× | 29.4% |
+| Ruled skin · square 20, ring 9, z=29 | 1.0520 | 1.5640 | 1.49× | 29.6% |
+| Loft · square 12, ellipse 7×3.3, ring 4.4 | 1.6470 | 23.3145 | 14.16× | 10.3% |
+| Loft · square 14, ellipse 8×3.6, ring 4.8 | 1.7480 | 23.3445 | 13.35× | 10.4% |
+| Smooth skin · squares 20/18, ring 7, z=23 | 1.4940 | 7.8385 | 5.25× | 14.3% |
+| Smooth skin · squares 20/18, ring 8, z=26 | 1.4690 | 7.7720 | 5.29× | 14.4% |
+| Smooth skin · rings 11, 6, 9, 3, 7, 5 | 0.9120 | 1.1290 | 1.24× | 12.3% |
+| Smooth skin · rings 12, 6, 10, 3, 7, 6 | 0.8920 | 1.0635 | 1.19× | 12.5% |
+| Smooth skin · rings 10, 5, 9, mid z=17 | 0.5060 | 0.9245 | 1.83× | 14.6% |
+| Smooth skin · rings 10, 6, 9, mid z=19 | 0.5020 | 0.9035 | 1.80× | 14.6% |
+| Pipe · radii 4/5, length 17 | 0.2900 | 2.2900 | 7.90× | 28.1% |
+| Pipe · radii 5/6, length 22 | 0.2885 | 2.4295 | 8.42× | 27.4% |
+| Sweep · disk r=2.5, arc r=13 | 0.1765 | 0.6770 | 3.84× | 69.5% |
+| Sweep · disk r=3, arc r=16 | 0.1700 | 0.6565 | 3.86× | 69.4% |
+| Hollow · fillet 4, wall 2.3 | 2.6490 | 13.8150 | 5.22× | 74.3% |
+| Hollow · fillet 5, wall 2.6 | 2.5905 | 13.4225 | 5.18× | 73.6% |
+| Hollow · fillet 4, wall 5.5 | 2.4840 | 8.3080 | 3.34× | 34.9% |
+| Hollow · fillet 5, wall 7.0 | 2.4505 | 8.0960 | 3.30× | 34.9% |
+
+</details>
 
 ## Reproduction
 
@@ -106,11 +144,20 @@ for run in 1 2 3; do
   uptime >&2
   taskset -c "$core" build/native/operations comparison > "run-$run.txt" || exit 1
 done
-cat run-1.txt run-2.txt run-3.txt > results.txt
+profile=build/profile-src
+python3 "$scripts/operation-profile.py" "$profile"
+for source in "$profile"/BRep*.cxx; do
+  c++ -std=c++17 -O3 -fPIC -ffp-contract=off -Ibuild/native/include/opencascade \
+    -include "$scripts/operation-profile.hxx" -c "$source" -o "${source%.cxx}.o" || exit 1
+done
+"$scripts/compile-benchmark.sh" build/native "$profile/comparison.cxx" build/native/profile \
+  -include "$scripts/operation-profile.hxx" "$profile"/*.o
+taskset -c "$core" build/native/profile comparison > profile-run.txt 2> stages.txt
+cat run-1.txt run-2.txt run-3.txt stages.txt > results.txt
 python3 "$scripts/operation-chart.py" results.txt dox/extensions
 ```
 
-To regenerate the three checked-in charts from the recorded timings and stage shares, run the following from the repository root.
+To regenerate the accuracy and cost charts from the recorded timings and stage shares, run the following from the repository root.
 
 ```sh
 python3 adm/scripts/extensions/operation-chart.py adm/scripts/extensions/operation-benchmark-results.txt dox/extensions

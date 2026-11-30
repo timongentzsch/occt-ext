@@ -101,11 +101,9 @@ On the two cubic fills, the largest sampled stock gaps from the defining surface
 
 **Where both agree.** On 18 inputs the two implementations agree on the measured length or volume within relative error 1e−8 and pass the applicable section checks. These are the ten plate, box-round, offset and ruled-loft controls and eight new solids with analytic volumes. On three further smooth lofts both meet the section-gap check of 1e−7, which tests interpolation only. On the new square–ellipse–circle loft, the sampled maximum was 1.38e−8 for stock and 1.58e−8 for occt-ext.
 
-![CPU time ratios for all 31 inputs. Bars left of same are faster than stock and bars right of same are slower.](dox/extensions/operation-cost.svg)
+![CPU time for all 31 benchmark inputs, from slowest to fastest relative to stock OCCT. Each bar shows time spent building and checking.](dox/extensions/operation-cost.svg)
 
-![Building and checking CPU time for 39 inputs, relative to stock OCCT.](dox/extensions/operation-cost-parts.svg)
-
-Checking covers operation-level input and result validity, self-interference, and the measured wall clearance for Hollow.
+A stock call does not validate its result. The 1× line marks its CPU time on the same input. Blue shows occt-ext building the result and yellow shows its explicit checks, including validity, self-interference and clearance. The percentage at the end of each bar is the share of the occt-ext call spent checking.
 
 The drafted square took 0.3895 ms per call, down from 0.6555 ms. The square–ellipse–circle loft took 18.1810 ms, down from 22.5885 ms. The straight two-distance extrusion took 15.38× stock time. Input and result validity accounted for 90% of that call in the profile. Across the 78 timed rows, the median spread of the three final process medians was 2.69% and the largest was 12.71%.
 
@@ -126,9 +124,9 @@ The drafted square took 0.3895 ms per call, down from 0.6555 ms. The square–el
 <details>
 <summary>Full table · 31 inputs</summary>
 
-Times are median CPU milliseconds per call. Errors are stock / occt-ext. Spread is the largest max/min − 1 of the three run medians for any timed implementation on that input. “Checked” times the stock call with the extension’s invalidity diagnostic where recorded. Each extension operation also retains its own checks.
+Times are median CPU milliseconds per call. Errors are stock / occt-ext. Spread is the largest max/min − 1 of the three run medians for any timed implementation on that input. “Stock + check” times the stock call followed by the extension’s validity check where recorded. Each extension operation also retains its own checks.
 
-| Operation and input | Stock ms | Checked ms | occt-ext ms | Cost | Spread | Measured result (stock / occt-ext) |
+| Operation and input | Stock ms | Stock + check ms | occt-ext ms | Cost | Spread | Measured result (stock / occt-ext) |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | Fillet · plate, hole r=1, round r=0.20 | 0.2435 | 0.3480 | 0.3760 | 1.54× | 4.8% | Volume error 3.64e−12 / 3.64e−12 |
 | Fillet · plate, hole r=1, round r=0.50 | 0.2420 | 0.3450 | 0.3660 | 1.51× | 4.9% | Volume error 5.46e−12 / 5.46e−12 |
@@ -164,7 +162,7 @@ Times are median CPU milliseconds per call. Errors are stock / occt-ext. Spread 
 
 </details>
 
-For the build flags, input formulas, sampling method and commands to reproduce the three charts, see the [benchmark method and reproduction](dox/extensions/benchmarks.md#reproduction). The v0.2.0 native suite recorded 7,787 passes, four skips and zero failures. [Release verification](dox/extensions/releases/v0.2.0.md#verification)
+For the build flags, input formulas, sampling method and commands to reproduce the charts, see the [benchmark method and reproduction](dox/extensions/benchmarks.md#reproduction). The v0.2.0 native suite recorded 7,787 passes, four skips and zero failures. [Release verification](dox/extensions/releases/v0.2.0.md#verification)
 
 ## Capabilities compared with stock OCCT
 
