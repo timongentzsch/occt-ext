@@ -19,7 +19,7 @@
 using namespace BRepExt;
 using namespace BRepExtTest;
 
-TEST(BRepOffsetExt, ReviewRadialTargetsShareOneToleranceForEccentricityAndRadius)
+TEST(BRepOffsetExt, RadialTargetsShareOneToleranceForEccentricityAndRadius)
 {
   const double tolerance = 0.001, radius = 10, shift = 0.00075;
   for (const bool sphere : {true, false})
@@ -49,7 +49,7 @@ TEST(BRepOffsetExt, ReviewRadialTargetsShareOneToleranceForEccentricityAndRadius
     }
 }
 
-TEST(BRepOffsetExt, ReviewPushToRequiresParallelSupportsOverTheWholeFace)
+TEST(BRepOffsetExt, PushToRequiresParallelSupportsOverTheWholeFace)
 {
   // Half the OCCT angular resolution still gives a 5e-6 gap ten million units away.
   constexpr double    extent = 1.e7, slope = 5.e-13, tolerance = 1.e-6;
@@ -68,7 +68,7 @@ TEST(BRepOffsetExt, ReviewPushToRequiresParallelSupportsOverTheWholeFace)
   }
 }
 
-TEST(BRepOffsetExt, ReviewCoincidentObliquePlanesKeepTheMovingFace)
+TEST(BRepOffsetExt, CoincidentObliquePlanesKeepTheMovingFace)
 {
   const gp_Pln plane(gp_Pnt(3, -2, 7), gp_Dir(1, 2, 3));
   const auto   face      = BRepBuilderAPI_MakeFace(plane, -3., 3., -4., 4.).Face();
@@ -79,7 +79,7 @@ TEST(BRepOffsetExt, ReviewCoincidentObliquePlanesKeepTheMovingFace)
   EXPECT_TRUE(get(session(), made.resultId).IsSame(face));
 }
 
-TEST(BRepOffsetExt, ReviewClosedHollowRequiresPositiveClearance)
+TEST(BRepOffsetExt, ClosedHollowRequiresPositiveClearance)
 {
   const auto   body      = store(session(), BRepPrimAPI_MakeBox(8, 12, 5).Shape());
   const double tolerance = 0.001;
@@ -100,7 +100,7 @@ TEST(BRepOffsetExt, ReviewClosedHollowRequiresPositiveClearance)
   }
 }
 
-TEST(BRepOffsetExt, ReviewMatchRefusesTrimmedPeriodicSplineSupports)
+TEST(BRepOffsetExt, MatchRefusesTrimmedPeriodicSplineSupports)
 {
   BRepPrimAPI_MakeBox box(8, 12, 5);
   const auto body = store(session(), box.Shape()), moving = store(session(), box.TopFace());
@@ -126,7 +126,7 @@ TEST(BRepOffsetExt, ReviewMatchRefusesTrimmedPeriodicSplineSupports)
   }
 }
 
-TEST(BRepOffsetExt, ReviewMatchValidatesGrowOnSupportReplacement)
+TEST(BRepOffsetExt, MatchValidatesGrowOnSupportReplacement)
 {
   BRepPrimAPI_MakeBox box(8, 12, 5);
   const auto body = store(session(), box.Shape()), moving = store(session(), box.TopFace());
@@ -143,7 +143,7 @@ TEST(BRepOffsetExt, ReviewMatchValidatesGrowOnSupportReplacement)
                Failure);
 }
 
-TEST(BRepOffsetExt, ReviewMatchWithFixedGrowStopsAtTheShelf)
+TEST(BRepOffsetExt, MatchWithFixedGrowStopsAtTheShelf)
 {
   const auto step = BRepAlgoAPI_Cut(BRepPrimAPI_MakeBox(8, 12, 6).Shape(),
                                     BRepPrimAPI_MakeBox(gp_Pnt(-1, -1, 4), 5, 14, 3).Shape())

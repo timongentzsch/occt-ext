@@ -61,7 +61,7 @@ TopoDS_Face notchedFace()
   return face;
 }
 
-TEST(BRepSurfaceExt, ReviewRefinementAndSlideRefuseANonrectangularTrim)
+TEST(BRepSurfaceExt, RefinementAndSlideRefuseANonrectangularTrim)
 {
   const auto face = notchedFace();
   ASSERT_TRUE(BRepCheck_Analyzer(face).IsValid());
@@ -87,7 +87,7 @@ TEST(BRepSurfaceExt, ReviewRefinementAndSlideRefuseANonrectangularTrim)
   }
 }
 
-TEST(BRepSurfaceExt, ReviewNaturalSidesRemainDistinctFromCloseParallelTrims)
+TEST(BRepSurfaceExt, NaturalSidesRemainDistinctFromCloseParallelTrims)
 {
   constexpr double height = 1.e8, inset = 5.e-13, tolerance = 1.e-7;
   const auto       s    = rectangle(1., height, 1., 1.);
@@ -102,7 +102,7 @@ TEST(BRepSurfaceExt, ReviewNaturalSidesRemainDistinctFromCloseParallelTrims)
   EXPECT_THROW(slideSurfacePoles(session(), id, {0, 0}, {}, tolerance), Failure);
 }
 
-TEST(BRepSurfaceExt, ReviewIsoparamSubdivideKeepsTheRequestedRailNearAKnot)
+TEST(BRepSurfaceExt, IsoparamSubdivideKeepsTheRequestedRailNearAKnot)
 {
   constexpr double span = 1.e8, tolerance = 1.e-5;
   for (bool u : {true, false})
@@ -150,7 +150,7 @@ TEST(BRepSurfaceExt, ReviewIsoparamSubdivideKeepsTheRequestedRailNearAKnot)
   }
 }
 
-TEST(BRepSurfaceExt, ReviewIsoparamSubdivideRefusesCollapsedCuts)
+TEST(BRepSurfaceExt, IsoparamSubdivideRefusesCollapsedCuts)
 {
   const auto face = BRepBuilderAPI_MakeFace(rectangle(10., 8., 1., 1.), 1.e-7).Face();
   const auto id   = store(session(), face);
@@ -175,7 +175,7 @@ TEST(BRepSurfaceExt, ReviewIsoparamSubdivideRefusesCollapsedCuts)
   }
 }
 
-TEST(BRepSurfaceExt, ReviewNormalSlideIgnoresKnotScale)
+TEST(BRepSurfaceExt, NormalSlideIgnoresKnotScale)
 {
   const double ranges[][2] = {{1., 1.}, {1.e7, 1.e7}, {2.e10, 5.e5}};
   for (const auto& range : ranges)

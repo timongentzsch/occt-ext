@@ -875,7 +875,7 @@ TEST(BRepOffsetExt, EveryFaceOfARoundedBoxMovedKeepsItsFacesAndHasTheClosedFormV
   }
 }
 
-// Held out from the box above: prisms over parallelograms of angles alpha and pi - alpha, h high,
+// Prisms over parallelograms of angles alpha and pi - alpha, h high,
 // one upright edge rounded by r, every face moved by d. Moving the sides of a convex polygon out
 // by d and letting them cross adds P d + d^2 sum cot(a_i / 2) to its area (a_i its angles, P its
 // perimeter); a corner of angle a rounded by rho leaves out rho^2 (cot(a/2) - (pi - a)/2), and the
@@ -918,7 +918,7 @@ TEST(BRepOffsetExt, EveryFaceOfARoundedPrismMovedHasTheClosedFormVolumeAtAnyAngl
   }
 }
 
-// Held out: a square prism a x a x h whose corner at the origin is rounded by an arc that meets
+// A square prism a x a x h whose corner at the origin is rounded by an arc that meets
 // its two sides at a known angle theta instead of tangentially: the circle through (r, 0) and
 // (0, r) centred at (c, c), c = r / (1 + tan theta). Its edges along the round claim tangency to
 // a tolerance tau (as an input that is G1 only to a few 1e-5 rad does). Moved by d, the faces

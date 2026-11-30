@@ -41,7 +41,7 @@ double distanceTo(const gp_Pnt& point, const TopoDS_Shape& shape)
   return distance.Value();
 }
 
-TEST(BRepPatchExt, ConstrainedRightTrianglePicksMatchTheArchivedExports)
+TEST(BRepPatchExt, ConstrainedRightTriangleAreaAndCornersMatchReferenceExports)
 {
   // The reference exports for both modes have the same area and four corners.
   // Corner coordinates are rounded to 1e-5 mm.

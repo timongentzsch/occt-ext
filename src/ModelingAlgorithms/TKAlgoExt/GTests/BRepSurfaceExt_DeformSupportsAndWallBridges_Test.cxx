@@ -22,7 +22,7 @@ namespace
 using namespace BRepExt;
 using namespace BRepExtTest;
 
-TEST(BRepSurfaceExt_ReviewFixes, DeformUsesTrimmedSplineTarget)
+TEST(BRepSurfaceExt, DeformUsesTrimmedSplineTarget)
 {
   NCollection_Array2<gp_Pnt> poles(1, 2, 1, 2);
   poles(1, 1) = gp_Pnt(0, 0, 1);
@@ -55,7 +55,7 @@ TEST(BRepSurfaceExt_ReviewFixes, DeformUsesTrimmedSplineTarget)
       EXPECT_LT(out.Value(u, v).Distance(basis->Value(.1 + .6 * u, .2 + .7 * v)), 1e-5);
 }
 
-TEST(BRepSurfaceExt_ReviewFixes, LocatedCurveDeformAgreesWithBakedPlacement)
+TEST(BRepSurfaceExt, LocatedCurveDeformAgreesWithBakedPlacement)
 {
   gp_Trsf rotation;
   rotation.SetRotation(gp::OX(), M_PI / 2);
@@ -97,7 +97,7 @@ TEST(BRepSurfaceExt_ReviewFixes, LocatedCurveDeformAgreesWithBakedPlacement)
     }
 }
 
-TEST(BRepSurfaceExt_ReviewFixes, PlaneNormalIsIndependentOfLengthTolerance)
+TEST(BRepSurfaceExt, PlaneNormalIsIndependentOfLengthTolerance)
 {
   const auto sheet =
     store(session(), BRepBuilderAPI_MakeFace(gp_Pln(gp::XOY()), 0, 1000, 20, 40).Face());
@@ -106,7 +106,7 @@ TEST(BRepSurfaceExt_ReviewFixes, PlaneNormalIsIndependentOfLengthTolerance)
   EXPECT_EQ(get(session(), strips.resultId).ShapeType(), TopAbs_COMPOUND);
 }
 
-TEST(BRepSurfaceExt_ReviewFixes, SmoothWallBridgeHasNoTransverseLoop)
+TEST(BRepSurfaceExt, SmoothWallBridgeHasNoTransverseLoop)
 {
   const auto wall = [](double angle) {
     gp_Ax3 plane(gp_Pnt(), gp_Dir(0, -std::sin(angle), std::cos(angle)), gp::DX());
@@ -149,7 +149,7 @@ TEST(BRepSurfaceExt_ReviewFixes, SmoothWallBridgeHasNoTransverseLoop)
   }
 }
 
-TEST(BRepSurfaceExt_ReviewFixes, ReblendRefusesPlaneIdentity)
+TEST(BRepSurfaceExt, ReblendRefusesPlaneIdentity)
 {
   const auto flat = store(session(), BRepBuilderAPI_MakeFace(gp_Pln(gp::XOY()), 0, 5, 0, 3).Face());
   BodyDeformSettings settings;

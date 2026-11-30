@@ -24,7 +24,7 @@ uint32_t line(const gp_Pnt& start, const gp_Pnt& end)
 }
 } // namespace
 
-TEST(BRepSkinExt, ReviewSimplifyPreservesInteriorBetweenPlanarSamples)
+TEST(BRepSkinExt, SimplifyPreservesInteriorBetweenPlanarSamples)
 {
   // Bernstein ordinates proportional to the polynomial with roots 0, .1, ..., 1.
   const double                    height[] = {0,
@@ -63,7 +63,7 @@ TEST(BRepSkinExt, ReviewSimplifyPreservesInteriorBetweenPlanarSamples)
   }
 }
 
-TEST(BRepSkinExt, ReviewGuideTailsKeepTheProfileSide)
+TEST(BRepSkinExt, GuideTailsKeepTheProfileSide)
 {
   for (bool reverseProfile : {false, true})
     for (bool reverseGuide : {false, true})
@@ -90,7 +90,7 @@ TEST(BRepSkinExt, ReviewGuideTailsKeepTheProfileSide)
       }
 }
 
-TEST(BRepSkinExt, ReviewFramedSolidRequiresClosedMaterial)
+TEST(BRepSkinExt, FramedSolidRequiresClosedMaterial)
 {
   BRepExt::SweepOptions options;
   options.solid = true;
@@ -103,7 +103,7 @@ TEST(BRepSkinExt, ReviewFramedSolidRequiresClosedMaterial)
                BRepExt::Failure);
 }
 
-TEST(BRepSkinExt, ReviewPipeRefusesAnEntirelyDegeneratePath)
+TEST(BRepSkinExt, PipeRefusesAnEntirelyDegeneratePath)
 {
   const auto sphere = BRepPrimAPI_MakeSphere(4).Shape();
   for (TopExp_Explorer it(sphere, TopAbs_EDGE); it.More(); it.Next())
@@ -122,7 +122,7 @@ TEST(BRepSkinExt, ReviewPipeRefusesAnEntirelyDegeneratePath)
   FAIL() << "missing sphere pole";
 }
 
-TEST(BRepSkinExt, ReviewTwistedPipeRefusesIntersectingTurns)
+TEST(BRepSkinExt, TwistedPipeRefusesIntersectingTurns)
 {
   const auto path =
     BRepExt::spiral(session(), {0, 0, 0}, {0, 0, 1}, {1, 0, 0}, 10., 2., 2., 0., false, 1e-6);
@@ -132,7 +132,7 @@ TEST(BRepSkinExt, ReviewTwistedPipeRefusesIntersectingTurns)
   EXPECT_THROW(BRepExt::pipe(session(), {path.resultId}, options, 1e-5), BRepExt::Failure);
 }
 
-TEST(BRepSkinExt, ReviewCustomPipeKeepsItsStartStation)
+TEST(BRepSkinExt, CustomPipeKeepsItsStartStation)
 {
   const gp_Circ arc(gp_Ax2({10, 0, 0}, gp::DY(), gp_Dir(-1, 0, 0)), 10);
   const auto    path = BRepExt::store(session(), BRepBuilderAPI_MakeEdge(arc, 0, M_PI).Edge());
@@ -156,7 +156,7 @@ TEST(BRepSkinExt, ReviewCustomPipeKeepsItsStartStation)
   }
 }
 
-TEST(BRepSkinExt, ReviewSimplifyKeepsTheSeamsOfRuledHalfCylinders)
+TEST(BRepSkinExt, SimplifyKeepsTheSeamsOfRuledHalfCylinders)
 {
   std::vector<BRepExt::LoftRange> sections;
   for (double z : {-2., 5.})
@@ -180,7 +180,7 @@ TEST(BRepSkinExt, ReviewSimplifyKeepsTheSeamsOfRuledHalfCylinders)
   }
 }
 
-TEST(BRepSkinExt, ReviewRejectsDisconnectedWiresBeforeTrimming)
+TEST(BRepSkinExt, LoftAndPipeRejectDisconnectedWiresBeforeTrimming)
 {
   BRep_Builder builder;
   TopoDS_Wire  wire;
@@ -196,7 +196,7 @@ TEST(BRepSkinExt, ReviewRejectsDisconnectedWiresBeforeTrimming)
   EXPECT_THROW(BRepExt::pipe(session(), {disconnected}, options, 1e-6), BRepExt::Failure);
 }
 
-TEST(BRepSkinExt, ReviewTwistedPipeAllowsSeparatedTurns)
+TEST(BRepSkinExt, TwistedPipeAllowsSeparatedTurns)
 {
   const double radius = 6, rise = 9;
   const auto   path =
@@ -210,7 +210,7 @@ TEST(BRepSkinExt, ReviewTwistedPipeAllowsSeparatedTurns)
   EXPECT_NEAR(volume(solid), M_PI * std::hypot(4 * M_PI * radius, rise), .001);
 }
 
-TEST(BRepSkinExt, ReviewTwistedPipeCarriesAnOffsetDiskOnAStraightPath)
+TEST(BRepSkinExt, TwistedPipeCarriesAnOffsetDiskOnAStraightPath)
 {
   BRepExt::PipeOptions options;
   options.twist = .7;
@@ -225,7 +225,7 @@ TEST(BRepSkinExt, ReviewTwistedPipeCarriesAnOffsetDiskOnAStraightPath)
               1e-6);
 }
 
-TEST(BRepSkinExt, ReviewSweepValidatesOptionsOnBothRoutes)
+TEST(BRepSkinExt, SweepRejectsInvalidModesAndIncompatibleParallelOptions)
 {
   const auto            profile = line({0, 0, 0}, {4, 0, 0}), path = line({0, 0, 0}, {0, 0, 9});
   BRepExt::SweepOptions options;
@@ -244,7 +244,7 @@ TEST(BRepSkinExt, ReviewSweepValidatesOptionsOnBothRoutes)
   EXPECT_THROW(BRepExt::sweep(session(), profile, path, options, 1e-6), BRepExt::Failure);
 }
 
-TEST(BRepSkinExt, ReviewCustomPipeAcceptsAnUnambiguousCurvedStart)
+TEST(BRepSkinExt, CustomPipeAcceptsAnUnambiguousCurvedStart)
 {
   const gp_Circ arc(gp_Ax2({10, 0, 0}, gp::DY(), gp_Dir(-1, 0, 0)), 10);
   const auto    path = BRepExt::store(session(), BRepBuilderAPI_MakeEdge(arc, 0, M_PI).Edge());

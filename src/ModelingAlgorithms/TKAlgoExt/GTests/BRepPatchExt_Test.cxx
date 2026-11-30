@@ -1222,7 +1222,7 @@ TEST(BRepPatchExt, ALoopTheSameAfterAThirdOfATurnIsLaidOutAlikeAtAnySize)
 namespace
 {
 
-//! Held out from the design of the ease: an irregular polygon of the xy plane, its sides lifted
+//! An irregular polygon in the xy plane, with its sides lifted
 //! onto z = a x^2 + b y^2, each side held to a strip that leaves it outward tangent to that
 //! surface but bends k across it, placed by `pose`. Every corner is then G1-compatible, and
 //! where the strips' bends across differ from the surface's the faces bend differently there.
@@ -1268,7 +1268,7 @@ Rounds strips(const std::vector<gp_XY>&  polygon,
 // does not bend meets one that does, no eased fill meets the flat strip beyond its ease within
 // the flat G2 limit: that is refused, naming the corner. At a thousandth and a thousand times the
 // size the net is the one made at rest (mirrored it may be another).
-TEST(BRepPatchExt, HeldOutStripsOnDomesAndSaddlesAreEasedAtAnyScaleAndPose)
+TEST(BRepPatchExt, StripsOnDomesAndSaddlesAreEasedAtAnyScaleAndPose)
 {
   const std::vector<std::vector<gp_XY>> polygons = {
     {{20, 0}, {-8, 17}, {-12, -15}},
@@ -1780,9 +1780,8 @@ std::vector<double> readFill(const Master& master, const gp_Trsf& pose)
 
 } // namespace
 
-// Fills over masters of three families, in proportions held out from the design of the ladder's
-// stop (the bottom of a hull, the top of a mouse, a seat at G2), at rest, turned, at five times
-// the size and moved a thousand away. A coarse net can meet every edge and still stand far from
+// Fills over a hull bottom, a mouse top and a G2 seat, at rest, rotated, scaled fivefold
+// and translated a thousand units. A coarse net can meet every edge and still stand far from
 // the fairest surface inside: the fill is taken from a net the next finer one agrees with. Each
 // stands within its share of the master's rise at every pose, and the fills of all poses lie
 // within 4e-3 of the master's extent of each other: each within twice the distance between the
@@ -1872,8 +1871,8 @@ std::vector<gp_Pnt> insideOf(const TopoDS_Face& face, int grid = 24)
 // A window that wraps a cylinder by more than half of it, its four edges G2 to strips of the
 // cylinder beyond them, seen along any direction folds over itself: its rim's normals sweep the
 // whole half circle and more, so it is a height over no plane (see graphMargin). It is filled
-// over a chart of its own (overChart): at 200 degrees, and at 180, 240 and 300 and
-// on a taller and wider cylinder, held out from the design. Each is made alike at rest, turned,
+// over a chart of its own (overChart): at 180, 200, 240 and 300 degrees and
+// on a taller and wider cylinder. Each is made alike at rest, turned,
 // mirrored and turned at a thousandth and a thousand times the size, by the same net; and read
 // without Patch's help, it meets every edge within the tolerance, the strips' tangent planes
 // within 0.1 degrees and their principal curvatures within 5 % on all but the ends of each edge

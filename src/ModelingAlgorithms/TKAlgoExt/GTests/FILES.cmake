@@ -5,7 +5,7 @@ set(OCCT_TKAlgoExt_GTests_FILES
   BRepBlendExt_Test.cxx
   BRepBlendExt_Boundary_Test.cxx
   BRepBlendExt_EdgeSelection_Test.cxx
-  BRepBooleanExt_ReviewFixes_Test.cxx
+  BRepBooleanExt_ImprintBoundaries_Test.cxx
   BRepBooleanExt_Test.cxx
   BRepBooleanExt_Cut_Test.cxx
   BRepBooleanExt_ImprintBodies_Test.cxx
@@ -15,7 +15,7 @@ set(OCCT_TKAlgoExt_GTests_FILES
   BRepCurveExt_Test.cxx
   BRepExtTest_Support.cxx
   BRepExtTest_Support.hxx
-  BRepFilletExt_ReviewFixes_Test.cxx
+  BRepFilletExt_ChamferClearanceAndFilletRemoval_Test.cxx
   BRepFilletExt_Test.cxx
   BRepFilletExt_ChamferSettings_Test.cxx
   BRepFilletExt_ChamferEnds_Test.cxx
@@ -24,16 +24,16 @@ set(OCCT_TKAlgoExt_GTests_FILES
   BRepOffsetExt_HollowByOffset_Test.cxx
   BRepOffsetExt_MatchFace_Test.cxx
   BRepOffsetExt_PushFace_Test.cxx
-  BRepOffsetExt_ReviewFixes_Test.cxx
+  BRepOffsetExt_FaceTargetsAndHollowClearance_Test.cxx
   BRepOffsetExt_ThickenSides_Test.cxx
-  BRepPatchExt_ReviewFixes_Test.cxx
+  BRepPatchExt_SupportAngleAndHoleHistory_Test.cxx
   BRepPatchExt_ConstrainedSurface_Test.cxx
   BRepPatchExt_SheetHoles_Test.cxx
   BRepPatchExt_TrimSheet_Test.cxx
   BRepPatchExt_Test.cxx
   BRepSkinExt_GuideExtent_Test.cxx
   BRepSkinExt_Pipe_Test.cxx
-  BRepSkinExt_ReviewFixes_Test.cxx
+  BRepSkinExt_LoftSectionsAndSweepPaths_Test.cxx
   BRepSkinExt_SweepSimplify_Test.cxx
   BRepSkinExt_BridgeVertices_Test.cxx
   BRepSkinExt_ClosedSections_Test.cxx
@@ -49,8 +49,8 @@ set(OCCT_TKAlgoExt_GTests_FILES
   BRepSurfaceExt_CurveDeform_Test.cxx
   BRepSurfaceExt_Isoparam_Test.cxx
   BRepSurfaceExt_Refine_Test.cxx
-  BRepSurfaceExt_ReviewFixes_Test.cxx
-  BRepSurfaceExt_DeformReviewFixes_Test.cxx
+  BRepSurfaceExt_SplineTrimsAndKnots_Test.cxx
+  BRepSurfaceExt_DeformSupportsAndWallBridges_Test.cxx
   BRepSurfaceExt_Slide_Test.cxx
   BRepSurfaceExt_BridgeWalls_Test.cxx
   BRepSurfaceExt_ExtendSheet_Test.cxx

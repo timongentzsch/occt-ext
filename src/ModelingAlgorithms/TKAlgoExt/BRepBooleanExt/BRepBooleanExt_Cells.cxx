@@ -76,10 +76,8 @@ constexpr int kInsideTries = 6;
 //! The fuzzy rung runs at kFuzzyFactor x the largest tolerance of the operands (not below
 //! Precision::Confusion()): 1e-6 for operands at OpenCascade's default, which is the
 //! document's tolerance. OpenCascade names the fuzzy value for "touching and near-coincident,
-//! misaligned entities". Ten is one step up and no measurement: over 216 Booleans of the
-//! reviewers' kinds this rung made none that the plain one had refused
-//! It is never above tolerance::booleanFuzzyRelative of the
-//! operands' diagonal, however loose they are.
+//! misaligned entities". Ten is a heuristic multiplier. The fuzzy tolerance is capped at
+//! tolerance::booleanFuzzyRelative times the operands' diagonal.
 constexpr double kFuzzyFactor = 10;
 //! A boundary displaced by T on either side allows 2T times its measure. Balance adds a separate
 //! quadrature allowance of five times the face integration precision for the surviving faces.

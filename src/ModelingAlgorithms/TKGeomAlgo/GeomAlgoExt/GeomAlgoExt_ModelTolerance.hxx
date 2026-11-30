@@ -48,8 +48,7 @@ inline double resolved(double share, double size, double magnitude)
 
 // The cell Boolean's fuzzy ceiling and the tolerance its swept crossings are found within.
 // Scaling them by model size refused Booleans these constants make, on small models and
-// at a 1e-6 relative crossing; they stay absolute
-// until a corpus covers scales.
+// at a 1e-6 relative crossing, so both thresholds are absolute.
 inline constexpr double booleanCeiling          = 1e-5;
 inline constexpr double booleanCrossing         = 1e-4;
 inline constexpr double booleanSphereRelative   = 1e-4;

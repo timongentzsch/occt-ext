@@ -249,7 +249,7 @@ TEST(BRepSurfaceExt, IsoparamSubdividePreservesTrimmedHolesAndRejectsOutOfRangeF
   }
 }
 
-TEST(BRepSurfaceExt, IsoparamSubdivideHasTheVerticesOfTheArchivedRectangleExport)
+TEST(BRepSurfaceExt, IsoparamSubdivideMatchesRectangleVerticesOfReferenceExport)
 {
   // Reference export of a 20 x 30 mm rectangle in XY, subdivided once at U = 0.5.
   // Its mesh contains exactly these six vertices.

@@ -616,10 +616,10 @@ TEST(BRepBlendExt, RoundOfARimWhoseSizeChangesHasCircularSections)
   EXPECT_THROW(BRepExt::blending::blend(request), BRepExt::Failure);
 }
 
-// Held out: a size that changes round the ring where a sphere of radius R stands on a plane, a
-// concave edge between a plane and a sphere. The section at the ring's point E(t) lies in the
-// half-plane through the axis and E(t): the circle of radius r about the point r above the plane
-// and R + r from the sphere's centre, sqrt((R + r)^2 - r^2) from the axis.
+// The blend radius varies along the concave ring where a sphere of radius R meets a plane. The
+// section at the ring's point E(t) lies in the half-plane through the axis and E(t): the circle of
+// radius r about the point r above the plane and R + r from the sphere's centre, sqrt((R + r)^2 -
+// r^2) from the axis.
 TEST(BRepBlendExt, RoundOfASphereOnAPlaneWhoseSizeChangesHasCircularSections)
 {
   const double       R = 14;
@@ -968,7 +968,7 @@ TEST(BRepBlendExt, ExtendedRailArcLength)
     }
 }
 
-// Rational held-out family: a circular arc written as a quadratic rational spline. Length is
+// A circular arc is represented as a quadratic rational spline. Length is
 // radius times the difference of atan2 angles of the exact evaluated endpoints, independent of
 // the spline parameter and the integrator. Its denominator stays positive on the tested extension.
 TEST(BRepBlendExt, ExtendedRationalRailArcLength)
@@ -2322,7 +2322,7 @@ TEST(BRepBlendExt, FiniteContactsUseRetainedCurves)
         TopExp::MapShapesAndUniqueAncestors(shape, TopAbs_EDGE, TopAbs_FACE, adjacent);
         TopoDS_Edge seed;
         double      longest = 0;
-        // Choose the intersection edge for this regression test only.
+        // Choose the longest intersection edge shared by the two supports.
         for (int i = 1; i <= adjacent.Extent(); ++i)
         {
           const auto& faces = adjacent.FindFromIndex(i);

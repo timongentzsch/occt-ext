@@ -70,9 +70,9 @@ struct Section
 };
 
 // The three ellipses used for the reference export.
-const std::vector<Section> trial{{gp_Pnt(0, 0, 0), 12, 5, 0, 0},
-                                 {gp_Pnt(4, 0, 7), 9, 6, std::atan2(1., 3.), 0},
-                                 {gp_Pnt(1, 0, 17), 11, 4, M_PI / 4, 0}};
+const std::vector<Section> referenceSections{{gp_Pnt(0, 0, 0), 12, 5, 0, 0},
+                                             {gp_Pnt(4, 0, 7), 9, 6, std::atan2(1., 3.), 0},
+                                             {gp_Pnt(1, 0, 17), 11, 4, M_PI / 4, 0}};
 
 TopoDS_Shape sheetThrough(const std::vector<Section>&             family,
                           std::vector<occ::handle<Geom_Ellipse>>& ellipses)
@@ -100,7 +100,7 @@ TEST(BRepSkinExt, UnlikeEllipsesCorrespondByCubicsOfTheirOwnAngle)
                                      {gp_Pnt(4, -2, 10), 10, 3.4, .8, .9}};
   auto                       reversed = control;
   reversed[1].reversed                = true;
-  for (const auto& family : {trial, control, reversed})
+  for (const auto& family : {referenceSections, control, reversed})
   {
     std::vector<occ::handle<Geom_Ellipse>> ellipses;
     const auto                             shape   = sheetThrough(family, ellipses);
@@ -154,10 +154,10 @@ TEST(BRepSkinExt, UnlikeEllipsesCorrespondByCubicsOfTheirOwnAngle)
 }
 
 // Mesh vertices from the reference export, in millimetres.
-TEST(BRepSkinExt, UnlikeEllipsesFollowTheExportedClosedSectionTrial)
+TEST(BRepSkinExt, LoftThroughUnlikeEllipsesPassesNearVerticesOfReferenceExport)
 {
   std::vector<occ::handle<Geom_Ellipse>> ellipses;
-  const auto                             sheet = sheetThrough(trial, ellipses);
+  const auto                             sheet = sheetThrough(referenceSections, ellipses);
   for (const auto& p : {gp_Pnt(-2.2339, -7.40074, 13.26124),
                         gp_Pnt(-3.8684, -1.66266, 11.66073),
                         gp_Pnt(-4.13275, -5.24678, 12.72756),
