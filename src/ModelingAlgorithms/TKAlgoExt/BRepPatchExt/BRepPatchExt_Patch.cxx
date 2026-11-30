@@ -397,12 +397,26 @@ Built fillFace(Asked asked, PatchMethod method)
   const Frame               frame   = meanPlane(outline, perimeter);
   for (const gp_Pnt& point : outline)
     asked.size = std::max(asked.size, frame.origin.Distance(point) * 2);
+  const int         smoothCorner = (method == PatchMethod::Auto || method == PatchMethod::Fitted)
+                                     ? pointedSmoothCorner(asked, frame, outline)
+                                     : -1;
   const std::string eased =
-    agreeAtCorners(asked.sides, asked.limits, asked.size, asked.size / ladder[0]);
+    agreeAtCorners(asked.sides, asked.limits, asked.size, asked.size / ladder[0], smoothCorner);
   // The delivered face is held to what the sides ask near their corners as well.
   for (size_t i = 0; i < input.sides.size(); ++i)
     std::copy_n(asked.sides[i].eases, 2, input.sides[i].eases);
-  Built built = constructFill(asked, frame, method);
+  Built built;
+  if (smoothCorner >= 0)
+  {
+    auto chart = overChart(asked, frame, smoothCorner);
+    if (!chart)
+      fail(op,
+           no_solution,
+           "the distinct limiting planes at the pointed corner require a collapsed end");
+    built = std::move(*chart);
+  }
+  else
+    built = constructFill(asked, frame, method);
   if (placement && built.measured.within && !built.measured.unkept)
   {
     built.face = TopoDS::Face(BRepBuilderAPI_Transform(built.face, *placement, true).Shape());

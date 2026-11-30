@@ -331,7 +331,8 @@ double sharpest(const SurfaceJet& jet);
 std::string agreeAtCorners(std::vector<Side>& sides,
                            const Limits&      limits,
                            double             size,
-                           double             shortest);
+                           double             shortest,
+                           int                smoothCorner = -1);
 
 struct Asked
 {
@@ -722,7 +723,8 @@ constexpr int gaussPlaces = 64;
 //! conditions on the derivatives in space and none on how the chart lies. It is trimmed by the
 //! sides' curves in its parameters and kept only where S_u x S_v is shown to keep away from zero
 //! inside the loop (regularMargin). Nothing where no net over the chart meets what is asked.
-std::optional<Built> overChart(const Asked& asked, const Frame& frame);
+int pointedSmoothCorner(const Asked& asked, const Frame& frame, const std::vector<gp_Pnt>& outline);
+std::optional<Built> overChart(const Asked& asked, const Frame& frame, int smoothCorner = -1);
 
 Built overPlane(const Asked& asked, const Frame& flat, int direction = 0);
 

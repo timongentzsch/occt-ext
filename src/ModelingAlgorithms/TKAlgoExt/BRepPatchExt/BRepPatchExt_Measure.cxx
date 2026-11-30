@@ -319,13 +319,14 @@ double sharpest(const SurfaceJet& jet)
 std::string agreeAtCorners(std::vector<Side>& sides,
                            const Limits&      limits,
                            double             size,
-                           double             shortest)
+                           double             shortest,
+                           int                smoothCorner)
 {
   std::string eased;
   for (size_t i = 0; i < sides.size(); ++i)
   {
     Side &a = sides[i], &b = sides[(i + 1) % sides.size()];
-    if (a.free || b.free)
+    if (a.free || b.free || static_cast<int>((i + 1) % sides.size()) == smoothCorner)
       continue;
     // A side that is only to be met leaves the corner in a direction of its own, and the
     // surface with it: where that is not in the plane of the face next to it, the surface
@@ -553,7 +554,21 @@ std::vector<std::string> freeGuideEnds(const Asked& asked, std::string& forcedTu
                    return partner(side, other);
                  });
                });
-          if (symmetric)
+          const gp_Pnt hit = bank->curve->Value(parameter);
+          const bool   splitPlane =
+            std::any_of(asked.sides.begin(), asked.sides.end(), [&](const Side& other) {
+              if (&other == bank || other.order < 1 || other.free)
+                return false;
+              for (int end : {0, 1})
+                if (other.at(end).Distance(hit) <= asked.limits.g0
+                    && other.faceJet(end ? 1 - cornerInset : cornerInset)
+                           .n.Crossed(normal)
+                           .Magnitude()
+                         > std::sin(asked.limits.g1 * M_PI / 180))
+                  return true;
+              return false;
+            });
+          if (symmetric && !splitPlane)
             forcedTurn = message + " against the rim ceiling " + number(ceiling);
         }
       }

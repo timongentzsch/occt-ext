@@ -98,13 +98,10 @@ std::vector<double> evenSteps(const Side& side, int pieces)
   return out;
 }
 
-//! A curve in the chart through `places` at `fractions`, for a curve parameter from `from` to
-//! `to`.
-std::function<gp_XY(double)> laidThrough(const std::vector<gp_XY>&  places,
-                                         const std::vector<double>& fractions,
-                                         double                     from,
-                                         double                     to,
-                                         double                     size)
+//! A pcurve through the chart stations, retaining their parameters.
+occ::handle<Geom2d_BSplineCurve> chartCurve(const std::vector<gp_XY>&  places,
+                                            const std::vector<double>& parameters,
+                                            double                     tolerance)
 {
   const int                                        count = static_cast<int>(places.size());
   const occ::handle<NCollection_HArray1<gp_Pnt2d>> points =
@@ -113,14 +110,13 @@ std::function<gp_XY(double)> laidThrough(const std::vector<gp_XY>&  places,
   for (int i = 0; i < count; ++i)
   {
     points->SetValue(i + 1, gp_Pnt2d(places[i]));
-    at->SetValue(i + 1, fractions[i]);
+    at->SetValue(i + 1, parameters[i]);
   }
-  Geom2dAPI_Interpolate through(points, at, false, BRepExt::tolerance::exactLength * size);
+  Geom2dAPI_Interpolate through(points, at, false, tolerance);
   through.Perform();
   if (!through.IsDone())
     fail(op, no_solution, "a side of the loop has no curve in its chart");
-  const occ::handle<Geom2d_BSplineCurve> curve = through.Curve();
-  return [curve, from, to](double t) { return curve->Value((t - from) / (to - from)).XY(); };
+  return through.Curve();
 }
 
 //! The Favard constant that bounds the best approximation of degree p splines on even knots of span
@@ -265,7 +261,11 @@ std::optional<ConeEnd> pointedEnd(const Asked&              asked,
   {
     const auto& a = asked.sides[(i + asked.sides.size() - 1) % asked.sides.size()];
     const auto& b = asked.sides[i];
-    if (a.free || b.free || a.order > 0 || b.order > 0)
+    if (a.free || b.free || (a.order > 0) != (b.order > 0))
+      continue;
+    if (a.order > 0
+        && a.faceJet(1 - cornerInset).n.Crossed(b.faceJet(cornerInset).n).Magnitude()
+             <= std::sin(asked.limits.g1 * M_PI / 180))
       continue;
     const gp_Pnt point = b.at(0);
     const gp_XY  apex  = frame.project(point);
@@ -315,7 +315,8 @@ public:
            const std::vector<double>&              sign,
            size_t                                  rimNodes,
            int                                     degree,
-           bool                                    planar)
+           bool                                    planar,
+           std::optional<ConeEnd>                  end)
       : asked(asked),
         frame(frame),
         chart(chart),
@@ -324,8 +325,9 @@ public:
         degree(degree),
         planar(planar),
         layout(count),
+        endTraces(count),
         loop(chart.flat.begin(), chart.flat.begin() + rimNodes),
-        cone(planar ? pointedEnd(asked, frame, loop) : std::nullopt),
+        cone(std::move(end)),
         within(loop, 0)
   {
     for (size_t s = 0; s < count; ++s)
@@ -349,10 +351,41 @@ public:
       for (size_t k = 0; k + 1 < steps[s].size(); ++k)
         places.push_back(chart.flat[firstNode[s] + k]);
       places.push_back(chart.flat[firstNode[(s + 1) % count]]);
-      layout[s] = laidThrough(places, steps[s], asked.sides[s].from, asked.sides[s].to, asked.size);
+      const auto  curve = chartCurve(places, steps[s], tolerance::exactLength * asked.size);
+      const Side& side  = asked.sides[s];
+      layout[s]         = [curve, &side](double t) {
+        return curve->Value((t - side.from) / (side.to - side.from)).XY();
+      };
     }
     if (cone)
     {
+      // At a collapsed end, distance in space cannot distinguish neighbouring
+      // angular parameters. Keep both incident traces in the fitting chart.
+      for (size_t s : {cone->side, (cone->side + count - 1) % count})
+      {
+        const auto&  side  = asked.sides[s];
+        const double first = std::min(side.from, side.to), last = std::max(side.from, side.to);
+        for (int samples = 2 * (places - 1);; samples *= 2)
+        {
+          std::vector<gp_XY>  points;
+          std::vector<double> parameters;
+          for (int i = 0; i <= samples; ++i)
+          {
+            const double t = first + (last - first) * i / samples;
+            parameters.push_back(t);
+            points.push_back(layout[s](t));
+          }
+          endTraces[s] = chartCurve(points, parameters, Precision::PConfusion());
+          double error = 0;
+          for (int i = 0; i < samples; ++i)
+          {
+            const double t = .5 * (parameters[i] + parameters[i + 1]);
+            error = std::max(error, (endTraces[s]->Value(t).XY() - layout[s](t)).Modulus());
+          }
+          if (error <= fitShare * asked.limits.g0 || samples >= mostRimPlaces)
+            break;
+        }
+      }
       loop.clear();
       for (size_t s = 0; s < count; ++s)
         for (double f : steps[s])
@@ -373,7 +406,8 @@ public:
         fractions.push_back(static_cast<double>(i) / guidePlaces);
         places.push_back(onDisc(guide.at(fractions.back())));
       }
-      guideLayout.push_back(laidThrough(places, fractions, 0, 1, asked.size));
+      const auto curve = chartCurve(places, fractions, tolerance::exactLength * asked.size);
+      guideLayout.push_back([curve](double f) { return curve->Value(f).XY(); });
     }
     for (const gp_Pnt& point : asked.points)
       pointPlaces.push_back(onDisc(point));
@@ -415,6 +449,7 @@ private:
   const int                                 degree;
   const bool                                planar;
   std::vector<std::function<gp_XY(double)>> layout;
+  std::vector<occ::handle<Geom2d_BSplineCurve>> endTraces;
   std::vector<gp_XY>                        loop;
   const std::optional<ConeEnd>              cone;
   const Inside                              within;
@@ -612,25 +647,23 @@ Built DiscFill::certify(const occ::handle<Geom_BSplineSurface>& surface,
 {
   std::vector<Rim> rims;
   for (size_t s = 0; s < count; ++s)
-    rims.push_back(
-      asked.sides[s].free
-        ? Rim{}
-        : preimage(surface, asked.sides[s], frame, asked.limits.g0, asked.size, {}, layout[s]));
-  if (cone)
   {
-    // Space alone cannot choose an apex parameter. Hold the two one-sided
-    // limits of the rim traces at opposite ends of the collapsed segment.
-    const size_t after = cone->side, before = (after + count - 1) % count;
-    double       u0, u1, v0, v1;
-    surface->Bounds(u0, u1, v0, v1);
-    for (size_t i : {before, after})
+    const Side& side = asked.sides[s];
+    if (side.free)
+      rims.emplace_back();
+    else if (!endTraces[s].IsNull())
     {
-      const Side&  side = asked.sides[i];
-      const double t    = i == before ? side.to : side.from;
-      auto&        pc   = rims[i].onSurface;
-      pc->SetPole(t == std::min(side.from, side.to) ? 1 : pc->NbPoles(),
-                  gp_Pnt2d(cone->sense > 0 ? u0 : u1, layout[i](t).Y()));
+      Rim rim{endTraces[s], 0.};
+      for (double f : measuredFractions())
+      {
+        const gp_Pnt2d uv = rim.onSurface->Value(side.parameter(f));
+        rim.deviation =
+          std::max(rim.deviation, surface->Value(uv.X(), uv.Y()).Distance(side.at(f)));
+      }
+      rims.push_back(rim);
     }
+    else
+      rims.push_back(preimage(surface, side, frame, asked.limits.g0, asked.size, {}, layout[s]));
   }
   closeGaps(asked.sides, rims);
   std::vector<gp_XY> around;
@@ -762,7 +795,7 @@ std::vector<Target> DiscFill::outsideSkin(const occ::handle<Geom_BSplineSurface>
         }
       }
 
-      // Stop halfway to the next bank. Start the projection on this edge's
+      // Use the near quarter of the local section. Start the projection on this edge's
       // own support branch and allow the terminal surface span to continue.
       double width = HUGE_VAL;
       for (size_t j = 0; j < chart.flat.size(); ++j)
@@ -778,15 +811,19 @@ std::vector<Target> DiscFill::outsideSkin(const occ::handle<Geom_BSplineSurface>
       }
       if (!std::isfinite(width))
         continue;
-      gp_XY  seed    = side.onHeld->Value(side.parameter(f)).XY();
+      gp_XY  seed = side.onHeld->Value(side.parameter(f)).XY();
+      gp_Pnt seam;
+      side.held->D1(seed.X(), seed.Y(), seam, su, sv);
+      const double sense   = std::copysign(1., su.Crossed(sv).Dot(inward));
       double largest = asked.limits.g0;
-      Target worst{};
+      Target       worst{};
       for (int j = 1; j <= 32; ++j)
       {
-        const double part = j / 32.;
-        const gp_XY  uv   = start.XY() + ray * (.5 * width * part * part);
-        p                 = surface->Value(uv.X(), uv.Y());
-        seed              = nearest(side.held, seed, p, true);
+        const double part   = j / 32.;
+        const gp_XY  sample = flat + ray * (.25 * width * part * part);
+        const gp_XY  uv     = cone ? cone->map(sample) : sample;
+        p                   = surface->Value(uv.X(), uv.Y());
+        seed                = nearest(side.held, seed, p, true);
         gp_Pnt foot;
         side.held->D1(seed.X(), seed.Y(), foot, su, sv);
         gp_Vec normal = su.Crossed(sv);
@@ -794,8 +831,9 @@ std::vector<Target> DiscFill::outsideSkin(const occ::handle<Geom_BSplineSurface>
             <= vanishing * vanishing * su.SquareMagnitude() * sv.SquareMagnitude())
           break;
         normal.Normalize();
-        if (inward.Dot(normal) < 0)
-          normal.Reverse();
+        normal *= sense;
+        if (inward.Dot(normal) <= 0)
+          break;
         const double excess = -gp_Vec(foot, p).Dot(normal);
         if (excess > largest
             && BRepClass_FaceClassifier(built.face, gp_Pnt2d(uv), Precision::PConfusion()).State()
@@ -959,7 +997,24 @@ std::vector<Target> DiscFill::placeTargets(double smallest) const
 
 } // namespace
 
-std::optional<Built> overChart(const Asked& asked, const Frame& frame)
+int pointedSmoothCorner(const Asked& asked, const Frame& frame, const std::vector<gp_Pnt>& outline)
+{
+  if ((asked.guides.empty() && asked.points.empty()) || asked.flatness >= 0
+      || asked.controls.quad == PatchQuad::On || asked.controls.flow != PatchFlow::Natural
+      || !asked.controls.trim)
+    return -1;
+  std::vector<gp_XY> loop;
+  for (const gp_Pnt& p : outline)
+  {
+    if (std::abs(frame.height(p)) > tolerance::exactLength * asked.size)
+      return -1;
+    loop.push_back(frame.project(p));
+  }
+  const auto end = pointedEnd(asked, frame, loop);
+  return end && asked.sides[end->side].order ? static_cast<int>(end->side) : -1;
+}
+
+std::optional<Built> overChart(const Asked& asked, const Frame& frame, int smoothCorner)
 {
   PatchPhase   phase("chart");
   const size_t count     = asked.sides.size();
@@ -1046,15 +1101,20 @@ std::optional<Built> overChart(const Asked& asked, const Frame& frame)
       if (sense[s] == 0)
         return std::nullopt;
     }
-    const std::vector<double> spacing = nodeSpacing(asked, chart, steps, firstNode, degree);
+    const auto end = planar ? pointedEnd(asked, frame, chart.flat) : std::nullopt;
+    if (smoothCorner >= 0 && (!end || static_cast<int>(end->side) != smoothCorner))
+      return std::nullopt;
     // The spans a net over the chart needs at least: each way, over the chart's extent, the span
     // each node asks as the chart stretches it there, the finest across the other way. Where those
     // make more poles than a net free in space is let have, no net over the chart is tried.
-    if (tooManyPoles(chart, spacing, degree))
+    if (smoothCorner < 0
+        && tooManyPoles(chart, nodeSpacing(asked, chart, steps, firstNode, degree), degree))
       return std::nullopt;
-    DiscFill fill(asked, frame, chart, steps, firstNode, sense, rim.size(), degree, planar);
+    DiscFill fill(asked, frame, chart, steps, firstNode, sense, rim.size(), degree, planar, end);
     return fill.run();
   };
+  if (smoothCorner >= 0)
+    return fillOn(true, sign);
   if (rimChart)
   {
     try
