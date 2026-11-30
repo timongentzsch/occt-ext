@@ -12,9 +12,9 @@
 //
 // A corner or an edge that still lies on the new support stays as it is, so moving inner
 // control points leaves the neighbours alone. Where the new support does not reach the face's
-// new boundary it is extended along its own boundary rows (GeomLib's extension), and the face is
-// given that much of the extension: the support then has spans the net that was asked for does
-// not, which is why a nominal surface is kept.
+// new boundary, each isoparametric curve continues along its end tangent. The extra spans are
+// linear in homogeneous coordinates, first in U and then in V across the extended rows.
+// The face takes the part of that support needed by its new trim.
 //
 // The topology does not change. An edit that would need it to (a corner that leaves its edge,
 // an edge that the neighbour no longer meets, a free or seam edge, a neighbour whose support
@@ -43,12 +43,12 @@
 #include <GeomAPI_ProjectPointOnCurve.hxx>
 #include <GeomAPI_ProjectPointOnSurf.hxx>
 #include <GeomAlgoExt_ModelTolerance.hxx>
-#include <GeomLib.hxx>
 #include <Geom_BSplineCurve.hxx>
 #include <Geom_BSplineSurface.hxx>
 #include <Geom_TrimmedCurve.hxx>
 #include <NCollection_DataMap.hxx>
 #include <NCollection_HArray1.hxx>
+#include <Standard_ConstructionError.hxx>
 #include <Standard_Failure.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
@@ -434,7 +434,17 @@ private:
 TopoDS_Shape SupportReplacement::run()
 {
   neighbours();
-  extend();
+  try
+  {
+    extend();
+  }
+  catch (const Standard_ConstructionError&)
+  {
+    fail(op,
+         unsupported_geometry,
+         "the tangent spans cannot be represented on this spline",
+         at(face));
+  }
   slideCorners();
   faceEdgesOn();
   slideSides();
@@ -489,22 +499,91 @@ void SupportReplacement::neighbours()
   }
 }
 
+//! Append tangent spans to both U ends. Write the net transposed so a second pass
+//! extends V, including the corners, and restores the original parameter order.
+occ::handle<Geom_BSplineSurface> extendUAndTranspose(const Geom_BSplineSurface& s, double reach)
+{
+  const int p = s.UDegree(), nu = s.NbUPoles(), nv = s.NbVPoles(), nk = s.NbUKnots();
+  NCollection_Array2<gp_Pnt> poles(1, nv, 1, nu + 2 * p);
+  NCollection_Array2<double> weights(1, nv, 1, nu + 2 * p);
+  NCollection_Array1<double> knots(1, nk + 2);
+  NCollection_Array1<int>    mults(1, nk + 2);
+  for (int i = 1; i <= nu; ++i)
+    for (int j = 1; j <= nv; ++j)
+    {
+      poles(j, p + i)   = s.Pole(i, j);
+      weights(j, p + i) = s.Weight(i, j);
+    }
+  for (int i = 1; i <= nk; ++i)
+  {
+    knots(i + 1) = s.UKnot(i);
+    mults(i + 1) = s.UMultiplicity(i);
+  }
+
+  for (const int sign : {-1, 1})
+  {
+    const int    edge = sign < 0 ? 1 : nu, knot = sign < 0 ? 1 : nk;
+    const double span = std::abs(s.UKnot(knot) - s.UKnot(knot - sign));
+    // Scale the fastest boundary pole tangent to the face diagonal. Stop at half
+    // the first vanishing pole weight to keep the rational continuation finite.
+    double speed = 0., loss = 0.;
+    for (int j = 1; j <= nv; ++j)
+    {
+      const double ratio = s.Weight(edge - sign, j) / s.Weight(edge, j);
+      speed = std::max(speed, p / span * ratio * s.Pole(edge, j).Distance(s.Pole(edge - sign, j)));
+      loss  = std::max(loss, p / span * (ratio - 1.));
+    }
+    double delta = speed > 0. ? reach / speed : span;
+    if (loss > 0.)
+      delta = std::min(delta, .5 / loss);
+    const int end   = knot + 1 + sign;
+    knots(end)      = s.UKnot(knot) + sign * delta;
+    mults(end)      = p + 1;
+    mults(knot + 1) = p;
+    delta           = std::abs(knots(end) - s.UKnot(knot));
+
+    for (int j = 1; j <= nv; ++j)
+    {
+      const double w = s.Weight(edge, j), inner = s.Weight(edge - sign, j);
+      const gp_XYZ chord = s.Pole(edge, j).XYZ() - s.Pole(edge - sign, j).XYZ();
+      for (int k = 1; k <= p; ++k)
+      {
+        // Project H_edge + k * delta/span * (H_edge - H_inner) back to 3D.
+        const int    i = p + edge + sign * k;
+        const double a = k * delta / span;
+        weights(j, i)  = w + a * (w - inner);
+        poles(j, i)    = s.Pole(edge, j).XYZ() + chord * (a * inner / weights(j, i));
+      }
+    }
+  }
+  return new Geom_BSplineSurface(poles,
+                                 weights,
+                                 s.VKnots(),
+                                 knots,
+                                 s.VMultiplicities(),
+                                 mults,
+                                 s.VDegree(),
+                                 p);
+}
+
 void SupportReplacement::extend()
 {
   Bnd_Box box;
   BRepBndLib::Add(face, box);
-  const double                     reach = std::sqrt(box.SquareExtent());
-  occ::handle<Geom_BoundedSurface> grown = occ::down_cast<Geom_BSplineSurface>(wanted->Copy());
-  for (const bool alongU : {true, false})
-    for (const bool after : {true, false})
-      GeomLib::ExtendSurfByLength(grown,
-                                  reach,
-                                  std::min(wanted->UDegree(), wanted->VDegree()) >= 2 ? 2 : 1,
-                                  alongU,
-                                  after);
-  extended = occ::down_cast<Geom_BSplineSurface>(grown);
-  if (extended.IsNull())
-    fail(op, no_solution, "could not extend the new support");
+  const double reach = std::sqrt(box.SquareExtent());
+  extended           = wanted;
+  if (wanted->UMultiplicity(1) != wanted->UDegree() + 1
+      || wanted->UMultiplicity(wanted->NbUKnots()) != wanted->UDegree() + 1
+      || wanted->VMultiplicity(1) != wanted->VDegree() + 1
+      || wanted->VMultiplicity(wanted->NbVKnots()) != wanted->VDegree() + 1)
+  {
+    double u0, u1, v0, v1;
+    wanted->Bounds(u0, u1, v0, v1);
+    extended = occ::down_cast<Geom_BSplineSurface>(wanted->Copy());
+    extended->Segment(u0, u1, v0, v1, 0., 0.);
+  }
+  for (int axis = 0; axis < 2; ++axis)
+    extended = extendUAndTranspose(*extended, reach);
 }
 
 void SupportReplacement::slideCorners()
@@ -726,6 +805,9 @@ void SupportReplacement::supportFor()
   support = wanted;
   if (beyond)
   {
+    // The samples can miss the furthest point of a curved edge, so the support is given as much
+    // again as they found beyond the surface that was asked for.
+    lowU -= u0 - lowU, highU += highU - u1, lowV -= v0 - lowV, highV += highV - v1;
     support = occ::down_cast<Geom_BSplineSurface>(extended->Copy());
     double e0, e1, f0, f1;
     support->Bounds(e0, e1, f0, f1);

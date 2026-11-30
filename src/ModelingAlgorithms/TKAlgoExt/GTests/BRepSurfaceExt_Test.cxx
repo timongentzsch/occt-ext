@@ -20,6 +20,9 @@
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakePolygon.hxx>
+#include <BRepBuilderAPI_MakeSolid.hxx>
+#include <BRepLib.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepSurfaceExt_FaceSeparation.hxx>
 #include <GC_MakeArcOfCircle.hxx>
@@ -93,6 +96,136 @@ TEST(BRepSurfaceExt, ReplacingAPrismCapRetainsItsExactPlanarIntersectionCurves)
     std::sort(degrees.begin(), degrees.end());
     EXPECT_EQ(degrees, (std::vector<int>{du, du, dv, dv}));
   }
+}
+
+// A pole on the boundary of a face is moved 1 mm away from the neighbour's plane, so the new
+// support ends short of it. The neighbour keeps its plane and the new edge lies in it. The
+// support reaches the plane along its boundary tangent, S(1,v) + t S_u(1,v): the points are those
+// of the edge after the same edit in Plasticity 26.2.9, exported on 30 November 2026.
+TEST(BRepSurfaceExt, ReplacedSupportReachesItsNeighbourAlongTheBoundaryTangent)
+{
+  const auto pole = [](int i, int j) {
+    return gp_Pnt(10. * i / 3, 10. * j / 3, i + (i == 1 && j == 2 ? 1.5 : 0.));
+  };
+  NCollection_Array2<gp_Pnt> poles(1, 4, 1, 4);
+  std::vector<double>        net{3, 3, 2, 2, 4, 4, 0, 1, 4, 4, 0, 1, 4, 4};
+  for (int i = 0; i < 4; ++i)
+    for (int j = 0; j < 4; ++j)
+    {
+      const gp_Pnt p      = pole(i, j);
+      poles(i + 1, j + 1) = p;
+      net.insert(net.end(), {p.X() - (i == 3 && j == 1 ? 1. : 0.), p.Y(), p.Z(), 1.});
+    }
+  NCollection_Array1<double> knots(1, 2);
+  knots(1) = 0.;
+  knots(2) = 1.;
+  NCollection_Array1<int> mults(1, 2);
+  mults.Init(4);
+  const auto wall = [](const gp_Pnt& p0, const gp_Pnt& p1, const gp_Pnt& p2, const gp_Pnt& p3) {
+    return BRepBuilderAPI_MakeFace(BRepBuilderAPI_MakePolygon(p0, p1, p2, p3, true).Wire()).Face();
+  };
+  const gp_Pnt a(0, 0, 0), b(10, 0, 3), c(10, 10, 3), d(0, 10, 0);
+  const gp_Pnt a0(0, 0, -4), b0(10, 0, -4), c0(10, 10, -4), d0(0, 10, -4);
+  BRepBuilderAPI_Sewing sew(1.e-7);
+  sew.Add(BRepBuilderAPI_MakeFace(new Geom_BSplineSurface(poles, knots, knots, mults, mults, 3, 3),
+                                  1.e-7)
+            .Face());
+  for (const TopoDS_Face& face : {wall(a, b, b0, a0),
+                                  wall(b, c, c0, b0),
+                                  wall(c, d, d0, c0),
+                                  wall(d, a, a0, d0),
+                                  wall(a0, b0, c0, d0)})
+    sew.Add(face);
+  sew.Perform();
+  ASSERT_EQ(sew.SewedShape().ShapeType(), TopAbs_SHELL);
+  TopoDS_Solid solid = BRepBuilderAPI_MakeSolid(TopoDS::Shell(sew.SewedShape())).Solid();
+  BRepLib::OrientClosedSolid(solid);
+  ASSERT_TRUE(BRepExt::invalidity(solid).empty());
+  TopoDS_Face edited;
+  for (TopExp_Explorer f(solid, TopAbs_FACE); f.More(); f.Next())
+    if (BRepAdaptor_Surface(TopoDS::Face(f.Current())).GetType() == GeomAbs_BSplineSurface)
+      edited = TopoDS::Face(f.Current());
+  ASSERT_FALSE(edited.IsNull());
+  const auto          result = BRepExt::replaceFaceSupport(session(),
+                                                           BRepExt::store(session(), solid),
+                                                           BRepExt::store(session(), edited),
+                                                           net,
+                                                           1.e-6,
+                                                           {},
+                                                           BRepExt::failureHashBound);
+  const TopoDS_Shape& made   = BRepExt::get(session(), result.resultId);
+  EXPECT_TRUE(BRepExt::invalidity(made).empty());
+  const auto sides = facesWhere(made, [](const double* box) { return box[0] > 10. - 1.e-3; });
+  ASSERT_EQ(sides.size(), 1u);
+  EXPECT_EQ(BRepAdaptor_Surface(sides[0]).GetType(), GeomAbs_Plane);
+  const auto rims =
+    edgesWhere(made, [](const double* box) { return box[0] > 10. - 1.e-3 && box[2] > 2.9; });
+  ASSERT_EQ(rims.size(), 1u);
+  const double measured[][2] = {{0.90424132, 3.07218981},
+                                {1.24982476, 3.09424067},
+                                {1.89579928, 3.12620378},
+                                {2.49991035, 3.14489961},
+                                {2.91373801, 3.15165210},
+                                {4.02078056, 3.14859676},
+                                {5.02117968, 3.12615323},
+                                {6.25000143, 3.08589602},
+                                {7.76119184, 3.03628135},
+                                {9.11303234, 3.00649428}};
+  for (const auto& yz : measured)
+    EXPECT_LT(BRepExtrema_DistShapeShape(BRepBuilderAPI_MakeVertex(gp_Pnt(10., yz[0], yz[1])),
+                                         rims[0])
+                .Value(),
+              5.e-6)
+      << "y = " << yz[0];
+}
+
+TEST(BRepSurfaceExt, RationalQuadraticSupportReachesThePlaneBeforeItsVBoundary)
+{
+  BRepPrimAPI_MakeBox box(12., 7., 8.);
+  // An unclamped V start and unequal knot spans. Pull the middle pole of the
+  // near edge into the box, leaving its two corners on the plane y = 0.
+  std::vector<double> net{2, 2, 2, 4, 3, 4, 0, 1, 3, 3, -2, 1, 2, 5, 1, 2, 1, 3};
+  const double        y[] = {0., 2., 5., 7.};
+  for (int i = 0; i < 3; ++i)
+    for (int j = 0; j < 4; ++j)
+      net.insert(net.end(),
+                 {6. * i,
+                  y[j] + (i == 1 && j == 0 ? .8 : 0.),
+                  j == 1 ? 9. + .25 * i : 8.,
+                  i == 1 ? 1. + .18 * (j + 1) : 1.});
+
+  const auto  wanted = BRepExt::splineFromData("test", net);
+  const auto  result = BRepExt::replaceFaceSupport(session(),
+                                                   BRepExt::store(session(), box.Shape()),
+                                                   BRepExt::store(session(), box.TopFace()),
+                                                   net,
+                                                   1.e-6,
+                                                   {},
+                                                   BRepExt::failureHashBound);
+  const auto& made   = BRepExt::get(session(), result.resultId);
+  EXPECT_TRUE(BRepExt::invalidity(made).empty());
+  const auto rims =
+    edgesWhere(made, [](const double* bounds) { return bounds[4] < 1.e-3 && bounds[2] > 6.; });
+  ASSERT_EQ(rims.size(), 1u);
+  for (int i = 0; i < 19; ++i)
+  {
+    const double u = (i + .5) / 19;
+    gp_Pnt       point;
+    gp_Vec       du, dv;
+    wanted->D1(u, 1., point, du, dv);
+    const double t = -point.Y() / dv.Y();
+    ASSERT_LT(t, 0.);
+    const gp_Pnt onPlane = point.Translated(t * dv);
+    EXPECT_LT(BRepExtrema_DistShapeShape(BRepBuilderAPI_MakeVertex(onPlane), rims[0]).Value(),
+              5.e-6)
+      << "u = " << u;
+  }
+  const auto caps = facesWhere(made, [](const double* bounds) { return bounds[2] > 6.; });
+  ASSERT_EQ(caps.size(), 1u);
+  const auto support = BRep_Tool::Surface(caps[0]);
+  for (double u : {.13, .57, .92})
+    for (double v : {1., 1.4, 2., 3.8, 5.})
+      EXPECT_LT(support->Value(u, v).Distance(wanted->Value(u, v)), 1.e-10);
 }
 
 // Scaling x, y, z by (fx, fy, fz) about a centre multiplies every volume by fx fy fz and every
