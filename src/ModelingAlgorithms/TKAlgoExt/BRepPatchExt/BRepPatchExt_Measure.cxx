@@ -20,6 +20,9 @@
 #include <BRepTools.hxx>
 #include <BRepTools_WireExplorer.hxx>
 #include <GeomAPI_ProjectPointOnCurve.hxx>
+#include <GeomAPI_IntCS.hxx>
+#include <GCPnts_QuasiUniformDeflection.hxx>
+#include <Geom_Plane.hxx>
 #include <GeomAdaptor_Curve.hxx>
 #include <GeomConvert.hxx>
 #include <GeomConvert_ApproxCurve.hxx>
@@ -420,6 +423,189 @@ std::optional<std::string> guideEndHint(const Asked& asked, double size)
       }
     }
   return std::nullopt;
+}
+
+namespace
+{
+struct GuideWedge
+{
+  gp_Pnt             corner;
+  gp_Vec             axis, across, up;
+  double             length, base, height, curvature;
+  std::vector<gp_XY> footprint;
+
+  double at(const gp_Pnt& point) const
+  {
+    const gp_Vec offset(corner, point);
+    const double station = offset.Dot(axis), f = station / length, h = offset.Dot(up) - f * base;
+    return f >= 0 && f <= 1 && h >= 0 && h <= f * height
+               && inside(footprint, gp_XY(station, offset.Dot(across)), 0)
+             ? curvature
+             : 0.;
+  }
+};
+
+//! First intersection of the bounded incident side with the end's section, from the corner.
+std::optional<double> cutFrom(const Side& side, double start, const occ::handle<Geom_Plane>& plane)
+{
+  // The returned parameter is subsequently used on the original rim arc, including
+  // periodic edges whose stored interval lies outside the first period.
+  const occ::handle<Geom_Curve> edge = new Geom_TrimmedCurve(
+    side.curve, std::min(side.from, side.to), std::max(side.from, side.to), true, false);
+  GeomAPI_IntCS         intersections(edge, plane);
+  std::optional<double> nearest;
+  double                distance = HUGE_VAL;
+  for (int i = 1; intersections.IsDone() && i <= intersections.NbPoints(); ++i)
+  {
+    double u, v, t;
+    intersections.Parameters(i, u, v, t);
+    if (std::abs(t - start) < distance)
+    {
+      distance = std::abs(t - start);
+      nearest  = t;
+    }
+  }
+  return nearest;
+}
+
+//! Direction into an edge at the first displacement its position tolerance resolves.
+gp_Vec intoEdge(const Side& side, int end, double tolerance)
+{
+  gp_Pnt p;
+  gp_Vec velocity, acceleration;
+  side.curve->D2(side.parameter(end), p, velocity, acceleration);
+  // The linear and quadratic Taylor displacements are equal at |dt|=2|v|/|a|.
+  // If that linear displacement is sub-tolerance, the quadratic term gives the
+  // resolved opening direction on either side of a stationary endpoint.
+  if (2 * velocity.SquareMagnitude() <= tolerance * acceleration.Magnitude())
+    return acceleration;
+  return velocity * (end ? side.from - side.to : side.to - side.from);
+}
+
+std::optional<GuideWedge> guideWedge(const Side&   a,
+                                     const Side&   b,
+                                     const gp_Pnt& q,
+                                     const gp_Vec& outward,
+                                     double        guideCurvature,
+                                     double        tolerance)
+{
+  if (a.free || b.free || a.at(1).Distance(b.at(0)) > tolerance)
+    return {};
+  const gp_Pnt corner = a.at(1);
+  const gp_Vec to(corner, q);
+  if (to.Dot(outward) >= 0)
+    return {};
+  const gp_Vec t = intoEdge(a, 1, tolerance), s = intoEdge(b, 0, tolerance);
+  gp_Vec       normal = t.Crossed(s);
+  if (normal.Magnitude() <= Precision::Angular() * t.Magnitude() * s.Magnitude())
+    return {};
+  normal /= normal.Magnitude();
+  // Looking back along the guide, its direction must lie inside the corner's
+  // opening when projected onto the plane of the two incident tangents.
+  if (t.Crossed(-outward).Dot(normal) < 0 || (-outward).Crossed(s).Dot(normal) < 0)
+    return {};
+  gp_Vec       axis   = to - normal * to.Dot(normal);
+  const double length = axis.Magnitude();
+  if (length <= tolerance || t.Dot(axis) <= 0 || s.Dot(axis) <= 0)
+    return {};
+  axis /= length;
+  const occ::handle<Geom_Plane> plane = new Geom_Plane(q, axis);
+  const auto                    first = cutFrom(a, a.to, plane), last = cutFrom(b, b.from, plane);
+  if (!first || !last)
+    return {};
+  const gp_Pnt A = a.curve->Value(*first), B = b.curve->Value(*last);
+  const gp_Vec chord(A, B);
+  const double width = chord.Magnitude();
+  if (width <= tolerance)
+    return {};
+  const gp_Vec across = chord / width, rise(A, q), start(corner, A);
+  const double left = rise.Dot(across), right = width - left;
+  if (std::min(left, right) <= tolerance)
+    return {};
+  gp_Vec up = axis.Crossed(across).Normalized();
+  if (up.Dot(rise) < 0)
+    up.Reverse();
+  const double h = rise.Dot(up);
+  if (h <= tolerance)
+    return {};
+  GuideWedge wedge{corner,
+                   axis,
+                   across,
+                   up,
+                   length,
+                   start.Dot(up),
+                   h,
+                   std::max(guideCurvature, 2 * h / (left * right)),
+                   {}};
+  // Walk from A to the corner and back to B. A straight triangle can cut
+  // material off a convex rim or grant clearance across a concave one.
+  for (const auto& [side, from, to] : {std::tuple{&a, *first, a.to}, std::tuple{&b, b.from, *last}})
+  {
+    GCPnts_QuasiUniformDeflection walk(GeomAdaptor_Curve(side->curve),
+                                       tolerance,
+                                       std::min(from, to),
+                                       std::max(from, to));
+    if (!walk.IsDone() || walk.NbPoints() < 2)
+      return {};
+    for (int i = side == &a ? 1 : 2; i <= walk.NbPoints(); ++i)
+    {
+      const gp_Vec delta(corner, walk.Value(from < to ? i : walk.NbPoints() + 1 - i));
+      wedge.footprint.emplace_back(delta.Dot(axis), delta.Dot(across));
+    }
+  }
+  return wedge;
+}
+} // namespace
+
+std::function<double(const gp_Pnt&)> guideBend(const Asked& asked)
+{
+  std::vector<GuideWedge> wedges;
+  for (const Side& guide : asked.guides)
+    for (int end : {0, 1})
+    {
+      gp_Pnt q;
+      gp_Vec first, second;
+      guide.curve->D2(guide.parameter(end), q, first, second);
+      const double speed = first.Magnitude();
+      if (!(speed > 0))
+        continue;
+      const bool onRim = std::any_of(asked.sides.begin(), asked.sides.end(), [&](const Side& side) {
+        GeomAPI_ProjectPointOnCurve foot(q,
+                                         side.curve,
+                                         std::min(side.from, side.to),
+                                         std::max(side.from, side.to));
+        return q.Distance(side.at(0)) <= asked.limits.g0
+               || q.Distance(side.at(1)) <= asked.limits.g0
+               || (foot.NbPoints() && foot.LowerDistance() <= asked.limits.g0);
+      });
+      if (onRim)
+        continue;
+      const gp_Vec              outward   = guide.tangent(end) * (end ? 1. : -1.);
+      const double              curvature = first.Crossed(second).Magnitude() / std::pow(speed, 3);
+      std::optional<GuideWedge> nearest;
+      for (size_t i = 0; i < asked.sides.size(); ++i)
+      {
+        auto wedge = guideWedge(asked.sides[i],
+                                asked.sides[(i + 1) % asked.sides.size()],
+                                q,
+                                outward,
+                                curvature,
+                                asked.limits.g0);
+        if (wedge
+            && (!nearest || q.SquareDistance(wedge->corner) < q.SquareDistance(nearest->corner)))
+          nearest = wedge;
+      }
+      if (nearest)
+        wedges.push_back(*nearest);
+    }
+  if (wedges.empty())
+    return {};
+  return [wedges = std::move(wedges)](const gp_Pnt& p) {
+    double k = 0;
+    for (const GuideWedge& wedge : wedges)
+      k = std::max(k, wedge.at(p));
+    return k;
+  };
 }
 
 double rimBend(const Asked& asked)

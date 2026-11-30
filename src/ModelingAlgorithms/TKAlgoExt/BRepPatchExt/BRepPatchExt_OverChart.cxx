@@ -462,7 +462,11 @@ Built DiscFill::certify(const occ::handle<Geom_BSplineSurface>& surface) const
     else if (!BRepCheck_Analyzer(built.face).IsValid())
       fault = "it is not a valid face";
     else
-      fault = insideFault(built.face, asked.points.empty() ? rimBend(asked) : 0);
+      fault = insideFault(built.face,
+                          asked.points.empty() ? rimBend(asked) : 0,
+                          {},
+                          true,
+                          guideBend(asked));
     if (fault)
     {
       built.measured.within = false;

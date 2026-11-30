@@ -59,7 +59,7 @@ guaranteed [Karni, Gotsman and Gortler; Weber and Zorin], so the result is looke
 is returned. Corner compatibility at a vertex where several patches meet follows the vertex-enclosure condition
 [HermannPetersStrotman09].
 
-#### Steep supported rims (construction objective)
+#### Steep supported rims
 
 A smooth support can turn through a right angle or more along a rim, leaving
 the requested fill without a regular height representation over any plane.
@@ -80,8 +80,12 @@ zero. A spatial fit imposes the support derivatives directly. The
 existing proxy uses boundary-first flattening of a triangulated disk.
 [Sawhney and Crane, *Boundary First Flattening*](https://doi.org/10.1145/3132705)
 
-For a planar rim, the following alternative chart fixes boundary derivatives
-directly. Let C(s) be the rim by arc length, T its tangent, U its inward unit
+The spatial fit first uses the rim plane when the sampled rim lies in that plane
+within the model-relative exact-length tolerance and contains both a positional
+edge and a smooth supported edge. The projected boundary must enclose a simple
+disc. Other rims use the support-drawn chart, including wrapped cylindrical
+windows. If the plane chart fails to deliver, the support-drawn chart is still
+available. On the plane chart the boundary derivatives follow directly. Let C(s) be the rim by arc length, T its tangent, U its inward unit
 normal in the chart plane and k its signed curvature. Let L be the unit co-normal in the
 support tangent plane pointing away from the support face, N its normal and II its
 second fundamental form. In coordinates X(s,r) = C(s) + r U(s), prescribe
@@ -91,9 +95,11 @@ F_TU = L′ + k T and F_UU = II(L,L) N. These equations prescribe a regular
 boundary two-jet wherever the support and rim are regular. They leave the
 interior shape and the fit to guides to the disk solver.
 
-This second construction is experimental. A thin and a cambered guided cap
-met the rim and guide limits in native trials, but sampled interior curvature
-near the positional trailing edges exceeded the operation's allowance.
+The three spatial coordinates are fitted independently of the rim plane.
+With model size D, the position tolerance in the fit is ε₀/D and support
+curvature is D times its spatial value. First and second derivative rows are
+weighted relative to position by the squared ratios of these normalized
+tolerances. The Cartesian two-jet fixes all derivative rows in one linear fit.
 
 ### Measures and regularity
 
@@ -277,7 +283,7 @@ G2 is asked.
 It is built from the rims' places, tangent planes and bends only, so it is pose- and scale-covariant, and a
 bulge, ripple or spike that leaves the rims unchanged leaves it unchanged. The fill may bend four times as
 tightly as the rim or the bridge within a tenth of the crossing's length of the same place (both factors
-judgements). With no gap, or non-opposite gaps, the reference is the rim alone.
+judgements). Without an opposite pair of gaps there is no bridge contribution.
 
 #### A section as reference
 
@@ -442,41 +448,56 @@ hypotheses and convergence must be verified for the assembled problem, and merel
 rows establishes neither. Open: a constrained feasibility solve with complete curvature conditions and measured
 convergence, then refinement where the verified geometric residual requires it.
 
-A guided cap can meet the transverse bend at the nose and miss G2 farther along the
-same support. On two tapered caps both fits exhausted the quintic ladder this way. One
-also failed the Bernstein regularity check. A regular chart alone does not establish
-regularity of the fitted surface.
-
 #### A guide ending inside a supported cap
 
-A free guide prescribes positions up to and including its endpoint. The chart fit has
-position rows along the guide and no separate endpoint derivative row. The guide also
-supplies pins to the proxy that sets its chart coordinates. On two tapered caps, removing only those proxy pins reduced the section peak
-at the end of the guide from 18.48 and 819.64 to 4.16 and 4.41 per unit, with the spatial
-guide still constrained. Removing the guide entirely left the supports outside G2. The
-endpoint peak and the support error therefore need separate measurements.
+On the plane chart a guide initially uses its orthogonal projection. At each
+station take the first rim crossings on either side of the projected guide
+normal. Let A and B be their spatial points, Q the guide point, and w the chart
+distance between the crossings. The transverse derivative follows the bisector
+of AQ and QB and has magnitude (|AQ| + |QB|)/w. This spaces the transverse
+parameter by the section lengths. Stations along the curve carry their share
+of its length. Each endpoint also has a point constraint of unit weight, so
+refining the line quadrature preserves the positional condition at the end.
+The fit checks the original spatial guide after laying it out again on the
+first surface that meets the rim.
 
-An experimental chart used a disc minimizing the sum of squared spatial edge lengths over
-its triangular lattice, with only its rim fixed. Differentiating this quadratic with respect
-to a free vertex gives the arithmetic mean of its neighbors as its minimizer. The same
-boundary-first flattening [SawhneyCrane17 §5–6.1] maps this disc to the plane. On this chart let `t,n` be the unit rim tangent and inward normal, `c(f)` the rim trace,
-`C(f)` the spatial edge and `v = |c′|`. Prescribe `P = C′/v` and a support conormal `L`
-of length `|P|` with the leaving sense. Differentiating `S(c(f)) = C(f)` and
-`DS n = L` gives the tangential parts of the following two derivatives (chain rule):
+**Local interior curvature reference.** For a free endpoint Q, find a corner C
+in the forward half-space of the outgoing guide tangent. Viewed in the plane
+of the two incident rim tangents, the backward guide direction must lie in
+their opening. At a slow endpoint with velocity v and acceleration a, the
+linear and quadratic Taylor terms have equal lengths after |Δt| = 2|v|/|a|.
+When the linear displacement there is below the positional tolerance, the
+quadratic term gives the resolved inward direction. A smooth split between
+regular rim edges supplies no corner. Project CQ into that plane to obtain the axis from C toward Q.
+Both real rim edges must advance along this axis and meet the plane through Q
+perpendicular to it. Take the first intersection from C on each edge, A and B.
+The perpendicular foot of Q on AB must lie strictly between A and B. If
+several corners qualify, take the one nearest Q.
 
-    S_tt = (C″ − P (t · c″) − L (n · c″)) / v²
-    S_tn = L′/v + P (n · c″) / v²
+Let l and r be the distances along AB from the foot to A and B, and h the
+distance from Q to its foot. Write x along AB with the foot at zero. The
+quadratic through the section data is h(x+l)(r−x)/(lr). Its second derivative
+has magnitude 2h/(lr), the curvature at its horizontal tangent. The local
+reference is the larger of 2h/(lr) and the spatial curvature of the guide at Q.
+The section height and both half-widths must exceed the positional tolerance.
 
-For each pair of directions, the support supplies the normal component from its second
-fundamental form applied to `P,L`. The trial gave `S_nn` zero tangential acceleration.
-Position, tangent and curvature rows were weighted by their respective tolerance scales.
-At the original scale the resulting caps met the rim and free guide, certified regular
-and sewed. Their interior principal-curvature ratios were 4.039 and 6.347 against the
-limit of four. At twice the size and the same length tolerance, one missed the guide and
-G2. The rim-only chart also lost pose and scale invariance on a wrapped cylindrical
-window. These measurements leave the construction experimental. The check
-`GuidedCapsMeetStraightAndCurvedTubeEndsAtEveryPose` uses circular tube and torus ends
-with a parabolic guide. Their seam normals and curvatures follow from the support radii.
+The region extends from the corner to the endpoint plane. Project the two
+bounded rim arcs CA and CB and the chord AB into the plane spanned by the
+axis and AB. Their enclosed footprint sets the lateral bounds, following
+curved edges at the requested positional deflection. Along the normal to
+that plane directed toward Q, the permitted height at station fraction f
+runs from the plane through CAB to f·h above it, for 0 ≤ f ≤ 1. Straight
+edges give a pyramid. Curved edges can widen or narrow its footprint.
+Outside this volume the usual rim and bridge references apply. Inside,
+the gate permits four times the largest applicable reference. All distances
+and directions defining the volume come from the input. The factor of four
+and the choice of this volume are acceptance policy. The regularity and
+seam checks apply throughout.
+
+The native tests cover tapered skins with and without camber, in two sizes
+and two poses, and a quadratic bulge outside a known guide wedge. Unguided
+tapered caps are checked against the rim alone. Separate circular tube and
+torus caps check the support-derived seam geometry.
 
 #### Chart constants not derived (judgements)
 
@@ -626,8 +647,7 @@ triangle inequality (derived), with no derivative or regularity bound.
 ### Unproven
 
 The interior acceptance gate (a fault when the interior bends more than 4 times the rim's bend, with a floor of
-2/size) has no derivation; a bound of the form `K sqrt(2D)` in the energy gap D was tried and rejected. The bridge only
-replaces the reference that the 4 multiplies; the 4 and the tenth are judgements. Against the bridge, defects that
+2/size) has no derivation; a bound of the form `K sqrt(2D)` in the energy gap D was tried and rejected. The bridge and the free-guide section supply local references. The factor of four and the tenth are judgements. Against the bridge, defects that
 leave the rims unchanged are caught less often where an elbow turns than against the rims alone (gentler bulges and
 spikes pass more often). The flat G2 limit, the rules by which a ladder that has met nothing yet gives up
 (`stillFalling`, `same`, `unruly`, which compare misses of unconverged nets and so depend on rounding and

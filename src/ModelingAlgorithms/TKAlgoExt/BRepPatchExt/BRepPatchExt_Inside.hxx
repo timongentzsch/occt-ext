@@ -32,6 +32,14 @@ Standard_EXPORT std::optional<std::string> insideFault(
   const std::optional<Crossing>& crossing = std::nullopt,
   bool                           resolveNormalRotation = true);
 
+//! The same interior check with an input-derived reference at each spatial location.
+Standard_EXPORT std::optional<std::string> insideFault(
+  const TopoDS_Face&                          face,
+  double                                      rimBend,
+  const std::optional<Crossing>&              crossing,
+  bool                                        resolveNormalRotation,
+  const std::function<double(const gp_Pnt&)>& localBend);
+
 //! A cell wholly inside the trim; unresolved boundary overlap returns false.
 Standard_EXPORT std::function<bool(double, double, double, double)> trimmedInteriorCells(
   const TopoDS_Face& face);

@@ -367,6 +367,9 @@ std::optional<std::string> guideEndHint(const Asked& asked, double size);
 //! that it is to run on from, and of a ball as large as the loop.
 double rimBend(const Asked& asked);
 
+//! Reference curvature between a free guide end and the corner it faces.
+Standard_EXPORT std::function<double(const gp_Pnt&)> guideBend(const Asked& asked);
+
 //! The misses in the order of the input: per boundary edge four numbers, then per guide and
 //! per point the distance. `worst` says what the first miss beyond the limits is.
 struct Measured

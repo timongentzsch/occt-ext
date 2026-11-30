@@ -651,6 +651,15 @@ std::optional<std::string> insideFault(const TopoDS_Face&             face,
                                        const std::optional<Crossing>& crossing,
                                        bool                           resolveNormalRotation)
 {
+  return insideFault(face, rimBend, crossing, resolveNormalRotation, {});
+}
+
+std::optional<std::string> insideFault(const TopoDS_Face&             face,
+                                       double                         rimBend,
+                                       const std::optional<Crossing>& crossing,
+                                       bool                           resolveNormalRotation,
+                                       const std::function<double(const gp_Pnt&)>& localBend)
+{
   PatchPhase phase("interior-check");
   const auto surface = BRep_Tool::Surface(face);
   double     u0, u1, v0, v1;
@@ -705,7 +714,10 @@ std::optional<std::string> insideFault(const TopoDS_Face&             face,
       if (at.IsCurvatureDefined())
       {
         const double here = std::max(std::abs(at.MaxCurvature()), std::abs(at.MinCurvature()));
-        tighter           = std::max(tighter, here / std::max(rimBend, bridged[i * grid + j]));
+        const double reference =
+          std::max({rimBend, bridged[i * grid + j], localBend ? localBend(at.Value()) : 0.});
+        if (reference > 0)
+          tighter = std::max(tighter, here / reference);
       }
     }
   // Opposite normals at separated places do not establish a fold. Subdivide
@@ -763,7 +775,8 @@ std::optional<std::string> insideFault(const TopoDS_Face&             face,
     char text[160];
     std::snprintf(text,
                   sizeof text,
-                  crossing
+                  localBend ? "it bends %.0f times more tightly than the local curvature reference"
+                  : crossing
                     ? "it bends %.0f times more tightly inside the loop than its rims and the "
                       "bridge between them do"
                     : "it bends %.0f times more tightly inside the loop than anything on its "

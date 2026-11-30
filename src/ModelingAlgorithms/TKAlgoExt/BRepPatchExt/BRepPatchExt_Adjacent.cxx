@@ -451,7 +451,11 @@ ChartFill::Checked ChartFill::certify(const occ::handle<Geom_BSplineSurface>& su
   }
   if (built.measured.within)
     if (const auto fault = BRepCheck_Analyzer(built.face).IsValid()
-                             ? insideFault(built.face, asked.points.empty() ? rimBend(asked) : 0)
+                             ? insideFault(built.face,
+                                           asked.points.empty() ? rimBend(asked) : 0,
+                                           {},
+                                           true,
+                                           guideBend(asked))
                              : std::optional<std::string>("it is not a valid face"))
     {
       built.measured.within = false;

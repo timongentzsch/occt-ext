@@ -179,7 +179,11 @@ std::optional<Built> sweptReference(const Asked&                          asked,
   if (!built.measured.within
       || !regularMargin(surface, [](double, double, double, double) { return true; })
       || !BRepCheck_Analyzer(built.face).IsValid()
-      || insideFault(built.face, asked.points.empty() ? rimBend(asked) : 0, built.crossing))
+      || insideFault(built.face,
+                     asked.points.empty() ? rimBend(asked) : 0,
+                     built.crossing,
+                     true,
+                     guideBend(asked)))
     return {};
   return built;
 }
@@ -1189,9 +1193,10 @@ Built PlaneFill::trimmedFill(const occ::handle<Geom_BSplineSurface>& surface,
   measureSpatialBoundary(built, asked, false);
   // A finer net can repair a fold or a curvature spike between otherwise acceptable edges.
   if (built.measured.within)
-    if (const auto fault = BRepCheck_Analyzer(built.face).IsValid()
-                             ? insideFault(built.face, asked.points.empty() ? bend : 0)
-                             : std::optional<std::string>("it is not a valid face"))
+    if (const auto fault =
+          BRepCheck_Analyzer(built.face).IsValid()
+            ? insideFault(built.face, asked.points.empty() ? bend : 0, {}, true, guideBend(asked))
+            : std::optional<std::string>("it is not a valid face"))
     {
       built.measured.within = false;
       built.measured.unkept = true;

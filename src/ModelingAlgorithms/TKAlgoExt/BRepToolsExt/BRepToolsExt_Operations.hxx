@@ -1007,7 +1007,9 @@ struct PatchControls
 //! One face inside the closed loop of `edges`. `supports[i]` is the face that edge i is to be
 //! smooth with to `orders[i]` (0, 1 or 2 for G0 to G2), or 0 for none; `guides` are edges and
 //! `points` coordinates in threes that the face is to pass through. Fails where what it built
-//! is measured to miss `tolerance`, `g1Degrees` or `g2Share`.
+//! is measured to miss `tolerance`, `g1Degrees` or `g2Share`. Between a free guide end and
+//! the rim corner it points toward, the sampled interior curvature may reach four times
+//! the larger of the usual reference and the input-derived guide section curvature.
 Standard_EXPORT PatchResult patch(OcctKernel&                  kernel,
                                   const std::vector<uint32_t>& edges,
                                   const std::vector<uint32_t>& supports,

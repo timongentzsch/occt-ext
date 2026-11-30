@@ -347,7 +347,9 @@ Built checkedFill(Built              built,
   const bool fitted = built.construction >= 2;
   if (const auto fault = insideFault(built.face,
                                      fitted && asked.points.empty() ? rimBend(asked) : 0,
-                                     built.crossing))
+                                     built.crossing,
+                                     true,
+                                     guideBend(asked)))
   {
     if (!eased.empty())
       fail(op, unsupported_geometry, eased);
@@ -364,7 +366,9 @@ Built checkedFill(Built              built,
     built.face = BRepBuilderAPI_MakeFace(surface, Precision::Confusion()).Face();
     if (const auto fault = insideFault(built.face,
                                        fitted && asked.points.empty() ? rimBend(asked) : 0,
-                                       built.crossing))
+                                       built.crossing,
+                                       true,
+                                       guideBend(asked)))
       fail(op, no_solution, "the untrimmed rectangle is not one to keep: " + *fault);
   }
   if (!BRepCheck_Analyzer(built.face).IsValid())
