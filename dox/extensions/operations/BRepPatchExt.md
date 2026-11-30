@@ -59,6 +59,42 @@ guaranteed [Karni, Gotsman and Gortler; Weber and Zorin], so the result is looke
 is returned. Corner compatibility at a vertex where several patches meet follows the vertex-enclosure condition
 [HermannPetersStrotman09].
 
+#### Steep supported rims (construction objective)
+
+A smooth support can turn through a right angle or more along a rim, leaving
+the requested fill without a regular height representation over any plane.
+Examples include a wing tip, a dome closing a tube and a cap around a nose.
+Steepness alone does not make the boundary data incompatible.
+
+A delivered fill must form one valid face that sews to its supports. Each rim
+edge must meet its requested positional, tangent-plane and curvature limits
+through the requested order. Every guide and point must lie on the trimmed
+face within positional tolerance. Incompatible boundary data, an unresolved
+or folded chart, and any candidate missing the rim, interior or sewing checks
+remain grounds for refusal.
+
+Use a two-dimensional chart of the disk with all three spatial coordinates
+free. Orthogonal projection of a tangent plane with normal N onto a plane
+with normal Z has area factor |N·Z|. The tangent projection loses rank at
+zero. A spatial fit imposes the support derivatives directly. The
+existing proxy uses boundary-first flattening of a triangulated disk.
+[Sawhney and Crane, *Boundary First Flattening*](https://doi.org/10.1145/3132705)
+
+For a planar rim, the following alternative chart fixes boundary derivatives
+directly. Let C(s) be the rim by arc length, T its tangent, U its inward unit
+normal in the chart plane and k its signed curvature. Let L be the unit co-normal in the
+support tangent plane pointing away from the support face, N its normal and II its
+second fundamental form. In coordinates X(s,r) = C(s) + r U(s), prescribe
+F(X(s,r)) = C(s) + r L(s) + ½ r² II(L,L) N to second order at r = 0.
+Differentiation gives F_T = T, F_U = L, F_TT = C″ − k L,
+F_TU = L′ + k T and F_UU = II(L,L) N. These equations prescribe a regular
+boundary two-jet wherever the support and rim are regular. They leave the
+interior shape and the fit to guides to the disk solver.
+
+This second construction is experimental. A thin and a cambered guided cap
+met the rim and guide limits in native trials, but sampled interior curvature
+near the positional trailing edges exceeded the operation's allowance.
+
 ### Measures and regularity
 
 #### Complete curvature normalization (derived)
