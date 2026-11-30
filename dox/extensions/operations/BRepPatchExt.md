@@ -447,6 +447,37 @@ same support. On two tapered caps both fits exhausted the quintic ladder this wa
 also failed the Bernstein regularity check. A regular chart alone does not establish
 regularity of the fitted surface.
 
+#### A guide ending inside a supported cap
+
+A free guide prescribes positions up to and including its endpoint. The chart fit has
+position rows along the guide and no separate endpoint derivative row. The guide also
+supplies pins to the proxy that sets its chart coordinates. On two tapered caps, removing only those proxy pins reduced the section peak
+at the end of the guide from 18.48 and 819.64 to 4.16 and 4.41 per unit, with the spatial
+guide still constrained. Removing the guide entirely left the supports outside G2. The
+endpoint peak and the support error therefore need separate measurements.
+
+An experimental chart used a disc minimizing the sum of squared spatial edge lengths over
+its triangular lattice, with only its rim fixed. Differentiating this quadratic with respect
+to a free vertex gives the arithmetic mean of its neighbors as its minimizer. The same
+boundary-first flattening [SawhneyCrane17 §5–6.1] maps this disc to the plane. On this chart let `t,n` be the unit rim tangent and inward normal, `c(f)` the rim trace,
+`C(f)` the spatial edge and `v = |c′|`. Prescribe `P = C′/v` and a support conormal `L`
+of length `|P|` with the leaving sense. Differentiating `S(c(f)) = C(f)` and
+`DS n = L` gives the tangential parts of the following two derivatives (chain rule):
+
+    S_tt = (C″ − P (t · c″) − L (n · c″)) / v²
+    S_tn = L′/v + P (n · c″) / v²
+
+For each pair of directions, the support supplies the normal component from its second
+fundamental form applied to `P,L`. The trial gave `S_nn` zero tangential acceleration.
+Position, tangent and curvature rows were weighted by their respective tolerance scales.
+At the original scale the resulting caps met the rim and free guide, certified regular
+and sewed. Their interior principal-curvature ratios were 4.039 and 6.347 against the
+limit of four. At twice the size and the same length tolerance, one missed the guide and
+G2. The rim-only chart also lost pose and scale invariance on a wrapped cylindrical
+window. These measurements leave the construction experimental. The check
+`GuidedCapsMeetStraightAndCurvedTubeEndsAtEveryPose` uses circular tube and torus ends
+with a parabolic guide. Their seam normals and curvatures follow from the support radii.
+
 #### Chart constants not derived (judgements)
 
 160 places round the loop, 33 pins per guide, two relays, the pin's
