@@ -229,6 +229,8 @@ struct Target
   //! Along a plane chart, the complete Cartesian first and second derivatives.
   std::optional<gp_Vec> along  = {};
   std::array<gp_Vec, 3> second = {};
+  //! On a blown-up chart the requested second derivative is its normal component.
+  bool normalBend = false;
   std::optional<gp_Vec> positionNormal = {};
 
 };

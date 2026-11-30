@@ -118,9 +118,7 @@ std::vector<FitCondition> conditions(const std::vector<Target>&              tar
       const gp_Vec& t  = *target.along;
       const gp_Vec& l  = *target.leave;
       const double  tx = dv, ty = -du;
-      const double  k      = std::max({sharpest(jet), target.easing, flatShare / size});
       const double  first  = std::pow(limits.g0 / (size * angle), 2);
-      const double  second = std::pow(limits.g0 / (size * k * limits.g2), 2);
       for (int c = 1; c <= 3; ++c)
       {
         gp_XYZ axis(0, 0, 0);
@@ -138,14 +136,31 @@ std::vector<FitCondition> conditions(const std::vector<Target>&              tar
         };
         add(1, 0, t * tx + l * du, first, flat);
         add(0, 1, t * ty + l * dv, first, flat);
-        if (target.order == 2)
+        if (target.order == 2 && !target.normalBend)
         {
+          const double k=std::max({sharpest(jet),target.easing,flatShare/size});
+          const double second=std::pow(limits.g0/(size*k*limits.g2),2);
           const auto& [tt, tn, nn] = target.second;
           const double tol         = share * limits.g2 * k;
           add(2, 0, tt * (tx * tx) + tn * (2 * tx * du) + nn * (du * du), second, tol);
           add(1, 1, tt * (tx * ty) + tn * (tx * dv + ty * du) + nn * (du * dv), second, tol);
           add(0, 2, tt * (ty * ty) + tn * (2 * ty * dv) + nn * (dv * dv), second, tol);
         }
+      }
+      if (target.order==2 && target.normalBend)
+      {
+        const auto& [tt,tn,nn]=target.second;
+        const gp_Vec su=t*tx+l*du,sv=t*ty+l*dv;
+        const auto curvature=[&](int a,int b,const gp_Vec& rhs,double metric){
+          const double bending=rhs.Dot(jet.n);
+          const double k=std::max(std::abs(bending),std::max(flatShare/size,target.easing)*metric);
+          const double weight=std::pow(limits.g0/(size*k*limits.g2),2);
+          out.push_back({target.uv.X(),target.uv.Y(),{{a,b,n}},1,bending,
+                         target.share*weight,false,share*limits.g2*k,target.watch});
+        };
+        curvature(2,0,tt*(tx*tx)+tn*(2*tx*du)+nn*(du*du),su.SquareMagnitude());
+        curvature(1,1,tt*(tx*ty)+tn*(tx*dv+ty*du)+nn*(du*dv),su.Magnitude()*sv.Magnitude());
+        curvature(0,2,tt*(ty*ty)+tn*(2*ty*dv)+nn*(dv*dv),sv.SquareMagnitude());
       }
       continue;
     }

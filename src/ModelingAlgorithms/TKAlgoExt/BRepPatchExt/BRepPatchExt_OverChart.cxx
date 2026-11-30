@@ -810,6 +810,7 @@ std::vector<Target> DiscFill::placeTargets(double smallest) const
           const gp_Vec forward = side.tangent(f).Normalized();
           const gp_Vec inward  = frame.z.Crossed(forward);
           target.along         = forward;
+          target.normalBend = cone.has_value();
           target.across        = {inward.Dot(frame.x), inward.Dot(frame.y)};
           if (side.order == 2)
           {
