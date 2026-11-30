@@ -4,8 +4,7 @@
 #include <GeomAlgoExt_ModelTolerance.hxx>
 #include <BRepToolsExt_Checks.hxx>
 #include <BRepToolsExt_Operations.hxx>
-#include <BRepSurfaceExt_FaceSeparation.hxx>
-#include <BOPAlgo_ArgumentAnalyzer.hxx>
+#include <BRepOffsetExt_Parts.hxx>
 #include <BRepAdaptor_CompCurve.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
@@ -43,6 +42,7 @@ EvolutionData sweepSection(OcctKernel& kernel,
   if (!std::isfinite(tolerance) || tolerance <= 0)
     fail(op, invalid_input, "tolerance must be positive");
   BRepOffsetAPI_MakePipeShell maker(TopoDS::Wire(path));
+  maker.SetIsBuildHistory(false);
   if (parallel)
   {
     BRepBuilderAPI_MakeFace face(TopoDS::Wire(BRepBuilderAPI_Copy(profile).Shape()), true);
@@ -114,18 +114,8 @@ EvolutionData sweepSection(OcctKernel& kernel,
   if (!maker.IsDone() || (solid && !maker.MakeSolid())
       || !BRepCheck_Analyzer(maker.Shape()).IsValid())
     fail(op, no_solution, "sweep did not produce the requested valid solid or sheet");
-  // Only what the separation pre-pass cannot prove clear goes to the check.
-  for (const auto& part : unprovenParts(maker.Shape()))
-  {
-    BOPAlgo_ArgumentAnalyzer analyzer;
-    analyzer.SetShape1(part);
-    analyzer.ArgumentTypeMode() = false;
-    analyzer.SmallEdgeMode()    = false;
-    analyzer.SelfInterMode()    = true;
-    analyzer.Perform();
-    if (analyzer.HasFaulty())
-      fail(op, no_solution, "sweep intersects itself");
-  }
+  if (intersectsItself(maker.Shape()))
+    fail(op, no_solution, "sweep intersects itself");
   return stored(kernel, maker.Shape());
 }
 } // namespace BRepExt

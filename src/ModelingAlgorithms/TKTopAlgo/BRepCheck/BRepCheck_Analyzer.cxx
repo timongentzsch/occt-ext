@@ -26,7 +26,6 @@
 #include <BRepCheck_Solid.hxx>
 #include <BRepCheck_Vertex.hxx>
 #include <BRepCheck_Wire.hxx>
-#include <NCollection_Array1.hxx>
 #include <OSD_Parallel.hxx>
 #include <Standard_ErrorHandler.hxx>
 #include <Standard_Failure.hxx>
@@ -45,24 +44,23 @@ class BRepCheck_ParallelAnalyzer
 {
 public:
   BRepCheck_ParallelAnalyzer(
-    NCollection_Array1<NCollection_Array1<TopoDS_Shape>>&                          theArray,
-    const NCollection_IndexedDataMap<TopoDS_Shape, occ::handle<BRepCheck_Result>>& theMap)
-      : myArray(theArray),
-        myMap(theMap)
+    const NCollection_IndexedDataMap<TopoDS_Shape, occ::handle<BRepCheck_Result>>& theMap,
+    const int                                                                      theTaskSize)
+      : myMap(theMap),
+        myTaskSize(theTaskSize)
   {
-    //
   }
 
-  void operator()(const int theVectorIndex) const
+  void operator()(const int theTaskIndex) const
   {
     TopExp_Explorer exp;
-    for (int aShapeIter = myArray[theVectorIndex].Lower();
-         aShapeIter <= myArray[theVectorIndex].Upper();
-         ++aShapeIter)
+    const int       first = theTaskIndex * myTaskSize + 1;
+    const int       last  = first - 1 + std::min(myTaskSize, myMap.Extent() - first + 1);
+    for (int i = first; i <= last; ++i)
     {
-      const TopoDS_Shape&                  aShape  = myArray[theVectorIndex][aShapeIter];
+      const TopoDS_Shape&                  aShape  = myMap.FindKey(i);
       const TopAbs_ShapeEnum               aType   = aShape.ShapeType();
-      const occ::handle<BRepCheck_Result>& aResult = myMap.FindFromKey(aShape);
+      const occ::handle<BRepCheck_Result>& aResult = myMap.FindFromIndex(i);
       switch (aType)
       {
         case TopAbs_VERTEX: {
@@ -343,8 +341,8 @@ private:
   BRepCheck_ParallelAnalyzer& operator=(const BRepCheck_ParallelAnalyzer&) = delete;
 
 private:
-  NCollection_Array1<NCollection_Array1<TopoDS_Shape>>&                          myArray;
   const NCollection_IndexedDataMap<TopoDS_Shape, occ::handle<BRepCheck_Result>>& myMap;
+  int                                                                            myTaskSize;
 };
 
 //=================================================================================================
@@ -419,48 +417,27 @@ void BRepCheck_Analyzer::Put(const TopoDS_Shape& theShape, const bool B)
 
 void BRepCheck_Analyzer::Perform()
 {
-  const int                          aMapSize     = myMap.Length();
-  const int                          aMinTaskSize = 10;
-  const occ::handle<OSD_ThreadPool>& aThreadPool  = OSD_ThreadPool::DefaultPool();
-  const int                          aNbThreads   = aThreadPool->NbThreads();
-  int                                aNbTasks     = aNbThreads * 10;
-  int                                aTaskSize    = (int)std::ceil((double)aMapSize / aNbTasks);
-  if (aTaskSize < aMinTaskSize)
+  const int size = myMap.Extent();
+  if (!myIsParallel)
   {
-    aTaskSize = aMinTaskSize;
-    aNbTasks  = (int)std::ceil((double)aMapSize / aTaskSize);
+    BRepCheck_ParallelAnalyzer(myMap, size)(0);
+    return;
   }
-
-  NCollection_Array1<NCollection_Array1<TopoDS_Shape>> aArrayOfArray(0, aNbTasks - 1);
-  for (int anI = 1; anI <= aMapSize; ++anI)
-  {
-    int aVectIndex  = (anI - 1) / aTaskSize;
-    int aShapeIndex = (anI - 1) % aTaskSize;
-    if (aShapeIndex == 0)
-    {
-      int aVectorSize = aTaskSize;
-      int aTailSize   = aMapSize - aVectIndex * aTaskSize;
-      if (aTailSize < aTaskSize)
-      {
-        aVectorSize = aTailSize;
-      }
-      aArrayOfArray[aVectIndex].Resize(0, aVectorSize - 1, false);
-    }
-    aArrayOfArray[aVectIndex][aShapeIndex] = myMap.FindKey(anI);
-  }
-
-  BRepCheck_ParallelAnalyzer aParallelAnalyzer(aArrayOfArray, myMap);
-  OSD_Parallel::For(0, aArrayOfArray.Length(), aParallelAnalyzer, !myIsParallel);
+  const int threads  = OSD_ThreadPool::DefaultPool()->NbThreads();
+  const int taskSize = std::max(10, (int)std::ceil(double(size) / (10 * threads)));
+  const int tasks    = (size - 1) / taskSize + 1;
+  OSD_Parallel::For(0, tasks, BRepCheck_ParallelAnalyzer(myMap, taskSize));
 }
 
 //=================================================================================================
 
 bool BRepCheck_Analyzer::IsValid(const TopoDS_Shape& S) const
 {
-  if (!myMap.FindFromKey(S).IsNull())
+  const auto& result = myMap.FindFromKey(S);
+  if (!result.IsNull())
   {
     NCollection_List<BRepCheck_Status>::Iterator itl;
-    itl.Initialize(myMap.FindFromKey(S)->Status());
+    itl.Initialize(result->Status());
     if (itl.Value() != BRepCheck_NoError)
     { // a voir
       return false;
@@ -514,20 +491,12 @@ bool BRepCheck_Analyzer::ValidSub(const TopoDS_Shape& S, const TopAbs_ShapeEnum 
   {
     //  for (TopExp_Explorer exp(S,SubType);exp.More(); exp.Next()) {
     const occ::handle<BRepCheck_Result>& RV = myMap.FindFromKey(exp.Current());
-    for (RV->InitContextIterator(); RV->MoreShapeInContext(); RV->NextShapeInContext())
-    {
-      if (RV->ContextualShape().IsSame(S))
-      {
-        break;
-      }
-    }
-
-    if (!RV->MoreShapeInContext())
+    if (!RV->IsStatusOnShape(S))
     {
       break;
     }
 
-    for (itl.Initialize(RV->StatusOnShape()); itl.More(); itl.Next())
+    for (itl.Initialize(RV->StatusOnShape(S)); itl.More(); itl.Next())
     {
       if (itl.Value() != BRepCheck_NoError)
       {

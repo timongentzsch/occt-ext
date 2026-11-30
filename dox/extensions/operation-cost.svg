@@ -1,0 +1,164 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="883" viewBox="0 0 880 883" role="img">
+  <title>CPU time per call · multiples of stock OCCT</title>
+  <style>
+svg {font: 15px Arial, Helvetica, sans-serif; color: #24292f}
+text {fill: currentColor} .bg {fill: #fff} .grid {stroke: #d8dee4}
+.axis {stroke: #59636e; stroke-width: 1.5} .join {stroke: #87929e; stroke-width: 2}
+.stock {fill: #f47230} .ext {fill: #257de0} .dot {stroke: #fff; stroke-width: 1}
+@media (prefers-color-scheme: dark) {
+ svg {color: #e6edf3} .bg {fill: #0d1117} .grid {stroke: #30363d}
+ .axis {stroke: #adb7c2} .join {stroke: #8b949e} .dot {stroke: #0d1117}
+ .stock {fill: #e76624} .ext {fill: #338ced}
+}
+</style>
+  <rect width="100%" height="100%" class="bg" />
+  <text x="12" y="25" text-anchor="start" font-size="20" font-weight="bold">CPU time per call · multiples of stock OCCT</text>
+  <style>
+    .check {fill: #f2a600} .reference {stroke: #24292f; stroke-dasharray: 3 3}
+    .value {font-size: 14px; paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round}
+    @media (prefers-color-scheme: dark) {
+      .value {stroke: #0d1117}
+      .check {fill: #d28e05} .reference {stroke: #e6edf3}
+    }
+    </style>
+  <rect x="12" y="42" width="14" height="12" class="ext" />
+  <text x="32" y="53" text-anchor="start">building the result</text>
+  <rect x="171" y="42" width="14" height="12" class="check" />
+  <text x="191" y="53" text-anchor="start">checking it</text>
+  <line x1="320.0" y1="76" x2="320.0" y2="851" class="grid" />
+  <text x="320.0" y="873" text-anchor="middle">0×</text>
+  <line x1="423.75" y1="76" x2="423.75" y2="851" class="grid" />
+  <text x="423.75" y="873" text-anchor="middle">4×</text>
+  <line x1="527.5" y1="76" x2="527.5" y2="851" class="grid" />
+  <text x="527.5" y="873" text-anchor="middle">8×</text>
+  <line x1="631.25" y1="76" x2="631.25" y2="851" class="grid" />
+  <text x="631.25" y="873" text-anchor="middle">12×</text>
+  <line x1="735.0" y1="76" x2="735.0" y2="851" class="grid" />
+  <text x="735.0" y="873" text-anchor="middle">16×</text>
+  <text x="308" y="93.5" text-anchor="end">Extrude · square, distances -2 and +5</text>
+  <rect x="320" y="82.5" width="41.07232239843751" height="12" class="ext" />
+  <rect x="361.0723223984375" y="82.5" width="357.7167401015625" height="12" class="check" />
+  <text x="725.7890625" y="93.5" text-anchor="start" class="value">15.38× · 90% checks</text>
+  <text x="308" y="118.5" text-anchor="end">Loft · square, ellipse, circle</text>
+  <rect x="320" y="107.5" width="274.5216410952976" height="12" class="ext" />
+  <rect x="594.5216410952976" y="107.5" width="34.805802328775826" height="12" class="check" />
+  <text x="636.3274434240734" y="118.5" text-anchor="start" class="value">11.93× · 11% checks</text>
+  <text x="308" y="143.5" text-anchor="end">Pipe · straight tube, radii 3 and 4</text>
+  <rect x="320" y="132.5" width="144.53746501589302" height="12" class="ext" />
+  <rect x="464.537465015893" y="132.5" width="56.66748480162522" height="12" class="check" />
+  <text x="528.2049498175182" y="143.5" text-anchor="start" class="value">7.76× · 28% checks</text>
+  <text x="308" y="168.5" text-anchor="end">Hollow · box, round r=3.0, wall t=2.0</text>
+  <rect x="320" y="157.5" width="35.48040086935515" height="12" class="ext" />
+  <rect x="355.48040086935515" y="157.5" width="109.42412013474319" height="12" class="check" />
+  <text x="471.90452100409834" y="168.5" text-anchor="start" class="value">5.59× · 76% checks</text>
+  <text x="308" y="193.5" text-anchor="end">Skin · square, circle, square, smooth</text>
+  <rect x="320" y="182.5" width="117.72390310814319" height="12" class="ext" />
+  <rect x="437.7239031081432" y="182.5" width="19.73541507367497" height="12" class="check" />
+  <text x="464.45931818181816" y="193.5" text-anchor="start" class="value">5.30× · 14% checks</text>
+  <text x="308" y="218.5" text-anchor="end">Sweep · disk on a quarter circle</text>
+  <rect x="320" y="207.5" width="30.775029678105454" height="12" class="ext" />
+  <rect x="350.77502967810545" y="207.5" width="69.89489219689455" height="12" class="check" />
+  <text x="427.669921875" y="218.5" text-anchor="start" class="value">3.88× · 69% checks</text>
+  <text x="308" y="243.5" text-anchor="end">Hollow · box, round r=3.0, wall t=4.0</text>
+  <rect x="320" y="232.5" width="55.29636664539714" height="12" class="ext" />
+  <rect x="375.29636664539714" y="232.5" width="29.7565402700572" height="12" class="check" />
+  <text x="412.05290691545434" y="243.5" text-anchor="start" class="value">3.28× · 35% checks</text>
+  <text x="308" y="268.5" text-anchor="end">Hollow · box, closed outward wall</text>
+  <rect x="320" y="257.5" width="27.017431741379653" height="12" class="ext" />
+  <rect x="347.01743174137965" y="257.5" width="45.60533611576324" height="12" class="check" />
+  <text x="399.6227678571429" y="268.5" text-anchor="start" class="value">2.80× · 63% checks</text>
+  <text x="308" y="293.5" text-anchor="end">Extrude · square, draft 1 in 8</text>
+  <rect x="320" y="282.5" width="29.70100537194014" height="12" class="ext" />
+  <rect x="349.70100537194014" y="282.5" width="40.456329697504316" height="12" class="check" />
+  <text x="397.15733506944446" y="293.5" text-anchor="start" class="value">2.70× · 58% checks</text>
+  <text x="308" y="318.5" text-anchor="end">Push · box top, outward by 3</text>
+  <rect x="320" y="307.5" width="34.53418403958551" height="12" class="ext" />
+  <rect x="354.5341840395855" y="307.5" width="30.40305849388517" height="12" class="check" />
+  <text x="391.9372425334707" y="318.5" text-anchor="start" class="value">2.50× · 47% checks</text>
+  <text x="308" y="343.5" text-anchor="end">Hollow · box, open inward wall</text>
+  <rect x="320" y="332.5" width="27.450745496484785" height="12" class="ext" />
+  <rect x="347.4507454964848" y="332.5" width="28.401279947104115" height="12" class="check" />
+  <text x="382.8520254435889" y="343.5" text-anchor="start" class="value">2.15× · 51% checks</text>
+  <text x="308" y="368.5" text-anchor="end">Skin · 3 circles, smooth</text>
+  <rect x="320" y="357.5" width="40.462671811080725" height="12" class="ext" />
+  <rect x="360.4626718110807" y="357.5" width="6.76519277225259" height="12" class="check" />
+  <text x="374.2278645833333" y="368.5" text-anchor="start" class="value">1.82× · 14% checks</text>
+  <text x="308" y="393.5" text-anchor="end">Skin · 2 circles, ruled (frustum)</text>
+  <rect x="320" y="382.5" width="27.470066212264953" height="12" class="ext" />
+  <rect x="347.47006621226495" y="382.5" width="15.518269442331132" height="12" class="check" />
+  <text x="369.9883356545961" y="393.5" text-anchor="start" class="value">1.66× · 36% checks</text>
+  <text x="308" y="418.5" text-anchor="end">Skin · 6 circles, ruled stack</text>
+  <rect x="320" y="407.5" width="26.988516529455467" height="12" class="ext" />
+  <rect x="346.98851652945547" y="407.5" width="14.871013173514825" height="12" class="check" />
+  <text x="368.8595297029703" y="418.5" text-anchor="start" class="value">1.61× · 36% checks</text>
+  <text x="308" y="443.5" text-anchor="end">Fillet · plate, hole r=1, round r=0.20</text>
+  <rect x="320" y="432.5" width="25.010864440868374" height="12" class="ext" />
+  <rect x="345.0108644408684" y="432.5" width="15.04047026139034" height="12" class="check" />
+  <text x="367.0513347022587" y="443.5" text-anchor="start" class="value">1.54× · 38% checks</text>
+  <text x="308" y="468.5" text-anchor="end">Offset · rectangle, outward d=10.0</text>
+  <rect x="320" y="457.5" width="32.32057838253195" height="12" class="ext" />
+  <rect x="352.32057838253195" y="457.5" width="7.193581773718051" height="12" class="check" />
+  <text x="366.51416015625" y="468.5" text-anchor="start" class="value">1.52× · 18% checks</text>
+  <text x="308" y="493.5" text-anchor="end">Offset · rectangle, outward d=2.0</text>
+  <rect x="320" y="482.5" width="32.07113208004915" height="12" class="ext" />
+  <rect x="352.07113208004915" y="482.5" width="7.278915448467956" height="12" class="check" />
+  <text x="366.3500475285171" y="493.5" text-anchor="start" class="value">1.52× · 18% checks</text>
+  <text x="308" y="518.5" text-anchor="end">Fillet · plate, hole r=1, round r=0.50</text>
+  <rect x="320" y="507.5" width="24.526978308935952" height="12" class="ext" />
+  <rect x="344.52697830893595" y="507.5" width="14.700810947262369" height="12" class="check" />
+  <text x="366.2277892561983" y="518.5" text-anchor="start" class="value">1.51× · 37% checks</text>
+  <text x="308" y="543.5" text-anchor="end">Round · box, top r=8 then uprights r=3</text>
+  <rect x="320" y="532.5" width="33.814941326429164" height="12" class="ext" />
+  <rect x="353.81494132642916" y="532.5" width="5.291361616058566" height="12" class="check" />
+  <text x="366.10630294248773" y="543.5" text-anchor="start" class="value">1.51× · 14% checks</text>
+  <text x="308" y="568.5" text-anchor="end">Junction · cylinders R10/R6, r=2.5</text>
+  <rect x="320" y="557.5" width="31.009319246004793" height="12" class="ext" />
+  <rect x="351.0093192460048" y="557.5" width="6.257352134085693" height="12" class="check" />
+  <text x="364.2666713800905" y="568.5" text-anchor="start" class="value">1.44× · 17% checks</text>
+  <text x="308" y="593.5" text-anchor="end">Skin · square to circle, ruled</text>
+  <rect x="320" y="582.5" width="26.126204284165112" height="12" class="ext" />
+  <rect x="346.1262042841651" y="582.5" width="10.844411387476669" height="12" class="check" />
+  <text x="363.9706156716418" y="593.5" text-anchor="start" class="value">1.43× · 29% checks</text>
+  <text x="308" y="618.5" text-anchor="end">Junction · cylinders R10/R6, r=1.0</text>
+  <rect x="320" y="607.5" width="27.717471468468204" height="12" class="ext" />
+  <rect x="347.7174714684682" y="607.5" width="5.58633324412591" height="12" class="check" />
+  <text x="360.3038047125941" y="618.5" text-anchor="start" class="value">1.28× · 17% checks</text>
+  <text x="308" y="643.5" text-anchor="end">Skin · 6 circles, smooth</text>
+  <rect x="320" y="632.5" width="27.534309588382882" height="12" class="ext" />
+  <rect x="347.5343095883829" y="632.5" width="3.944869340398725" height="12" class="check" />
+  <text x="358.4791789287816" y="643.5" text-anchor="start" class="value">1.21× · 13% checks</text>
+  <text x="308" y="668.5" text-anchor="end">Thicken · quarter cylinder, +1 and -2</text>
+  <rect x="320" y="657.5" width="22.13517641683916" height="12" class="ext" />
+  <rect x="342.13517641683916" y="657.5" width="6.33549768082537" height="12" class="check" />
+  <text x="355.4706740976645" y="668.5" text-anchor="start" class="value">1.10× · 22% checks</text>
+  <text x="308" y="693.5" text-anchor="end">Patch · cubic quad, a=0.50</text>
+  <rect x="320" y="682.5" width="0.7993550109027865" height="12" class="ext" />
+  <rect x="320.7993550109028" y="682.5" width="22.83258943354167" height="12" class="check" />
+  <text x="352.9375" y="693.5" text-anchor="start" class="value">0.91× · 97% checks</text>
+  <text x="308" y="718.5" text-anchor="end">Round · box, three edges at a corner r=7</text>
+  <rect x="320" y="707.5" width="19.181350100660666" height="12" class="ext" />
+  <rect x="339.18135010066067" y="707.5" width="0.2796538483065092" height="12" class="check" />
+  <text x="352.9375" y="718.5" text-anchor="start" class="value">0.75× · 1% checks</text>
+  <text x="308" y="743.5" text-anchor="end">Round · box, all 12 edges r=9</text>
+  <rect x="320" y="732.5" width="18.900461513081382" height="12" class="ext" />
+  <rect x="338.9004615130814" y="732.5" width="0.3083098078230364" height="12" class="check" />
+  <text x="352.9375" y="743.5" text-anchor="start" class="value">0.74× · 2% checks</text>
+  <text x="308" y="768.5" text-anchor="end">Round · box, all 12 edges r=6</text>
+  <rect x="320" y="757.5" width="18.66502767415699" height="12" class="ext" />
+  <rect x="338.665027674157" y="757.5" width="0.3060819698179671" height="12" class="check" />
+  <text x="352.9375" y="768.5" text-anchor="start" class="value">0.73× · 2% checks</text>
+  <text x="308" y="793.5" text-anchor="end">Junction · sphere R14 on a box, r=2.0</text>
+  <rect x="320" y="782.5" width="14.050670642307693" height="12" class="ext" />
+  <rect x="334.0506706423077" y="782.5" width="0.34706844293140193" height="12" class="check" />
+  <text x="352.9375" y="793.5" text-anchor="start" class="value">0.56× · 2% checks</text>
+  <text x="308" y="818.5" text-anchor="end">Junction · sphere R14 on a box, r=6.0</text>
+  <rect x="320" y="807.5" width="13.860341144934466" height="12" class="ext" />
+  <rect x="333.86034114493447" y="807.5" width="0.3510471557537471" height="12" class="check" />
+  <text x="352.9375" y="818.5" text-anchor="start" class="value">0.55× · 2% checks</text>
+  <text x="308" y="843.5" text-anchor="end">Patch · cubic quad, a=2.00</text>
+  <rect x="320" y="832.5" width="0.12865614481694365" height="12" class="ext" />
+  <rect x="320.12865614481694" y="832.5" width="3.748966469668403" height="12" class="check" />
+  <text x="352.9375" y="843.5" text-anchor="start" class="value">0.15× · 97% checks</text>
+  <line x1="345.9375" y1="73" x2="345.9375" y2="851" class="reference" />
+  <text x="345.9375" y="66" text-anchor="middle">1× stock OCCT</text>
+</svg>

@@ -20,7 +20,6 @@
 #include <BRepExtrema_ExtFF.hxx>
 
 #include <BRep_Tool.hxx>
-#include <BRepTools.hxx>
 #include <BRepClass_FaceClassifier.hxx>
 #include <gp_Pnt2d.hxx>
 #include <Precision.hxx>
@@ -48,9 +47,12 @@ void BRepExtrema_ExtFF::Initialize(const TopoDS_Face& F2)
   double Tol = std::min(BRep_Tool::Tolerance(F2), Precision::Confusion());
   Tol        = std::min(Surf.UResolution(Tol), Surf.VResolution(Tol));
   Tol        = std::max(Tol, Precision::PConfusion());
-  double U1, U2, V1, V2;
-  BRepTools::UVBounds(F2, U1, U2, V1, V2);
-  myExtSS.Initialize(*myHS, U1, U2, V1, V2, Tol);
+  myExtSS.Initialize(*myHS,
+                     Surf.FirstUParameter(),
+                     Surf.LastUParameter(),
+                     Surf.FirstVParameter(),
+                     Surf.LastVParameter(),
+                     Tol);
 }
 
 //=================================================================================================
@@ -71,9 +73,12 @@ void BRepExtrema_ExtFF::Perform(const TopoDS_Face& F1, const TopoDS_Face& F2)
   double Tol1                          = std::min(BRep_Tool::Tolerance(F1), Precision::Confusion());
   Tol1                                 = std::min(Surf1.UResolution(Tol1), Surf1.VResolution(Tol1));
   Tol1                                 = std::max(Tol1, Precision::PConfusion());
-  double U1, U2, V1, V2;
-  BRepTools::UVBounds(F1, U1, U2, V1, V2);
-  myExtSS.Perform(*HS1, U1, U2, V1, V2, Tol1);
+  myExtSS.Perform(*HS1,
+                  Surf1.FirstUParameter(),
+                  Surf1.LastUParameter(),
+                  Surf1.FirstVParameter(),
+                  Surf1.LastVParameter(),
+                  Tol1);
 
   if (!myExtSS.IsDone())
   {
@@ -90,6 +95,7 @@ void BRepExtrema_ExtFF::Perform(const TopoDS_Face& F1, const TopoDS_Face& F2)
     BRepClass_FaceClassifier classifier;
     const double             Tol2 = BRep_Tool::Tolerance(F2);
     Extrema_POnSurf          P1, P2;
+    double                   U1, U2, V1, V2;
 
     int i;
     for (i = 1; i <= myExtSS.NbExt(); i++)

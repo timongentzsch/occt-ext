@@ -100,17 +100,40 @@ void checkStartStation(const TopoDS_Wire& wire,
 
 TopoDS_Shape difference(const TopoDS_Shape& outside, const TopoDS_Shape& inside)
 {
-  BRepAlgoAPI_Cut cut(outside, inside);
+  BRepAlgoAPI_Cut cut;
+  cut.SetArguments({outside});
+  cut.SetTools({inside});
+  cut.SetToFillHistory(false);
+  cut.Build();
   if (!cut.IsDone() || cut.HasErrors() || !TopExp_Explorer(cut.Shape(), TopAbs_FACE).More()
       || !BRepCheck_Analyzer(cut.Shape()).IsValid())
     fail("pipe", no_solution, "could not form the hollow section or body");
   return cut.Shape();
 }
 
+TopoDS_Wire pipeBoundary(const gp_Ax2& frame, int vertices, double radius)
+{
+  if (vertices == 0)
+    return BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(gp_Circ(frame, radius)).Edge()).Wire();
+  BRepBuilderAPI_MakePolygon polygon;
+  for (int i = 0; i < vertices; ++i)
+  {
+    const double a = 2 * M_PI * i / vertices;
+    polygon.Add(frame.Location().Translated(
+      (gp_Vec(frame.XDirection()) * std::cos(a) + gp_Vec(frame.YDirection()) * std::sin(a))
+      * radius));
+  }
+  polygon.Close();
+  if (!polygon.IsDone())
+    fail("pipe", no_solution, "polygon section could not be built");
+  return polygon.Wire();
+}
+
 // Prepare one section in the first path frame, including all material around its boundaries.
 TopoDS_Shape pipeSection(OcctKernel& kernel, const gp_Ax2& frame, const PipeOptions& o, double tol)
 {
   TopoDS_Shape section;
+  TopoDS_Wire  hole;
   if (o.customProfile)
   {
     section = BRepBuilderAPI_Copy(get(kernel, o.customProfile)).Shape();
@@ -125,24 +148,17 @@ TopoDS_Shape pipeSection(OcctKernel& kernel, const gp_Ax2& frame, const PipeOpti
     if (box.IsVoid() || box.IsOpen() || box.CornerMin().Z() < -tol || box.CornerMax().Z() > tol)
       fail("pipe", invalid_input, "custom section must lie in the first trimmed start plane");
   }
-  else if (o.vertexCount == 0)
-    section =
-      BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(gp_Circ(frame, o.diameter / 2)).Edge())
-        .Wire();
   else
   {
-    BRepBuilderAPI_MakePolygon polygon;
-    for (int i = 0; i < o.vertexCount; ++i)
-    {
-      const double a = 2 * M_PI * i / o.vertexCount;
-      polygon.Add(frame.Location().Translated(
-        (gp_Vec(frame.XDirection()) * std::cos(a) + gp_Vec(frame.YDirection()) * std::sin(a))
-        * (o.diameter / 2)));
-    }
-    polygon.Close();
-    if (!polygon.IsDone())
-      fail("pipe", no_solution, "polygon section could not be built");
-    section = polygon.Wire();
+    const double radius = o.diameter / 2.;
+    // The apothem of a regular polygon changes by the perpendicular wall thickness.
+    const double offset =
+      radius + (o.vertexCount ? o.thickness / std::cos(M_PI / o.vertexCount) : o.thickness);
+    if (offset <= 0.)
+      fail("pipe", no_solution, "the wall consumes the starting region");
+    section = pipeBoundary(frame, o.vertexCount, std::max(radius, offset));
+    if (o.thickness != 0.)
+      hole = TopoDS::Wire(pipeBoundary(frame, o.vertexCount, std::min(radius, offset)).Reversed());
   }
 
   if (section.ShapeType() == TopAbs_WIRE)
@@ -154,11 +170,13 @@ TopoDS_Shape pipeSection(OcctKernel& kernel, const gp_Ax2& frame, const PipeOpti
       return section;
     }
     BRepBuilderAPI_MakeFace face(gp_Pln(frame), TopoDS::Wire(section), true);
+    if (face.IsDone() && !hole.IsNull())
+      face.Add(hole);
     if (!face.IsDone() || !BRepCheck_Analyzer(face.Face()).IsValid())
       fail("pipe", invalid_input, "section must bound a valid planar region");
     section = face.Face();
   }
-  if (o.thickness == 0)
+  if (!o.customProfile || o.thickness == 0)
     return section;
   const LocalShape nominal{kernel, store(kernel, section)};
   const LocalShape offset{

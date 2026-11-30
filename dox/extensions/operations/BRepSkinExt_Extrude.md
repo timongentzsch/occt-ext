@@ -21,6 +21,11 @@ On a 20 × 30 mm XY rectangle, the reference export with +5 and +2 mm spans z = 
 same areas (1,500, 1,700 and 2,200 mm²) and volumes (1,800, 3,000 and 6,000 mm³). The lock is
 the caller's: it passes `b = −a`.
 
+The translated prism gets a full topology and geometry check. In exact arithmetic its
+points are `P + t·u`, and projection along the transverse direction recovers a unique
+profile point. Floating-point translation can still make the two cap heights coincide.
+`BRepSkinExt.ExtrudeRefusesDegenerateSweepsBeforeStoringAResult` exercises this at z = 10¹².
+
 ## Direction
 
 `extrudeProfiles` takes one direction for all faces. `extrudeAlongNormals`
@@ -38,6 +43,13 @@ Neighbouring walls are carried on to where they cross, so a sharp corner stays s
 plane is the profile's own, or the parallel plane through `neutralPoint`; where that point lies
 within the plane makes no difference. The walls are the side faces of the prism drafted by
 `draftFaces`, which decides whether a wall can be drafted.
+
+For a draft, the prism builder must finish before its walls are passed to `draftShapeFaces`.
+Only the drafted body can be returned. Each successful draft path checks that body, including
+the isocline and conical-cut constructions. This covers the final topology once and makes a
+separate validity pass over the intermediate prism unnecessary.
+`BRepSkinExt.ExtrudeDraftWidensAHoleAsTheOutlineNarrows` independently checks a valid
+result and rejects a completed draft whose growing hole crosses its outer wall.
 
 The reference export (+5 mm, +5°) narrows towards
 z = 5 mm with the outline of the profile kept at z = 0, and the fork's result is within

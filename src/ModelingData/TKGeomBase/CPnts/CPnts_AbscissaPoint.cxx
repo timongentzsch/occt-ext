@@ -36,6 +36,42 @@
 #include <Precision.hxx>
 #include <Standard_ConstructionError.hxx>
 #include <StdFail_NotDone.hxx>
+#include <limits>
+
+namespace
+{
+// The root finder requests the residual again at its accepted iterate. The curve,
+// starting parameter, target length and quadrature tolerance are fixed for one solve.
+class ArcLengthResidual : public CPnts_MyRootFunction
+{
+public:
+  explicit ArcLengthResidual(const CPnts_MyRootFunction& theFunction)
+      : CPnts_MyRootFunction(theFunction)
+  {
+  }
+
+  bool Value(const double theX, double& theValue) override
+  {
+    if (theX != myParameter)
+    {
+      if (!CPnts_MyRootFunction::Value(theX, myValue))
+        return false;
+      myParameter = theX;
+    }
+    theValue = myValue;
+    return true;
+  }
+
+  bool Values(const double theX, double& theValue, double& theDerivative) override
+  {
+    return Value(theX, theValue) && Derivative(theX, theDerivative);
+  }
+
+private:
+  double myParameter = std::numeric_limits<double>::quiet_NaN();
+  double myValue     = 0.;
+};
+} // namespace
 
 // auxiliary functions to compute the length of the derivative
 static double f3d(const double X, void* const C)
@@ -410,7 +446,8 @@ void CPnts_AbscissaPoint::Perform(const double Abscissa,
     myDone = false;
     myF.Init(U0, Abscissa);
 
-    math_FunctionRoot Solution(myF, Ui, Resolution, myUMin, myUMax);
+    ArcLengthResidual residual(myF);
+    math_FunctionRoot Solution(residual, Ui, Resolution, myUMin, myUMax);
 
     // Temporarily suspend the validity test of the solution
     // it is necessary to make a tolreached as soon as one will make a cdl
@@ -452,7 +489,8 @@ void CPnts_AbscissaPoint::AdvPerform(const double Abscissa,
     //    myF.Init(U0, Abscissa);
     myF.Init(U0, Abscissa, Resolution / 10); // rbv's modification
 
-    math_FunctionRoot Solution(myF, Ui, Resolution, myUMin, myUMax);
+    ArcLengthResidual residual(myF);
+    math_FunctionRoot Solution(residual, Ui, Resolution, myUMin, myUMax);
 
     // Temporarily suspend the validity test of the solution
     // it is necessary to make a tolreached as soon as one will make a cdl
