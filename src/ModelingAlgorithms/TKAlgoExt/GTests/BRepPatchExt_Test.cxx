@@ -19,6 +19,8 @@
 
 #include <BRepAdaptor_Curve.hxx>
 #include <GCE2d_MakeSegment.hxx>
+#include <GC_MakeCircle.hxx>
+#include <Geom_BezierSurface.hxx>
 #include <Geom2dConvert.hxx>
 #include <BRepClass_FaceClassifier.hxx>
 #include <BRepTools.hxx>
@@ -2508,4 +2510,67 @@ TEST(BRepPatchExt, CapsSewToStraightAndCurvedTubeEndsAtTheRequestedCurvature)
     ASSERT_EQ(sewing.SewedShape().ShapeType(), TopAbs_SHELL);
     EXPECT_TRUE(BRepCheck_Analyzer(sewing.SewedShape()).IsValid());
   }
+}
+
+// At distance d from the apex the two straight sides are at +/- m*d.
+// A guide on the bisector stands a*d*d above them. Reconstruct two
+// sections from those three positions independently of the fill.
+TEST(BRepPatchExt, QuadraticAndCircularSectionsThroughAGuidedTriangle)
+{
+  const double m = std::tan(8.3 * M_PI / 180), a = 0.0386, length = 80;
+  const gp_Pnt apex(0, 0, 0), left(length, 0, -m * length), right(length, 0, m * length);
+  BRepBuilderAPI_MakePolygon triangle(apex, left, right, true);
+  const auto                 face    = BRepBuilderAPI_MakeFace(triangle.Wire()).Face();
+  const auto                 section = [&](double d) { return gp_Pnt(d, a * d * d, 0); };
+  NCollection_Array1<gp_Pnt> poles(1, 3);
+  poles(1)                      = section(1);
+  poles(3)                      = section(4);
+  poles(2)                      = section(2.5).XYZ() * 2 - (poles(1).XYZ() + poles(3).XYZ()) / 2;
+  const auto              guide = BRepBuilderAPI_MakeEdge(new Geom_BezierCurve(poles)).Edge();
+  const BRepAdaptor_Curve crest(guide);
+  for (double f : {0., .5, 1.})
+  {
+    const gp_Pnt        q = crest.Value(f);
+    std::vector<gp_Pnt> ends;
+    for (TopExp_Explorer it(face, TopAbs_EDGE); it.More(); it.Next())
+    {
+      const BRepAdaptor_Curve edge(TopoDS::Edge(it.Current()));
+      const gp_Pnt p = edge.Value(edge.FirstParameter()), r = edge.Value(edge.LastParameter());
+      if (p.X() != r.X())
+        ends.emplace_back(p.XYZ() + (r.XYZ() - p.XYZ()) * ((q.X() - p.X()) / (r.X() - p.X())));
+    }
+    ASSERT_EQ(ends.size(), 2u);
+    poles(1) = ends.front();
+    poles(3) = ends.back();
+    poles(2) = q.XYZ() * 2 - (poles(1).XYZ() + poles(3).XYZ()) / 2;
+    const Geom_BezierCurve arch(poles);
+    gp_Pnt                 p;
+    gp_Vec                 first, second;
+    arch.D2(.5, p, first, second);
+    EXPECT_NEAR(p.Distance(q), 0, 1e-12);
+    const double quadratic = 2 * a / (m * m);
+    EXPECT_NEAR(first.Crossed(second).Magnitude() / std::pow(first.Magnitude(), 3),
+                quadratic,
+                1e-10);
+    // The same three points admit a circular section with lower peak curvature.
+    const GC_MakeCircle circle(ends.front(), q, ends.back());
+    ASSERT_TRUE(circle.IsDone());
+    EXPECT_LT(1 / circle.Value()->Radius(), quadratic);
+  }
+
+  // The rectangle 1 <= d <= 4, |z| <= m lies inside the triangle and
+  // contains the guide. Form its exact quadratic graph in Bernstein form.
+  // A square on [l,r] has coefficients l*l, l*r and r*r.
+  NCollection_Array2<gp_Pnt> net(1, 3, 1, 3);
+  const double               d[] = {1, 2.5, 4}, squared[] = {1, 4, 16};
+  for (int i = 0; i < 3; ++i)
+    for (int j = 0; j < 3; ++j)
+      net(i + 1, j + 1) = gp_Pnt(d[i], a * (squared[i] - (j == 1 ? -1 : 1)), (j - 1) * m);
+  const occ::handle<Geom_Surface> surface = new Geom_BezierSurface(net);
+  const auto                      window  = BRepBuilderAPI_MakeFace(surface, 1e-9).Face();
+  // The straight rim has zero curvature and the guide bends by at most 2a.
+  const auto fault = BRepExt::insideFault(window, 2 * a);
+  ASSERT_TRUE(fault.has_value());
+  EXPECT_NE(fault->find("bends"), std::string::npos);
+  EXPECT_FALSE(BRepExt::insideFault(window, 2 * a / (m * m)).has_value());
 }
