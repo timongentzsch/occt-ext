@@ -234,19 +234,27 @@ public:
            const std::vector<size_t>&              firstNode,
            const std::vector<double>&              sign,
            size_t                                  rimNodes,
-           int                                     degree)
+           int                                     degree,
+           bool                                    planar)
       : asked(asked),
         frame(frame),
         chart(chart),
         count(asked.sides.size()),
         sign(sign),
         degree(degree),
+        planar(planar),
         layout(count),
         loop(chart.flat.begin(), chart.flat.begin() + rimNodes),
         within(loop, 0)
   {
     for (size_t s = 0; s < count; ++s)
     {
+      if (planar)
+      {
+        const Side& side = asked.sides[s];
+        layout[s] = [&side, &frame](double t) { return frame.project(side.curve->Value(t)); };
+        continue;
+      }
       std::vector<gp_XY> places;
       for (size_t k = 0; k + 1 < steps[s].size(); ++k)
         places.push_back(chart.flat[firstNode[s] + k]);
@@ -256,6 +264,11 @@ public:
     for (const Side& guide : asked.guides)
     {
       constexpr int       guidePlaces = 64;
+      if (planar)
+      {
+        guideLayout.push_back([this, &guide](double f) { return onDisc(guide.at(f)); });
+        continue;
+      }
       std::vector<gp_XY>  places;
       std::vector<double> fractions;
       for (int i = 0; i <= guidePlaces; ++i)
@@ -293,6 +306,7 @@ private:
   const size_t                              count;
   const std::vector<double>&                sign;
   const int                                 degree;
+  const bool                                planar;
   std::vector<std::function<gp_XY(double)>> layout;
   const std::vector<gp_XY>                  loop;
   const Inside                              within;
@@ -396,7 +410,7 @@ std::optional<Built> DiscFill::run()
 gp_XY DiscFill::onDisc(const gp_Pnt& point) const
 {
   double     distance = 0;
-  const auto at       = onChart(chart, point, distance);
+  const auto at       = planar ? frame.project(point) : onChart(chart, point, distance);
   if (!inside(loop, at, outsideSlack * asked.size))
     fail(op, invalid_input, "a guide or a point lies outside the boundary");
   return at;
@@ -493,15 +507,42 @@ std::vector<Target> DiscFill::placeTargets(double smallest) const
       target.watch = watch;
       if (smooth)
       {
-        target.jet           = side.jet(f);
-        target.easing        = side.easing(f);
-        const double h       = std::min({step / 4, f, 1 - f});
-        const gp_XY  tangent = layout[s](side.parameter(f + h)) - layout[s](side.parameter(f - h));
-        target.across        = gp_XY(-tangent.Y(), tangent.X()) / tangent.Modulus();
-        target.leave         = side.faceJet(f).n.Crossed(side.tangent(f)).Normalized() * sign[s];
+        target.jet    = side.jet(f);
+        target.easing = side.easing(f);
+        target.leave  = target.jet->n.Crossed(side.tangent(f)).Normalized() * sign[s];
+        if (planar)
+        {
+          const gp_Vec forward = side.tangent(f).Normalized();
+          const gp_Vec inward  = frame.z.Crossed(forward);
+          target.along         = forward;
+          target.across        = {inward.Dot(frame.x), inward.Dot(frame.y)};
+          if (side.order == 2)
+          {
+            gp_Pnt point;
+            gp_Vec velocity, acceleration;
+            side.curve->D2(side.parameter(f), point, velocity, acceleration);
+            const gp_Vec& leave = *target.leave;
+            const auto&   jet   = *target.jet;
+            const double  turn  = acceleration.Dot(leave - inward) / velocity.SquareMagnitude();
+            target.second       = {leave * turn + jet.n * jet.curvature(forward, forward),
+                                   -forward * turn + jet.n * jet.curvature(forward, leave),
+                                   jet.n * jet.curvature(leave, leave)};
+          }
+        }
+        else
+        {
+          const double h      = std::min({step / 4, f, 1 - f});
+          const gp_XY tangent = layout[s](side.parameter(f + h)) - layout[s](side.parameter(f - h));
+          target.across       = gp_XY(-tangent.Y(), tangent.X()) / tangent.Modulus();
+        }
       }
       targets.push_back(target);
     };
+    if (planar && side.order > 0)
+    {
+      add(cornerInset, false, false);
+      add(1 - cornerInset, false, false);
+    }
     add(0, true, false);
     add(1, true, false);
     for (int k = 0; k < places; ++k)
@@ -563,45 +604,91 @@ std::optional<Built> overChart(const Asked& asked, const Frame& frame)
                        : side.faceJet(f).n.Crossed(side.tangent(f)).Normalized() * sign[s]});
     }
   }
-  std::vector<gp_Pnt> through = asked.points;
-  for (const Side& guide : asked.guides)
-    for (int i = 0; i <= guidePins; ++i)
-      through.push_back(guide.at(static_cast<double>(i) / guidePins));
   int order = 0;
   for (const Side& side : asked.sides)
     order = std::max(order, side.order);
   const int                 degree  = order > 0 || !asked.guides.empty() ? 5 : 3;
-  const ConformalChart      chart   = proxyChart(rim, through);
-  // A seam can have material on both sides. Use the adjacent proxy triangle
-  // to choose the inward conormal where the support classifier has no answer.
-  for (size_t s = 0; s < count; ++s)
-  {
-    const Side& side = asked.sides[s];
-    if (side.free || side.order < 1 || sign[s] != 0)
-      continue;
-    const size_t k = (steps[s].size() - 1) / 2;
-    const int    a = static_cast<int>(firstNode[s] + k), b = (a + 1) % static_cast<int>(rim.size());
-    const double f        = (steps[s][k] + steps[s][k + 1]) / 2;
-    const gp_Vec conormal = side.faceJet(f).n.Crossed(side.tangent(f));
-    for (const auto& tri : chart.triangles)
-      for (int j = 0; j < 3; ++j)
-        if (tri[j] == a && tri[(j + 1) % 3] == b)
-        {
-          const double sense = gp_Vec(side.at(f), chart.point[tri[(j + 2) % 3]]).Dot(conormal);
-          if (sense != 0)
-            sign[s] = std::copysign(1., sense);
-        }
-    if (sign[s] == 0)
+  // A positional edge leaves the transverse direction free. When its mixed-order
+  // rim lies in one plane, the rim itself supplies orthonormal chart coordinates.
+  // Fully supported rims and nonplanar rims keep their support-drawn disc.
+  const bool mixed =
+    order > 0 && std::any_of(asked.sides.begin(), asked.sides.end(), [](const Side& side) {
+      return !side.free && side.order == 0;
+    });
+  const bool rimChart =
+    mixed && std::all_of(rim.begin(), rim.end(), [&](const ChartRim& r) {
+      return std::abs(frame.height(r.point)) <= tolerance::exactLength * asked.size;
+    });
+  const auto fillOn = [&](bool planar, std::vector<double> sense) -> std::optional<Built> {
+    ConformalChart chart;
+    if (planar)
+    {
+      for (const ChartRim& r : rim)
+      {
+        chart.flat.push_back(frame.project(r.point));
+        chart.point.push_back(r.point);
+        chart.boundary.push_back(static_cast<int>(chart.boundary.size()));
+      }
+      enclosed(chart.flat);
+      chart.source    = chart.flat;
+      chart.triangles = triangulateInside(chart.flat, chart.flat.size());
+    }
+    else
+    {
+      std::vector<gp_Pnt> through = asked.points;
+      for (const Side& guide : asked.guides)
+        for (int i = 0; i <= guidePins; ++i)
+          through.push_back(guide.at(static_cast<double>(i) / guidePins));
+      chart = proxyChart(rim, through);
+    }
+    // A seam can have material on both sides. Use the adjacent proxy triangle
+    // to choose the inward conormal where the support classifier has no answer.
+    for (size_t s = 0; s < count; ++s)
+    {
+      const Side& side = asked.sides[s];
+      if (side.free || side.order < 1 || sense[s] != 0)
+        continue;
+      const size_t k = (steps[s].size() - 1) / 2;
+      const int a = static_cast<int>(firstNode[s] + k), b = (a + 1) % static_cast<int>(rim.size());
+      const double f        = (steps[s][k] + steps[s][k + 1]) / 2;
+      const gp_Vec conormal = side.faceJet(f).n.Crossed(side.tangent(f));
+      for (const auto& tri : chart.triangles)
+        for (int j = 0; j < 3; ++j)
+          if (tri[j] == a && tri[(j + 1) % 3] == b)
+          {
+            const double rotation = gp_Vec(side.at(f), chart.point[tri[(j + 2) % 3]]).Dot(conormal);
+            if (rotation != 0)
+              sense[s] = std::copysign(1., rotation);
+          }
+      if (sense[s] == 0)
+        return std::nullopt;
+    }
+    const std::vector<double> spacing = nodeSpacing(asked, chart, steps, firstNode, degree);
+    // The spans a net over the chart needs at least: each way, over the chart's extent, the span
+    // each node asks as the chart stretches it there, the finest across the other way. Where those
+    // make more poles than a net free in space is let have, no net over the chart is tried.
+    if (tooManyPoles(chart, spacing, degree))
       return std::nullopt;
+    DiscFill fill(asked, frame, chart, steps, firstNode, sense, rim.size(), degree, planar);
+    return fill.run();
+  };
+  if (rimChart)
+  {
+    try
+    {
+      if (auto built = fillOn(true, sign))
+        return built;
+    }
+    catch (const Failure& failure)
+    {
+      if (failure.reason == "cancelled")
+        throw;
+    }
+    catch (const Standard_Failure&)
+    {
+    }
   }
-  const std::vector<double> spacing = nodeSpacing(asked, chart, steps, firstNode, degree);
-  // The spans a net over the chart needs at least: each way, over the chart's extent, the span
-  // each node asks as the chart stretches it there, the finest across the other way. Where those
-  // make more poles than a net free in space is let have, no net over the chart is tried.
-  if (tooManyPoles(chart, spacing, degree))
-    return std::nullopt;
-  DiscFill fill(asked, frame, chart, steps, firstNode, sign, rim.size(), degree);
-  return fill.run();
+  return fillOn(false, std::move(sign));
 }
 
 } // namespace BRepExt::patch_fill

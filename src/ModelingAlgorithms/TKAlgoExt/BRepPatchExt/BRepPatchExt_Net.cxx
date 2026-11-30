@@ -79,6 +79,7 @@ std::vector<FitCondition> conditions(const std::vector<Target>&              tar
     } own{owner, out, static_cast<int>(&target - targets.data())};
 
     const double share = target.watch ? watchShare : fitShare;
+    const double angle = std::sin(std::min(90., limits.g1) * M_PI / 180);
     const double near = share * limits.g0, flat = share * std::sin(limits.g1 * M_PI / 180);
     for (int c = 1; c <= 3; ++c)
     {
@@ -111,6 +112,42 @@ std::vector<FitCondition> conditions(const std::vector<Target>&              tar
     const SurfaceJet& jet = *target.jet;
     const gp_XYZ      n   = jet.n.XYZ();
     const double      du = target.across.X(), dv = target.across.Y();
+    if (target.along)
+    {
+      const gp_Vec& t  = *target.along;
+      const gp_Vec& l  = *target.leave;
+      const double  tx = dv, ty = -du;
+      const double  k      = std::max({sharpest(jet), target.easing, flatShare / size});
+      const double  first  = std::pow(limits.g0 / (size * angle), 2);
+      const double  second = std::pow(limits.g0 / (size * k * limits.g2), 2);
+      for (int c = 1; c <= 3; ++c)
+      {
+        gp_XYZ axis(0, 0, 0);
+        axis.SetCoord(c, 1);
+        const auto add = [&](int a, int b, const gp_Vec& value, double weight, double tol) {
+          out.push_back({target.uv.X(),
+                         target.uv.Y(),
+                         {{a, b, axis}},
+                         1,
+                         value.Coord(c),
+                         target.share * weight,
+                         false,
+                         tol,
+                         target.watch});
+        };
+        add(1, 0, t * tx + l * du, first, flat);
+        add(0, 1, t * ty + l * dv, first, flat);
+        if (target.order == 2)
+        {
+          const auto& [tt, tn, nn] = target.second;
+          const double tol         = share * limits.g2 * k;
+          add(2, 0, tt * (tx * tx) + tn * (2 * tx * du) + nn * (du * du), second, tol);
+          add(1, 1, tt * (tx * ty) + tn * (tx * dv + ty * du) + nn * (du * dv), second, tol);
+          add(0, 2, tt * (ty * ty) + tn * (2 * ty * dv) + nn * (dv * dv), second, tol);
+        }
+      }
+      continue;
+    }
     if (target.leave)
     {
       // The chart fixes the transverse derivative. Only its normal acceleration is
@@ -305,6 +342,12 @@ occ::handle<Geom_BSplineSurface> fit(SplineNet&                                 
           target.across.SetCoord(c, std::round(target.across.Coord(c) * frameSteps) / frameSteps);
       if (target.perpendicular)
         target.perpendicular = vector(*target.perpendicular);
+      if (target.along)
+      {
+        target.along = vector(*target.along);
+        for (gp_Vec& derivative : target.second)
+          derivative = vector(derivative) * size;
+      }
       if (target.leave)
         target.leave = vector(*target.leave);
       target.point = gp_Pnt(scaled(gp_Vec(frame->origin, target.point)).XYZ());
@@ -373,11 +416,14 @@ occ::handle<Geom_BSplineSurface> fit(SplineNet&                                 
   const bool prescribed = std::all_of(targets.begin(), targets.end(), [](const Target& target) {
     return target.order < 1 || target.leave.has_value();
   });
-  for (int pass = 0; pass < (graph != GraphFit::none ? 1
-                             : asked && prescribed   ? 2
-                             : asked                 ? askedPasses
-                             : bends                 ? wishedPasses
-                                                     : 1);
+  const bool complete   = std::any_of(targets.begin(), targets.end(), [](const Target& t) {
+    return t.along.has_value();
+  });
+  for (int pass = 0; pass < (graph != GraphFit::none || complete ? 1
+                             : asked && prescribed               ? 2
+                             : asked                             ? askedPasses
+                             : bends                             ? wishedPasses
+                                                                 : 1);
        ++pass)
   {
     // A place between those asked that the surface misses on its own is asked as well,

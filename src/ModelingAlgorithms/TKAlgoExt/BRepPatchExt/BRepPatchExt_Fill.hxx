@@ -226,6 +226,9 @@ struct Target
   double easing = 0;
   //! Spatial derivative along the inward chart normal, where the support fixes its sense.
   std::optional<gp_Vec> leave = {};
+  //! Along a plane chart, the complete Cartesian first and second derivatives.
+  std::optional<gp_Vec> along  = {};
+  std::array<gp_Vec, 3> second = {};
 };
 
 //! What tangency and bend count for against position, in the units of the loop's size. Where

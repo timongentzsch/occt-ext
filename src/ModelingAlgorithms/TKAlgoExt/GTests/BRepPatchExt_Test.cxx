@@ -1888,13 +1888,14 @@ TEST(BRepPatchExt, WindowsRoundMoreThanHalfACylinderAreFilledOverAChartOfTheirOw
   struct Case
   {
     double r, from, to, wrap;
+    int    polesU, polesV;
   };
 
-  const Case cases[] = {{15, 8, 20, 200},
-                        {15, 8, 20, 180},
-                        {15, 8, 20, 240},
-                        {15, 8, 20, 300},
-                        {20, 10, 34, 270}};
+  const Case cases[] = {{15, 8, 20, 200, 29, 17},
+                        {15, 8, 20, 180, 29, 17},
+                        {15, 8, 20, 240, 29, 17},
+                        {15, 8, 20, 300, 53, 29},
+                        {20, 10, 34, 270, 53, 29}};
   gp_Trsf    mirrored;
   mirrored.SetMirror(gp_Ax2(gp_Pnt(1, 2, 3), gp_Dir(1, 1, 0)));
   const gp_Trsf poses[] = {turned(1), mirrored, turned(1e-3), turned(1e3)};
@@ -1905,6 +1906,8 @@ TEST(BRepPatchExt, WindowsRoundMoreThanHalfACylinderAreFilledOverAChartOfTheirOw
     const Outcome base = placed(asking(loop), gp_Trsf());
     ASSERT_TRUE(base.made) << base.why;
     EXPECT_EQ(base.built[0], 3);
+    EXPECT_EQ(base.built[3], c.polesU);
+    EXPECT_EQ(base.built[4], c.polesV);
     for (const gp_Trsf& pose : poses)
     {
       SCOPED_TRACE(pose.ScaleFactor());
