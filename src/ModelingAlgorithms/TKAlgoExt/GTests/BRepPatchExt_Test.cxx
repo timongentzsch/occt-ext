@@ -2866,20 +2866,20 @@ struct RoundedSection
 
   // A polynomial arc at fixed x. Its endpoint slope dz/dy is that of the
   // actual tapered skin in this section, (z - x dz/dx) / (4 span).
-  gp_Pnt camberedArc(double t, double v) const
+  gp_Pnt taperedArc(double t, double v) const
   {
     const double x = t * t, h = thickness(t), b = bow(t), w = 1 - 2 * v;
     const double y     = 4 * h * v * (1 - v);
-    const double taper = .25 / 60;
-    const double mean  = taper * .16 * chord() * x * x;
-    const double delta =
-      taper * .75 * chord() * (.14845 * t + x * x * (.3516 + x * (-.5686 + .3108 * x)));
+    const double taper = .25 / (cambered ? 60 : 90);
+    const double mean  = cambered ? taper * .16 * chord() * x * x : 0;
+    const double delta = taper * (cambered ? .75 : .6) * chord()
+                         * (.14845 * t + x * x * (.3516 + x * (-.5686 + .3108 * x)));
     return {chord() * x, y, b + h * (1 - 2 * v * v * (3 - 2 * v)) + y * w * w * (mean + w * delta)};
   }
 
-  occ::handle<Geom_BSplineSurface> surface() const
+  occ::handle<Geom_BSplineSurface> surface(bool followTaper = true) const
   {
-    if (!cambered)
+    if (!followTaper && !cambered)
     {
       auto profile = crestCurve();
       profile->Rotate(gp::OX(), M_PI / 2);
@@ -2897,7 +2897,7 @@ struct RoundedSection
     for (int j = 0; j <= 5; ++j)
     {
       const auto column = polynomialPoles(16, [&](double t) {
-        return polynomialPoles(5, [&](double v) { return camberedArc(t, v); })[j];
+        return polynomialPoles(5, [&](double v) { return taperedArc(t, v); })[j];
       });
       for (int i = 0; i <= 16; ++i)
         poles(i + 1, j + 1) = column[i];
@@ -3196,7 +3196,8 @@ TEST(BRepPatchExt, RoundedSectionHasACollapsedTailAndContainsItsCrest)
       EXPECT_LT(surface->Value(t, v1).Distance({x, 0, b - h}), 1.e-8);
     }
     const auto rim   = taperedRim(cambered, gp_Trsf());
-    double     angle = 0;
+    double     angle = 0, revolutionAngle = 0;
+    const auto revolution = cambered ? surface : section.surface(false);
     for (size_t k = 0; k < rim.edges.size(); ++k)
     {
       const BRepAdaptor_Curve edge(rim.edges[k]);
@@ -3210,22 +3211,29 @@ TEST(BRepPatchExt, RoundedSectionHasACollapsedTailAndContainsItsCrest)
                                              std::sqrt(std::clamp(p.X() / section.chord(), 0., 1.)),
                                              k < 2 ? v0 : v1);
         EXPECT_LT(jet.p.Distance(p), 1.e-3);
-        if (k % 2 == 0)
         {
           const auto skin = BRepExt::surfaceJet("control", rim.edges[k], rim.faces[k], t);
+          if (!cambered && k % 2 == 0)
+          {
+            const auto round =
+              BRepExt::surfaceJet("control",
+                                  revolution,
+                                  std::sqrt(std::clamp(p.X() / section.chord(), 0., 1.)),
+                                  k < 2 ? 0. : M_PI);
+            revolutionAngle =
+              std::max(revolutionAngle,
+                       std::acos(std::min(1., std::abs(skin.n.Dot(round.n)))) * 180 / M_PI);
+          }
           angle =
             std::max(angle, std::acos(std::min(1., std::abs(skin.n.Dot(jet.n)))) * 180 / M_PI);
         }
       }
     }
-    if (cambered)
+    EXPECT_LT(angle, .1);
+    if (!cambered)
     {
-      EXPECT_LT(angle, .1);
-    }
-    else
-    {
-      EXPECT_GT(angle, 1.);
-      EXPECT_LT(angle, 1.5);
+      EXPECT_GT(revolutionAngle, 1.);
+      EXPECT_LT(revolutionAngle, 1.5);
     }
     // Circumferential curvature diverges at a cone point, but the local
     // radius times the principal curvature has a nonzero, finite limit.
