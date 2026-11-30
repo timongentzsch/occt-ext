@@ -12,6 +12,7 @@
 #include <GeomAdaptor_Curve.hxx>
 #include <GeomLProp_CLProps.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
+#include <CPnts_AbscissaPoint.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepFill_CompatibleWires.hxx>
@@ -537,6 +538,18 @@ std::vector<Handle(Geom_BSplineCurve)> onOneGrid(
   const auto parametersAt = [&](size_t i, const std::vector<double>& rising) {
     std::vector<double> parameters;
     double              from = curves[i]->FirstParameter(), reached = 0;
+    const double        tol   = within[i] / (16 * double(rising.size()));
+    const auto&         curve = along[i];
+    // GCPnts uses the total length at this tolerance to seed each inverse.
+    const double total = GCPnts_AbscissaPoint::Length(curve, tol);
+    // On one smooth span GCPnts initializes the same numerical solver for every step.
+    // Leave its length-parametrized lines and its knot-crossing rules to GCPnts.
+    std::optional<CPnts_AbscissaPoint> span;
+    if (curves[i]->NbPoles() > 2 && curve.NbIntervals(GeomAbs_CN) == 1)
+    {
+      span.emplace();
+      span->Init(curve, tol);
+    }
     for (const double t : rising)
     {
       const double length = std::clamp(shares[i](t), 0.0, 1.0) * whole[i];
@@ -544,13 +557,25 @@ std::vector<Handle(Geom_BSplineCurve)> onOneGrid(
         from = curves[i]->LastParameter();
       else if (length != reached)
       {
-        GCPnts_AbscissaPoint place(within[i] / (16 * double(rising.size())),
-                                   along[i],
-                                   length - reached,
-                                   from);
-        if (!place.IsDone())
-          return std::vector<double>{};
-        from = place.Parameter();
+        const double step = length - reached;
+        const double guess =
+          total < Precision::Confusion()
+            ? from
+            : from + (step / total) * (curve.LastParameter() - curve.FirstParameter());
+        if (span)
+        {
+          span->AdvPerform(step, from, guess, tol);
+          if (!span->IsDone())
+            return std::vector<double>{};
+          from = span->Parameter();
+        }
+        else
+        {
+          GCPnts_AbscissaPoint place(curve, step, from, guess, tol);
+          if (!place.IsDone())
+            return std::vector<double>{};
+          from = place.Parameter();
+        }
       }
       reached = length;
       parameters.push_back(from);
@@ -1685,14 +1710,12 @@ std::vector<TopoDS_Wire> ringsInLine(std::vector<TopoDS_Wire> wires)
     BRepGProp::LinearProperties(wire, line);
     return line.CentreOfMass().XYZ();
   };
-  const auto startOf = [](const TopoDS_Wire& wire) {
-    return curveOf(wire, Precision::Confusion())->StartPoint();
-  };
   // A skin that comes back to its first ring ends on that ring as it is.
   const bool   loops = wires.size() > 2 && wires.front().IsSame(wires.back());
   const size_t rings = wires.size() - (loops ? 1 : 0);
-  gp_Pnt       seam  = startOf(wires[0]);
-  gp_XYZ       from  = centre(wires[0]);
+  std::vector<Handle(Geom_BSplineCurve)> curves{curveOf(wires.front(), Precision::Confusion())};
+  gp_Pnt                                 seam = curves.front()->StartPoint();
+  gp_XYZ                                 from = centre(wires[0]);
   for (size_t i = 1; i < rings; ++i)
   {
     const TopoDS_Edge           edge = soleEdge(wires[i]);
@@ -1725,12 +1748,10 @@ std::vector<TopoDS_Wire> ringsInLine(std::vector<TopoDS_Wire> wires)
       moved.Orientation(edge.Orientation());
       wires[i] = BRepBuilderAPI_MakeWire(moved).Wire();
     }
-    seam = startOf(wires[i]);
+    curves.push_back(curveOf(wires[i], Precision::Confusion()));
+    seam = curves.back()->StartPoint();
     from = to;
   }
-  std::vector<Handle(Geom_BSplineCurve)> curves;
-  for (size_t i = 0; i < rings; ++i)
-    curves.push_back(curveOf(wires[i], Precision::Confusion()));
   const std::vector<Handle(Geom_BSplineCurve)> before = curves;
   if (!withoutUnlikeWeights(curves, true))
     return wires;
@@ -2058,12 +2079,6 @@ TopoDS_Shape throughWires(const std::vector<TopoDS_Wire>& wires,
   const auto result = maker.Shape();
   if (result.IsNull() || !BRepCheck_Analyzer(result).IsValid())
     fail("skin", no_solution, "the skin is invalid");
-  if (solid)
-  {
-    for (TopExp_Explorer shells(result, TopAbs_SHELL); shells.More(); shells.Next())
-      if (BRepCheck_Shell(TopoDS::Shell(shells.Current())).Closed() != BRepCheck_NoError)
-        fail("skin", no_solution, "the skin leaves an open shell");
-  }
   return result;
 }
 
