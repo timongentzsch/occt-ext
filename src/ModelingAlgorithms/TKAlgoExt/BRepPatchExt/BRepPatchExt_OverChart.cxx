@@ -393,7 +393,7 @@ private:
 
   //! `surface` trimmed by the loop, measured along its edges and checked to be regular, valid
   //! and one to keep where the face uses it.
-  Built certify(const occ::handle<Geom_BSplineSurface>& surface) const;
+  Built certify(const occ::handle<Geom_BSplineSurface>& surface, bool corrected = false) const;
 
   // Project a collar of the fitted face onto the rim plane. Return the worst
   // outward excursion on each inward ray of a supported positional edge.
@@ -520,9 +520,14 @@ std::optional<Built> DiscFill::run()
           k /= stretch;
         surface->SetVKnots(knots);
       }
-      built = certify(surface);
+      built = certify(surface, correction > 0 && !cone);
       if (!built.measured.within)
+      {
+        if (correction > 0 && !cone && built.measured.unkept
+            && (!refused || built.measured.excess < refused->measured.excess))
+          refused = built;
         break;
+      }
       int    bank    = -1;
       double miss    = 0;
       auto   outside = overhang(surface, bank, miss);
@@ -535,8 +540,14 @@ std::optional<Built> DiscFill::run()
       if (!cone && correction == 0)
         if (auto corrected = constrainShoulder(surface, smallest))
         {
-          built = std::move(*corrected);
-          break;
+          if (corrected->measured.within)
+          {
+            built = std::move(*corrected);
+            break;
+          }
+          if (corrected->measured.unkept
+              && (!refused || corrected->measured.excess < refused->measured.excess))
+            refused = std::move(*corrected);
         }
       built.measured.within = false;
       built.measured.worst =
@@ -630,7 +641,7 @@ gp_XY DiscFill::onDisc(const gp_Pnt& point) const
   return at;
 }
 
-Built DiscFill::certify(const occ::handle<Geom_BSplineSurface>& surface) const
+Built DiscFill::certify(const occ::handle<Geom_BSplineSurface>& surface, bool corrected) const
 {
   std::vector<Rim> rims;
   for (size_t s = 0; s < count; ++s)
@@ -700,6 +711,20 @@ Built DiscFill::certify(const occ::handle<Geom_BSplineSurface>& surface) const
       built.measured.unkept = true;
       built.measured.worst  = *fault;
       built.measured.excess = unkeptExcess;
+    }
+  }
+  if (corrected && built.measured.within && asked.points.empty())
+  {
+    const double limit = interiorBendFactor * rimBend(asked);
+    if (const auto peak = refinedBend(built.face, limit))
+    {
+      const auto& [value, p] = *peak;
+      built.measured.within  = false;
+      built.measured.unkept  = true;
+      built.measured.excess  = value / limit;
+      built.measured.worst   = "the corrected shoulder bends " + number(value)
+                               + " per model unit near (" + number(p.X()) + ", " + number(p.Y())
+                               + ", " + number(p.Z()) + "), above the rim ceiling " + number(limit);
     }
   }
   return built;
@@ -862,10 +887,9 @@ std::optional<Built> DiscFill::constrainShoulder(occ::handle<Geom_BSplineSurface
     const auto contacts = overhang(fine, bank, miss, true);
     if (contacts.empty())
     {
-      auto result = certify(fine);
-      if (!result.measured.within)
-        return {};
-      surface = fine;
+      auto result = certify(fine, true);
+      if (result.measured.within)
+        surface = fine;
       return result;
     }
     auto        delta = netOf(fine);

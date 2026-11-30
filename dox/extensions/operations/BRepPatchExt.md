@@ -462,7 +462,10 @@ scalar displacement of the net can move the shoulder while fixing every basis
 support that touches a smooth pcurve. Knot insertion separates those supports
 where needed. Positional edges, interior points and guides retain position
 constraints. The adjusted face passes through the same seam, validity and
-interior checks as the original fit. The projection test samples the collar,
+interior checks as the original fit. A shoulder that required active
+correction receives four-by-four curvature samples on each knot span inside
+the actual trim. A violation returns the measured bend, its position and the
+rim ceiling. The projection test samples the collar,
 so its reported maximum depends on the stations used.
 Stations along the curve carry their share
 of its length. Each endpoint also has a point constraint of unit weight, so

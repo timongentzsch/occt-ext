@@ -654,6 +654,43 @@ double bendingInside(const TopoDS_Face& face)
   return bending;
 }
 
+std::optional<std::pair<double, gp_Pnt>> refinedBend(const TopoDS_Face& face, double limit)
+{
+  const auto surface = occ::down_cast<Geom_BSplineSurface>(BRep_Tool::Surface(face));
+  if (surface.IsNull())
+    return {};
+  double u0, u1, v0, v1;
+  BRepTools::UVBounds(face, u0, u1, v0, v1);
+  FinalTrim                                inside(face);
+  GeomLProp_SLProps                        jet(surface, 2, Precision::Confusion());
+  std::optional<std::pair<double, gp_Pnt>> worst;
+  // A whole-face lattice can miss every small span next to the order change.
+  constexpr int samples = 4;
+  for (int i = 1; i < surface->NbUKnots(); ++i)
+    for (int j = 1; j < surface->NbVKnots(); ++j)
+    {
+      const double a = std::max(u0, surface->UKnot(i)), b = std::min(u1, surface->UKnot(i + 1)),
+                   c = std::max(v0, surface->VKnot(j)), d = std::min(v1, surface->VKnot(j + 1));
+      if (b <= a || d <= c)
+        continue;
+      for (int x = 0; x < samples; ++x)
+        for (int y = 0; y < samples; ++y)
+        {
+          const double u = a + (b - a) * (x + .5) / samples, v = c + (d - c) * (y + .5) / samples;
+          jet.SetParameters(u, v);
+          if (!jet.IsCurvatureDefined())
+            continue;
+          const double bend = std::max(std::abs(jet.MinCurvature()), std::abs(jet.MaxCurvature()));
+          if (bend > limit && inside.contains(u, v))
+          {
+            limit = bend;
+            worst = std::make_pair(bend, jet.Value());
+          }
+        }
+    }
+  return worst;
+}
+
 std::optional<std::string> insideFault(const TopoDS_Face&             face,
                                        double                         rimBend,
                                        const std::optional<Crossing>& crossing,

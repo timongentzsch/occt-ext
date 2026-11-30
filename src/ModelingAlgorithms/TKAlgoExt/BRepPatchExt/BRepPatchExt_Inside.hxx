@@ -6,6 +6,8 @@
 // surface can meet every edge and still stand up as a spike between them, or fold over.
 #include <Standard_Macro.hxx>
 #include <TopoDS_Face.hxx>
+#include <gp_Pnt.hxx>
+#include <utility>
 #include <optional>
 #include <functional>
 #include <string>
@@ -52,6 +54,10 @@ struct InsideCurvature
 
 //! The least and greatest principal curvature over the inside of `face`, sampled on a grid.
 Standard_EXPORT InsideCurvature insideCurvature(const TopoDS_Face& face);
+//! The tightest bend above a physical limit in the knot spans of a locally refined face.
+Standard_EXPORT std::optional<std::pair<double, gp_Pnt>> refinedBend(const TopoDS_Face& face,
+                                                                     double             limit);
+
 //! Largest normal-curvature step across a knot below C2, away from the rim.
 Standard_EXPORT double insideStep(const TopoDS_Face& face);
 

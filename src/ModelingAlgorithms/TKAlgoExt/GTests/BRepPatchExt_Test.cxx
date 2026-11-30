@@ -2095,6 +2095,41 @@ TEST(BRepPatchExt, RegularityIsShownForASmoothSheetAndNotWhereItsNormalVanishes)
 #include <Geom_SurfaceOfLinearExtrusion.hxx>
 #include <Geom_BSplineCurve.hxx>
 
+TEST(BRepPatchExt, ShoulderCurvatureIsReadOnItsRefinedKnotSpans)
+{
+  NCollection_Array1<double> u(1, 8), v(1, 2);
+  NCollection_Array1<int>    mu(1, 8), mv(1, 2);
+  u(1) = 0;
+  u(8) = 1;
+  mu.Init(1);
+  mu(1) = mu(8) = 4;
+  for (int i = 2; i < 8; ++i)
+    u(i) = .48 + .001 * i;
+  v(1) = 0;
+  v(2) = 1;
+  mv.Init(2);
+  std::vector<double> flat;
+  for (int i = 1; i <= 8; ++i)
+    flat.insert(flat.end(), mu(i), u(i));
+  const int                  n = static_cast<int>(flat.size()) - 4;
+  NCollection_Array2<gp_Pnt> poles(1, n, 1, 2);
+  for (int i = 0; i < n; ++i)
+    for (int j = 1; j <= 2; ++j)
+      poles(i + 1, j) = gp_Pnt((flat[i + 1] + flat[i + 2] + flat[i + 3]) / 3., j - 1., 0.);
+  const auto read = [&]() {
+    occ::handle<Geom_BSplineSurface> sheet = new Geom_BSplineSurface(poles, u, v, mu, mv, 3, 1);
+    return BRepExt::refinedBend(BRepBuilderAPI_MakeFace(sheet, Precision::Confusion()).Face(), 1.);
+  };
+  EXPECT_FALSE(read());
+  for (int j = 1; j <= 2; ++j)
+    poles(5, j).SetZ(1.e-4);
+  const auto peak = read();
+  ASSERT_TRUE(peak);
+  EXPECT_GT(peak->first, 1.);
+  EXPECT_GT(peak->second.X(), .48);
+  EXPECT_LT(peak->second.X(), .49);
+}
+
 // Exact positive-weight rational representation of the stereographic circle,
 // split at t=0. S(u,v)=((1-t*t)/(1+t*t),2*t/(1+t*t),v), t=2*a*(u-.5).
 // Its Jacobian never vanishes; opposite normals across a coarse grid are not a fold.
@@ -2698,7 +2733,9 @@ void checkSteepCap(const Rounds&           rim,
                                    -1,
                                    controls);
   if (!guide.IsNull())
+  {
     EXPECT_EQ(made.guideEnds.size(), 2u);
+  }
   const auto&     shape = BRepExt::get(session(), made.evolution.resultId);
   TopExp_Explorer faces(shape, TopAbs_FACE);
   ASSERT_TRUE(faces.More());
