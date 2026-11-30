@@ -1,0 +1,194 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="1083" viewBox="0 0 880 1083" role="img">
+  <title>Building and checking each operation · multiples of stock CPU time</title>
+  <style>
+svg {font: 15px Arial, Helvetica, sans-serif; color: #24292f}
+text {fill: currentColor} .bg {fill: #fff} .grid {stroke: #d8dee4}
+.axis {stroke: #59636e; stroke-width: 1.5} .join {stroke: #87929e; stroke-width: 2}
+.stock {fill: #f47230} .ext {fill: #257de0} .dot {stroke: #fff; stroke-width: 1}
+@media (prefers-color-scheme: dark) {
+ svg {color: #e6edf3} .bg {fill: #0d1117} .grid {stroke: #30363d}
+ .axis {stroke: #adb7c2} .join {stroke: #8b949e} .dot {stroke: #0d1117}
+ .stock {fill: #e76624} .ext {fill: #338ced}
+}
+</style>
+  <rect width="100%" height="100%" class="bg" />
+  <text x="12" y="25" text-anchor="start" font-size="20" font-weight="bold">Building and checking each operation · multiples of stock CPU time</text>
+  <style>
+    .check {fill: #f2a600} .reference {stroke: #24292f; stroke-dasharray: 3 3}
+    @media (prefers-color-scheme: dark) {
+      .check {fill: #d28e05} .reference {stroke: #e6edf3}
+    }
+    </style>
+  <rect x="12" y="42" width="14" height="12" class="ext" />
+  <text x="32" y="53" text-anchor="start">building the result</text>
+  <rect x="171" y="42" width="14" height="12" class="check" />
+  <text x="191" y="53" text-anchor="start">checking it</text>
+  <line x1="320.0" y1="76" x2="320.0" y2="1051" class="grid" />
+  <text x="320.0" y="1073" text-anchor="middle">0×</text>
+  <line x1="423.75" y1="76" x2="423.75" y2="1051" class="grid" />
+  <text x="423.75" y="1073" text-anchor="middle">4×</text>
+  <line x1="527.5" y1="76" x2="527.5" y2="1051" class="grid" />
+  <text x="527.5" y="1073" text-anchor="middle">8×</text>
+  <line x1="631.25" y1="76" x2="631.25" y2="1051" class="grid" />
+  <text x="631.25" y="1073" text-anchor="middle">12×</text>
+  <line x1="735.0" y1="76" x2="735.0" y2="1051" class="grid" />
+  <text x="735.0" y="1073" text-anchor="middle">16×</text>
+  <text x="308" y="93.5" text-anchor="end">Extrude · side 12, ends −2, +5</text>
+  <rect x="320" y="82.5" width="41.07232239843751" height="12" class="ext" />
+  <rect x="361.0723223984375" y="82.5" width="357.7167401015625" height="12" class="check" />
+  <text x="724.7890625" y="93.5" text-anchor="start" font-size="14">15.38× · 90% checks</text>
+  <text x="308" y="118.5" text-anchor="end">Extrude · side 16, ends −2, +5</text>
+  <rect x="320" y="107.5" width="42.29289983370535" height="12" class="ext" />
+  <rect x="362.29289983370535" y="107.5" width="362.2085882615327" height="12" class="check" />
+  <text x="730.5014880952381" y="118.5" text-anchor="start" font-size="14">15.60× · 90% checks</text>
+  <text x="308" y="143.5" text-anchor="end">Extrude · side 20, ends −2, +5</text>
+  <rect x="320" y="132.5" width="41.078042376785675" height="12" class="ext" />
+  <rect x="361.0780423767857" y="132.5" width="357.8654100041666" height="12" class="check" />
+  <text x="724.9434523809523" y="143.5" text-anchor="start" font-size="14">15.38× · 90% checks</text>
+  <text x="308" y="168.5" text-anchor="end">Extrude · side 12, draft 1 in 8</text>
+  <rect x="320" y="157.5" width="29.70100537194014" height="12" class="ext" />
+  <rect x="349.70100537194014" y="157.5" width="40.456329697504316" height="12" class="check" />
+  <text x="396.15733506944446" y="168.5" text-anchor="start" font-size="14">2.70× · 58% checks</text>
+  <text x="308" y="193.5" text-anchor="end">Extrude · side 16, draft 1 in 8</text>
+  <rect x="320" y="182.5" width="29.327378321003607" height="12" class="ext" />
+  <rect x="349.3273783210036" y="182.5" width="39.756155332842525" height="12" class="check" />
+  <text x="395.08353365384613" y="193.5" text-anchor="start" font-size="14">2.66× · 58% checks</text>
+  <text x="308" y="218.5" text-anchor="end">Extrude · side 20, draft 1 in 8</text>
+  <rect x="320" y="207.5" width="30.018002243688727" height="12" class="ext" />
+  <rect x="350.0180022436887" y="207.5" width="40.67439971709558" height="12" class="check" />
+  <text x="396.6924019607843" y="218.5" text-anchor="start" font-size="14">2.73× · 58% checks</text>
+  <text x="308" y="243.5" text-anchor="end">Ruled skin · rings 12, 5, height 30</text>
+  <rect x="320" y="232.5" width="27.470066212264953" height="12" class="ext" />
+  <rect x="347.47006621226495" y="232.5" width="15.518269442331132" height="12" class="check" />
+  <text x="368.9883356545961" y="243.5" text-anchor="start" font-size="14">1.66× · 36% checks</text>
+  <text x="308" y="268.5" text-anchor="end">Ruled skin · rings 13, 6, height 33</text>
+  <rect x="320" y="257.5" width="26.917357319078917" height="12" class="ext" />
+  <rect x="346.9173573190789" y="257.5" width="15.128695312500042" height="12" class="check" />
+  <text x="368.04605263157896" y="268.5" text-anchor="start" font-size="14">1.62× · 36% checks</text>
+  <text x="308" y="293.5" text-anchor="end">Ruled skin · rings 14, 7, height 36</text>
+  <rect x="320" y="282.5" width="26.831132005125994" height="12" class="ext" />
+  <rect x="346.831132005126" y="282.5" width="15.149453825936689" height="12" class="check" />
+  <text x="367.9805858310627" y="293.5" text-anchor="start" font-size="14">1.62× · 36% checks</text>
+  <text x="308" y="318.5" text-anchor="end">Ruled skin · rings 10, 6, 8, 3, 7, 4</text>
+  <rect x="320" y="307.5" width="26.988516529455467" height="12" class="ext" />
+  <rect x="346.98851652945547" y="307.5" width="14.871013173514825" height="12" class="check" />
+  <text x="367.8595297029703" y="318.5" text-anchor="start" font-size="14">1.61× · 36% checks</text>
+  <text x="308" y="343.5" text-anchor="end">Ruled skin · rings 11, 6, 9, 3, 7, 5</text>
+  <rect x="320" y="332.5" width="27.48787205357894" height="12" class="ext" />
+  <rect x="347.48787205357894" y="332.5" width="15.21344373589477" height="12" class="check" />
+  <text x="368.7013157894737" y="343.5" text-anchor="start" font-size="14">1.65× · 36% checks</text>
+  <text x="308" y="368.5" text-anchor="end">Ruled skin · rings 12, 6, 10, 3, 7, 6</text>
+  <rect x="320" y="357.5" width="27.14340314081437" height="12" class="ext" />
+  <rect x="347.14340314081437" y="357.5" width="14.906786253125006" height="12" class="check" />
+  <text x="368.0501893939394" y="368.5" text-anchor="start" font-size="14">1.62× · 35% checks</text>
+  <text x="308" y="393.5" text-anchor="end">Ruled skin · square 20, ring 7, z=25</text>
+  <rect x="320" y="382.5" width="26.126204284165112" height="12" class="ext" />
+  <rect x="346.1262042841651" y="382.5" width="10.844411387476669" height="12" class="check" />
+  <text x="362.9706156716418" y="393.5" text-anchor="start" font-size="14">1.43× · 29% checks</text>
+  <text x="308" y="418.5" text-anchor="end">Ruled skin · square 20, ring 8, z=27</text>
+  <rect x="320" y="407.5" width="26.283247326029027" height="12" class="ext" />
+  <rect x="346.283247326029" y="407.5" width="10.945121426890182" height="12" class="check" />
+  <text x="363.2283687529192" y="418.5" text-anchor="start" font-size="14">1.44× · 29% checks</text>
+  <text x="308" y="443.5" text-anchor="end">Ruled skin · square 20, ring 9, z=29</text>
+  <rect x="320" y="432.5" width="27.149968870924454" height="12" class="ext" />
+  <rect x="347.14996887092445" y="432.5" width="11.411105273562214" height="12" class="check" />
+  <text x="364.56107414448667" y="443.5" text-anchor="start" font-size="14">1.49× · 30% checks</text>
+  <text x="308" y="468.5" text-anchor="end">Loft · square 10, ellipse 6×3, ring 4</text>
+  <rect x="320" y="457.5" width="274.5216410952976" height="12" class="ext" />
+  <rect x="594.5216410952976" y="457.5" width="34.805802328775826" height="12" class="check" />
+  <text x="635.3274434240734" y="468.5" text-anchor="start" font-size="14">11.93× · 11% checks</text>
+  <text x="308" y="493.5" text-anchor="end">Loft · square 12, ellipse 7×3.3, ring 4.4</text>
+  <rect x="320" y="482.5" width="329.2396858848872" height="12" class="ext" />
+  <rect x="649.2396858848872" y="482.5" width="37.924760836424184" height="12" class="check" />
+  <text x="693.1644467213114" y="493.5" text-anchor="start" font-size="14">14.16× · 10% checks</text>
+  <text x="308" y="518.5" text-anchor="end">Loft · square 14, ellipse 8×3.6, ring 4.8</text>
+  <rect x="320" y="507.5" width="310.39019590331077" height="12" class="ext" />
+  <rect x="630.3901959033108" y="507.5" width="36.0045230612202" height="12" class="check" />
+  <text x="672.394718964531" y="518.5" text-anchor="start" font-size="14">13.35× · 10% checks</text>
+  <text x="308" y="543.5" text-anchor="end">Smooth skin · squares 20/18, ring 6, z=20</text>
+  <rect x="320" y="532.5" width="117.72390310814319" height="12" class="ext" />
+  <rect x="437.7239031081432" y="532.5" width="19.73541507367497" height="12" class="check" />
+  <text x="463.45931818181816" y="543.5" text-anchor="start" font-size="14">5.30× · 14% checks</text>
+  <text x="308" y="568.5" text-anchor="end">Smooth skin · squares 20/18, ring 7, z=23</text>
+  <rect x="320" y="557.5" width="116.57466598880211" height="12" class="ext" />
+  <rect x="436.5746659888021" y="557.5" width="19.510403455642347" height="12" class="check" />
+  <text x="462.08506944444446" y="568.5" text-anchor="start" font-size="14">5.25× · 14% checks</text>
+  <text x="308" y="593.5" text-anchor="end">Smooth skin · squares 20/18, ring 8, z=26</text>
+  <rect x="320" y="582.5" width="117.40839753746593" height="12" class="ext" />
+  <rect x="437.40839753746593" y="582.5" width="19.81845746593774" height="12" class="check" />
+  <text x="463.22685500340367" y="593.5" text-anchor="start" font-size="14">5.29× · 14% checks</text>
+  <text x="308" y="618.5" text-anchor="end">Smooth skin · rings 10, 6, 8, 3, 7, 4</text>
+  <rect x="320" y="607.5" width="27.534309588382882" height="12" class="ext" />
+  <rect x="347.5343095883829" y="607.5" width="3.944869340398725" height="12" class="check" />
+  <text x="357.4791789287816" y="618.5" text-anchor="start" font-size="14">1.21× · 13% checks</text>
+  <text x="308" y="643.5" text-anchor="end">Smooth skin · rings 11, 6, 9, 3, 7, 5</text>
+  <rect x="320" y="632.5" width="28.158356914179024" height="12" class="ext" />
+  <rect x="348.158356914179" y="632.5" width="3.9506754323122095" height="12" class="check" />
+  <text x="358.10903234649123" y="643.5" text-anchor="start" font-size="14">1.24× · 12% checks</text>
+  <text x="308" y="668.5" text-anchor="end">Smooth skin · rings 12, 6, 10, 3, 7, 6</text>
+  <rect x="320" y="657.5" width="27.059571025360867" height="12" class="ext" />
+  <rect x="347.05957102536087" y="657.5" width="3.8647913625314914" height="12" class="check" />
+  <text x="356.92436238789236" y="668.5" text-anchor="start" font-size="14">1.19× · 12% checks</text>
+  <text x="308" y="693.5" text-anchor="end">Smooth skin · rings 10, 4, 9, mid z=15</text>
+  <rect x="320" y="682.5" width="40.462671811080725" height="12" class="ext" />
+  <rect x="360.4626718110807" y="682.5" width="6.76519277225259" height="12" class="check" />
+  <text x="373.2278645833333" y="693.5" text-anchor="start" font-size="14">1.82× · 14% checks</text>
+  <text x="308" y="718.5" text-anchor="end">Smooth skin · rings 10, 5, 9, mid z=17</text>
+  <rect x="320" y="707.5" width="40.48349184027609" height="12" class="ext" />
+  <rect x="360.4834918402761" y="707.5" width="6.906268535217976" height="12" class="check" />
+  <text x="373.38976037549406" y="718.5" text-anchor="start" font-size="14">1.83× · 15% checks</text>
+  <text x="308" y="743.5" text-anchor="end">Smooth skin · rings 10, 6, 9, mid z=19</text>
+  <rect x="320" y="732.5" width="39.85005393430964" height="12" class="ext" />
+  <rect x="359.85005393430964" y="732.5" width="6.8322792330210405" height="12" class="check" />
+  <text x="372.6823331673307" y="743.5" text-anchor="start" font-size="14">1.80× · 15% checks</text>
+  <text x="308" y="768.5" text-anchor="end">Pipe · radii 3/4, length 12</text>
+  <rect x="320" y="757.5" width="144.53746501589302" height="12" class="ext" />
+  <rect x="464.537465015893" y="757.5" width="56.66748480162522" height="12" class="check" />
+  <text x="527.2049498175182" y="768.5" text-anchor="start" font-size="14">7.76× · 28% checks</text>
+  <text x="308" y="793.5" text-anchor="end">Pipe · radii 4/5, length 17</text>
+  <rect x="320" y="782.5" width="147.2269351745323" height="12" class="ext" />
+  <rect x="467.2269351745323" y="782.5" width="57.58987517029527" height="12" class="check" />
+  <text x="530.8168103448276" y="793.5" text-anchor="start" font-size="14">7.90× · 28% checks</text>
+  <text x="308" y="818.5" text-anchor="end">Pipe · radii 5/6, length 22</text>
+  <rect x="320" y="807.5" width="158.4909796269078" height="12" class="ext" />
+  <rect x="478.4909796269078" y="807.5" width="59.93243891728628" height="12" class="check" />
+  <text x="544.4234185441941" y="818.5" text-anchor="start" font-size="14">8.42× · 27% checks</text>
+  <text x="308" y="843.5" text-anchor="end">Sweep · disk r=2, arc r=10</text>
+  <rect x="320" y="832.5" width="30.775029678105454" height="12" class="ext" />
+  <rect x="350.77502967810545" y="832.5" width="69.89489219689455" height="12" class="check" />
+  <text x="426.669921875" y="843.5" text-anchor="start" font-size="14">3.88× · 69% checks</text>
+  <text x="308" y="868.5" text-anchor="end">Sweep · disk r=2.5, arc r=13</text>
+  <rect x="320" y="857.5" width="30.339312684543188" height="12" class="ext" />
+  <rect x="350.3393126845432" y="857.5" width="69.14900176304889" height="12" class="check" />
+  <text x="425.4883144475921" y="868.5" text-anchor="start" font-size="14">3.84× · 70% checks</text>
+  <text x="308" y="893.5" text-anchor="end">Sweep · disk r=3, arc r=16</text>
+  <rect x="320" y="882.5" width="30.603018712232654" height="12" class="ext" />
+  <rect x="350.60301871223265" y="882.5" width="69.56150334659088" height="12" class="check" />
+  <text x="426.16452205882354" y="893.5" text-anchor="start" font-size="14">3.86× · 69% checks</text>
+  <text x="308" y="918.5" text-anchor="end">Hollow · fillet 3, wall 2.0</text>
+  <rect x="320" y="907.5" width="35.48040086935515" height="12" class="ext" />
+  <rect x="355.48040086935515" y="907.5" width="109.42412013474319" height="12" class="check" />
+  <text x="470.90452100409834" y="918.5" text-anchor="start" font-size="14">5.59× · 76% checks</text>
+  <text x="308" y="943.5" text-anchor="end">Hollow · fillet 4, wall 2.3</text>
+  <rect x="320" y="932.5" width="34.72682179130095" height="12" class="ext" />
+  <rect x="354.72682179130095" y="932.5" width="100.54179372398784" height="12" class="check" />
+  <text x="461.2686155152888" y="943.5" text-anchor="start" font-size="14">5.22× · 74% checks</text>
+  <text x="308" y="968.5" text-anchor="end">Hollow · fillet 5, wall 2.6</text>
+  <rect x="320" y="957.5" width="35.43584384010512" height="12" class="ext" />
+  <rect x="355.4358438401051" y="957.5" width="98.9575527049634" height="12" class="check" />
+  <text x="460.3933965450685" y="968.5" text-anchor="start" font-size="14">5.18× · 74% checks</text>
+  <text x="308" y="993.5" text-anchor="end">Hollow · fillet 3, wall 4.0</text>
+  <rect x="320" y="982.5" width="55.29636664539714" height="12" class="ext" />
+  <rect x="375.29636664539714" y="982.5" width="29.7565402700572" height="12" class="check" />
+  <text x="411.05290691545434" y="993.5" text-anchor="start" font-size="14">3.28× · 35% checks</text>
+  <text x="308" y="1018.5" text-anchor="end">Hollow · fillet 4, wall 5.5</text>
+  <rect x="320" y="1007.5" width="56.46692362704306" height="12" class="ext" />
+  <rect x="376.46692362704306" y="1007.5" width="30.283780881813584" height="12" class="check" />
+  <text x="412.75070450885664" y="1018.5" text-anchor="start" font-size="14">3.34× · 35% checks</text>
+  <text x="308" y="1043.5" text-anchor="end">Hollow · fillet 5, wall 7.0</text>
+  <rect x="320" y="1032.5" width="55.77014594784737" height="12" class="ext" />
+  <rect x="375.77014594784737" y="1032.5" width="29.922569824443997" height="12" class="check" />
+  <text x="411.69271577229136" y="1043.5" text-anchor="start" font-size="14">3.30× · 35% checks</text>
+  <line x1="345.9375" y1="73" x2="345.9375" y2="1051" class="reference" />
+  <text x="345.9375" y="66" text-anchor="middle">1× stock OCCT</text>
+</svg>

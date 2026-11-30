@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Timon Gentzsch
 # SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
-"""Draw accuracy and CPU cost from one or more whole comparison runs."""
+"""Draw accuracy, CPU cost and measured checking shares from the comparison record."""
 
 import argparse
 import math
@@ -164,13 +164,64 @@ def cost(data):
     return svg
 
 
+def read_profiles(path):
+    rows = {}
+    for line_text in path.read_text().splitlines():
+        if not line_text.startswith("# Profile | "):
+            continue
+        _, name, stock, extension, *stages = line_text.split(" | ")
+        stock, extension = float(stock), float(extension)
+        shares = [float(stage) for stage in stages]
+        if (name in rows or not all(math.isfinite(t) and t > 0 for t in (stock, extension))
+                or len(shares) != 5 or not all(0 <= share <= 100 for share in shares)
+                or not math.isclose(sum(shares), 100, abs_tol=0.00001)):
+            raise ValueError(f"Invalid profile for {name}")
+        rows[name] = (extension / stock, sum(shares[1:]) / sum(shares))
+    return rows
+
+
+def cost_parts(rows):
+    svg, bottom = canvas("Building and checking each operation · multiples of stock CPU time", len(rows))
+    element(svg, "style").text = """
+    .check {fill: #f2a600} .reference {stroke: #24292f; stroke-dasharray: 3 3}
+    @media (prefers-color-scheme: dark) {
+      .check {fill: #d28e05} .reference {stroke: #e6edf3}
+    }
+    """
+    step = max(1, math.ceil(max(ratio for ratio, _ in rows.values()) / 4))
+    scale = (WIDTH - LEFT - 145) / (4 * step)
+
+    def x(ratio):
+        return LEFT + scale * ratio
+
+    for cx, style, title in [(12, "ext", "building the result"), (171, "check", "checking it")]:
+        element(svg, "rect", x=cx, y=42, width=14, height=12, **{"class": style})
+        label(svg, cx + 20, 53, title)
+    for ratio in range(0, 4 * step + 1, step):
+        tick(svg, x(ratio), bottom, f"{ratio}×")
+    for i, (name, (total, checking)) in enumerate(rows.items()):
+        y = TOP + (i + 0.5) * ROW
+        label(svg, LEFT - 12, y + 5, name, "end")
+        split = x(total * (1 - checking))
+        for start, end, style in [(LEFT, split, "ext"), (split, x(total), "check")]:
+            element(svg, "rect", x=start, y=y - 6, width=end - start, height=12, **{"class": style})
+        label(svg, x(total) + 6, y + 5, f"{total:.2f}× · {checking:.0%} checks", **{"font-size": 14})
+    line(svg, x(1), TOP - 3, x(1), bottom, "reference")
+    label(svg, x(1), TOP - 10, "1× stock OCCT", "middle")
+    return svg
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("results", type=Path)
     parser.add_argument("output_directory", type=Path)
     args = parser.parse_args()
     data = measurements(read_runs(args.results))
-    for name, chart in [("accuracy", accuracy(data)), ("cost", cost(data))]:
+    charts = [("accuracy", accuracy(data)), ("cost", cost(data))]
+    profiles = read_profiles(args.results)
+    if profiles:
+        charts.append(("cost-parts", cost_parts(profiles)))
+    for name, chart in charts:
         ET.indent(chart)
         path = args.output_directory / f"operation-{name}.svg"
         path.write_text(ET.tostring(chart, encoding="unicode") + "\n")

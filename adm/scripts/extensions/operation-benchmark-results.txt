@@ -1,251 +1,378 @@
 # Whole-operation benchmark, 30 November 2026
-# Kernel e6a4abb4a9, comparison driver 14406df66d. Stock APIs and occt-ext share the same libraries.
+# Kernel 3c44fab8d7, comparison driver 14406df66d. Stock APIs and occt-ext share the same libraries.
 # AMD Ryzen 9 7950X3D, Debian 13, GCC 14.2.0 (Debian 14.2.0-19), static Release, TBB off.
 # Libraries: -O3 -ffp-contract=off -fexceptions -UNo_Exception -UNDEBUG. Driver: -std=c++17 -O3 -pthread.
 # One thread, taskset -c 13; one warm-up and ten measured calls per row per process.
 # Each chart time is the median of the three process medians. Spreads use max/min - 1.
-# Separate group checks for the two final rows above 10% spread (three process medians, ms).
-# Small cubic fill, extension: 2.2605, 2.2760, 2.2790. Two-distance extrusion, stock: 0.0200, 0.0200, 0.0200.
+# Separate group repeat | round | box, top r=8 then uprights r=3 | stock | 5.6230, 5.5735, 5.5975 ms | spread 0.89%
+# Separate group repeat | junction | crossed cylinders R10 and R6, r=1.0 | stock | 10.0200, 9.9455, 10.0800 ms | spread 1.35%
+# Busy ticks on CPU 13 / sibling 29 in each two-second preflight: 0/0, 0/0, 0/0.
+# Sibling busy ticks during each complete process: 0, 0, 0.
 
-# Run 1, Mon Nov 30 14:33:15 UTC 2026, uptime load averages 2.03, 3.94, 5.56
+# Run 1, 2026-11-30 15:46:49 UTC, uptime load averages 2.26, 4.83, 5.68
 operation | input | who | ok/runs | CPU median [min, max] ms | quality
-fillet   | plate, hole r=1, round r=0.20      | stock     | 10/10 |    0.2390 [   0.2370,    0.2500] | V 15993.660469884107 (expected 15993.660469884111), |dV| 3.638e-12
-fillet   | plate, hole r=1, round r=0.20      | stock+check | 10/10 |    0.3510 [   0.3490,    0.3620] | V 15993.660469884107 (expected 15993.660469884111), |dV| 3.638e-12
-fillet   | plate, hole r=1, round r=0.20      | extension | 10/10 |    0.3750 [   0.3730,    0.3820] | V 15993.660469884107 (expected 15993.660469884111), |dV| 3.638e-12
-fillet   | plate, hole r=1, round r=0.50      | stock     | 10/10 |    0.2375 [   0.2280,    0.2550] | V 15993.342070721726 (expected 15993.342070721732), |dV| 5.457e-12
-fillet   | plate, hole r=1, round r=0.50      | stock+check | 10/10 |    0.3460 [   0.3410,    0.3660] | V 15993.342070721726 (expected 15993.342070721732), |dV| 5.457e-12
-fillet   | plate, hole r=1, round r=0.50      | extension | 10/10 |    0.3810 [   0.3710,    0.4020] | V 15993.342070721726 (expected 15993.342070721732), |dV| 5.457e-12
-patch    | cubic quad, a=0.50                 | stock     | 10/10 |    2.6680 [   2.6540,    2.7320] | off surface: interior 1.073e-01, sides 3.590e-04
-patch    | cubic quad, a=0.50                 | extension | 10/10 |    2.0240 [   2.0150,    2.0480] | off surface: interior 6.859e-13, sides 6.859e-13
-patch    | cubic quad, a=2.00                 | stock     | 10/10 |   13.1910 [  12.9670,   14.1160] | off surface: interior 4.499e-01, sides 1.016e-02
-patch    | cubic quad, a=2.00                 | extension | 10/10 |    1.9355 [   1.9280,    1.9620] | off surface: interior 1.622e-12, sides 2.305e-12
-round    | box, all 12 edges r=6              | stock     | 10/10 |    2.4845 [   2.4700,    2.4970] | valid, V 21508.034803, |dV| 2.910e-11
-round    | box, all 12 edges r=6              | stock+check | 10/10 |    3.2335 [   3.2100,    3.2480] | valid, V 21508.034803, |dV| 2.910e-11
-round    | box, all 12 edges r=6              | extension | 10/10 |    1.8735 [   1.8620,    1.9030] | valid, V 21508.034803, |dV| 2.547e-11
-round    | box, all 12 edges r=9 (2r near height) | stock     | 10/10 |    2.5200 [   2.5060,    2.5370] | valid, V 18718.512237, |dV| 3.274e-11
-round    | box, all 12 edges r=9 (2r near height) | stock+check | 10/10 |    3.2650 [   3.2540,    3.2810] | valid, V 18718.512237, |dV| 3.274e-11
-round    | box, all 12 edges r=9 (2r near height) | extension | 10/10 |    1.8745 [   1.8610,    1.8910] | valid, V 18718.512237, |dV| 3.274e-11
-round    | box, three edges at a corner r=7   | stock     | 10/10 |    0.8240 [   0.8200,    0.8350] | valid, V 23111.025570
-round    | box, three edges at a corner r=7   | stock+check | 10/10 |    1.1700 [   1.1640,    1.1860] | valid, V 23111.025570
-round    | box, three edges at a corner r=7   | extension | 10/10 |    0.6160 [   0.6120,    0.6260] | valid, V 23111.025570
-round    | box, top r=8 then uprights r=3     | stock     | 10/10 |    5.6170 [   5.5970,    5.7580] | valid, V 22140.537141, ball defect max +7.34e-03 rms 1.25e-03
-round    | box, top r=8 then uprights r=3     | stock+check | 10/10 |    7.0380 [   7.0190,    7.0850] | valid, V 22140.537141, ball defect max +7.34e-03 rms 1.25e-03
-round    | box, top r=8 then uprights r=3     | extension | 10/10 |    8.5865 [   8.4200,    8.8240] | valid, V 22141.013991, ball defect max +1.68e-09 rms 3.57e-10
-junction | crossed cylinders R10 and R6, r=1.0 | stock     | 10/10 |   10.0820 [   9.9710,   10.4000] | valid, V 14917.595774, ball defect max +1.91e-04 rms 3.42e-05
-junction | crossed cylinders R10 and R6, r=1.0 | stock+check | 10/10 |   12.4680 [  12.3350,   12.6640] | valid, V 14917.595774, ball defect max +1.91e-04 rms 3.42e-05
-junction | crossed cylinders R10 and R6, r=1.0 | extension | 10/10 |   13.3840 [  13.3250,   13.7370] | valid, V 14917.588181, ball defect max -1.66e-08 rms 4.04e-09
-junction | crossed cylinders R10 and R6, r=2.5 | stock     | 10/10 |   11.3640 [  11.0770,   11.5800] | valid, V 14829.834661, ball defect max +2.66e-03 rms 4.61e-04
-junction | crossed cylinders R10 and R6, r=2.5 | stock+check | 10/10 |   13.5425 [  13.5350,   13.5660] | valid, V 14829.834661, ball defect max +2.66e-03 rms 4.61e-04
-junction | crossed cylinders R10 and R6, r=2.5 | extension | 10/10 |   16.0675 [  15.9910,   16.8460] | valid, V 14829.565827, ball defect max -2.95e-08 rms 4.40e-09
-junction | sphere R14 on a box, r=2.0         | stock     | 10/10 |    0.9710 [   0.9560,    1.0440] | valid, V 31447.225439, ball defect max -4.14e-06 rms 1.60e-06
-junction | sphere R14 on a box, r=2.0         | stock+check | 10/10 |    1.1670 [   1.1610,    1.1920] | valid, V 31447.225439, ball defect max -4.14e-06 rms 1.60e-06
-junction | sphere R14 on a box, r=2.0         | extension | 10/10 |    0.5400 [   0.5350,    0.5480] | valid, V 31447.225440, ball defect max -6.66e-15 rms 2.65e-15
-junction | sphere R14 on a box, r=6.0         | stock     | 10/10 |    0.9490 [   0.9440,    0.9690] | valid, V 31818.494184, ball defect max -4.70e-06 rms 1.59e-06
-junction | sphere R14 on a box, r=6.0         | stock+check | 10/10 |    1.1570 [   1.1510,    1.1690] | valid, V 31818.494184, ball defect max -4.70e-06 rms 1.59e-06
-junction | sphere R14 on a box, r=6.0         | extension | 10/10 |    0.5250 [   0.5210,    0.5310] | valid, V 31818.494263, ball defect max -8.88e-15 rms 3.35e-15
-hollow   | box, round r=3.0, wall t=2.0       | stock     | 10/10 |    2.4610 [   2.4530,    2.4820] | valid, |dV| 3.288e+04
-hollow   | box, round r=3.0, wall t=2.0       | extension | 10/10 |   14.0580 [  14.0240,   14.1430] | valid, |dV| 7.276e-12
-hollow   | box, round r=3.0, wall t=4.0       | stock     | 10/10 |    2.3525 [   2.3450,    2.3620] | INVALID, |dV| 3.533e+04
-hollow   | box, round r=3.0, wall t=4.0       | extension | 10/10 |    8.1445 [   8.1280,    8.1780] | valid, |dV| 1.455e-11
-offset   | rectangle, outward d=2.0           | stock     | 10/10 |    0.1320 [   0.1290,    0.1420] | |dL| 2.842e-14
-offset   | rectangle, outward d=2.0           | extension | 10/10 |    0.1970 [   0.1960,    0.2020] | |dL| 2.842e-14
-offset   | rectangle, outward d=10.0          | stock     | 10/10 |    0.1300 [   0.1290,    0.1840] | |dL| 0.000e+00
-offset   | rectangle, outward d=10.0          | extension | 10/10 |    0.1965 [   0.1950,    0.2000] | |dL| 0.000e+00
-skin     | 2 circles, ruled (frustum)         | stock     | 10/10 |    0.1775 [   0.1750,    0.1870] | valid, V 7194.247177, |dV| 1.728e-11, half-width 12.000, sections 1.78e-15 off
-skin     | 2 circles, ruled (frustum)         | stock+check | 10/10 |    0.2845 [   0.2830,    0.2920] | valid, V 7194.247177, |dV| 1.728e-11, half-width 12.000, sections 1.78e-15 off
-skin     | 2 circles, ruled (frustum)         | extension | 10/10 |    0.2965 [   0.2950,    0.3000] | valid, V 7194.247177, |dV| 1.728e-11, half-width 12.000, sections 1.78e-15 off
-skin     | 6 circles, ruled stack             | stock     | 10/10 |    0.4505 [   0.4470,    0.4570] | valid, V 4783.598414, |dV| 1.273e-11, half-width 10.000, sections 3.20e-15 off
-skin     | 6 circles, ruled stack             | stock+check | 10/10 |    0.7025 [   0.6940,    0.7160] | valid, V 4783.598414, |dV| 1.273e-11, half-width 10.000, sections 3.20e-15 off
-skin     | 6 circles, ruled stack             | extension | 10/10 |    0.7345 [   0.7280,    0.7370] | valid, V 4783.598414, |dV| 1.273e-11, half-width 10.000, sections 3.20e-15 off
-skin     | 6 circles, smooth                  | stock     | 10/10 |    0.8465 [   0.8390,    0.8560] | valid, V 12958.361596, half-width 19.251, sections 3.81e-08 off
-skin     | 6 circles, smooth                  | stock+check | 10/10 |    1.0235 [   1.0190,    1.0270] | valid, V 12958.361596, half-width 19.251, sections 3.81e-08 off
-skin     | 6 circles, smooth                  | extension | 10/10 |    1.0255 [   1.0150,    1.0430] | valid, V 5398.410984, half-width 10.000, sections 1.42e-14 off
-skin     | 3 circles, smooth                  | stock     | 10/10 |    0.4765 [   0.4740,    0.4930] | valid, V 3465.071178, half-width 10.000, sections 1.49e-08 off
-skin     | 3 circles, smooth                  | stock+check | 10/10 |    0.6375 [   0.6340,    0.6400] | valid, V 3465.071178, half-width 10.000, sections 1.49e-08 off
-skin     | 3 circles, smooth                  | extension | 10/10 |    0.8725 [   0.8690,    0.8850] | valid, V 3741.578346, half-width 10.000, sections 7.16e-15 off
-skin     | square to circle, ruled            | stock     | 10/10 |    1.0015 [   0.9980,    1.0140] | valid, V 6716.888405, half-width 10.000, sections 6.36e-15 off
-skin     | square to circle, ruled            | stock+check | 10/10 |    1.4365 [   1.4310,    1.4490] | valid, V 6716.888405, half-width 10.000, sections 6.36e-15 off
-skin     | square to circle, ruled            | extension | 10/10 |    1.4350 [   1.4260,    1.4550] | valid, V 6716.888405, half-width 10.000, sections 6.36e-15 off
-skin     | square, circle, square, smooth     | stock     | 10/10 |    1.3980 [   1.3800,    1.4160] | valid, V 7502.188860, half-width 10.000, sections 4.97e-09 off
-skin     | square, circle, square, smooth     | stock+check | 10/10 |    1.9485 [   1.9350,    1.9560] | valid, V 7502.188860, half-width 10.000, sections 4.97e-09 off
-skin     | square, circle, square, smooth     | extension | 10/10 |    8.7035 [   8.6620,    8.7810] | valid, V 7900.664778, half-width 10.000, sections 5.04e-15 off
-extrude  | square, draft 1 in 8               | stock     | 10/10 |    0.1520 [   0.1480,    0.1690] | 1 solid(s), sections 9.930e-16 off, expected V 529.333333333, |dV| 3.411e-13, PASS
-extrude  | square, draft 1 in 8               | extension | 10/10 |    0.6765 [   0.6660,    0.6910] | 1 solid(s), sections 9.930e-16 off, expected V 529.333333333, |dV| 3.411e-13, PASS
-extrude  | square, distances -2 and +5        | stock     | 10/10 |    0.0210 [   0.0200,    0.0260] | 1 solid(s), sections 0.000e+00 off, expected V 1008, |dV| 2.274e-13, PASS
-extrude  | square, distances -2 and +5        | extension | 10/10 |    0.3320 [   0.3300,    0.3420] | 1 solid(s), sections 0.000e+00 off, expected V 1008, |dV| 2.274e-13, PASS
-pipe     | straight tube, radii 3 and 4       | stock     | 10/10 |    0.2880 [   0.2860,    0.3040] | 1 solid(s), sections 1.601e-15 off, expected V 263.893782902, |dV| 7.958e-13, PASS
-pipe     | straight tube, radii 3 and 4       | extension | 10/10 |    2.2760 [   2.2650,    2.2900] | 1 solid(s), sections 1.601e-15 off, expected V 263.893782902, |dV| 7.958e-13, PASS
-hollow   | box, closed outward wall           | stock     | 10/10 |    1.2150 [   1.2050,    1.2460] | 1 solid(s), sections 0.000e+00 off, expected V 808, |dV| 4.547e-13, PASS
-hollow   | box, closed outward wall           | extension | 10/10 |    3.6480 [   3.6370,    3.6820] | 1 solid(s), sections 0.000e+00 off, expected V 808, |dV| 4.547e-13, PASS
-hollow   | box, open inward wall              | stock     | 10/10 |    1.5565 [   1.5440,    1.5720] | 1 solid(s), sections 0.000e+00 off, expected V 452, |dV| 5.684e-14, PASS
-hollow   | box, open inward wall              | extension | 10/10 |    3.4745 [   3.4460,    3.4840] | 1 solid(s), sections 0.000e+00 off, expected V 452, |dV| 5.684e-14, PASS
-loft     | square, ellipse, circle            | stock     | 10/10 |    1.5780 [   1.5630,    1.6080] | 1 solid(s), sections 1.378e-08 off, PASS
-loft     | square, ellipse, circle            | extension | 10/10 |   22.8030 [  22.5710,   22.8510] | 1 solid(s), sections 1.581e-08 off, PASS
-sweep    | disk on a quarter circle           | stock     | 10/10 |    0.1560 [   0.1540,    0.1720] | 1 solid(s), sections 2.156e-15 off, expected V 197.392088022, |dV| 5.684e-13, PASS
-sweep    | disk on a quarter circle           | extension | 10/10 |    0.6295 [   0.6250,    0.6440] | 1 solid(s), sections 2.156e-15 off, expected V 197.392088022, |dV| 5.684e-13, PASS
-thicken  | quarter cylinder, +1 and -2        | stock     | 10/10 |    4.0800 [   3.8920,    4.3010] | 1 solid(s), sections 9.930e-16 off, expected V 353.429173529, |dV| 5.472e-08, PASS
-thicken  | quarter cylinder, +1 and -2        | extension | 10/10 |    4.4300 [   4.4200,    4.4460] | 1 solid(s), sections 9.930e-16 off, expected V 353.429173529, |dV| 5.116e-13, PASS
-push     | box top, outward by 3              | stock     | 10/10 |    0.4880 [   0.4840,    0.5090] | 1 solid(s), sections 0.000e+00 off, expected V 1584, |dV| 2.274e-13, PASS
-push     | box top, outward by 3              | extension | 10/10 |    1.2265 [   1.2100,    1.2420] | 1 solid(s), sections 0.000e+00 off, expected V 1584, |dV| 0.000e+00, PASS
+fillet   | plate, hole r=1, round r=0.20      | stock     | 10/10 |    0.2435 [   0.2410,    0.2620] | V 15993.660469884107 (expected 15993.660469884111), |dV| 3.638e-12
+fillet   | plate, hole r=1, round r=0.20      | stock+check | 10/10 |    0.3480 [   0.3440,    0.3630] | V 15993.660469884107 (expected 15993.660469884111), |dV| 3.638e-12
+fillet   | plate, hole r=1, round r=0.20      | extension | 10/10 |    0.3760 [   0.3710,    0.3890] | V 15993.660469884107 (expected 15993.660469884111), |dV| 3.638e-12
+fillet   | plate, hole r=1, round r=0.50      | stock     | 10/10 |    0.2420 [   0.2380,    0.2500] | V 15993.342070721726 (expected 15993.342070721732), |dV| 5.457e-12
+fillet   | plate, hole r=1, round r=0.50      | stock+check | 10/10 |    0.3435 [   0.3400,    0.3550] | V 15993.342070721726 (expected 15993.342070721732), |dV| 5.457e-12
+fillet   | plate, hole r=1, round r=0.50      | extension | 10/10 |    0.3660 [   0.3630,    0.3720] | V 15993.342070721726 (expected 15993.342070721732), |dV| 5.457e-12
+patch    | cubic quad, a=0.50                 | stock     | 10/10 |    2.6100 [   2.5910,    2.6310] | off surface: interior 1.073e-01, sides 3.590e-04
+patch    | cubic quad, a=0.50                 | extension | 10/10 |    2.3780 [   2.3620,    2.4410] | off surface: interior 6.859e-13, sides 6.859e-13
+patch    | cubic quad, a=2.00                 | stock     | 10/10 |   13.0575 [  13.0070,   13.2780] | off surface: interior 4.499e-01, sides 1.016e-02
+patch    | cubic quad, a=2.00                 | extension | 10/10 |    1.9310 [   1.9260,    1.9380] | off surface: interior 1.622e-12, sides 2.305e-12
+round    | box, all 12 edges r=6              | stock     | 10/10 |    2.5560 [   2.5460,    2.5750] | valid, V 21508.034803, |dV| 2.910e-11
+round    | box, all 12 edges r=6              | stock+check | 10/10 |    3.2995 [   3.2800,    3.3110] | valid, V 21508.034803, |dV| 2.910e-11
+round    | box, all 12 edges r=6              | extension | 10/10 |    1.9295 [   1.9170,    1.9420] | valid, V 21508.034803, |dV| 2.547e-11
+round    | box, all 12 edges r=9 (2r near height) | stock     | 10/10 |    2.5740 [   2.5520,    2.5980] | valid, V 18718.512237, |dV| 3.274e-11
+round    | box, all 12 edges r=9 (2r near height) | stock+check | 10/10 |    3.3065 [   3.2880,    3.3280] | valid, V 18718.512237, |dV| 3.274e-11
+round    | box, all 12 edges r=9 (2r near height) | extension | 10/10 |    1.9315 [   1.9200,    1.9450] | valid, V 18718.512237, |dV| 3.274e-11
+round    | box, three edges at a corner r=7   | stock     | 10/10 |    0.8335 [   0.8260,    0.8440] | valid, V 23111.025570
+round    | box, three edges at a corner r=7   | stock+check | 10/10 |    1.1665 [   1.1610,    1.1730] | valid, V 23111.025570
+round    | box, three edges at a corner r=7   | extension | 10/10 |    0.6545 [   0.6450,    0.6650] | valid, V 23111.025570
+round    | box, top r=8 then uprights r=3     | stock     | 10/10 |    6.2710 [   5.8920,    6.4090] | valid, V 22140.537141, ball defect max +7.34e-03 rms 1.25e-03
+round    | box, top r=8 then uprights r=3     | stock+check | 10/10 |    7.2240 [   7.0830,    7.2660] | valid, V 22140.537141, ball defect max +7.34e-03 rms 1.25e-03
+round    | box, top r=8 then uprights r=3     | extension | 10/10 |    8.4545 [   8.4070,    8.9080] | valid, V 22141.013991, ball defect max +1.68e-09 rms 3.57e-10
+junction | crossed cylinders R10 and R6, r=1.0 | stock     | 10/10 |   10.4295 [   9.9870,   10.9460] | valid, V 14917.595774, ball defect max +1.91e-04 rms 3.42e-05
+junction | crossed cylinders R10 and R6, r=1.0 | stock+check | 10/10 |   12.5215 [  12.1490,   12.8150] | valid, V 14917.595774, ball defect max +1.91e-04 rms 3.42e-05
+junction | crossed cylinders R10 and R6, r=1.0 | extension | 10/10 |   13.3915 [  13.3690,   13.5260] | valid, V 14917.588181, ball defect max -1.66e-08 rms 4.04e-09
+junction | crossed cylinders R10 and R6, r=2.5 | stock     | 10/10 |   11.0500 [  10.9860,   11.1840] | valid, V 14829.834661, ball defect max +2.66e-03 rms 4.61e-04
+junction | crossed cylinders R10 and R6, r=2.5 | stock+check | 10/10 |   13.4495 [  13.3950,   13.8190] | valid, V 14829.834661, ball defect max +2.66e-03 rms 4.61e-04
+junction | crossed cylinders R10 and R6, r=2.5 | extension | 10/10 |   15.8765 [  15.8100,   16.1680] | valid, V 14829.565827, ball defect max -2.95e-08 rms 4.40e-09
+junction | sphere R14 on a box, r=2.0         | stock     | 10/10 |    1.0265 [   1.0120,    1.0950] | valid, V 31447.225439, ball defect max -4.14e-06 rms 1.60e-06
+junction | sphere R14 on a box, r=2.0         | stock+check | 10/10 |    1.1585 [   1.1500,    1.2180] | valid, V 31447.225439, ball defect max -4.14e-06 rms 1.60e-06
+junction | sphere R14 on a box, r=2.0         | extension | 10/10 |    0.5300 [   0.5270,    0.5420] | valid, V 31447.225440, ball defect max -6.66e-15 rms 2.65e-15
+junction | sphere R14 on a box, r=6.0         | stock     | 10/10 |    1.0145 [   1.0070,    1.0420] | valid, V 31818.494184, ball defect max -4.70e-06 rms 1.59e-06
+junction | sphere R14 on a box, r=6.0         | stock+check | 10/10 |    1.1765 [   1.1430,    1.2070] | valid, V 31818.494184, ball defect max -4.70e-06 rms 1.59e-06
+junction | sphere R14 on a box, r=6.0         | extension | 10/10 |    0.5175 [   0.5150,    0.5280] | valid, V 31818.494263, ball defect max -8.88e-15 rms 3.35e-15
+hollow   | box, round r=3.0, wall t=2.0       | stock     | 10/10 |    2.4400 [   2.4250,    2.4680] | valid, |dV| 3.288e+04
+hollow   | box, round r=3.0, wall t=2.0       | extension | 10/10 |   13.9490 [  13.6630,   14.2750] | valid, |dV| 7.276e-12
+hollow   | box, round r=3.0, wall t=4.0       | stock     | 10/10 |    2.3715 [   2.3590,    2.3940] | INVALID, |dV| 3.533e+04
+hollow   | box, round r=3.0, wall t=4.0       | extension | 10/10 |    7.7765 [   7.7480,    7.8260] | valid, |dV| 1.455e-11
+offset   | rectangle, outward d=2.0           | stock     | 10/10 |    0.1315 [   0.1290,    0.1440] | |dL| 2.842e-14
+offset   | rectangle, outward d=2.0           | extension | 10/10 |    0.1995 [   0.1970,    0.2050] | |dL| 2.842e-14
+offset   | rectangle, outward d=10.0          | stock     | 10/10 |    0.1280 [   0.1270,    0.1320] | |dL| 0.000e+00
+offset   | rectangle, outward d=10.0          | extension | 10/10 |    0.1950 [   0.1920,    0.1970] | |dL| 0.000e+00
+skin     | 2 circles, ruled (frustum)         | stock     | 10/10 |    0.1795 [   0.1770,    0.1850] | valid, V 7194.247177, |dV| 1.728e-11, half-width 12.000, sections 1.78e-15 off
+skin     | 2 circles, ruled (frustum)         | stock+check | 10/10 |    0.2865 [   0.2810,    0.2980] | valid, V 7194.247177, |dV| 1.728e-11, half-width 12.000, sections 1.78e-15 off
+skin     | 2 circles, ruled (frustum)         | extension | 10/10 |    0.2975 [   0.2950,    0.3010] | valid, V 7194.247177, |dV| 1.728e-11, half-width 12.000, sections 1.78e-15 off
+skin     | 6 circles, ruled stack             | stock     | 10/10 |    0.4545 [   0.4490,    0.4600] | valid, V 4783.598414, |dV| 1.273e-11, half-width 10.000, sections 3.20e-15 off
+skin     | 6 circles, ruled stack             | stock+check | 10/10 |    0.7005 [   0.6970,    0.7100] | valid, V 4783.598414, |dV| 1.273e-11, half-width 10.000, sections 3.20e-15 off
+skin     | 6 circles, ruled stack             | extension | 10/10 |    0.7335 [   0.7250,    0.7510] | valid, V 4783.598414, |dV| 1.273e-11, half-width 10.000, sections 3.20e-15 off
+skin     | 6 circles, smooth                  | stock     | 10/10 |    0.8495 [   0.8430,    0.8580] | valid, V 12958.361596, half-width 19.251, sections 3.81e-08 off
+skin     | 6 circles, smooth                  | stock+check | 10/10 |    1.0240 [   1.0180,    1.0290] | valid, V 12958.361596, half-width 19.251, sections 3.81e-08 off
+skin     | 6 circles, smooth                  | extension | 10/10 |    1.0310 [   1.0260,    1.0400] | valid, V 5398.410984, half-width 10.000, sections 1.42e-14 off
+skin     | 3 circles, smooth                  | stock     | 10/10 |    0.4800 [   0.4760,    0.5000] | valid, V 3465.071178, half-width 10.000, sections 1.49e-08 off
+skin     | 3 circles, smooth                  | stock+check | 10/10 |    0.6385 [   0.6360,    0.6480] | valid, V 3465.071178, half-width 10.000, sections 1.49e-08 off
+skin     | 3 circles, smooth                  | extension | 10/10 |    0.8740 [   0.8670,    0.8870] | valid, V 3741.578346, half-width 10.000, sections 7.16e-15 off
+skin     | square to circle, ruled            | stock     | 10/10 |    1.0050 [   0.9970,    1.0220] | valid, V 6716.888405, half-width 10.000, sections 6.36e-15 off
+skin     | square to circle, ruled            | stock+check | 10/10 |    1.4355 [   1.4270,    1.4470] | valid, V 6716.888405, half-width 10.000, sections 6.36e-15 off
+skin     | square to circle, ruled            | extension | 10/10 |    1.4325 [   1.4200,    1.4400] | valid, V 6716.888405, half-width 10.000, sections 6.36e-15 off
+skin     | square, circle, square, smooth     | stock     | 10/10 |    1.3885 [   1.3830,    1.4000] | valid, V 7502.188860, half-width 10.000, sections 4.97e-09 off
+skin     | square, circle, square, smooth     | stock+check | 10/10 |    1.9265 [   1.9190,    1.9350] | valid, V 7502.188860, half-width 10.000, sections 4.97e-09 off
+skin     | square, circle, square, smooth     | extension | 10/10 |    7.3275 [   7.3080,    7.4660] | valid, V 7900.664778, half-width 10.000, sections 5.04e-15 off
+extrude  | square, draft 1 in 8               | stock     | 10/10 |    0.1440 [   0.1400,    0.1560] | 1 solid(s), sections 9.930e-16 off, expected V 529.333333333, |dV| 3.411e-13, PASS
+extrude  | square, draft 1 in 8               | extension | 10/10 |    0.3895 [   0.3830,    0.4050] | 1 solid(s), sections 9.930e-16 off, expected V 529.333333333, |dV| 3.411e-13, PASS
+extrude  | square, distances -2 and +5        | stock     | 10/10 |    0.0200 [   0.0190,    0.0210] | 1 solid(s), sections 0.000e+00 off, expected V 1008, |dV| 2.274e-13, PASS
+extrude  | square, distances -2 and +5        | extension | 10/10 |    0.3075 [   0.3010,    0.3110] | 1 solid(s), sections 0.000e+00 off, expected V 1008, |dV| 2.274e-13, PASS
+pipe     | straight tube, radii 3 and 4       | stock     | 10/10 |    0.2730 [   0.2700,    0.2850] | 1 solid(s), sections 1.601e-15 off, expected V 263.893782902, |dV| 7.958e-13, PASS
+pipe     | straight tube, radii 3 and 4       | extension | 10/10 |    2.1255 [   2.1190,    2.1360] | 1 solid(s), sections 1.601e-15 off, expected V 263.893782902, |dV| 7.958e-13, PASS
+hollow   | box, closed outward wall           | stock     | 10/10 |    1.1620 [   1.1490,    1.1710] | 1 solid(s), sections 0.000e+00 off, expected V 808, |dV| 4.547e-13, PASS
+hollow   | box, closed outward wall           | extension | 10/10 |    3.2535 [   3.2270,    3.2660] | 1 solid(s), sections 0.000e+00 off, expected V 808, |dV| 4.547e-13, PASS
+hollow   | box, open inward wall              | stock     | 10/10 |    1.4955 [   1.4870,    1.5120] | 1 solid(s), sections 0.000e+00 off, expected V 452, |dV| 5.684e-14, PASS
+hollow   | box, open inward wall              | extension | 10/10 |    3.2200 [   3.2000,    3.2290] | 1 solid(s), sections 0.000e+00 off, expected V 452, |dV| 5.684e-14, PASS
+loft     | square, ellipse, circle            | stock     | 10/10 |    1.5420 [   1.5340,    1.5530] | 1 solid(s), sections 1.378e-08 off, PASS
+loft     | square, ellipse, circle            | extension | 10/10 |   18.1640 [  18.0890,   18.2480] | 1 solid(s), sections 1.581e-08 off, PASS
+sweep    | disk on a quarter circle           | stock     | 10/10 |    0.1580 [   0.1560,    0.1760] | 1 solid(s), sections 2.156e-15 off, expected V 197.392088022, |dV| 5.684e-13, PASS
+sweep    | disk on a quarter circle           | extension | 10/10 |    0.6210 [   0.6160,    0.6410] | 1 solid(s), sections 2.156e-15 off, expected V 197.392088022, |dV| 5.684e-13, PASS
+thicken  | quarter cylinder, +1 and -2        | stock     | 10/10 |    4.0250 [   3.8700,    4.1960] | 1 solid(s), sections 9.930e-16 off, expected V 353.429173529, |dV| 5.472e-08, PASS
+thicken  | quarter cylinder, +1 and -2        | extension | 10/10 |    4.4355 [   4.4140,    4.4710] | 1 solid(s), sections 9.930e-16 off, expected V 353.429173529, |dV| 5.116e-13, PASS
+push     | box top, outward by 3              | stock     | 10/10 |    0.4940 [   0.4830,    0.5170] | 1 solid(s), sections 0.000e+00 off, expected V 1584, |dV| 2.274e-13, PASS
+push     | box top, outward by 3              | extension | 10/10 |    1.2215 [   1.2160,    1.2480] | 1 solid(s), sections 0.000e+00 off, expected V 1584, |dV| 0.000e+00, PASS
 
-# Run 2, Mon Nov 30 14:33:51 UTC 2026, uptime load averages 2.16, 3.72, 5.42
+# Run 2, 2026-11-30 15:47:28 UTC, uptime load averages 2.08, 4.50, 5.54
 operation | input | who | ok/runs | CPU median [min, max] ms | quality
-fillet   | plate, hole r=1, round r=0.20      | stock     | 10/10 |    0.2425 [   0.2410,    0.2490] | V 15993.660469884107 (expected 15993.660469884111), |dV| 3.638e-12
-fillet   | plate, hole r=1, round r=0.20      | stock+check | 10/10 |    0.3595 [   0.3530,    0.3690] | V 15993.660469884107 (expected 15993.660469884111), |dV| 3.638e-12
-fillet   | plate, hole r=1, round r=0.20      | extension | 10/10 |    0.3815 [   0.3770,    0.3850] | V 15993.660469884107 (expected 15993.660469884111), |dV| 3.638e-12
-fillet   | plate, hole r=1, round r=0.50      | stock     | 10/10 |    0.2400 [   0.2370,    0.2490] | V 15993.342070721726 (expected 15993.342070721732), |dV| 5.457e-12
-fillet   | plate, hole r=1, round r=0.50      | stock+check | 10/10 |    0.3515 [   0.3460,    0.3590] | V 15993.342070721726 (expected 15993.342070721732), |dV| 5.457e-12
-fillet   | plate, hole r=1, round r=0.50      | extension | 10/10 |    0.3735 [   0.3710,    0.3770] | V 15993.342070721726 (expected 15993.342070721732), |dV| 5.457e-12
-patch    | cubic quad, a=0.50                 | stock     | 10/10 |    2.6315 [   2.6150,    2.6570] | off surface: interior 1.073e-01, sides 3.590e-04
-patch    | cubic quad, a=0.50                 | extension | 10/10 |    2.3720 [   2.3580,    2.3930] | off surface: interior 6.859e-13, sides 6.859e-13
-patch    | cubic quad, a=2.00                 | stock     | 10/10 |   13.0635 [  12.9910,   13.9000] | off surface: interior 4.499e-01, sides 1.016e-02
-patch    | cubic quad, a=2.00                 | extension | 10/10 |    1.9320 [   1.9270,    1.9570] | off surface: interior 1.622e-12, sides 2.305e-12
-round    | box, all 12 edges r=6              | stock     | 10/10 |    2.5205 [   2.5060,    2.5920] | valid, V 21508.034803, |dV| 2.910e-11
-round    | box, all 12 edges r=6              | stock+check | 10/10 |    3.2965 [   3.2680,    3.3080] | valid, V 21508.034803, |dV| 2.910e-11
-round    | box, all 12 edges r=6              | extension | 10/10 |    1.8730 [   1.8650,    1.9130] | valid, V 21508.034803, |dV| 2.547e-11
-round    | box, all 12 edges r=9 (2r near height) | stock     | 10/10 |    2.5370 [   2.5180,    2.8960] | valid, V 18718.512237, |dV| 3.274e-11
-round    | box, all 12 edges r=9 (2r near height) | stock+check | 10/10 |    3.2855 [   3.2680,    3.5780] | valid, V 18718.512237, |dV| 3.274e-11
-round    | box, all 12 edges r=9 (2r near height) | extension | 10/10 |    1.8795 [   1.8690,    1.9430] | valid, V 18718.512237, |dV| 3.274e-11
-round    | box, three edges at a corner r=7   | stock     | 10/10 |    0.8265 [   0.8220,    0.8400] | valid, V 23111.025570
-round    | box, three edges at a corner r=7   | stock+check | 10/10 |    1.1810 [   1.1730,    1.2890] | valid, V 23111.025570
-round    | box, three edges at a corner r=7   | extension | 10/10 |    0.6205 [   0.6150,    0.6290] | valid, V 23111.025570
-round    | box, top r=8 then uprights r=3     | stock     | 10/10 |    5.6605 [   5.6500,    5.8340] | valid, V 22140.537141, ball defect max +7.34e-03 rms 1.25e-03
-round    | box, top r=8 then uprights r=3     | stock+check | 10/10 |    7.2745 [   7.2120,    7.3320] | valid, V 22140.537141, ball defect max +7.34e-03 rms 1.25e-03
-round    | box, top r=8 then uprights r=3     | extension | 10/10 |    8.3985 [   8.3760,    8.7280] | valid, V 22141.013991, ball defect max +1.68e-09 rms 3.57e-10
-junction | crossed cylinders R10 and R6, r=1.0 | stock     | 10/10 |   10.0725 [  10.0260,   10.5640] | valid, V 14917.595774, ball defect max +1.91e-04 rms 3.42e-05
-junction | crossed cylinders R10 and R6, r=1.0 | stock+check | 10/10 |   12.2175 [  12.1960,   12.2560] | valid, V 14917.595774, ball defect max +1.91e-04 rms 3.42e-05
-junction | crossed cylinders R10 and R6, r=1.0 | extension | 10/10 |   13.3335 [  13.3050,   13.8990] | valid, V 14917.588181, ball defect max -1.66e-08 rms 4.04e-09
-junction | crossed cylinders R10 and R6, r=2.5 | stock     | 10/10 |   11.0635 [  11.0250,   11.1360] | valid, V 14829.834661, ball defect max +2.66e-03 rms 4.61e-04
-junction | crossed cylinders R10 and R6, r=2.5 | stock+check | 10/10 |   13.7355 [  13.4140,   13.9340] | valid, V 14829.834661, ball defect max +2.66e-03 rms 4.61e-04
-junction | crossed cylinders R10 and R6, r=2.5 | extension | 10/10 |   15.8195 [  15.7830,   16.1600] | valid, V 14829.565827, ball defect max -2.95e-08 rms 4.40e-09
-junction | sphere R14 on a box, r=2.0         | stock     | 10/10 |    0.9710 [   0.9570,    1.0510] | valid, V 31447.225439, ball defect max -4.14e-06 rms 1.60e-06
-junction | sphere R14 on a box, r=2.0         | stock+check | 10/10 |    1.1640 [   1.1580,    1.1820] | valid, V 31447.225439, ball defect max -4.14e-06 rms 1.60e-06
-junction | sphere R14 on a box, r=2.0         | extension | 10/10 |    0.5405 [   0.5340,    0.5720] | valid, V 31447.225440, ball defect max -6.66e-15 rms 2.65e-15
-junction | sphere R14 on a box, r=6.0         | stock     | 10/10 |    0.9495 [   0.9450,    1.0180] | valid, V 31818.494184, ball defect max -4.70e-06 rms 1.59e-06
-junction | sphere R14 on a box, r=6.0         | stock+check | 10/10 |    1.1550 [   1.1490,    1.1700] | valid, V 31818.494184, ball defect max -4.70e-06 rms 1.59e-06
-junction | sphere R14 on a box, r=6.0         | extension | 10/10 |    0.5260 [   0.5190,    0.5370] | valid, V 31818.494263, ball defect max -8.88e-15 rms 3.35e-15
-hollow   | box, round r=3.0, wall t=2.0       | stock     | 10/10 |    2.4600 [   2.4490,    2.4780] | valid, |dV| 3.288e+04
-hollow   | box, round r=3.0, wall t=2.0       | extension | 10/10 |   14.1075 [  14.0740,   14.1280] | valid, |dV| 7.276e-12
-hollow   | box, round r=3.0, wall t=4.0       | stock     | 10/10 |    2.3585 [   2.3500,    2.3780] | INVALID, |dV| 3.533e+04
-hollow   | box, round r=3.0, wall t=4.0       | extension | 10/10 |    8.1885 [   8.1650,    8.2060] | valid, |dV| 1.455e-11
-offset   | rectangle, outward d=2.0           | stock     | 10/10 |    0.1320 [   0.1300,    0.1430] | |dL| 2.842e-14
-offset   | rectangle, outward d=2.0           | extension | 10/10 |    0.1985 [   0.1950,    0.2020] | |dL| 2.842e-14
-offset   | rectangle, outward d=10.0          | stock     | 10/10 |    0.1290 [   0.1270,    0.1320] | |dL| 0.000e+00
-offset   | rectangle, outward d=10.0          | extension | 10/10 |    0.1965 [   0.1930,    0.2060] | |dL| 0.000e+00
-skin     | 2 circles, ruled (frustum)         | stock     | 10/10 |    0.1790 [   0.1750,    0.1860] | valid, V 7194.247177, |dV| 1.728e-11, half-width 12.000, sections 1.78e-15 off
-skin     | 2 circles, ruled (frustum)         | stock+check | 10/10 |    0.2860 [   0.2830,    0.2880] | valid, V 7194.247177, |dV| 1.728e-11, half-width 12.000, sections 1.78e-15 off
-skin     | 2 circles, ruled (frustum)         | extension | 10/10 |    0.3000 [   0.2950,    0.3040] | valid, V 7194.247177, |dV| 1.728e-11, half-width 12.000, sections 1.78e-15 off
-skin     | 6 circles, ruled stack             | stock     | 10/10 |    0.4525 [   0.4490,    0.4640] | valid, V 4783.598414, |dV| 1.273e-11, half-width 10.000, sections 3.20e-15 off
-skin     | 6 circles, ruled stack             | stock+check | 10/10 |    0.7120 [   0.7040,    0.7220] | valid, V 4783.598414, |dV| 1.273e-11, half-width 10.000, sections 3.20e-15 off
-skin     | 6 circles, ruled stack             | extension | 10/10 |    0.7390 [   0.7330,    0.7460] | valid, V 4783.598414, |dV| 1.273e-11, half-width 10.000, sections 3.20e-15 off
-skin     | 6 circles, smooth                  | stock     | 10/10 |    0.8460 [   0.8410,    0.8610] | valid, V 12958.361596, half-width 19.251, sections 3.81e-08 off
-skin     | 6 circles, smooth                  | stock+check | 10/10 |    1.0245 [   1.0190,    1.0340] | valid, V 12958.361596, half-width 19.251, sections 3.81e-08 off
-skin     | 6 circles, smooth                  | extension | 10/10 |    1.0340 [   1.0250,    1.0460] | valid, V 5398.410984, half-width 10.000, sections 1.42e-14 off
-skin     | 3 circles, smooth                  | stock     | 10/10 |    0.4790 [   0.4740,    0.4920] | valid, V 3465.071178, half-width 10.000, sections 1.49e-08 off
-skin     | 3 circles, smooth                  | stock+check | 10/10 |    0.6395 [   0.6360,    0.6460] | valid, V 3465.071178, half-width 10.000, sections 1.49e-08 off
-skin     | 3 circles, smooth                  | extension | 10/10 |    0.8785 [   0.8730,    0.8900] | valid, V 3741.578346, half-width 10.000, sections 7.16e-15 off
-skin     | square to circle, ruled            | stock     | 10/10 |    1.0575 [   1.0480,    1.0730] | valid, V 6716.888405, half-width 10.000, sections 6.36e-15 off
-skin     | square to circle, ruled            | stock+check | 10/10 |    1.5145 [   1.5030,    1.5370] | valid, V 6716.888405, half-width 10.000, sections 6.36e-15 off
-skin     | square to circle, ruled            | extension | 10/10 |    1.5100 [   1.5020,    1.5310] | valid, V 6716.888405, half-width 10.000, sections 6.36e-15 off
-skin     | square, circle, square, smooth     | stock     | 10/10 |    1.4255 [   1.4180,    1.4370] | valid, V 7502.188860, half-width 10.000, sections 4.97e-09 off
-skin     | square, circle, square, smooth     | stock+check | 10/10 |    1.9695 [   1.9630,    1.9920] | valid, V 7502.188860, half-width 10.000, sections 4.97e-09 off
-skin     | square, circle, square, smooth     | extension | 10/10 |    8.4200 [   8.3640,    8.4960] | valid, V 7900.664778, half-width 10.000, sections 5.04e-15 off
-extrude  | square, draft 1 in 8               | stock     | 10/10 |    0.1390 [   0.1360,    0.1600] | 1 solid(s), sections 9.930e-16 off, expected V 529.333333333, |dV| 3.411e-13, PASS
-extrude  | square, draft 1 in 8               | extension | 10/10 |    0.6400 [   0.6350,    0.6540] | 1 solid(s), sections 9.930e-16 off, expected V 529.333333333, |dV| 3.411e-13, PASS
-extrude  | square, distances -2 and +5        | stock     | 10/10 |    0.0190 [   0.0180,    0.0230] | 1 solid(s), sections 0.000e+00 off, expected V 1008, |dV| 2.274e-13, PASS
-extrude  | square, distances -2 and +5        | extension | 10/10 |    0.3165 [   0.3130,    0.3230] | 1 solid(s), sections 0.000e+00 off, expected V 1008, |dV| 2.274e-13, PASS
-pipe     | straight tube, radii 3 and 4       | stock     | 10/10 |    0.2725 [   0.2700,    0.2860] | 1 solid(s), sections 1.601e-15 off, expected V 263.893782902, |dV| 7.958e-13, PASS
-pipe     | straight tube, radii 3 and 4       | extension | 10/10 |    2.1530 [   2.1460,    2.1690] | 1 solid(s), sections 1.601e-15 off, expected V 263.893782902, |dV| 7.958e-13, PASS
-hollow   | box, closed outward wall           | stock     | 10/10 |    1.1565 [   1.1470,    1.1760] | 1 solid(s), sections 0.000e+00 off, expected V 808, |dV| 4.547e-13, PASS
-hollow   | box, closed outward wall           | extension | 10/10 |    3.4730 [   3.4350,    3.4800] | 1 solid(s), sections 0.000e+00 off, expected V 808, |dV| 4.547e-13, PASS
-hollow   | box, open inward wall              | stock     | 10/10 |    1.4900 [   1.4850,    1.5130] | 1 solid(s), sections 0.000e+00 off, expected V 452, |dV| 5.684e-14, PASS
-hollow   | box, open inward wall              | extension | 10/10 |    3.3675 [   3.3590,    3.3750] | 1 solid(s), sections 0.000e+00 off, expected V 452, |dV| 5.684e-14, PASS
-loft     | square, ellipse, circle            | stock     | 10/10 |    1.5345 [   1.5290,    1.5480] | 1 solid(s), sections 1.378e-08 off, PASS
-loft     | square, ellipse, circle            | extension | 10/10 |   22.5900 [  22.5530,   22.6740] | 1 solid(s), sections 1.581e-08 off, PASS
-sweep    | disk on a quarter circle           | stock     | 10/10 |    0.1585 [   0.1570,    0.1720] | 1 solid(s), sections 2.156e-15 off, expected V 197.392088022, |dV| 5.684e-13, PASS
-sweep    | disk on a quarter circle           | extension | 10/10 |    0.6345 [   0.6250,    0.6480] | 1 solid(s), sections 2.156e-15 off, expected V 197.392088022, |dV| 5.684e-13, PASS
-thicken  | quarter cylinder, +1 and -2        | stock     | 10/10 |    4.0960 [   3.9310,    4.2860] | 1 solid(s), sections 9.930e-16 off, expected V 353.429173529, |dV| 5.472e-08, PASS
-thicken  | quarter cylinder, +1 and -2        | extension | 10/10 |    4.4410 [   4.4120,    4.4740] | 1 solid(s), sections 9.930e-16 off, expected V 353.429173529, |dV| 5.116e-13, PASS
-push     | box top, outward by 3              | stock     | 10/10 |    0.4890 [   0.4790,    0.5020] | 1 solid(s), sections 0.000e+00 off, expected V 1584, |dV| 2.274e-13, PASS
-push     | box top, outward by 3              | extension | 10/10 |    1.2300 [   1.2190,    1.2430] | 1 solid(s), sections 0.000e+00 off, expected V 1584, |dV| 0.000e+00, PASS
+fillet   | plate, hole r=1, round r=0.20      | stock     | 10/10 |    0.2520 [   0.2460,    0.2670] | V 15993.660469884107 (expected 15993.660469884111), |dV| 3.638e-12
+fillet   | plate, hole r=1, round r=0.20      | stock+check | 10/10 |    0.3485 [   0.3430,    0.3730] | V 15993.660469884107 (expected 15993.660469884111), |dV| 3.638e-12
+fillet   | plate, hole r=1, round r=0.20      | extension | 10/10 |    0.3795 [   0.3750,    0.3900] | V 15993.660469884107 (expected 15993.660469884111), |dV| 3.638e-12
+fillet   | plate, hole r=1, round r=0.50      | stock     | 10/10 |    0.2445 [   0.2410,    0.2520] | V 15993.342070721726 (expected 15993.342070721732), |dV| 5.457e-12
+fillet   | plate, hole r=1, round r=0.50      | stock+check | 10/10 |    0.3480 [   0.3430,    0.3580] | V 15993.342070721726 (expected 15993.342070721732), |dV| 5.457e-12
+fillet   | plate, hole r=1, round r=0.50      | extension | 10/10 |    0.3785 [   0.3740,    0.3840] | V 15993.342070721726 (expected 15993.342070721732), |dV| 5.457e-12
+patch    | cubic quad, a=0.50                 | stock     | 10/10 |    2.6470 [   2.6390,    2.6880] | off surface: interior 1.073e-01, sides 3.590e-04
+patch    | cubic quad, a=0.50                 | extension | 10/10 |    2.4000 [   2.3560,    2.4370] | off surface: interior 6.859e-13, sides 6.859e-13
+patch    | cubic quad, a=2.00                 | stock     | 10/10 |   12.9165 [  12.8980,   13.0360] | off surface: interior 4.499e-01, sides 1.016e-02
+patch    | cubic quad, a=2.00                 | extension | 10/10 |    1.9415 [   1.9170,    2.0380] | off surface: interior 1.622e-12, sides 2.305e-12
+round    | box, all 12 edges r=6              | stock     | 10/10 |    2.5065 [   2.4920,    2.5310] | valid, V 21508.034803, |dV| 2.910e-11
+round    | box, all 12 edges r=6              | stock+check | 10/10 |    3.2310 [   3.2220,    3.2530] | valid, V 21508.034803, |dV| 2.910e-11
+round    | box, all 12 edges r=6              | extension | 10/10 |    1.8695 [   1.8580,    1.8880] | valid, V 21508.034803, |dV| 2.547e-11
+round    | box, all 12 edges r=9 (2r near height) | stock     | 10/10 |    2.5210 [   2.5080,    2.5320] | valid, V 18718.512237, |dV| 3.274e-11
+round    | box, all 12 edges r=9 (2r near height) | stock+check | 10/10 |    3.2590 [   3.2430,    3.2980] | valid, V 18718.512237, |dV| 3.274e-11
+round    | box, all 12 edges r=9 (2r near height) | extension | 10/10 |    1.8670 [   1.8630,    1.8970] | valid, V 18718.512237, |dV| 3.274e-11
+round    | box, three edges at a corner r=7   | stock     | 10/10 |    0.8230 [   0.8170,    0.8380] | valid, V 23111.025570
+round    | box, three edges at a corner r=7   | stock+check | 10/10 |    1.1550 [   1.1470,    1.1630] | valid, V 23111.025570
+round    | box, three edges at a corner r=7   | extension | 10/10 |    0.6175 [   0.6150,    0.6270] | valid, V 23111.025570
+round    | box, top r=8 then uprights r=3     | stock     | 10/10 |    5.6075 [   5.5930,    6.5400] | valid, V 22140.537141, ball defect max +7.34e-03 rms 1.25e-03
+round    | box, top r=8 then uprights r=3     | stock+check | 10/10 |    7.5420 [   7.3440,    7.8270] | valid, V 22140.537141, ball defect max +7.34e-03 rms 1.25e-03
+round    | box, top r=8 then uprights r=3     | extension | 10/10 |    8.6170 [   8.4530,    9.1460] | valid, V 22141.013991, ball defect max +1.68e-09 rms 3.57e-10
+junction | crossed cylinders R10 and R6, r=1.0 | stock     | 10/10 |   10.9155 [  10.4770,   11.4620] | valid, V 14917.595774, ball defect max +1.91e-04 rms 3.42e-05
+junction | crossed cylinders R10 and R6, r=1.0 | stock+check | 10/10 |   12.4240 [  12.1500,   13.3210] | valid, V 14917.595774, ball defect max +1.91e-04 rms 3.42e-05
+junction | crossed cylinders R10 and R6, r=1.0 | extension | 10/10 |   13.5040 [  13.4320,   13.8550] | valid, V 14917.588181, ball defect max -1.66e-08 rms 4.04e-09
+junction | crossed cylinders R10 and R6, r=2.5 | stock     | 10/10 |   11.2480 [  11.0990,   11.9340] | valid, V 14829.834661, ball defect max +2.66e-03 rms 4.61e-04
+junction | crossed cylinders R10 and R6, r=2.5 | stock+check | 10/10 |   14.2420 [  13.4430,   14.3400] | valid, V 14829.834661, ball defect max +2.66e-03 rms 4.61e-04
+junction | crossed cylinders R10 and R6, r=2.5 | extension | 10/10 |   15.9360 [  15.8670,   16.4110] | valid, V 14829.565827, ball defect max -2.95e-08 rms 4.40e-09
+junction | sphere R14 on a box, r=2.0         | stock     | 10/10 |    0.9620 [   0.9510,    1.1790] | valid, V 31447.225439, ball defect max -4.14e-06 rms 1.60e-06
+junction | sphere R14 on a box, r=2.0         | stock+check | 10/10 |    1.1620 [   1.1550,    1.1770] | valid, V 31447.225439, ball defect max -4.14e-06 rms 1.60e-06
+junction | sphere R14 on a box, r=2.0         | extension | 10/10 |    0.5340 [   0.5290,    0.5440] | valid, V 31447.225440, ball defect max -6.66e-15 rms 2.65e-15
+junction | sphere R14 on a box, r=6.0         | stock     | 10/10 |    0.9405 [   0.9370,    0.9480] | valid, V 31818.494184, ball defect max -4.70e-06 rms 1.59e-06
+junction | sphere R14 on a box, r=6.0         | stock+check | 10/10 |    1.1480 [   1.1420,    1.1640] | valid, V 31818.494184, ball defect max -4.70e-06 rms 1.59e-06
+junction | sphere R14 on a box, r=6.0         | extension | 10/10 |    0.5175 [   0.5140,    0.5350] | valid, V 31818.494263, ball defect max -8.88e-15 rms 3.35e-15
+hollow   | box, round r=3.0, wall t=2.0       | stock     | 10/10 |    2.4385 [   2.4290,    2.4460] | valid, |dV| 3.288e+04
+hollow   | box, round r=3.0, wall t=2.0       | extension | 10/10 |   13.5820 [  13.5140,   14.1840] | valid, |dV| 7.276e-12
+hollow   | box, round r=3.0, wall t=4.0       | stock     | 10/10 |    2.4075 [   2.3880,    2.4300] | INVALID, |dV| 3.533e+04
+hollow   | box, round r=3.0, wall t=4.0       | extension | 10/10 |    7.8905 [   7.8430,    8.0690] | valid, |dV| 1.455e-11
+offset   | rectangle, outward d=2.0           | stock     | 10/10 |    0.1350 [   0.1330,    0.1480] | |dL| 2.842e-14
+offset   | rectangle, outward d=2.0           | extension | 10/10 |    0.2035 [   0.2010,    0.2100] | |dL| 2.842e-14
+offset   | rectangle, outward d=10.0          | stock     | 10/10 |    0.1335 [   0.1310,    0.1400] | |dL| 0.000e+00
+offset   | rectangle, outward d=10.0          | extension | 10/10 |    0.2000 [   0.1990,    0.2030] | |dL| 0.000e+00
+skin     | 2 circles, ruled (frustum)         | stock     | 10/10 |    0.1820 [   0.1800,    0.1980] | valid, V 7194.247177, |dV| 1.728e-11, half-width 12.000, sections 1.78e-15 off
+skin     | 2 circles, ruled (frustum)         | stock+check | 10/10 |    0.2880 [   0.2860,    0.2940] | valid, V 7194.247177, |dV| 1.728e-11, half-width 12.000, sections 1.78e-15 off
+skin     | 2 circles, ruled (frustum)         | extension | 10/10 |    0.3020 [   0.3000,    0.3120] | valid, V 7194.247177, |dV| 1.728e-11, half-width 12.000, sections 1.78e-15 off
+skin     | 6 circles, ruled stack             | stock     | 10/10 |    0.4630 [   0.4570,    0.4720] | valid, V 4783.598414, |dV| 1.273e-11, half-width 10.000, sections 3.20e-15 off
+skin     | 6 circles, ruled stack             | stock+check | 10/10 |    0.7145 [   0.7090,    0.7230] | valid, V 4783.598414, |dV| 1.273e-11, half-width 10.000, sections 3.20e-15 off
+skin     | 6 circles, ruled stack             | extension | 10/10 |    0.7435 [   0.7350,    0.7600] | valid, V 4783.598414, |dV| 1.273e-11, half-width 10.000, sections 3.20e-15 off
+skin     | 6 circles, smooth                  | stock     | 10/10 |    0.8595 [   0.8540,    0.8730] | valid, V 12958.361596, half-width 19.251, sections 3.81e-08 off
+skin     | 6 circles, smooth                  | stock+check | 10/10 |    1.0295 [   1.0270,    1.0360] | valid, V 12958.361596, half-width 19.251, sections 3.81e-08 off
+skin     | 6 circles, smooth                  | extension | 10/10 |    1.0350 [   1.0270,    1.0410] | valid, V 5398.410984, half-width 10.000, sections 1.42e-14 off
+skin     | 3 circles, smooth                  | stock     | 10/10 |    0.4925 [   0.4880,    0.5080] | valid, V 3465.071178, half-width 10.000, sections 1.49e-08 off
+skin     | 3 circles, smooth                  | stock+check | 10/10 |    0.6550 [   0.6480,    0.6610] | valid, V 3465.071178, half-width 10.000, sections 1.49e-08 off
+skin     | 3 circles, smooth                  | extension | 10/10 |    0.8900 [   0.8860,    0.9090] | valid, V 3741.578346, half-width 10.000, sections 7.16e-15 off
+skin     | square to circle, ruled            | stock     | 10/10 |    1.0140 [   1.0040,    1.0260] | valid, V 6716.888405, half-width 10.000, sections 6.36e-15 off
+skin     | square to circle, ruled            | stock+check | 10/10 |    1.4445 [   1.4280,    1.4540] | valid, V 6716.888405, half-width 10.000, sections 6.36e-15 off
+skin     | square to circle, ruled            | extension | 10/10 |    1.4410 [   1.4270,    1.4510] | valid, V 6716.888405, half-width 10.000, sections 6.36e-15 off
+skin     | square, circle, square, smooth     | stock     | 10/10 |    1.3750 [   1.3730,    1.3930] | valid, V 7502.188860, half-width 10.000, sections 4.97e-09 off
+skin     | square, circle, square, smooth     | stock+check | 10/10 |    1.9055 [   1.8990,    1.9250] | valid, V 7502.188860, half-width 10.000, sections 4.97e-09 off
+skin     | square, circle, square, smooth     | extension | 10/10 |    7.2815 [   7.2620,    7.3080] | valid, V 7900.664778, half-width 10.000, sections 5.04e-15 off
+extrude  | square, draft 1 in 8               | stock     | 10/10 |    0.1455 [   0.1410,    0.1600] | 1 solid(s), sections 9.930e-16 off, expected V 529.333333333, |dV| 3.411e-13, PASS
+extrude  | square, draft 1 in 8               | extension | 10/10 |    0.3970 [   0.3890,    0.4080] | 1 solid(s), sections 9.930e-16 off, expected V 529.333333333, |dV| 3.411e-13, PASS
+extrude  | square, distances -2 and +5        | stock     | 10/10 |    0.0200 [   0.0190,    0.0230] | 1 solid(s), sections 0.000e+00 off, expected V 1008, |dV| 2.274e-13, PASS
+extrude  | square, distances -2 and +5        | extension | 10/10 |    0.3150 [   0.3120,    0.3210] | 1 solid(s), sections 0.000e+00 off, expected V 1008, |dV| 2.274e-13, PASS
+pipe     | straight tube, radii 3 and 4       | stock     | 10/10 |    0.2780 [   0.2750,    0.2920] | 1 solid(s), sections 1.601e-15 off, expected V 263.893782902, |dV| 7.958e-13, PASS
+pipe     | straight tube, radii 3 and 4       | extension | 10/10 |    2.1680 [   2.1500,    2.1760] | 1 solid(s), sections 1.601e-15 off, expected V 263.893782902, |dV| 7.958e-13, PASS
+hollow   | box, closed outward wall           | stock     | 10/10 |    1.1935 [   1.1810,    1.2090] | 1 solid(s), sections 0.000e+00 off, expected V 808, |dV| 4.547e-13, PASS
+hollow   | box, closed outward wall           | extension | 10/10 |    3.2980 [   3.2620,    3.3140] | 1 solid(s), sections 0.000e+00 off, expected V 808, |dV| 4.547e-13, PASS
+hollow   | box, open inward wall              | stock     | 10/10 |    1.4935 [   1.4830,    1.5110] | 1 solid(s), sections 0.000e+00 off, expected V 452, |dV| 5.684e-14, PASS
+hollow   | box, open inward wall              | extension | 10/10 |    3.2160 [   3.2040,    3.2360] | 1 solid(s), sections 0.000e+00 off, expected V 452, |dV| 5.684e-14, PASS
+loft     | square, ellipse, circle            | stock     | 10/10 |    1.5245 [   1.5140,    1.5580] | 1 solid(s), sections 1.378e-08 off, PASS
+loft     | square, ellipse, circle            | extension | 10/10 |   18.1810 [  18.0830,   18.2270] | 1 solid(s), sections 1.581e-08 off, PASS
+sweep    | disk on a quarter circle           | stock     | 10/10 |    0.1605 [   0.1560,    0.1720] | 1 solid(s), sections 2.156e-15 off, expected V 197.392088022, |dV| 5.684e-13, PASS
+sweep    | disk on a quarter circle           | extension | 10/10 |    0.6220 [   0.6170,    0.6400] | 1 solid(s), sections 2.156e-15 off, expected V 197.392088022, |dV| 5.684e-13, PASS
+thicken  | quarter cylinder, +1 and -2        | stock     | 10/10 |    4.0035 [   3.8280,    4.1960] | 1 solid(s), sections 9.930e-16 off, expected V 353.429173529, |dV| 5.472e-08, PASS
+thicken  | quarter cylinder, +1 and -2        | extension | 10/10 |    4.3930 [   4.3730,    4.4180] | 1 solid(s), sections 9.930e-16 off, expected V 353.429173529, |dV| 5.116e-13, PASS
+push     | box top, outward by 3              | stock     | 10/10 |    0.4830 [   0.4800,    0.5030] | 1 solid(s), sections 0.000e+00 off, expected V 1584, |dV| 2.274e-13, PASS
+push     | box top, outward by 3              | extension | 10/10 |    1.2155 [   1.2030,    1.2280] | 1 solid(s), sections 0.000e+00 off, expected V 1584, |dV| 0.000e+00, PASS
 
-# Run 3, Mon Nov 30 14:34:28 UTC 2026, uptime load averages 2.06, 3.53, 5.29
+# Run 3, 2026-11-30 15:48:09 UTC, uptime load averages 1.64, 4.07, 5.34
 operation | input | who | ok/runs | CPU median [min, max] ms | quality
-fillet   | plate, hole r=1, round r=0.20      | stock     | 10/10 |    0.2445 [   0.2340,    0.2630] | V 15993.660469884107 (expected 15993.660469884111), |dV| 3.638e-12
-fillet   | plate, hole r=1, round r=0.20      | stock+check | 10/10 |    0.3585 [   0.3530,    0.3710] | V 15993.660469884107 (expected 15993.660469884111), |dV| 3.638e-12
-fillet   | plate, hole r=1, round r=0.20      | extension | 10/10 |    0.3795 [   0.3770,    0.3890] | V 15993.660469884107 (expected 15993.660469884111), |dV| 3.638e-12
-fillet   | plate, hole r=1, round r=0.50      | stock     | 10/10 |    0.2395 [   0.2360,    0.2660] | V 15993.342070721726 (expected 15993.342070721732), |dV| 5.457e-12
-fillet   | plate, hole r=1, round r=0.50      | stock+check | 10/10 |    0.3520 [   0.3480,    0.3670] | V 15993.342070721726 (expected 15993.342070721732), |dV| 5.457e-12
-fillet   | plate, hole r=1, round r=0.50      | extension | 10/10 |    0.3750 [   0.3700,    0.3820] | V 15993.342070721726 (expected 15993.342070721732), |dV| 5.457e-12
-patch    | cubic quad, a=0.50                 | stock     | 10/10 |    2.5975 [   2.5800,    2.6270] | off surface: interior 1.073e-01, sides 3.590e-04
-patch    | cubic quad, a=0.50                 | extension | 10/10 |    2.3745 [   2.3650,    2.3810] | off surface: interior 6.859e-13, sides 6.859e-13
-patch    | cubic quad, a=2.00                 | stock     | 10/10 |   12.9405 [  12.8420,   13.1000] | off surface: interior 4.499e-01, sides 1.016e-02
-patch    | cubic quad, a=2.00                 | extension | 10/10 |    1.9240 [   1.9180,    1.9400] | off surface: interior 1.622e-12, sides 2.305e-12
-round    | box, all 12 edges r=6              | stock     | 10/10 |    2.5125 [   2.4930,    2.5300] | valid, V 21508.034803, |dV| 2.910e-11
-round    | box, all 12 edges r=6              | stock+check | 10/10 |    3.2890 [   3.2780,    3.3020] | valid, V 21508.034803, |dV| 2.910e-11
-round    | box, all 12 edges r=6              | extension | 10/10 |    1.8695 [   1.8650,    1.8780] | valid, V 21508.034803, |dV| 2.547e-11
-round    | box, all 12 edges r=9 (2r near height) | stock     | 10/10 |    2.5225 [   2.5160,    2.5320] | valid, V 18718.512237, |dV| 3.274e-11
-round    | box, all 12 edges r=9 (2r near height) | stock+check | 10/10 |    3.2915 [   3.2860,    3.3080] | valid, V 18718.512237, |dV| 3.274e-11
-round    | box, all 12 edges r=9 (2r near height) | extension | 10/10 |    1.8790 [   1.8700,    1.8970] | valid, V 18718.512237, |dV| 3.274e-11
-round    | box, three edges at a corner r=7   | stock     | 10/10 |    0.8285 [   0.8260,    0.8350] | valid, V 23111.025570
-round    | box, three edges at a corner r=7   | stock+check | 10/10 |    1.1825 [   1.1740,    1.1910] | valid, V 23111.025570
-round    | box, three edges at a corner r=7   | extension | 10/10 |    0.6200 [   0.6180,    0.6300] | valid, V 23111.025570
-round    | box, top r=8 then uprights r=3     | stock     | 10/10 |    5.7875 [   5.7130,    6.4240] | valid, V 22140.537141, ball defect max +7.34e-03 rms 1.25e-03
-round    | box, top r=8 then uprights r=3     | stock+check | 10/10 |    7.3375 [   7.2540,    7.4040] | valid, V 22140.537141, ball defect max +7.34e-03 rms 1.25e-03
-round    | box, top r=8 then uprights r=3     | extension | 10/10 |    8.4000 [   8.3860,    8.7870] | valid, V 22141.013991, ball defect max +1.68e-09 rms 3.57e-10
-junction | crossed cylinders R10 and R6, r=1.0 | stock     | 10/10 |   10.1835 [  10.0440,   10.5240] | valid, V 14917.595774, ball defect max +1.91e-04 rms 3.42e-05
-junction | crossed cylinders R10 and R6, r=1.0 | stock+check | 10/10 |   12.2515 [  12.2270,   12.3140] | valid, V 14917.595774, ball defect max +1.91e-04 rms 3.42e-05
-junction | crossed cylinders R10 and R6, r=1.0 | extension | 10/10 |   13.4525 [  13.2580,   13.9630] | valid, V 14917.588181, ball defect max -1.66e-08 rms 4.04e-09
-junction | crossed cylinders R10 and R6, r=2.5 | stock     | 10/10 |   11.0900 [  11.0370,   11.2350] | valid, V 14829.834661, ball defect max +2.66e-03 rms 4.61e-04
-junction | crossed cylinders R10 and R6, r=2.5 | stock+check | 10/10 |   13.5075 [  13.4650,   13.5990] | valid, V 14829.834661, ball defect max +2.66e-03 rms 4.61e-04
-junction | crossed cylinders R10 and R6, r=2.5 | extension | 10/10 |   15.8835 [  15.7910,   16.5170] | valid, V 14829.565827, ball defect max -2.95e-08 rms 4.40e-09
-junction | sphere R14 on a box, r=2.0         | stock     | 10/10 |    0.9520 [   0.9440,    0.9830] | valid, V 31447.225439, ball defect max -4.14e-06 rms 1.60e-06
-junction | sphere R14 on a box, r=2.0         | stock+check | 10/10 |    1.1585 [   1.1530,    1.1810] | valid, V 31447.225439, ball defect max -4.14e-06 rms 1.60e-06
-junction | sphere R14 on a box, r=2.0         | extension | 10/10 |    0.5290 [   0.5270,    0.5360] | valid, V 31447.225440, ball defect max -6.66e-15 rms 2.65e-15
-junction | sphere R14 on a box, r=6.0         | stock     | 10/10 |    0.9515 [   0.9460,    0.9940] | valid, V 31818.494184, ball defect max -4.70e-06 rms 1.59e-06
-junction | sphere R14 on a box, r=6.0         | stock+check | 10/10 |    1.1680 [   1.1600,    1.1790] | valid, V 31818.494184, ball defect max -4.70e-06 rms 1.59e-06
-junction | sphere R14 on a box, r=6.0         | extension | 10/10 |    0.5220 [   0.5160,    0.5330] | valid, V 31818.494263, ball defect max -8.88e-15 rms 3.35e-15
-hollow   | box, round r=3.0, wall t=2.0       | stock     | 10/10 |    2.4480 [   2.4340,    2.4520] | valid, |dV| 3.288e+04
-hollow   | box, round r=3.0, wall t=2.0       | extension | 10/10 |   14.0860 [  14.0200,   14.1150] | valid, |dV| 7.276e-12
-hollow   | box, round r=3.0, wall t=4.0       | stock     | 10/10 |    2.3600 [   2.3420,    2.3700] | INVALID, |dV| 3.533e+04
-hollow   | box, round r=3.0, wall t=4.0       | extension | 10/10 |    8.1860 [   8.1500,    8.2160] | valid, |dV| 1.455e-11
-offset   | rectangle, outward d=2.0           | stock     | 10/10 |    0.1325 [   0.1300,    0.1440] | |dL| 2.842e-14
-offset   | rectangle, outward d=2.0           | extension | 10/10 |    0.2010 [   0.1990,    0.2070] | |dL| 2.842e-14
-offset   | rectangle, outward d=10.0          | stock     | 10/10 |    0.1300 [   0.1290,    0.1340] | |dL| 0.000e+00
-offset   | rectangle, outward d=10.0          | extension | 10/10 |    0.1985 [   0.1970,    0.2050] | |dL| 0.000e+00
-skin     | 2 circles, ruled (frustum)         | stock     | 10/10 |    0.1780 [   0.1750,    0.1890] | valid, V 7194.247177, |dV| 1.728e-11, half-width 12.000, sections 1.78e-15 off
-skin     | 2 circles, ruled (frustum)         | stock+check | 10/10 |    0.2870 [   0.2850,    0.2910] | valid, V 7194.247177, |dV| 1.728e-11, half-width 12.000, sections 1.78e-15 off
-skin     | 2 circles, ruled (frustum)         | extension | 10/10 |    0.2985 [   0.2960,    0.3040] | valid, V 7194.247177, |dV| 1.728e-11, half-width 12.000, sections 1.78e-15 off
-skin     | 6 circles, ruled stack             | stock     | 10/10 |    0.4525 [   0.4480,    0.4640] | valid, V 4783.598414, |dV| 1.273e-11, half-width 10.000, sections 3.20e-15 off
-skin     | 6 circles, ruled stack             | stock+check | 10/10 |    0.7150 [   0.7030,    0.7200] | valid, V 4783.598414, |dV| 1.273e-11, half-width 10.000, sections 3.20e-15 off
-skin     | 6 circles, ruled stack             | extension | 10/10 |    0.7460 [   0.7370,    0.7530] | valid, V 4783.598414, |dV| 1.273e-11, half-width 10.000, sections 3.20e-15 off
-skin     | 6 circles, smooth                  | stock     | 10/10 |    0.8520 [   0.8430,    0.8650] | valid, V 12958.361596, half-width 19.251, sections 3.81e-08 off
-skin     | 6 circles, smooth                  | stock+check | 10/10 |    1.0295 [   1.0200,    1.0420] | valid, V 12958.361596, half-width 19.251, sections 3.81e-08 off
-skin     | 6 circles, smooth                  | extension | 10/10 |    1.0315 [   1.0240,    1.0480] | valid, V 5398.410984, half-width 10.000, sections 1.42e-14 off
-skin     | 3 circles, smooth                  | stock     | 10/10 |    0.4995 [   0.4930,    0.5120] | valid, V 3465.071178, half-width 10.000, sections 1.49e-08 off
-skin     | 3 circles, smooth                  | stock+check | 10/10 |    0.6655 [   0.6600,    0.6760] | valid, V 3465.071178, half-width 10.000, sections 1.49e-08 off
-skin     | 3 circles, smooth                  | extension | 10/10 |    0.9040 [   0.9000,    0.9270] | valid, V 3741.578346, half-width 10.000, sections 7.16e-15 off
-skin     | square to circle, ruled            | stock     | 10/10 |    1.0205 [   1.0130,    1.0240] | valid, V 6716.888405, half-width 10.000, sections 6.36e-15 off
-skin     | square to circle, ruled            | stock+check | 10/10 |    1.4540 [   1.4460,    1.4720] | valid, V 6716.888405, half-width 10.000, sections 6.36e-15 off
-skin     | square to circle, ruled            | extension | 10/10 |    1.4525 [   1.4430,    1.4710] | valid, V 6716.888405, half-width 10.000, sections 6.36e-15 off
-skin     | square, circle, square, smooth     | stock     | 10/10 |    1.4005 [   1.3840,    1.4060] | valid, V 7502.188860, half-width 10.000, sections 4.97e-09 off
-skin     | square, circle, square, smooth     | stock+check | 10/10 |    1.9480 [   1.9370,    1.9680] | valid, V 7502.188860, half-width 10.000, sections 4.97e-09 off
-skin     | square, circle, square, smooth     | extension | 10/10 |    8.5525 [   8.3340,    8.7560] | valid, V 7900.664778, half-width 10.000, sections 5.04e-15 off
-extrude  | square, draft 1 in 8               | stock     | 10/10 |    0.1430 [   0.1400,    0.1570] | 1 solid(s), sections 9.930e-16 off, expected V 529.333333333, |dV| 3.411e-13, PASS
-extrude  | square, draft 1 in 8               | extension | 10/10 |    0.6505 [   0.6420,    0.6580] | 1 solid(s), sections 9.930e-16 off, expected V 529.333333333, |dV| 3.411e-13, PASS
-extrude  | square, distances -2 and +5        | stock     | 10/10 |    0.0190 [   0.0190,    0.0230] | 1 solid(s), sections 0.000e+00 off, expected V 1008, |dV| 2.274e-13, PASS
-extrude  | square, distances -2 and +5        | extension | 10/10 |    0.3185 [   0.3160,    0.3290] | 1 solid(s), sections 0.000e+00 off, expected V 1008, |dV| 2.274e-13, PASS
-pipe     | straight tube, radii 3 and 4       | stock     | 10/10 |    0.2720 [   0.2710,    0.2910] | 1 solid(s), sections 1.601e-15 off, expected V 263.893782902, |dV| 7.958e-13, PASS
-pipe     | straight tube, radii 3 and 4       | extension | 10/10 |    2.1560 [   2.1490,    2.1720] | 1 solid(s), sections 1.601e-15 off, expected V 263.893782902, |dV| 7.958e-13, PASS
-hollow   | box, closed outward wall           | stock     | 10/10 |    1.1595 [   1.1490,    1.1770] | 1 solid(s), sections 0.000e+00 off, expected V 808, |dV| 4.547e-13, PASS
-hollow   | box, closed outward wall           | extension | 10/10 |    3.4855 [   3.4730,    3.5010] | 1 solid(s), sections 0.000e+00 off, expected V 808, |dV| 4.547e-13, PASS
-hollow   | box, open inward wall              | stock     | 10/10 |    1.4925 [   1.4820,    1.5780] | 1 solid(s), sections 0.000e+00 off, expected V 452, |dV| 5.684e-14, PASS
-hollow   | box, open inward wall              | extension | 10/10 |    3.4975 [   3.4740,    3.5130] | 1 solid(s), sections 0.000e+00 off, expected V 452, |dV| 5.684e-14, PASS
-loft     | square, ellipse, circle            | stock     | 10/10 |    1.5715 [   1.5620,    1.5910] | 1 solid(s), sections 1.378e-08 off, PASS
-loft     | square, ellipse, circle            | extension | 10/10 |   22.7640 [  22.7450,   23.0330] | 1 solid(s), sections 1.581e-08 off, PASS
-sweep    | disk on a quarter circle           | stock     | 10/10 |    0.1585 [   0.1560,    0.1830] | 1 solid(s), sections 2.156e-15 off, expected V 197.392088022, |dV| 5.684e-13, PASS
-sweep    | disk on a quarter circle           | extension | 10/10 |    0.6355 [   0.6310,    0.6620] | 1 solid(s), sections 2.156e-15 off, expected V 197.392088022, |dV| 5.684e-13, PASS
-thicken  | quarter cylinder, +1 and -2        | stock     | 10/10 |    4.0905 [   3.9050,    4.2750] | 1 solid(s), sections 9.930e-16 off, expected V 353.429173529, |dV| 5.472e-08, PASS
-thicken  | quarter cylinder, +1 and -2        | extension | 10/10 |    4.4515 [   4.4300,    4.4690] | 1 solid(s), sections 9.930e-16 off, expected V 353.429173529, |dV| 5.116e-13, PASS
-push     | box top, outward by 3              | stock     | 10/10 |    0.4900 [   0.4850,    0.5060] | 1 solid(s), sections 0.000e+00 off, expected V 1584, |dV| 2.274e-13, PASS
-push     | box top, outward by 3              | extension | 10/10 |    1.2300 [   1.2130,    1.2410] | 1 solid(s), sections 0.000e+00 off, expected V 1584, |dV| 0.000e+00, PASS
+fillet   | plate, hole r=1, round r=0.20      | stock     | 10/10 |    0.2405 [   0.2350,    0.2570] | V 15993.660469884107 (expected 15993.660469884111), |dV| 3.638e-12
+fillet   | plate, hole r=1, round r=0.20      | stock+check | 10/10 |    0.3450 [   0.3380,    0.3590] | V 15993.660469884107 (expected 15993.660469884111), |dV| 3.638e-12
+fillet   | plate, hole r=1, round r=0.20      | extension | 10/10 |    0.3670 [   0.3630,    0.3840] | V 15993.660469884107 (expected 15993.660469884111), |dV| 3.638e-12
+fillet   | plate, hole r=1, round r=0.50      | stock     | 10/10 |    0.2330 [   0.2270,    0.2400] | V 15993.342070721726 (expected 15993.342070721732), |dV| 5.457e-12
+fillet   | plate, hole r=1, round r=0.50      | stock+check | 10/10 |    0.3450 [   0.3380,    0.3510] | V 15993.342070721726 (expected 15993.342070721732), |dV| 5.457e-12
+fillet   | plate, hole r=1, round r=0.50      | extension | 10/10 |    0.3640 [   0.3570,    0.3670] | V 15993.342070721726 (expected 15993.342070721732), |dV| 5.457e-12
+patch    | cubic quad, a=0.50                 | stock     | 10/10 |    2.5850 [   2.5680,    2.6090] | off surface: interior 1.073e-01, sides 3.590e-04
+patch    | cubic quad, a=0.50                 | extension | 10/10 |    2.3620 [   2.3490,    2.3770] | off surface: interior 6.859e-13, sides 6.859e-13
+patch    | cubic quad, a=2.00                 | stock     | 10/10 |   12.8470 [  12.8150,   12.9340] | off surface: interior 4.499e-01, sides 1.016e-02
+patch    | cubic quad, a=2.00                 | extension | 10/10 |    1.9130 [   1.9000,    1.9210] | off surface: interior 1.622e-12, sides 2.305e-12
+round    | box, all 12 edges r=6              | stock     | 10/10 |    2.5585 [   2.5400,    2.5760] | valid, V 21508.034803, |dV| 2.910e-11
+round    | box, all 12 edges r=6              | stock+check | 10/10 |    3.2760 [   3.2600,    3.2850] | valid, V 21508.034803, |dV| 2.910e-11
+round    | box, all 12 edges r=6              | extension | 10/10 |    1.8685 [   1.8620,    1.8970] | valid, V 21508.034803, |dV| 2.547e-11
+round    | box, all 12 edges r=9 (2r near height) | stock     | 10/10 |    2.5085 [   2.4980,    2.5160] | valid, V 18718.512237, |dV| 3.274e-11
+round    | box, all 12 edges r=9 (2r near height) | stock+check | 10/10 |    3.2420 [   3.2240,    3.2600] | valid, V 18718.512237, |dV| 3.274e-11
+round    | box, all 12 edges r=9 (2r near height) | extension | 10/10 |    1.8500 [   1.8440,    1.8550] | valid, V 18718.512237, |dV| 3.274e-11
+round    | box, three edges at a corner r=7   | stock     | 10/10 |    0.8100 [   0.8070,    0.8150] | valid, V 23111.025570
+round    | box, three edges at a corner r=7   | stock+check | 10/10 |    1.1440 [   1.1380,    1.1540] | valid, V 23111.025570
+round    | box, three edges at a corner r=7   | extension | 10/10 |    0.6125 [   0.6080,    0.6170] | valid, V 23111.025570
+round    | box, top r=8 then uprights r=3     | stock     | 10/10 |    5.5640 [   5.5500,    5.8600] | valid, V 22140.537141, ball defect max +7.34e-03 rms 1.25e-03
+round    | box, top r=8 then uprights r=3     | stock+check | 10/10 |    7.0370 [   6.9970,    7.0850] | valid, V 22140.537141, ball defect max +7.34e-03 rms 1.25e-03
+round    | box, top r=8 then uprights r=3     | extension | 10/10 |    8.3175 [   8.2960,    8.7640] | valid, V 22141.013991, ball defect max +1.68e-09 rms 3.57e-10
+junction | crossed cylinders R10 and R6, r=1.0 | stock     | 10/10 |    9.9120 [   9.8910,   10.1000] | valid, V 14917.595774, ball defect max +1.91e-04 rms 3.42e-05
+junction | crossed cylinders R10 and R6, r=1.0 | stock+check | 10/10 |   12.0720 [  12.0520,   12.0890] | valid, V 14917.595774, ball defect max +1.91e-04 rms 3.42e-05
+junction | crossed cylinders R10 and R6, r=1.0 | extension | 10/10 |   13.1980 [  13.1820,   13.6550] | valid, V 14917.588181, ball defect max -1.66e-08 rms 4.04e-09
+junction | crossed cylinders R10 and R6, r=2.5 | stock     | 10/10 |   10.9525 [  10.9120,   11.4330] | valid, V 14829.834661, ball defect max +2.66e-03 rms 4.61e-04
+junction | crossed cylinders R10 and R6, r=2.5 | stock+check | 10/10 |   13.4750 [  13.3350,   13.6580] | valid, V 14829.834661, ball defect max +2.66e-03 rms 4.61e-04
+junction | crossed cylinders R10 and R6, r=2.5 | extension | 10/10 |   15.6800 [  15.6200,   16.1980] | valid, V 14829.565827, ball defect max -2.95e-08 rms 4.40e-09
+junction | sphere R14 on a box, r=2.0         | stock     | 10/10 |    0.9490 [   0.9390,    0.9860] | valid, V 31447.225439, ball defect max -4.14e-06 rms 1.60e-06
+junction | sphere R14 on a box, r=2.0         | stock+check | 10/10 |    1.1895 [   1.1840,    1.2090] | valid, V 31447.225439, ball defect max -4.14e-06 rms 1.60e-06
+junction | sphere R14 on a box, r=2.0         | extension | 10/10 |    0.5485 [   0.5440,    0.5560] | valid, V 31447.225440, ball defect max -6.66e-15 rms 2.65e-15
+junction | sphere R14 on a box, r=6.0         | stock     | 10/10 |    0.9445 [   0.9370,    0.9550] | valid, V 31818.494184, ball defect max -4.70e-06 rms 1.59e-06
+junction | sphere R14 on a box, r=6.0         | stock+check | 10/10 |    1.1860 [   1.1470,    1.2220] | valid, V 31818.494184, ball defect max -4.70e-06 rms 1.59e-06
+junction | sphere R14 on a box, r=6.0         | extension | 10/10 |    0.5440 [   0.5400,    0.5560] | valid, V 31818.494263, ball defect max -8.88e-15 rms 3.35e-15
+hollow   | box, round r=3.0, wall t=2.0       | stock     | 10/10 |    2.4555 [   2.4470,    2.4820] | valid, |dV| 3.288e+04
+hollow   | box, round r=3.0, wall t=2.0       | extension | 10/10 |   13.6315 [  13.5750,   13.6670] | valid, |dV| 7.276e-12
+hollow   | box, round r=3.0, wall t=4.0       | stock     | 10/10 |    2.3445 [   2.3340,    2.3570] | INVALID, |dV| 3.533e+04
+hollow   | box, round r=3.0, wall t=4.0       | extension | 10/10 |    7.7115 [   7.6740,    7.7370] | valid, |dV| 1.455e-11
+offset   | rectangle, outward d=2.0           | stock     | 10/10 |    0.1285 [   0.1280,    0.1420] | |dL| 2.842e-14
+offset   | rectangle, outward d=2.0           | extension | 10/10 |    0.1950 [   0.1920,    0.2000] | |dL| 2.842e-14
+offset   | rectangle, outward d=10.0          | stock     | 10/10 |    0.1280 [   0.1270,    0.1290] | |dL| 0.000e+00
+offset   | rectangle, outward d=10.0          | extension | 10/10 |    0.1940 [   0.1920,    0.1990] | |dL| 0.000e+00
+skin     | 2 circles, ruled (frustum)         | stock     | 10/10 |    0.1765 [   0.1750,    0.1860] | valid, V 7194.247177, |dV| 1.728e-11, half-width 12.000, sections 1.78e-15 off
+skin     | 2 circles, ruled (frustum)         | stock+check | 10/10 |    0.2800 [   0.2790,    0.2870] | valid, V 7194.247177, |dV| 1.728e-11, half-width 12.000, sections 1.78e-15 off
+skin     | 2 circles, ruled (frustum)         | extension | 10/10 |    0.2940 [   0.2900,    0.3010] | valid, V 7194.247177, |dV| 1.728e-11, half-width 12.000, sections 1.78e-15 off
+skin     | 6 circles, ruled stack             | stock     | 10/10 |    0.4485 [   0.4440,    0.4610] | valid, V 4783.598414, |dV| 1.273e-11, half-width 10.000, sections 3.20e-15 off
+skin     | 6 circles, ruled stack             | stock+check | 10/10 |    0.6930 [   0.6870,    0.7020] | valid, V 4783.598414, |dV| 1.273e-11, half-width 10.000, sections 3.20e-15 off
+skin     | 6 circles, ruled stack             | extension | 10/10 |    0.7230 [   0.7200,    0.7320] | valid, V 4783.598414, |dV| 1.273e-11, half-width 10.000, sections 3.20e-15 off
+skin     | 6 circles, smooth                  | stock     | 10/10 |    0.8395 [   0.8350,    0.8530] | valid, V 12958.361596, half-width 19.251, sections 3.81e-08 off
+skin     | 6 circles, smooth                  | stock+check | 10/10 |    1.0120 [   1.0080,    1.0190] | valid, V 12958.361596, half-width 19.251, sections 3.81e-08 off
+skin     | 6 circles, smooth                  | extension | 10/10 |    1.0175 [   1.0120,    1.0280] | valid, V 5398.410984, half-width 10.000, sections 1.42e-14 off
+skin     | 3 circles, smooth                  | stock     | 10/10 |    0.4775 [   0.4720,    0.4910] | valid, V 3465.071178, half-width 10.000, sections 1.49e-08 off
+skin     | 3 circles, smooth                  | stock+check | 10/10 |    0.6340 [   0.6310,    0.6390] | valid, V 3465.071178, half-width 10.000, sections 1.49e-08 off
+skin     | 3 circles, smooth                  | extension | 10/10 |    0.8650 [   0.8600,    0.8740] | valid, V 3741.578346, half-width 10.000, sections 7.16e-15 off
+skin     | square to circle, ruled            | stock     | 10/10 |    0.9985 [   0.9880,    1.0220] | valid, V 6716.888405, half-width 10.000, sections 6.36e-15 off
+skin     | square to circle, ruled            | stock+check | 10/10 |    1.4135 [   1.4010,    1.4280] | valid, V 6716.888405, half-width 10.000, sections 6.36e-15 off
+skin     | square to circle, ruled            | extension | 10/10 |    1.4110 [   1.4020,    1.4280] | valid, V 6716.888405, half-width 10.000, sections 6.36e-15 off
+skin     | square, circle, square, smooth     | stock     | 10/10 |    1.3750 [   1.3640,    1.3900] | valid, V 7502.188860, half-width 10.000, sections 4.97e-09 off
+skin     | square, circle, square, smooth     | stock+check | 10/10 |    1.8990 [   1.8930,    1.9070] | valid, V 7502.188860, half-width 10.000, sections 4.97e-09 off
+skin     | square, circle, square, smooth     | extension | 10/10 |    7.2870 [   7.2660,    7.3190] | valid, V 7900.664778, half-width 10.000, sections 5.04e-15 off
+extrude  | square, draft 1 in 8               | stock     | 10/10 |    0.1435 [   0.1360,    0.1530] | 1 solid(s), sections 9.930e-16 off, expected V 529.333333333, |dV| 3.411e-13, PASS
+extrude  | square, draft 1 in 8               | extension | 10/10 |    0.3840 [   0.3790,    0.3950] | 1 solid(s), sections 9.930e-16 off, expected V 529.333333333, |dV| 3.411e-13, PASS
+extrude  | square, distances -2 and +5        | stock     | 10/10 |    0.0190 [   0.0180,    0.0220] | 1 solid(s), sections 0.000e+00 off, expected V 1008, |dV| 2.274e-13, PASS
+extrude  | square, distances -2 and +5        | extension | 10/10 |    0.3050 [   0.2990,    0.3090] | 1 solid(s), sections 0.000e+00 off, expected V 1008, |dV| 2.274e-13, PASS
+pipe     | straight tube, radii 3 and 4       | stock     | 10/10 |    0.2740 [   0.2680,    0.2860] | 1 solid(s), sections 1.601e-15 off, expected V 263.893782902, |dV| 7.958e-13, PASS
+pipe     | straight tube, radii 3 and 4       | extension | 10/10 |    2.1075 [   2.0990,    2.1170] | 1 solid(s), sections 1.601e-15 off, expected V 263.893782902, |dV| 7.958e-13, PASS
+hollow   | box, closed outward wall           | stock     | 10/10 |    1.1440 [   1.1350,    1.1610] | 1 solid(s), sections 0.000e+00 off, expected V 808, |dV| 4.547e-13, PASS
+hollow   | box, closed outward wall           | extension | 10/10 |    3.2285 [   3.2140,    3.2550] | 1 solid(s), sections 0.000e+00 off, expected V 808, |dV| 4.547e-13, PASS
+hollow   | box, open inward wall              | stock     | 10/10 |    1.4865 [   1.4790,    1.5040] | 1 solid(s), sections 0.000e+00 off, expected V 452, |dV| 5.684e-14, PASS
+hollow   | box, open inward wall              | extension | 10/10 |    3.1805 [   3.1690,    3.2020] | 1 solid(s), sections 0.000e+00 off, expected V 452, |dV| 5.684e-14, PASS
+loft     | square, ellipse, circle            | stock     | 10/10 |    1.5170 [   1.5100,    1.5360] | 1 solid(s), sections 1.378e-08 off, PASS
+loft     | square, ellipse, circle            | extension | 10/10 |   18.4635 [  18.1800,   18.9700] | 1 solid(s), sections 1.581e-08 off, PASS
+sweep    | disk on a quarter circle           | stock     | 10/10 |    0.1600 [   0.1570,    0.1720] | 1 solid(s), sections 2.156e-15 off, expected V 197.392088022, |dV| 5.684e-13, PASS
+sweep    | disk on a quarter circle           | extension | 10/10 |    0.6210 [   0.6160,    0.6350] | 1 solid(s), sections 2.156e-15 off, expected V 197.392088022, |dV| 5.684e-13, PASS
+thicken  | quarter cylinder, +1 and -2        | stock     | 10/10 |    3.9720 [   3.7920,    4.1890] | 1 solid(s), sections 9.930e-16 off, expected V 353.429173529, |dV| 5.472e-08, PASS
+thicken  | quarter cylinder, +1 and -2        | extension | 10/10 |    4.3945 [   4.3760,    4.4060] | 1 solid(s), sections 9.930e-16 off, expected V 353.429173529, |dV| 5.116e-13, PASS
+push     | box top, outward by 3              | stock     | 10/10 |    0.4855 [   0.4800,    0.5010] | 1 solid(s), sections 0.000e+00 off, expected V 1584, |dV| 2.274e-13, PASS
+push     | box top, outward by 3              | extension | 10/10 |    1.2105 [   1.2020,    1.2350] | 1 solid(s), sections 0.000e+00 off, expected V 1584, |dV| 0.000e+00, PASS
+
+# Exclusive thread CPU stages, one warm-up and ten measured calls in a separate instrumented process per variant.
+# Stock and extension times are medians of three uninstrumented process medians (ms). Stage columns are percentages of the profiled public call.
+# Input dimensions are in model units. Square sizes are side lengths and ring sizes are radii.
+# In each three-row family the benchmark input comes first, followed by the two independent variations.
+# The unlike loft has ellipse heights 6/8/10 and end-ring heights 15/16/17. The six-ring stack uses heights 0, 5, 12, 20, 26, 40.
+# Three-ring smooth ends lie at 0 and 30. Square–circle–square ends lie at 0 and 40. Hollow boxes are 60 × 40 × 30.
+# Profile columns: input | stock ms | extension ms | building % | input validity % | result validity % | self-interference % | wall clearance %
+# Profile | Extrude · side 12, ends −2, +5 | 0.0200 | 0.3075 | 10.299260 | 16.844512 | 72.856228 | 0.000000 | 0.000000
+# Exclusive ms | dispatch=0.033786909 | input validity=0.055258727 | result validity=0.239006182
+# Process medians | stock 0.0200, 0.0200, 0.0190 ms (spread 5.26%) | extension 0.3075, 0.3150, 0.3050 ms (spread 3.28%)
+# Profile | Extrude · side 16, ends −2, +5 | 0.0210 | 0.3275 | 10.455561 | 16.708668 | 72.835771 | 0.000000 | 0.000000
+# Exclusive ms | dispatch=0.033960727 | input validity=0.054271455 | result validity=0.236578000
+# Process medians | stock 0.0220, 0.0210, 0.0200 ms (spread 10.00%) | extension 0.3275, 0.3300, 0.3200 ms (spread 3.12%)
+# Profile | Extrude · side 20, ends −2, +5 | 0.0210 | 0.3230 | 10.296708 | 16.719373 | 72.983919 | 0.000000 | 0.000000
+# Exclusive ms | dispatch=0.034259000 | input validity=0.055628364 | result validity=0.242830636
+# Process medians | stock 0.0210, 0.0210, 0.0210 ms (spread 0.00%) | extension 0.3295, 0.3200, 0.3230 ms (spread 2.97%)
+# Profile | Extrude · side 12, draft 1 in 8 | 0.1440 | 0.3895 | 42.334854 | 14.851851 | 42.813295 | 0.000000 | 0.000000
+# Exclusive ms | builder=0.118456091 | dispatch=0.038378455 | draft=0.022435818 | input validity=0.062891364 | result validity=0.181296364
+# Process medians | stock 0.1440, 0.1455, 0.1435 ms (spread 1.39%) | extension 0.3895, 0.3970, 0.3840 ms (spread 3.39%)
+# Profile | Extrude · side 16, draft 1 in 8 | 0.1560 | 0.4155 | 42.452053 | 14.673980 | 42.873967 | 0.000000 | 0.000000
+# Exclusive ms | builder=0.114944091 | dispatch=0.037687091 | draft=0.022196909 | input validity=0.060431091 | result validity=0.176565636
+# Process medians | stock 0.1545, 0.1560, 0.1590 ms (spread 2.91%) | extension 0.4155, 0.4170, 0.4090 ms (spread 1.96%)
+# Profile | Extrude · side 20, draft 1 in 8 | 0.1530 | 0.4170 | 42.462841 | 14.705813 | 42.831346 | 0.000000 | 0.000000
+# Exclusive ms | builder=0.118125545 | dispatch=0.038525182 | draft=0.022385273 | input validity=0.062004091 | result validity=0.180589727
+# Process medians | stock 0.1550, 0.1530, 0.1510 ms (spread 2.65%) | extension 0.4170, 0.4170, 0.4150 ms (spread 0.48%)
+# Profile | Ruled skin · rings 12, 5, height 30 | 0.1795 | 0.2975 | 63.901209 | 0.000000 | 36.098791 | 0.000000 | 0.000000
+# Exclusive ms | builder=0.181350091 | dispatch=0.001403545 | result validity=0.109355545 | skin=0.010824909
+# Process medians | stock 0.1795, 0.1820, 0.1765 ms (spread 3.12%) | extension 0.2975, 0.3020, 0.2940 ms (spread 2.72%)
+# Profile | Ruled skin · rings 13, 6, height 33 | 0.1900 | 0.3080 | 64.018750 | 0.000000 | 35.981250 | 0.000000 | 0.000000
+# Exclusive ms | builder=0.186170000 | dispatch=0.001422545 | result validity=0.111851182 | skin=0.011415909
+# Process medians | stock 0.1895, 0.1930, 0.1900 ms (spread 1.85%) | extension 0.3080, 0.3135, 0.3030 ms (spread 3.47%)
+# Profile | Ruled skin · rings 14, 7, height 36 | 0.1835 | 0.2970 | 63.913191 | 0.000000 | 36.086809 | 0.000000 | 0.000000
+# Exclusive ms | builder=0.185265545 | dispatch=0.001401636 | result validity=0.111551545 | skin=0.010901273
+# Process medians | stock 0.1930, 0.1835, 0.1830 ms (spread 5.46%) | extension 0.3100, 0.2950, 0.2970 ms (spread 5.08%)
+# Profile | Ruled skin · rings 10, 6, 8, 3, 7, 4 | 0.4545 | 0.7335 | 64.474008 | 0.000000 | 35.525992 | 0.000000 | 0.000000
+# Exclusive ms | builder=0.468442545 | dispatch=0.001232273 | result validity=0.270605455 | skin=0.021430909
+# Process medians | stock 0.4545, 0.4630, 0.4485 ms (spread 3.23%) | extension 0.7335, 0.7435, 0.7230 ms (spread 2.84%)
+# Profile | Ruled skin · rings 11, 6, 9, 3, 7, 5 | 0.4750 | 0.7820 | 64.372424 | 0.000000 | 35.627576 | 0.000000 | 0.000000
+# Exclusive ms | builder=0.469766091 | dispatch=0.001245909 | result validity=0.272579818 | skin=0.021489182
+# Process medians | stock 0.4750, 0.4860, 0.4735 ms (spread 2.64%) | extension 0.7755, 0.7890, 0.7820 ms (spread 1.74%)
+# Profile | Ruled skin · rings 12, 6, 10, 3, 7, 6 | 0.4620 | 0.7490 | 64.550014 | 0.000000 | 35.449986 | 0.000000 | 0.000000
+# Exclusive ms | builder=0.473948364 | dispatch=0.001247636 | result validity=0.272923000 | skin=0.021762818
+# Process medians | stock 0.4780, 0.4620, 0.4575 ms (spread 4.48%) | extension 0.7865, 0.7490, 0.7410 ms (spread 6.14%)
+# Profile | Ruled skin · square 20, ring 7, z=25 | 1.0050 | 1.4325 | 70.667485 | 0.000000 | 29.332515 | 0.000000 | 0.000000
+# Exclusive ms | builder=1.067923818 | dispatch=0.001273182 | result validity=0.445488636 | skin=0.004068000
+# Process medians | stock 1.0050, 1.0140, 0.9985 ms (spread 1.55%) | extension 1.4325, 1.4410, 1.4110 ms (spread 2.13%)
+# Profile | Ruled skin · square 20, ring 8, z=27 | 1.0705 | 1.5365 | 70.600051 | 0.000000 | 29.399949 | 0.000000 | 0.000000
+# Exclusive ms | builder=1.066741636 | dispatch=0.001222364 | result validity=0.446429455 | skin=0.004076727
+# Process medians | stock 1.0705, 1.1215, 1.0500 ms (spread 6.81%) | extension 1.5365, 1.5860, 1.4985 ms (spread 5.84%)
+# Profile | Ruled skin · square 20, ring 9, z=29 | 1.0520 | 1.5640 | 70.407709 | 0.000000 | 29.592291 | 0.000000 | 0.000000
+# Exclusive ms | builder=1.073085364 | dispatch=0.001214182 | result validity=0.453186000 | skin=0.003947091
+# Process medians | stock 1.0845, 1.0520, 1.0475 ms (spread 3.53%) | extension 1.5640, 1.5850, 1.4875 ms (spread 6.55%)
+# Profile | Loft · square 10, ellipse 6×3, ring 4 | 1.5245 | 18.1810 | 88.747910 | 0.089610 | 11.162480 | 0.000000 | 0.000000
+# Exclusive ms | arc stations=8.259896909 | caps=2.564092455 | compatibility=0.510883000 | dispatch=0.005769182 | fit=0.381167545 | input validity=0.017492455 | match=0.734162364 | orient=1.280829364 | result validity=2.178982000 | section faces=0.159037364 | sewing=2.890568182 | shell=0.003990636 | skin=0.533719455
+# Process medians | stock 1.5420, 1.5245, 1.5170 ms (spread 1.65%) | extension 18.1640, 18.1810, 18.4635 ms (spread 1.65%)
+# Profile | Loft · square 12, ellipse 7×3.3, ring 4.4 | 1.6470 | 23.3145 | 89.670906 | 0.056079 | 10.273015 | 0.000000 | 0.000000
+# Exclusive ms | arc stations=10.398287364 | caps=2.777084455 | compatibility=0.512576000 | dispatch=0.006229273 | fit=0.475983818 | input validity=0.013236455 | match=1.307582818 | orient=1.344797182 | result validity=2.424765636 | section faces=0.193518455 | sewing=3.413975727 | shell=0.004296091 | skin=0.730918000
+# Process medians | stock 1.6470, 1.6480, 1.6165 ms (spread 1.95%) | extension 23.3145, 23.4495, 23.2425 ms (spread 0.89%)
+# Profile | Loft · square 14, ellipse 8×3.6, ring 4.8 | 1.7480 | 23.3445 | 89.605927 | 0.055455 | 10.338619 | 0.000000 | 0.000000
+# Exclusive ms | arc stations=10.369195364 | caps=2.795454364 | compatibility=0.513307182 | dispatch=0.005718182 | fit=0.471315818 | input validity=0.013083455 | match=1.305390455 | orient=1.337980091 | result validity=2.439202636 | section faces=0.194385273 | sewing=3.409178545 | shell=0.004134818 | skin=0.734772545
+# Process medians | stock 1.6830, 1.9020, 1.7480 ms (spread 13.01%) | extension 23.3445, 24.1590, 23.2800 ms (spread 3.78%)
+# Profile | Smooth skin · squares 20/18, ring 6, z=20 | 1.3750 | 7.2870 | 85.642723 | 0.000000 | 14.357277 | 0.000000 | 0.000000
+# Exclusive ms | arc stations=1.834320364 | caps=1.154629636 | compatibility=0.398324091 | dispatch=0.001235273 | fit=0.119009545 | match=0.187512818 | orient=0.997073182 | result validity=1.122295364 | section faces=0.079460545 | sewing=1.728720000 | shell=0.003822636 | skin=0.190506091
+# Process medians | stock 1.3885, 1.3750, 1.3750 ms (spread 0.98%) | extension 7.3275, 7.2815, 7.2870 ms (spread 0.63%)
+# Profile | Smooth skin · squares 20/18, ring 7, z=23 | 1.4940 | 7.8385 | 85.663083 | 0.000000 | 14.336917 | 0.000000 | 0.000000
+# Exclusive ms | arc stations=1.832060636 | caps=1.152878182 | compatibility=0.396511727 | dispatch=0.001185909 | fit=0.118528545 | match=0.186160000 | orient=0.996403909 | result validity=1.117529727 | section faces=0.079969727 | sewing=1.722070273 | shell=0.003995000 | skin=0.187476273
+# Process medians | stock 1.4700, 1.5055, 1.4940 ms (spread 2.41%) | extension 7.8385, 7.8635, 7.6915 ms (spread 2.24%)
+# Profile | Smooth skin · squares 20/18, ring 8, z=26 | 1.4690 | 7.7720 | 85.557887 | 0.000000 | 14.442113 | 0.000000 | 0.000000
+# Exclusive ms | arc stations=1.832541000 | caps=1.162529909 | compatibility=0.399489091 | dispatch=0.001214273 | fit=0.118453545 | match=0.186102000 | orient=0.991295000 | result validity=1.127322182 | section faces=0.078482273 | sewing=1.715510636 | shell=0.003897455 | skin=0.188960545
+# Process medians | stock 1.5180, 1.4690, 1.4060 ms (spread 7.97%) | extension 7.7720, 8.1330, 7.4885 ms (spread 8.61%)
+# Profile | Smooth skin · rings 10, 6, 8, 3, 7, 4 | 0.8495 | 1.0310 | 87.468322 | 0.000000 | 12.531678 | 0.000000 | 0.000000
+# Exclusive ms | caps=0.065682818 | compatibility=0.221354000 | dispatch=0.001199364 | match=0.014631818 | orient=0.209347000 | result validity=0.139213000 | section faces=0.014153727 | sewing=0.401581909 | shell=0.003631545 | skin=0.040093545
+# Process medians | stock 0.8495, 0.8595, 0.8395 ms (spread 2.38%) | extension 1.0310, 1.0350, 1.0175 ms (spread 1.72%)
+# Profile | Smooth skin · rings 11, 6, 9, 3, 7, 5 | 0.9120 | 1.1290 | 87.696062 | 0.000000 | 12.303938 | 0.000000 | 0.000000
+# Exclusive ms | caps=0.065296727 | compatibility=0.220900364 | dispatch=0.001167455 | match=0.014518091 | orient=0.229913636 | result validity=0.138795909 | section faces=0.013887091 | sewing=0.399715000 | shell=0.003585000 | skin=0.040281545
+# Process medians | stock 0.9090, 0.9285, 0.9120 ms (spread 2.15%) | extension 1.1290, 1.1485, 1.1175 ms (spread 2.77%)
+# Profile | Smooth skin · rings 12, 6, 10, 3, 7, 6 | 0.8920 | 1.0635 | 87.502438 | 0.000000 | 12.497562 | 0.000000 | 0.000000
+# Exclusive ms | caps=0.065409455 | compatibility=0.222290364 | dispatch=0.001183091 | match=0.014620091 | orient=0.207253909 | result validity=0.140067545 | section faces=0.014062727 | sewing=0.411794000 | shell=0.003570182 | skin=0.040507545
+# Process medians | stock 0.9350, 0.8920, 0.8875 ms (spread 5.35%) | extension 1.1145, 1.0635, 1.0600 ms (spread 5.14%)
+# Profile | Smooth skin · rings 10, 4, 9, mid z=15 | 0.4800 | 0.8740 | 85.675421 | 0.000000 | 14.324579 | 0.000000 | 0.000000
+# Exclusive ms | caps=0.064819364 | compatibility=0.109660636 | dispatch=0.001183909 | match=0.008929364 | orient=0.187935182 | result validity=0.134190727 | section faces=0.011362182 | sewing=0.390748000 | shell=0.003498909 | skin=0.024458273
+# Process medians | stock 0.4800, 0.4925, 0.4775 ms (spread 3.14%) | extension 0.8740, 0.8900, 0.8650 ms (spread 2.89%)
+# Profile | Smooth skin · rings 10, 5, 9, mid z=17 | 0.5060 | 0.9245 | 85.426665 | 0.000000 | 14.573335 | 0.000000 | 0.000000
+# Exclusive ms | caps=0.064272000 | compatibility=0.110256273 | dispatch=0.001106545 | match=0.008905909 | orient=0.172919636 | result validity=0.134543364 | section faces=0.011261909 | sewing=0.392089455 | shell=0.003560091 | skin=0.024300818
+# Process medians | stock 0.5060, 0.5145, 0.5015 ms (spread 2.59%) | extension 0.9125, 0.9300, 0.9245 ms (spread 1.92%)
+# Profile | Smooth skin · rings 10, 6, 9, mid z=19 | 0.5020 | 0.9035 | 85.364315 | 0.000000 | 14.635685 | 0.000000 | 0.000000
+# Exclusive ms | caps=0.064220182 | compatibility=0.109816273 | dispatch=0.001129636 | match=0.008860455 | orient=0.170765636 | result validity=0.134689909 | section faces=0.011320091 | sewing=0.391129818 | shell=0.003625909 | skin=0.024726364
+# Process medians | stock 0.5020, 0.5130, 0.4855 ms (spread 5.66%) | extension 0.9130, 0.9035, 0.8825 ms (spread 3.46%)
+# Profile | Pipe · radii 3/4, length 12 | 0.2740 | 2.1255 | 71.835939 | 3.117178 | 16.335761 | 8.711122 | 0.000000
+# Exclusive ms | builder=0.131920273 | difference=1.227511364 | dispatch=0.021777909 | input validity=0.072358000 | result validity=0.379196545 | section=0.022712364 | self-interference=0.202208364 | sweep=0.263581636
+# Process medians | stock 0.2730, 0.2780, 0.2740 ms (spread 1.83%) | extension 2.1255, 2.1680, 2.1075 ms (spread 2.87%)
+# Profile | Pipe · radii 4/5, length 17 | 0.2900 | 2.2900 | 71.882251 | 3.093028 | 16.140866 | 8.883854 | 0.000000
+# Exclusive ms | builder=0.131285636 | difference=1.219331818 | dispatch=0.021220545 | input validity=0.071289636 | result validity=0.372022636 | section=0.022446545 | self-interference=0.204759455 | sweep=0.262493000
+# Process medians | stock 0.2900, 0.2940, 0.2870 ms (spread 2.44%) | extension 2.2890, 2.3000, 2.2900 ms (spread 0.48%)
+# Profile | Pipe · radii 5/6, length 22 | 0.2885 | 2.4295 | 72.561350 | 3.014241 | 15.936336 | 8.488074 | 0.000000
+# Exclusive ms | builder=0.132588091 | difference=1.285584636 | dispatch=0.021290000 | input validity=0.071739818 | result validity=0.379289455 | section=0.022291727 | self-interference=0.202018636 | sweep=0.265226909
+# Process medians | stock 0.2885, 0.2895, 0.2875 ms (spread 0.70%) | extension 2.4135, 2.6295, 2.4295 ms (spread 8.95%)
+# Profile | Sweep · disk r=2, arc r=10 | 0.1600 | 0.6210 | 30.570233 | 0.000000 | 16.207540 | 53.222227 | 0.000000
+# Exclusive ms | builder=0.071316818 | dispatch=0.001081182 | result validity=0.109049545 | self-interference=0.358096273 | sweep=0.133288364
+# Process medians | stock 0.1580, 0.1605, 0.1600 ms (spread 1.58%) | extension 0.6210, 0.6220, 0.6210 ms (spread 0.16%)
+# Profile | Sweep · disk r=2.5, arc r=13 | 0.1765 | 0.6770 | 30.495353 | 0.000000 | 16.156254 | 53.348393 | 0.000000
+# Exclusive ms | builder=0.071636727 | dispatch=0.001131273 | result validity=0.110907455 | self-interference=0.366219455 | sweep=0.136572727
+# Process medians | stock 0.1730, 0.1770, 0.1765 ms (spread 2.31%) | extension 0.6715, 0.6840, 0.6770 ms (spread 1.86%)
+# Profile | Sweep · disk r=3, arc r=16 | 0.1700 | 0.6565 | 30.552753 | 0.000000 | 16.178786 | 53.268462 | 0.000000
+# Exclusive ms | builder=0.073183364 | dispatch=0.001177727 | result validity=0.110880000 | self-interference=0.365071091 | sweep=0.135029727
+# Process medians | stock 0.1700, 0.1710, 0.1695 ms (spread 0.88%) | extension 0.6750, 0.6565, 0.6565 ms (spread 2.82%)
+# Profile | Hollow · fillet 3, wall 2.0 | 2.4400 | 13.6315 | 24.485365 | 0.000000 | 7.565841 | 5.132463 | 62.816331
+# Exclusive ms | dispatch=1.070857273 | fillet collapse=0.004313545 | offset=0.021395727 | offset builder=2.422154455 | result validity=1.087265091 | self-interference=0.737571455 | wall clearance=9.027153273
+# Process medians | stock 2.4400, 2.4385, 2.4555 ms (spread 0.70%) | extension 13.9490, 13.5820, 13.6315 ms (spread 2.70%)
+# Profile | Hollow · fillet 4, wall 2.3 | 2.6490 | 13.8150 | 25.672490 | 0.000000 | 7.948138 | 5.614394 | 60.764978
+# Exclusive ms | dispatch=1.064475273 | fillet collapse=0.004251636 | offset=0.021368909 | offset builder=2.425112636 | result validity=1.088299636 | self-interference=0.768751545 | wall clearance=8.320251091
+# Process medians | stock 2.6490, 2.6945, 2.5885 ms (spread 4.10%) | extension 13.8150, 14.4615, 13.4835 ms (spread 7.25%)
+# Profile | Hollow · fillet 5, wall 2.6 | 2.5905 | 13.4225 | 26.367251 | 0.000000 | 8.094718 | 5.605158 | 59.932874
+# Exclusive ms | dispatch=1.070038364 | fillet collapse=0.004277182 | offset=0.021701636 | offset builder=2.446835000 | result validity=1.087651818 | self-interference=0.753140545 | wall clearance=8.052918091
+# Process medians | stock 2.6610, 2.5905, 2.5690 ms (spread 3.58%) | extension 13.8325, 13.4225, 13.3665 ms (spread 3.49%)
+# Profile | Hollow · fillet 3, wall 4.0 | 2.3715 | 7.7765 | 65.014082 | 0.000000 | 13.274149 | 3.735449 | 17.976320
+# Exclusive ms | dispatch=0.719255000 | fillet collapse=0.017994545 | fillet removal=3.097709727 | offset=0.018124182 | offset builder=1.405256818 | result validity=1.073613455 | self-interference=0.302123182 | wall clearance=1.453925091
+# Process medians | stock 2.3715, 2.4075, 2.3445 ms (spread 2.69%) | extension 7.7765, 7.8905, 7.7115 ms (spread 2.32%)
+# Profile | Hollow · fillet 4, wall 5.5 | 2.4840 | 8.3080 | 65.091026 | 0.000000 | 13.282056 | 3.744794 | 17.882124
+# Exclusive ms | dispatch=0.729734000 | fillet collapse=0.019482818 | fillet removal=3.136807273 | offset=0.018384182 | offset builder=1.428024727 | result validity=1.088102000 | self-interference=0.306783636 | wall clearance=1.464952000
+# Process medians | stock 2.4840, 2.5175, 2.4075 ms (spread 4.57%) | extension 8.3080, 8.8115, 8.2935 ms (spread 6.25%)
+# Profile | Hollow · fillet 5, wall 7.0 | 2.4505 | 8.0960 | 65.081548 | 0.000000 | 13.225256 | 3.730851 | 17.962345
+# Exclusive ms | dispatch=0.731855818 | fillet collapse=0.020867091 | fillet removal=3.149414545 | offset=0.018442636 | offset builder=1.434863818 | result validity=1.088282636 | self-interference=0.307005000 | wall clearance=1.478089182
+# Process medians | stock 2.4930, 2.4245, 2.4505 ms (spread 2.83%) | extension 8.6910, 8.0400, 8.0960 ms (spread 8.10%)
