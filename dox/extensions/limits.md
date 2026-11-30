@@ -90,9 +90,9 @@ Several possible connections can still fit the same input. [Open boundaries](ope
 
 A loop that is a height over no plane is filled over a faired disc laid flat conformally (Boundary First
 Flattening); the net over that chart is a tensor net, so a loop that needs fine spans in one place needs them
-right across. Its 640-pole forecast is a computation policy based on osculating-circle derivatives, not an
-approximation bound or a necessary pole count. Open: complete curvature enforcement, converged geometric
-feasibility and support-derived collar initialization.
+right across. The cost forecast uses osculating-circle derivatives and the capacity of the spline ladder.
+The separable quintic fit can reach 59 × 59 poles and still miss the support's full curvature
+form or fail to establish regularity near a guide.
 
 Not supported: curvature-continuous fills between plates meeting at three or more edges at once, strips with
 bending flows, flow-direction modes on steep supports, and profile-curve panels.

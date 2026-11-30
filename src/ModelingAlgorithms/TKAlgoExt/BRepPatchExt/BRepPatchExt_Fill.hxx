@@ -224,11 +224,8 @@ struct Target
   bool soft = false;
   //! Near a corner, the least bend a miss of the bend asked is a share of (see Side::easing).
   double easing = 0;
-  //! Over a chart whose lengths along the rim are the rim's own: the way the surface leaves the
-  //! curve in space, a unit vector, along which its derivative `across` is to be within a band
-  //! about one (see overChart). Read and not asked until it is missed: a band and no wish.
-  std::optional<gp_Vec> leave      = {};
-  bool                  leaveAsked = false;
+  //! Spatial derivative along the inward chart normal, where the support fixes its sense.
+  std::optional<gp_Vec> leave = {};
 };
 
 //! What tangency and bend count for against position, in the units of the loop's size. Where
@@ -680,12 +677,12 @@ constexpr int mostRimSpans = 192, rimFiner = 2, rimFinerMet = 4;
 //! fewest poles and rippled; two is what was kept.
 constexpr int placesPerSpan = 2;
 
-//! The most poles of a net that is free in space. A net that is to go over smoothly into a
-//! face does better so than as a height over the mean plane: its parameters can then run with
-//! the surface where it is steep, and the energy, which is of the parameters, is nearer to
-//! one of the shape (a ball's cap cut at 6 of 10 comes out 0.13 off the ball, as a height 1.3).
-//! It has three times the unknowns and takes 27 times the work: 25 x 25 poles free are about
-//! what a height of 57 x 57 takes.
+//! The most poles of a spatial net whose conditions couple its coordinates. A net that is to go
+//! over smoothly into a face does better so than as a height over the mean plane: its parameters
+//! can then run with the surface where it is steep, and the energy, which is of the parameters, is
+//! nearer to one of the shape (a ball's cap cut at 6 of 10 comes out 0.13 off the ball, as a
+//! height 1.3). It has three times the unknowns and takes 27 times the work: 25 x 25 poles free are
+//! about what a height of 57 x 57 takes.
 constexpr int freePoles = 640;
 
 //! What a surface that meets its edges and is not one to keep counts as missing by, in units

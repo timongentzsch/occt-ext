@@ -217,7 +217,9 @@ bool tooManyPoles(const ConformalChart& chart, const std::vector<double>& spacin
   const gp_XY margin     = (high - low) * marginShare;
   const int   spansU     = needed(1, low.X() - margin.X(), high.X() + margin.X()),
             spansV       = needed(2, low.Y() - margin.Y(), high.Y() + margin.Y());
-  return (spansU + degree) * (spansV + degree) > freePoles;
+  const int limit        = std::end(ladder)[-1] + degree;
+  return (static_cast<double>(spansU) + degree) * (static_cast<double>(spansV) + degree)
+         > limit * limit;
 }
 
 //! The fill over a chart of the loop's own once the chart is made: the sides, guides and points
@@ -267,13 +269,12 @@ public:
       pointPlaces.push_back(onDisc(point));
 
     std::tie(low, high) = boundsOf(chart.flat);
-    initialChartBreaks(low, high, breaksU, breaksV);
   }
 
   DiscFill(const DiscFill&)            = delete;
   DiscFill& operator=(const DiscFill&) = delete;
 
-  //! Local refinement gives a wing nose shorter spans than the rest of its chart.
+  //! Refine both chart axes on the same schedule in every pose.
   std::optional<Built> run();
 
 private:
@@ -284,23 +285,7 @@ private:
   //! and one to keep where the face uses it.
   Built certify(const occ::handle<Geom_BSplineSurface>& surface) const;
 
-  //! What the fit is held to along the sides and guides and at the points, about
-  //! `placesPerSpan` places to the shortest span; per target, in `along`, the way along its side
-  //! in space where it asks a tangent plane.
-  void placeTargets(std::vector<Target>& targets,
-                    std::vector<gp_Vec>& along,
-                    double               smallest) const;
-
-  //! The breaks made finer in every span where the fit misses a place it was held to, or a side
-  //! is missed between them: halved, up to the finest net of the ladder each way. Whether to go
-  //! on: not where no span was, nor where a finer net would have more poles than allowed.
-  bool refine(const occ::handle<Geom_BSplineSurface>& surface,
-              const std::vector<Target>&              targets,
-              const std::vector<gp_Vec>&              along,
-              const Built&                            built,
-              bool                                    split,
-              double                                  smallest,
-              int&                                    unkept);
+  std::vector<Target> placeTargets(double smallest) const;
 
   const Asked&                              asked;
   const Frame&                              frame;
@@ -314,26 +299,29 @@ private:
   std::vector<std::function<gp_XY(double)>> guideLayout;
   std::vector<gp_XY>                        pointPlaces;
   gp_XY                                     low, high;
-  std::vector<double>                       breaksU, breaksV;
 };
 
 std::optional<Built> DiscFill::run()
 {
   std::optional<Built>      best;
   occ::handle<Geom_Surface> previous;
-  int                       idle = 0, unkept = 0;
+  int                       idle = 0;
+  std::vector<double>       u, v;
+  initialChartBreaks(low, high, u, v);
+  int       nu = static_cast<int>(u.size()) - 1, nv = static_cast<int>(v.size()) - 1;
+  const int finest = std::end(ladder)[-1];
+  bool      relaid = false;
   for (double before = HUGE_VAL;;)
   {
-    SplineNet net =
-      flatNet(frame, degree, clampedKnots(breaksU, degree), clampedKnots(breaksV, degree));
-    const double        smallest = smallestSpan(breaksU, breaksV);
-    std::vector<Target> targets;
-    std::vector<gp_Vec> along;
-    placeTargets(targets, along, smallest);
+    SplineNet    net      = flatNet(frame,
+                                    degree,
+                                    clampedKnots(u.front(), u.back(), nu, degree),
+                                    clampedKnots(v.front(), v.back(), nv, degree));
+    const double smallest = std::min((u.back() - u.front()) / nu, (v.back() - v.front()) / nv);
     const occ::handle<Geom_BSplineSurface> surface = fit(
       net,
       std::vector<char>(net.poles.size(), 0),
-      targets,
+      placeTargets(smallest),
       asked.size,
       asked.limits,
       {},
@@ -342,14 +330,35 @@ std::optional<Built> DiscFill::run()
       {},
       &frame);
     Built        built  = certify(surface);
-    const double change = previous.IsNull() ? HUGE_VAL
-                                            : apart(previous,
-                                                    surface,
-                                                    2 * static_cast<int>(breaksU.size() - 1),
-                                                    2 * static_cast<int>(breaksV.size() - 1),
-                                                    low,
-                                                    high,
-                                                    within);
+    // The first net that meets the curves provides a branch-local projection for
+    // each guide. The next fit still checks the original spatial curve.
+    if (!relaid && !asked.guides.empty()
+        && std::all_of(asked.sides.begin(), asked.sides.end(), [&](const Side& side) {
+             if (side.free)
+               return true;
+             const double* m = built.measured.values.data() + 4 * side.input;
+             return Miss{m[0], m[1], m[3], m[2]}.within(asked.limits, side.order, asked.size);
+           }))
+    {
+      for (size_t i = 0; i < asked.guides.size(); ++i)
+      {
+        const Side& guide = asked.guides[i];
+        const auto  trace =
+          preimage(surface, guide, frame, asked.limits.g0, asked.size, {}, [&](double t) {
+            return guideLayout[i]((t - guide.from) / (guide.to - guide.from));
+          }).onSurface;
+        guideLayout[i] = [trace, from = guide.from, to = guide.to](double t) {
+          return trace->Value(from + (to - from) * t).XY();
+        };
+      }
+      relaid = true;
+      if (built.measured.within)
+        best = std::move(built);
+      previous.Nullify();
+      continue;
+    }
+    const double change =
+      previous.IsNull() ? HUGE_VAL : apart(previous, surface, 2 * nu, 2 * nv, low, high, within);
     previous            = surface;
     // As over the mean plane: a net that meets every limit is kept once the next finer one lies
     // within `settled` of it, and until then the finest that meets them.
@@ -374,11 +383,12 @@ std::optional<Built> DiscFill::run()
         before = built.measured.excess;
       }
     }
-    const bool finer = refine(surface, targets, along, built, split, smallest, unkept);
     if (built.measured.within)
       best = std::move(built);
-    if (!finer)
+    if (nu == finest && nv == finest)
       break;
+    nu = std::min(finest, 2 * nu);
+    nv = std::min(finest, 2 * nv);
   }
   return best;
 }
@@ -447,10 +457,9 @@ Built DiscFill::certify(const occ::handle<Geom_BSplineSurface>& surface) const
   return built;
 }
 
-void DiscFill::placeTargets(std::vector<Target>& targets,
-                            std::vector<gp_Vec>& along,
-                            double               smallest) const
+std::vector<Target> DiscFill::placeTargets(double smallest) const
 {
+  std::vector<Target> targets;
   for (size_t s = 0; s < count; ++s)
   {
     const Side& side = asked.sides[s];
@@ -489,11 +498,9 @@ void DiscFill::placeTargets(std::vector<Target>& targets,
         const double h       = std::min({step / 4, f, 1 - f});
         const gp_XY  tangent = layout[s](side.parameter(f + h)) - layout[s](side.parameter(f - h));
         target.across        = gp_XY(-tangent.Y(), tangent.X()) / tangent.Modulus();
-        if (sign[s] != 0)
-          target.leave = side.faceJet(f).n.Crossed(side.tangent(f)).Normalized() * sign[s];
+        target.leave         = side.faceJet(f).n.Crossed(side.tangent(f)).Normalized() * sign[s];
       }
       targets.push_back(target);
-      along.push_back(smooth ? side.tangent(f).Normalized() : gp_Vec(0, 0, 0));
     };
     add(0, true, false);
     add(1, true, false);
@@ -517,86 +524,13 @@ void DiscFill::placeTargets(std::vector<Target>& targets,
       targets.push_back(
         {guide.meet(f), guideLayout[g](f), 0, {}, {}, guide.length / places / asked.size});
       targets.back().watch = i % 2 != 0;
-      along.push_back(gp_Vec(0, 0, 0));
     }
   }
   for (size_t i = 0; i < asked.points.size(); ++i)
   {
     targets.push_back({asked.points[i], pointPlaces[i], 0, {}, {}, 1});
-    along.push_back(gp_Vec(0, 0, 0));
   }
-}
-
-bool DiscFill::refine(const occ::handle<Geom_BSplineSurface>& surface,
-                      const std::vector<Target>&              targets,
-                      const std::vector<gp_Vec>&              along,
-                      const Built&                            built,
-                      bool                                    split,
-                      double                                  smallest,
-                      int&                                    unkept)
-{
-  // Finer in every span where the fit misses a place it was held to, or a side is missed
-  // between them: halved, up to the finest net of the ladder each way.
-  std::vector<char> splitU(breaksU.size() - 1, split), splitV(breaksV.size() - 1, split);
-  const auto        mark = [&](const gp_XY& uv) {
-    splitU[spanIndex(breaksU, uv.X())] = splitV[spanIndex(breaksV, uv.Y())] = 1;
-  };
-  for (size_t t = 0; !split && t < targets.size(); ++t)
-  {
-    const Target& target = targets[t];
-    const double  share  = target.watch ? watchShare : fitShare;
-    bool          missed =
-      surface->Value(target.uv.X(), target.uv.Y()).Distance(target.point) > share * asked.limits.g0;
-    if (!missed && target.order > 0)
-    {
-      const SurfaceJet mine   = surfaceJet(op, surface, target.uv.X(), target.uv.Y());
-      const double     cosine = mine.n.Dot(target.jet->n);
-      missed = std::acos(std::min(1.0, std::abs(cosine))) * 180 / M_PI > share * asked.limits.g1;
-      if (!missed && target.order > 1)
-      {
-        const auto [bend, relative] =
-          bendDifference(*target.jet, mine, along[t], cosine < 0 ? -1 : 1);
-        missed = relative > share * asked.limits.g2
-                 && bend * asked.size > share * asked.limits.g2 * flatShare;
-      }
-    }
-    if (missed)
-      mark(target.uv);
-  }
-  for (size_t s = 0; s < count && !split; ++s)
-  {
-    const Side& side = asked.sides[s];
-    if (side.free)
-      continue;
-    Miss miss;
-    miss.g0         = built.measured.values[side.input * 4];
-    miss.g1         = built.measured.values[side.input * 4 + 1];
-    miss.g2Relative = built.measured.values[side.input * 4 + 2];
-    miss.g2         = built.measured.values[side.input * 4 + 3];
-    if (miss.within(asked.limits, side.order, asked.size))
-      continue;
-    const int places =
-      std::clamp(static_cast<int>(std::ceil(4 * placesPerSpan * side.length / smallest)),
-                 fewestRimPlaces,
-                 4 * mostRimPlaces);
-    for (int i = 0; i <= places; ++i)
-      mark(layout[s](side.parameter(static_cast<double>(i) / places)));
-  }
-  // A net that meets the edges with a surface that is not one to keep is too coarse for what
-  // is asked along them, wherever that shows: a few finer nets, and no more.
-  if (!split && built.measured.unkept && ++unkept <= mostUnkept)
-  {
-    std::fill(splitU.begin(), splitU.end(), 1);
-    std::fill(splitV.begin(), splitV.end(), 1);
-  }
-  auto u = splitSpans(breaksU, splitU), v = splitSpans(breaksV, splitV);
-  // A net free in space is let have no more poles than over the mean plane (see freePoles).
-  if ((u.size() + degree - 1) * (v.size() + degree - 1) > freePoles)
-    return false;
-  const bool finer = u.size() != breaksU.size() || v.size() != breaksV.size();
-  breaksU          = std::move(u);
-  breaksV          = std::move(v);
-  return finer;
+  return targets;
 }
 
 } // namespace
@@ -638,6 +572,28 @@ std::optional<Built> overChart(const Asked& asked, const Frame& frame)
     order = std::max(order, side.order);
   const int                 degree  = order > 0 || !asked.guides.empty() ? 5 : 3;
   const ConformalChart      chart   = proxyChart(rim, through);
+  // A seam can have material on both sides. Use the adjacent proxy triangle
+  // to choose the inward conormal where the support classifier has no answer.
+  for (size_t s = 0; s < count; ++s)
+  {
+    const Side& side = asked.sides[s];
+    if (side.free || side.order < 1 || sign[s] != 0)
+      continue;
+    const size_t k = (steps[s].size() - 1) / 2;
+    const int    a = static_cast<int>(firstNode[s] + k), b = (a + 1) % static_cast<int>(rim.size());
+    const double f        = (steps[s][k] + steps[s][k + 1]) / 2;
+    const gp_Vec conormal = side.faceJet(f).n.Crossed(side.tangent(f));
+    for (const auto& tri : chart.triangles)
+      for (int j = 0; j < 3; ++j)
+        if (tri[j] == a && tri[(j + 1) % 3] == b)
+        {
+          const double sense = gp_Vec(side.at(f), chart.point[tri[(j + 2) % 3]]).Dot(conormal);
+          if (sense != 0)
+            sign[s] = std::copysign(1., sense);
+        }
+    if (sign[s] == 0)
+      return std::nullopt;
+  }
   const std::vector<double> spacing = nodeSpacing(asked, chart, steps, firstNode, degree);
   // The spans a net over the chart needs at least: each way, over the chart's extent, the span
   // each node asks as the chart stretches it there, the finest across the other way. Where those

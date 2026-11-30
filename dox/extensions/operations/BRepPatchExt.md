@@ -393,20 +393,23 @@ energy of the parameters is near the surface's bending energy, which it is not o
 stands steep. The flattening has no injectivity guarantee for a non-convex boundary [Floater03 Thm 4.1;
 SawhneyCrane17 §7]; a triangle laid flat folded over refuses the chart.
 
-A net free in space is then fitted over the chart as over the plane, each side at its places in the chart, its
-tangent plane asked as `N.S_u = N.S_v = 0` and its bend as `n.S_nn = II(S_n, S_n)` about the surface of the pass
-before (both conditions on derivatives in space, none on how the chart lies), and trimmed by the sides' curves
-in its parameters. Such a net can meet every tangent plane by not leaving the rim at all (`S_n` running to
-nothing), which is no parametrisation.
+The three spatial coordinates are free. Write `n` for the inward unit normal to the rim
+in the chart, `L` for the unit conormal in the support pointing into the fill and `N` for the
+support normal. At a G1 or G2 edge the first fit asks for the vector `S_n = L`. The unit speed
+comes from the boundary scale of the proxy chart. At a G2 edge the second fit asks for
 
-In a chart that keeps the rim's lengths, a surface to which the chart is conformal leaves the rim as fast as it
-runs along it, `|S_n| = |S_t| = 1`; along each side asked G1 or G2 the speed along the way the fill leaves is
-held within 0.5 of that, asked only where it leaves that band (an inequality, not a wish; the band is a
-judgement, since the chart is the disc's, not the fill's).
+    S_nn = II(L,L) N + A − (A · N) N
 
-The net starts as the coarsest of the ladder and spans are halved where a place is missed, as for the Adjacent
-fit, up to the poles a net free in space is let have (`freePoles`, 640); once a net meets the limits, the next
-finer is fitted and the coarser kept where they lie within `settled` of each other (the stop below).
+where `A` is the transverse second derivative of the first fit at the same chart point. This
+retains the tangential acceleration of that fit. All rows, including position on the rim and
+guide, act on one spatial coordinate. The energy and constraints therefore factor into three
+scalar blocks. The delivered trim is measured against the support's complete curvature form.
+
+Both span counts double from the initial aspect-ratio grid, up to 54 spans in each direction
+(59 × 59 poles at degree five). A fixed refinement schedule avoids changing knot counts when
+roundoff moves a watched sample across a refinement threshold. After a first fit meets the rim
+limits, each guide is projected locally from its chart trace and fitted again. The checks on
+the trimmed face and the comparison with the next finer net determine delivery.
 
 The surface is kept only where `S_u x S_v` is shown away from zero on every cell used: per cell it is a
 polynomial of degrees (2p-1, 2q-1) whose Bernstein coefficients come from those of `S_u` and `S_v` [Farin02
@@ -419,17 +422,17 @@ Jacobian-sign test [Gravesen14]).
 `netSpacing` predicts a chart's cost by replacing higher derivatives by those of the osculating circle: a circle
 of curvature k has arc-length derivative magnitude `k^p` at order p+1. This is exact for the circle.
 
-Curvature at a point of a general curve or surface bounds neither its higher derivatives nor those of its chart,
-so the forecast and its 640-pole cutoff are computation policy: no approximation-error theorem, no necessary
-pole count, no proof that a refused fill does not exist. [SandeManniSpeleers20 §1.2, (2)-(3), §6-7] give upper
+Curvature alone cannot bound the higher derivatives of a general curve, surface or chart.
+The product of the forecast pole counts is compared with the capacity of the ladder.
+It estimates computational cost. [SandeManniSpeleers20 §1.2, (2)-(3), §6-7] give upper
 error estimates in the actual Sobolev seminorm and, for mapped geometry, derivatives of the map; those are
 L2/Ritz estimates, not pointwise curvature bounds, and cannot be inverted into a lower bound on a feasible pole
 count. Replacing the surrogate requires measured constructions and the same final geometry checks.
 
 #### Spatial curvature condition (open)
 
-An unconstrained spatial fit enforces one transverse curvature equation, with five outer linearizations. G0 and
-G1 tolerance do not bound the omitted tangent and mixed second fundamental-form components. A complete
+The transverse jet alone leaves the tangent and mixed curvature components dependent on how closely the
+collocation follows the rim between its samples. Positional and angular tolerances do not bound these errors. A complete
 correction must check the actual nonlinear form and the delivered parameter curves, including places between
 fitting samples, and establish regularity and interior acceptance. Support-derived second-order ribbons give
 local jets [SalviVarady14 §3.3.2], not a convergence theorem for one fitted spline.
@@ -439,15 +442,15 @@ hypotheses and convergence must be verified for the assembled problem, and merel
 rows establishes neither. Open: a constrained feasibility solve with complete curvature conditions and measured
 convergence, then refinement where the verified geometric residual requires it.
 
-The cap of a cone standing 80 degrees or more against its circle asks for 529 to 576 poles at tolerance 1e-4,
-within the 640; its coarse nets are not shown regular, and it is refused. The chart's own map is regular (a
-folded triangle refuses it); what is not shown regular is `S_u x S_v` of the net fitted over it, which the chart
-does not decide.
+A guided cap can meet the transverse bend at the nose and miss G2 farther along the
+same support. On two tapered caps both fits exhausted the quintic ladder this way. One
+also failed the Bernstein regularity check. A regular chart alone does not establish
+regularity of the fitted surface.
 
 #### Chart constants not derived (judgements)
 
 160 places round the loop, 33 pins per guide, two relays, the pin's
-100, the band's 0.5, four cuts of a cell, the 4096 directions (they only seed the exact step), and the 256 bins over
+100, four cuts of a cell, the 4096 directions (they only seed the exact step), and the 256 bins over
 which the spans asked are read across the chart; the Favard constant is taken at its upper end, so that the spans
 are, as far as the bound goes, enough.
 
