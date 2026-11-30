@@ -17,7 +17,6 @@
 #include <BRepExtrema_ExtCF.hxx>
 
 #include <BRep_Tool.hxx>
-#include <BRepTools.hxx>
 #include <BRepTopAdaptor_FClass2d.hxx>
 #include <gp_Pnt2d.hxx>
 #include <BRepAdaptor_Surface.hxx>
@@ -52,9 +51,13 @@ void BRepExtrema_ExtCF::Initialize(const TopoDS_Edge& E, const TopoDS_Face& F)
   aTolC = aC.Resolution(aTolC);
   aTolC = std::max(aTolC, Precision::PConfusion());
   //
-  double U1, U2, V1, V2;
-  BRepTools::UVBounds(F, U1, U2, V1, V2);
-  myExtCS.Initialize(*myHS, U1, U2, V1, V2, aTolC, aTolS);
+  myExtCS.Initialize(*myHS,
+                     Surf.FirstUParameter(),
+                     Surf.LastUParameter(),
+                     Surf.FirstVParameter(),
+                     Surf.LastVParameter(),
+                     aTolC,
+                     aTolS);
 }
 
 //=================================================================================================
