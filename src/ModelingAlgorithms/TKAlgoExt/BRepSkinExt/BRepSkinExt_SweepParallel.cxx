@@ -42,6 +42,7 @@ EvolutionData sweepSection(OcctKernel& kernel,
   if (!std::isfinite(tolerance) || tolerance <= 0)
     fail(op, invalid_input, "tolerance must be positive");
   BRepOffsetAPI_MakePipeShell maker(TopoDS::Wire(path));
+  maker.SetIsBuildHistory(false);
   if (parallel)
   {
     BRepBuilderAPI_MakeFace face(TopoDS::Wire(BRepBuilderAPI_Copy(profile).Shape()), true);

@@ -100,7 +100,11 @@ void checkStartStation(const TopoDS_Wire& wire,
 
 TopoDS_Shape difference(const TopoDS_Shape& outside, const TopoDS_Shape& inside)
 {
-  BRepAlgoAPI_Cut cut(outside, inside);
+  BRepAlgoAPI_Cut cut;
+  cut.SetArguments({outside});
+  cut.SetTools({inside});
+  cut.SetToFillHistory(false);
+  cut.Build();
   if (!cut.IsDone() || cut.HasErrors() || !TopExp_Explorer(cut.Shape(), TopAbs_FACE).More()
       || !BRepCheck_Analyzer(cut.Shape()).IsValid())
     fail("pipe", no_solution, "could not form the hollow section or body");
