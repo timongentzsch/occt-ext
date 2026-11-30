@@ -134,6 +134,11 @@ TEST(BRepSkinExt, ExtrudeRefusesDegenerateSweepsBeforeStoringAResult)
   const auto wrong = BRepExt::store(session(), BRepPrimAPI_MakeBox(1., 2., 3.).Solid());
   const auto curved =
     BRepExt::store(session(), BRepPrimAPI_MakeCylinder(2., 5.).Cylinder().LateralFace());
+  // The height exceeds confusion, but adding it at this elevation rounds back to the base.
+  const auto high =
+    BRepBuilderAPI_MakeFace(gp_Pln(gp_Pnt(0, 0, 1.e12), gp::DZ()), 0., 2., 0., 3.).Face();
+  ASSERT_TRUE(BRepCheck_Analyzer(high).IsValid());
+  const auto highId = BRepExt::store(session(), high);
   const auto before = storedShapeCount();
   const auto nan    = std::numeric_limits<double>::quiet_NaN();
   const auto with =
@@ -150,6 +155,7 @@ TEST(BRepSkinExt, ExtrudeRefusesDegenerateSweepsBeforeStoringAResult)
   expectRefused(BRepExt::unsupported_geometry, with({curved}, {0, 0, 1}, 3., 0.));
   expectRefused(BRepExt::unsupported_geometry,
                 [&] { BRepExt::extrudeAlongNormals(session(), {curved}, 3.); });
+  expectRefused(BRepExt::no_solution, with({highId}, {0, 0, 1}, 1.e-5, 0.));
   EXPECT_EQ(storedShapeCount(), before);
 }
 
@@ -248,6 +254,14 @@ TEST(BRepSkinExt, ExtrudeDraftWidensAHoleAsTheOutlineNarrows)
     expectCorner(solid, gp_Pnt(6. - inset, 5. - inset, z));
     expectCorner(solid, gp_Pnt(-2. - inset, 1. + inset, z));
   }
+
+  // OCCT finishes this draft even though the growing hole crosses the outer wall.
+  BRepBuilderAPI_MakeFace narrow(gp_Pln(gp::XOY()), rectangle(2., 3.), true);
+  narrow.Add(TopoDS::Wire(rectangle(1., 1.).Reversed()));
+  const auto narrowId = BRepExt::store(session(), narrow.Face());
+  expectRefused(BRepExt::no_solution, [&] {
+    BRepExt::extrudeProfiles(session(), {narrowId}, {0., 0., 1.}, 3., {0., std::atan(.2)});
+  });
 }
 
 TEST(BRepSkinExt, ExtrudeWallKeepsTheOriginalRectangleAsOneBoundary)

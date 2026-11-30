@@ -113,7 +113,7 @@ EvolutionData extruded(OcctKernel&                  kernel,
       start.SetTranslation(unit * controls.secondDistance);
       const auto section = thickness == 0. ? profile : wallSection(kernel, id, thickness);
       BRepPrimAPI_MakePrism prism(section.Moved(TopLoc_Location(start)), unit * span, true);
-      if (!prism.IsDone() || !BRepCheck_Analyzer(prism.Shape()).IsValid())
+      if (!prism.IsDone() || (angle == 0. && !BRepCheck_Analyzer(prism.Shape()).IsValid()))
         fail(op, no_solution, "the profile could not be extruded to a valid solid", {profile});
       const gp_Pnt neutral =
         neutralPoint ? gp_Pnt(neutralPoint->x, neutralPoint->y, neutralPoint->z) : axis.Location();
