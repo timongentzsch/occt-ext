@@ -108,7 +108,27 @@ std::vector<FitCondition> conditions(const std::vector<Target>&              tar
                      flowWithin});
     }
     if (target.order < 1)
+    {
+      if (target.leave)
+      {
+        const double weight = std::pow(limits.g0 / (size * angle), 2);
+        for (int c = 1; c <= 3; ++c)
+        {
+          gp_XYZ axis(0, 0, 0);
+          axis.SetCoord(c, 1);
+          out.push_back({target.uv.X(),
+                         target.uv.Y(),
+                         {{1, 0, axis * target.across.X()}, {0, 1, axis * target.across.Y()}},
+                         2,
+                         target.leave->Coord(c),
+                         target.share * weight,
+                         false,
+                         flat,
+                         target.watch});
+        }
+      }
       continue;
+    }
     const SurfaceJet& jet = *target.jet;
     const gp_XYZ      n   = jet.n.XYZ();
     const double      du = target.across.X(), dv = target.across.Y();

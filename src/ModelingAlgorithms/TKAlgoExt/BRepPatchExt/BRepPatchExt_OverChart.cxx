@@ -300,6 +300,9 @@ private:
 
   std::vector<Target> placeTargets(double smallest) const;
 
+  //! Space the transverse chart coordinate by the two secants from the guide to the rim.
+  void spaceGuide(const Side& guide, double fraction, Target& target) const;
+
   const Asked&                              asked;
   const Frame&                              frame;
   const ConformalChart&                     chart;
@@ -471,6 +474,43 @@ Built DiscFill::certify(const occ::handle<Geom_BSplineSurface>& surface) const
   return built;
 }
 
+void DiscFill::spaceGuide(const Side& guide, double fraction, Target& target) const
+{
+  const gp_Vec tangent = guide.tangent(fraction);
+  gp_XY        normal(-tangent.Dot(frame.y), tangent.Dot(frame.x));
+  if (normal.Modulus() <= std::numeric_limits<double>::epsilon() * tangent.Magnitude())
+    return;
+  normal.Normalize();
+  double hit[2] = {HUGE_VAL, HUGE_VAL};
+  gp_Pnt ends[2];
+  for (size_t i = 0; i < loop.size(); ++i)
+  {
+    const size_t j    = (i + 1) % loop.size();
+    const gp_XY  edge = loop[j] - loop[i], offset = loop[i] - target.uv;
+    const double det = normal.Crossed(edge);
+    if (std::abs(det) <= std::numeric_limits<double>::epsilon() * edge.Modulus())
+      continue;
+    const double along = offset.Crossed(normal) / det, distance = offset.Crossed(edge) / det;
+    const int    side = distance > 0;
+    if (along < 0 || along > 1 || std::abs(distance) >= hit[side])
+      continue;
+    hit[side]  = std::abs(distance);
+    ends[side] = chart.point[i].XYZ() * (1 - along) + chart.point[j].XYZ() * along;
+  }
+  if (!std::isfinite(hit[0] + hit[1]) || std::min(hit[0], hit[1]) <= asked.limits.g0)
+    return;
+  const gp_Vec left(ends[0], target.point), right(target.point, ends[1]);
+  if (left.Magnitude() <= asked.limits.g0 || right.Magnitude() <= asked.limits.g0)
+    return;
+  const gp_Vec bisector = left.Normalized() + right.Normalized();
+  if (bisector.SquareMagnitude() > std::numeric_limits<double>::epsilon())
+  {
+    target.across = normal;
+    target.leave =
+      bisector.Normalized() * ((left.Magnitude() + right.Magnitude()) / (hit[0] + hit[1]));
+  }
+}
+
 std::vector<Target> DiscFill::placeTargets(double smallest) const
 {
   std::vector<Target> targets;
@@ -564,7 +604,13 @@ std::vector<Target> DiscFill::placeTargets(double smallest) const
       const double f = static_cast<double>(i) / (2 * places);
       targets.push_back(
         {guide.meet(f), guideLayout[g](f), 0, {}, {}, guide.length / places / asked.size});
+      if (planar)
+        spaceGuide(guide, f, targets.back());
       targets.back().watch = i % 2 != 0;
+      // An endpoint has a positional condition of its own; quadrature along the guide
+      // gives it vanishing weight as the number of stations increases.
+      if (planar && (i == 0 || i == 2 * places))
+        targets.push_back({guide.meet(f), guideLayout[g](f), 0, {}, {}, 1});
     }
   }
   for (size_t i = 0; i < asked.points.size(); ++i)
