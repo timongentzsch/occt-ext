@@ -30,6 +30,8 @@ set(OCCT_TKAlgoExt_GTests_FILES
   BRepPatchExt_ConstrainedSurface_Test.cxx
   BRepPatchExt_SheetHoles_Test.cxx
   BRepPatchExt_TrimSheet_Test.cxx
+  BRepPatchExt_Fairness_Test.cxx
+  BRepPatchExt_FairnessFills_Test.cxx
   BRepPatchExt_Test.cxx
   BRepSkinExt_GuideExtent_Test.cxx
   BRepSkinExt_Pipe_Test.cxx

@@ -7,6 +7,14 @@ set(OCCT_BRepPatchExt_FILES
   BRepPatchExt_ConstrainedSurface.cxx
   BRepPatchExt_Cyclic.cxx
   BRepPatchExt_Exact.cxx
+  BRepPatchExt_Fairness.cxx
+  BRepPatchExt_Fairness.hxx
+  BRepPatchExt_FairnessBoundary.cxx
+  BRepPatchExt_FairnessData.hxx
+  BRepPatchExt_FairnessFields.cxx
+  BRepPatchExt_FairnessSections.cxx
+  BRepPatchExt_FairnessStripes.cxx
+  BRepPatchExt_FairnessSymmetry.cxx
   BRepPatchExt_Fill.hxx
   BRepPatchExt_Inside.cxx
   BRepPatchExt_Inside.hxx
