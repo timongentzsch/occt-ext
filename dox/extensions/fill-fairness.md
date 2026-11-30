@@ -58,7 +58,7 @@ Five arclength landmarks per rim edge give candidate images for a non-collinear 
 
 ## Curvature joins, finer fits and arm sections
 
-Each `FairnessSeam` identifies the zero-based request side. At *N* equal-arclength midpoint stations compare the delivered second fundamental form with the unmodified support's. Align normals, use an orthonormal frame along the seam and take the operator norm of the difference, including the mixed entry. Apply the fill's relative normalization and its flat-support floor. `p95` is the nearest-rank 95th percentile. `missedLengthShare` is the fraction of all stations exceeding `g2Share`.
+Each `FairnessSeam` identifies the zero-based request side. At *N* equal-arclength midpoint stations compare the delivered second fundamental form with the unmodified support's. When a support station projects past the delivered trim, evaluate the jet at its nearest point on the trimmed face. Align normals, use an orthonormal frame along the seam and take the operator norm of the difference, including the mixed entry. Apply the fill's relative normalization and its flat-support floor. `p95` is the nearest-rank 95th percentile. `missedLengthShare` is the fraction of all stations exceeding `g2Share`.
 
 At a shared G2 corner with incompatible neighbouring forms, let Δκ be their absolute operator-norm difference. The length ℓ = √(2 tolerance / Δκ) is where their osculating sections separate by one positional tolerance to second order. `cornerLengthShare` measures the union of these arclength intervals. `missedInCornerShare` measures their intersection with actual misses, divided by the entire edge length. Incompatibility establishes a conflict at the endpoint. Its finite reach is an estimate.
 

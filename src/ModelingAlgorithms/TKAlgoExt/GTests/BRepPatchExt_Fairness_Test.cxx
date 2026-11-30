@@ -316,6 +316,36 @@ TEST(BRepPatchExtFairness, TrueSupportAndCornerFootprints)
   EXPECT_NEAR(skew.symmetryShare, .5 / std::sqrt(116.), 1e-8);
 }
 
+TEST(BRepPatchExtFairness, SupportStationOutsideTrimReadsTheBoundaryJet)
+{
+  // z = x^3 has zero curvature at x = 0. Its continuation changes curvature
+  // immediately outside the delivered face, within the positional tolerance.
+  NCollection_Array2<gp_Pnt> poles(1, 4, 1, 2);
+  for (int i = 0; i < 4; ++i)
+    for (int j = 0; j < 2; ++j)
+      poles(i + 1, j + 1) = {i / 3. - .5, double(j), i % 2 ? .125 : -.125};
+  auto face         = patch(new Geom_BezierSurface(poles), .5, 1, 0, 1);
+  auto plane        = patch(new Geom_Plane(gp::XOY()), -1, -.001, 0, 1);
+  auto request      = rim(face);
+  request.tolerance = .002;
+  for (auto& side : request.sides)
+  {
+    BRepAdaptor_Curve c(side.edge);
+    if (c.Value((c.FirstParameter() + c.LastParameter()) / 2).Distance({0, .5, 0}) > 1e-8)
+      continue;
+    for (const auto& adjacent : rim(plane).sides)
+    {
+      BRepAdaptor_Curve a(adjacent.edge);
+      if (a.Value((a.FirstParameter() + a.LastParameter()) / 2).Distance({-.001, .5, 0}) < 1e-8)
+        side = {adjacent.edge, plane, 2};
+    }
+  }
+  auto result = measureFillFairness(face, request, 32);
+  ASSERT_EQ(result.seams.size(), 1u);
+  EXPECT_LT(result.seams.front().p95, 1e-6);
+  EXPECT_EQ(result.seams.front().missedLengthShare, 0);
+}
+
 TEST(BRepPatchExtFairness, NonlinearParametersPreserveInteriorDefects)
 {
   const auto                 f = bulge();

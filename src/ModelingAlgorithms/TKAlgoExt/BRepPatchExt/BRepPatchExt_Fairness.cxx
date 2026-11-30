@@ -120,18 +120,32 @@ gp_Pnt2d Grid::uv(int i) const
 gp_Pnt2d Grid::foot(const gp_Pnt& p) const
 {
   const auto start = uv(seedCells[seeds.NearestPoint(p) - 1]);
-  return project->NextValueOfUV(start, p, 1e-10);
+  const auto at    = project->NextValueOfUV(start, p, 1e-10);
+  if (trim.Perform(at) != TopAbs_OUT)
+    return at;
+  // A true support station can lie just beyond the delivered trim even on a
+  // feasible fit. Read its jet on the actual face, including at an edge.
+  BRepExtrema_DistShapeShape nearest(BRepBuilderAPI_MakeVertex(p).Vertex(), face);
+  if (!nearest.IsDone() || !nearest.NbSolution())
+    fail("fairness", no_solution, "cannot project onto the trimmed face");
+  const auto support = nearest.SupportOnShape2(1);
+  if (support.ShapeType() == TopAbs_VERTEX)
+    return BRep_Tool::Parameters(TopoDS::Vertex(support), face);
+  double u, v;
+  if (support.ShapeType() == TopAbs_EDGE)
+  {
+    nearest.ParOnEdgeS2(1, u);
+    double first, last;
+    return BRep_Tool::CurveOnSurface(TopoDS::Edge(support), face, first, last)->Value(u);
+  }
+  nearest.ParOnFaceS2(1, u, v);
+  return {u, v};
 }
 
 double Grid::distance(const gp_Pnt& p) const
 {
   const auto at = foot(p);
-  if (trim.Perform(at) != TopAbs_OUT)
-    return surface->Value(at.X(), at.Y()).Distance(p);
-  BRepExtrema_DistShapeShape distance(BRepBuilderAPI_MakeVertex(p).Vertex(), face);
-  if (!distance.IsDone())
-    fail("fairness", no_solution, "cannot measure distance to the trimmed face");
-  return distance.Value();
+  return surface->Value(at.X(), at.Y()).Distance(p);
 }
 } // namespace BRepExt::fairness
 
