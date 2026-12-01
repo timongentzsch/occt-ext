@@ -4,6 +4,7 @@
 #pragma once
 #include <Standard_Macro.hxx>
 #include <BRepAlgoExt_Cells.hxx>
+#include <BRepPatchExt_Fairness.hxx>
 #include <BRepBlendExt_Request.hxx>
 #include <BRepToolsExt_Session.hxx>
 
@@ -978,6 +979,14 @@ struct PatchResult
   //! The edges whose curvature is released near a corner, in input order; none where every
   //! corner's faces bend alike.
   std::vector<PatchRelease> releases;
+  //! How far the next finer net lay from the one delivered, as a share of the loop's size,
+  //! where the two agreed (within a thousandth of the size). Empty for a surface that is
+  //! constructed and not fitted, and for a fitted one that no finer net confirmed: that one
+  //! meets the limits and is not shown to be near the fairest surface that does.
+  std::optional<double> finerFit;
+  //! The readings of BRepPatchExt_Fairness.hxx on the face, where `PatchControls::fairnessGrid`
+  //! asks for them: diagnostics, which no fill is refused on.
+  std::optional<FillFairness> fairness;
   //! Free ends whose outward tangent projects onto a planar rim, in input order.
   //! Each reading names the end and edge and gives the arrival height and angle.
   std::vector<std::string> guideEnds;
@@ -1025,6 +1034,7 @@ struct PatchControls
   PatchQuality quality = PatchQuality::Auto;
   bool         trim    = true;
   bool         open    = false; //!< Auto/Fitted may bridge free ends, with affine UV gap trims.
+  int fairnessGrid = 0; //!< Cells each way (16 to 2048) for PatchResult::fairness; 0 for none.
 };
 
 //! One face inside the closed loop of `edges`. `supports[i]` is the face that edge i is to be

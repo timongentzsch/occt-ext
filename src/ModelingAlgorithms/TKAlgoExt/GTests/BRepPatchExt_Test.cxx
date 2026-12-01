@@ -1040,6 +1040,7 @@ TEST(BRepPatchExt, ThreeArmCornersThatBendDifferentlyAreEasedAndTheFacesMetBetwe
     loop.expectMet(fill);
     for (size_t i = 0; i < loop.edges.size(); ++i)
       EXPECT_GT(built.values[5 + 4 * i + 2], 0.05) << "edge " << i;
+    EXPECT_FALSE(built.fairness);
     ASSERT_EQ(built.releases.size(), loop.edges.size());
     for (size_t i = 0; i < loop.edges.size(); ++i)
     {
@@ -1059,6 +1060,55 @@ TEST(BRepPatchExt, ThreeArmCornersThatBendDifferentlyAreEasedAndTheFacesMetBetwe
       }
     }
   }
+}
+
+// On request a fill comes with the readings of its fairness, which no fill is refused on. On
+// the three-arm loop of equal radii no reflection band closes on itself and no patch of the
+// face ripples, the face is the same after a third of a turn within a thousandth of its size,
+// and each edge misses its face's curvature only where the bend asked is released. The net
+// delivered is one that the next finer net confirmed.
+TEST(BRepPatchExt, FillsReturnTheirFairnessReadingsOnRequest)
+{
+  const Rounds          loop = threeArms(50, 50, gp_Trsf());
+  std::vector<uint32_t> ids, supports;
+  for (size_t i = 0; i < loop.edges.size(); ++i)
+  {
+    ids.push_back(BRepExt::store(session(), loop.edges[i]));
+    supports.push_back(BRepExt::store(session(), loop.faces[i]));
+  }
+  const auto fill = [&](int grid) {
+    BRepExt::PatchControls controls;
+    controls.fairnessGrid = grid;
+    return BRepExt::patch(session(),
+                          ids,
+                          supports,
+                          std::vector<int>(ids.size(), 2),
+                          {},
+                          {},
+                          1e-3,
+                          0.1,
+                          0.05,
+                          BRepExt::PatchMethod::Auto,
+                          -1,
+                          controls);
+  };
+  const auto built = fill(128);
+  ASSERT_TRUE(built.finerFit);
+  EXPECT_LE(*built.finerFit, 1e-3);
+  ASSERT_TRUE(built.fairness);
+  const BRepExt::FillFairness& read = *built.fairness;
+  EXPECT_EQ(read.stripeIslands, 0);
+  EXPECT_EQ(read.ripplePatches, 0);
+  EXPECT_GT(read.symmetries, 0);
+  EXPECT_LT(read.symmetryShare, 1e-3);
+  EXPECT_FALSE(read.skinOverhang);
+  ASSERT_EQ(read.seams.size(), loop.edges.size());
+  for (const auto& seam : read.seams)
+  {
+    EXPECT_GT(seam.missedLengthShare, 0.05) << seam.side;
+    EXPECT_LE(seam.missedLengthShare - seam.missedInEaseShare, 1. / 128) << seam.side;
+  }
+  EXPECT_THROW(fill(8), BRepExt::Failure);
 }
 
 // The cyclic coordinate permutation is a third of a turn about the common diagonal.

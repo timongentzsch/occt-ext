@@ -520,6 +520,8 @@ PatchResult patchAsAsked(OcctKernel&                  kernel,
       || controls.flow < PatchFlow::Natural || controls.flow > PatchFlow::Adjacent
       || controls.quality < PatchQuality::Auto || controls.quality > PatchQuality::Max)
     fail(op, invalid_input, "invalid parameterization, flow or quality control");
+  if (controls.fairnessGrid != 0 && (controls.fairnessGrid < 16 || controls.fairnessGrid > 2048))
+    fail(op, invalid_input, "the fairness grid is 0 for none, or 16 to 2048 cells each way");
   if (method == PatchMethod::Planar
       && (flatness != -1 || controls.quad != PatchQuad::Auto || controls.flow != PatchFlow::Natural
           || controls.quality != PatchQuality::Auto || !controls.trim || controls.open))
@@ -542,10 +544,25 @@ PatchResult patchAsAsked(OcctKernel&                  kernel,
       fail(op, invalid_input, "points must be finite");
     asked.points.emplace_back(points[i], points[i + 1], points[i + 2]);
   }
+  FairnessRequest survey;
+  if (controls.fairnessGrid != 0)
+  {
+    survey.tolerance = tolerance;
+    survey.g1Degrees = g1Degrees;
+    survey.g2Share   = g2Share;
+    for (size_t i = 0; i < asked.sides.size(); ++i)
+      survey.sides.push_back({asked.sides[i].edge, asked.sides[i].support, requested[i]});
+    for (const Side& guide : asked.guides)
+      survey.guides.push_back(guide.edge);
+    survey.points = asked.points;
+  }
   PatchResult result;
   Built       built         = patchFace(std::move(asked), method, &result.guideEnds);
   result.evolution.resultId = store(kernel, built.face);
   result.releases           = built.measured.releases;
+  result.finerFit           = built.finerFit;
+  if (controls.fairnessGrid != 0)
+    result.fairness = measureFillFairness(built.face, survey, controls.fairnessGrid);
   int degreeU = 0, degreeV = 0, polesU = 0, polesV = 0;
   if (const auto spline = occ::down_cast<Geom_BSplineSurface>(BRep_Tool::Surface(built.face));
       !spline.IsNull())

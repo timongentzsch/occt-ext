@@ -602,6 +602,7 @@ std::optional<Built> DiscFill::run()
     {
       if (!best)
         best = std::move(built);
+      best->finerFit = change / asked.size;
       break;
     }
 

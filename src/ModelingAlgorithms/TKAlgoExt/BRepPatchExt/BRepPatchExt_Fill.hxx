@@ -469,6 +469,9 @@ struct Built
   std::vector<occ::handle<Geom2d_Curve>> gaps = {};
   //! For a quad of two rims across two gaps, how it crosses from rim to rim (see insideFault).
   std::optional<Crossing> crossing = {};
+  //! How far the next net of the ladder lay from this one, as a share of the loop's size, where
+  //! the two agreed within `settled`; none for a surface that no second net confirmed.
+  std::optional<double> finerFit = {};
 };
 
 // The local construction keeps fraction direction; canonical restoration may reverse it.

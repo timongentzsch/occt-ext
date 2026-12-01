@@ -765,7 +765,10 @@ Built PlaneFill::ladderFit(bool wish, int nets)
       {
         const Rung finer = evaluate(trial, weighted, forced);
         if (finer.built.measured.within && finer.change <= settled * asked.size)
+        {
+          rungs.best->finerFit = finer.change / asked.size;
           return *rungs.best;
+        }
       }
       catch (const Failure& failure)
       {
@@ -1231,7 +1234,8 @@ bool PlaneFill::settles(const Built& built, double change, bool wasWithin, bool 
     {
       if (built.measured.within && !wasWithin)
         rungs.best = built;
-      rungs.settledOn = true;
+      rungs.best->finerFit = change / asked.size;
+      rungs.settledOn      = true;
       return true;
     }
     if (built.measured.within)

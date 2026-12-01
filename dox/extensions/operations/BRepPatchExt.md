@@ -536,6 +536,11 @@ loop's size of each other, read from twice as many places as the finer net has s
 the nearest place of the other surface; the coarser of the two that meets the limits is kept, and where the
 ladder or the allowed nets end first, the finest that meets them.
 
+`PatchResult::finerFit` says which it was. It holds the distance between the two nets that agreed, as a share of
+the loop's size, and is empty where no second net confirmed the one delivered, as it is for a surface that is
+constructed and not fitted. An unconfirmed fill meets every limit; it is not shown to be near the fairest
+surface that does.
+
 For a tangent height fit with knot-jump penalties and only equality targets, the finer net can confirm the
 first accepted net with fewer multiplier iterations. The comparison fit scales its equality rows by 32. Their
 quadratic penalty vanishes at exact feasibility, so the constrained bending objective is the same. The
