@@ -530,6 +530,7 @@ PatchResult patchAsAsked(OcctKernel&                  kernel,
   PatchResult result;
   Built       built         = patchFace(std::move(asked), method, &result.guideEnds);
   result.evolution.resultId = store(kernel, built.face);
+  result.releases           = built.measured.releases;
   int degreeU = 0, degreeV = 0, polesU = 0, polesV = 0;
   if (const auto spline = occ::down_cast<Geom_BSplineSurface>(BRep_Tool::Surface(built.face));
       !spline.IsNull())

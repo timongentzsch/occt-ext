@@ -305,6 +305,14 @@ Miss measure(const occ::handle<Geom_Surface>& surface, const Side& side, const K
                  : std::pair<double, double>(bend, relative);
     miss.faceG2         = std::max(miss.faceG2, faceBend);
     miss.faceG2Relative = std::max(miss.faceG2Relative, faceRelative);
+    if (easing == 0)
+    {
+      miss.heldG2         = std::max(miss.heldG2, faceBend);
+      miss.heldG2Relative = std::max(miss.heldG2Relative, faceRelative);
+    }
+    for (int k = 0; k < 2; ++k)
+      if (side.eases[k].length > 0 && side.at(fraction).Distance(side.at(k)) < side.eases[k].length)
+        miss.releasedG2Relative[k] = std::max(miss.releasedG2Relative[k], faceRelative);
   }
   return miss;
 }
@@ -648,7 +656,23 @@ Measured measureAll(const occ::handle<Geom_Surface>& surface,
     note(miss.within(limits, side.order, asked.size),
          miss.excess(limits, side.order, asked.size),
          said);
+    if (side.order < 2 || (side.eases[0].length <= 0 && side.eases[1].length <= 0))
+      continue;
+    PatchRelease release;
+    release.edge = side.input;
+    release.held = std::min(miss.heldG2Relative, miss.heldG2 * asked.size / flatShare);
+    for (int k = 0; k < 2; ++k)
+    {
+      const int end             = side.to < side.from ? 1 - k : k;
+      release.length[end]       = side.eases[k].length;
+      release.disagreement[end] = std::abs(side.eases[k].bend);
+      release.missed[end]       = miss.releasedG2Relative[k];
+    }
+    out.releases.push_back(release);
   }
+  std::sort(out.releases.begin(), out.releases.end(), [](const auto& a, const auto& b) {
+    return a.edge < b.edge;
+  });
   size_t at = asked.sides.size() * 4;
   for (const Side& guide : asked.guides)
   {

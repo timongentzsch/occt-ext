@@ -19,6 +19,7 @@
 #include <Message_ProgressIndicator.hxx>
 
 #include <BRepAdaptor_Curve.hxx>
+#include <GCPnts_AbscissaPoint.hxx>
 #include <GCE2d_MakeSegment.hxx>
 #include <GC_MakeCircle.hxx>
 #include <Geom_BezierSurface.hxx>
@@ -1024,7 +1025,9 @@ gp_Trsf turned(double scale)
 // fill is delivered and not refused: it meets every edge and both tangent planes along it, and the
 // bend of each face on the middle of each edge, away from the corners (expectMet). What it misses
 // near the corners is reported in the per-edge numbers, a share of the curvature above the 5 %
-// asked.
+// asked, and per edge as a release at both ends: no longer than half the edge, missed within by
+// more than is asked and met on the rest. With arms and strips of radius 50 the bend a surface
+// can have at a corner differs from each face's own by 1/50, the curvature of the other's edge.
 TEST(BRepPatchExt, ThreeArmCornersThatBendDifferentlyAreEasedAndTheFacesMetBetween)
 {
   for (const auto& [q, pose] : {std::pair<double, gp_Trsf>(50, turned(1)), {30, gp_Trsf()}})
@@ -1037,6 +1040,24 @@ TEST(BRepPatchExt, ThreeArmCornersThatBendDifferentlyAreEasedAndTheFacesMetBetwe
     loop.expectMet(fill);
     for (size_t i = 0; i < loop.edges.size(); ++i)
       EXPECT_GT(built.values[5 + 4 * i + 2], 0.05) << "edge " << i;
+    ASSERT_EQ(built.releases.size(), loop.edges.size());
+    for (size_t i = 0; i < loop.edges.size(); ++i)
+    {
+      const BRepExt::PatchRelease& release = built.releases[i];
+      EXPECT_EQ(release.edge, static_cast<int>(i));
+      EXPECT_LE(release.held, 0.05) << "edge " << i;
+      const double length = GCPnts_AbscissaPoint::Length(BRepAdaptor_Curve(loop.edges[i]));
+      for (int end = 0; end < 2; ++end)
+      {
+        EXPECT_GT(release.length[end], 0) << "edge " << i;
+        EXPECT_LE(release.length[end], length / 2) << "edge " << i;
+        EXPECT_GT(release.missed[end], 0.05) << "edge " << i;
+        if (q == 50)
+          EXPECT_NEAR(release.disagreement[end], 1. / 50, 0.01 / 50) << "edge " << i;
+        else
+          EXPECT_GT(release.disagreement[end], 0.05 / 50) << "edge " << i;
+      }
+    }
   }
 }
 
@@ -2569,6 +2590,8 @@ void checkTubeCap(bool bent, const gp_Trsf& pose, bool guided)
                                      0.1,
                                      0.05,
                                      BRepExt::PatchMethod::Auto);
+  // One edge has no corner, and nothing of its curvature is released.
+  EXPECT_TRUE(result.releases.empty());
   const auto&     shape   = BRepExt::get(session(), result.evolution.resultId);
   TopExp_Explorer faces(shape, TopAbs_FACE);
   ASSERT_TRUE(faces.More());

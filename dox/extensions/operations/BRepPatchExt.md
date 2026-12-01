@@ -353,6 +353,22 @@ and their planes round a spherical cut), the refusal names the corner and says G
 the vertex-enclosure condition is stated open in [HermannPetersStrotman09]; this is the elementary part of it
 that a fill can be held to.
 
+*What is reported.* `PatchResult::releases` names every edge that eases and gives, for each of its ends, the
+length of the ease (the stretch from that corner in which the face's own bend is not what is asked), the curvature
+by which the bend a surface can have at the corner differs from the face's own across the edge, and the largest
+share by which the delivered face misses the face's own bend in that stretch. For the rest of the edge it gives
+the largest share against the face itself. Outside the eases the bend asked is the face's own, so that share is
+within the limit on every fill delivered: the edge is G2 there, and is not claimed to be anywhere else.
+
+*Lengths the tolerances give (bounds, tried).* Within `sqrt(2 g0 / D)` of the corner, D the disagreement, the two
+bends are not told apart in position: 0.32 for D = 0.02 at g0 = 0.001. An ease that short is a layer the net has
+to resolve (the three-arm loop of radius 50 then took 125 x 124 poles and lay 0.046 from its own symmetry). A
+release of length l moves the surface off the face's G2 continuation by about `D l^2 / 2`; holding that to what a
+face within the G2 share along its whole edge L may itself stand off, `g0 + g2 k L^2 / 2` with k the faces'
+curvature, gives `l = sqrt((2 g0 + g2 k L^2) / D)`: 17.6 on that loop, against the span's 23.6. Asked so, that
+loop lay 0.053 from its symmetry against 0.021, its ripple rose by an eighth, and three other eased loops changed
+outcome (a corner of three rounds was made at one size and refused at a thousand times it). Neither is used.
+
 G2 is then met on the middle of each side only; coarse nets that meet an eased loop can be lopsided; and the
 ease of one coarse span is a judgement bounded by measurement, not an optimum. A flat strip meeting a bending
 one is held beyond its ease to the flat G2 limit, which no eased fill meets, and is refused naming the corner.

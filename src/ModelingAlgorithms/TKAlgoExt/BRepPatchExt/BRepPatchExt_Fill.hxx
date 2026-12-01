@@ -97,6 +97,9 @@ struct Miss
   //! The same two against the face itself, where the side eases near a corner (see
   //! Side::Ease): what is reported, while the side is held to what it asks.
   double faceG2 = 0, faceG2Relative = 0;
+  //! Against the face itself again, apart: where the side asks its face's own bend (`held`),
+  //! and within the ease at its start and at its end (`released`).
+  double heldG2 = 0, heldG2Relative = 0, releasedG2Relative[2] = {0, 0};
 
   bool within(const Limits& limits, int order, double size) const
   {
@@ -384,6 +387,8 @@ struct Measured
   double excess = 0;
   //! Within the limits along the edges, and not a surface to keep: `worst` says why.
   bool unkept = false;
+  //! Per side that eases near a corner, where and by how much (see PatchRelease).
+  std::vector<PatchRelease> releases;
 };
 
 //! With rims supplied, measure each boundary on its trim curve and use `known` only for guides.

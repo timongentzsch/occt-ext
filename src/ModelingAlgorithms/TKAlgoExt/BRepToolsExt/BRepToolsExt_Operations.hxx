@@ -950,6 +950,23 @@ Standard_EXPORT EvolutionData constrainedSurface(OcctKernel&              kernel
                                                  double                   margin    = 0.05,
                                                  Vec3                     direction = {});
 
+//! A boundary edge asked for G2 that gives up its face's bend towards a corner where the face
+//! next to it bends differently (see "G2 at a corner" in BRepPatchExt.md). Index 0 is the end at
+//! the edge's lower curve parameter, 1 the other. Within `length` of the corner the bend asked is
+//! released: it runs from the one bend a surface can have at the corner to the face's own.
+//! `disagreement` is the curvature by which the two differ at the corner, and `missed` the
+//! largest share of the curvature by which the patch misses the face's own bend in that stretch.
+//! `held` is that share on the rest of the edge, where the face's bend is asked and met. An end
+//! whose corner asks for no release has zeros.
+struct PatchRelease
+{
+  int    edge            = 0; //!< Index of the boundary edge in the input.
+  double length[2]       = {0, 0};
+  double disagreement[2] = {0, 0};
+  double missed[2]       = {0, 0};
+  double held            = 0;
+};
+
 //! What `patch` built and how it measures: the construction (0 a plane, 1 the Coons patch of
 //! four sides, 2 four sides fitted, 3 a trimmed fitted surface, 4 OpenCascade's plate), the
 //! degrees and the pole counts in u and v; then per boundary edge the largest gap, angle in
@@ -958,6 +975,9 @@ struct PatchResult
 {
   EvolutionData       evolution;
   std::vector<double> values;
+  //! The edges whose curvature is released near a corner, in input order; none where every
+  //! corner's faces bend alike.
+  std::vector<PatchRelease> releases;
   //! Free ends whose outward tangent projects onto a planar rim, in input order.
   //! Each reading names the end and edge and gives the arrival height and angle.
   std::vector<std::string> guideEnds;
