@@ -36,6 +36,20 @@ struct FairnessSeam
   double missedInEaseShare = 0; //!< Actual missed fraction within that eased stretch.
 };
 
+//! How full the fill's sections stand along a supported tangent or curvature edge. At a place
+//! of the edge the reading is the fill's bend across the edge beyond its neighbour's, times
+//! the radius of the largest ball that touches the neighbour there from the fill's side and
+//! reaches no other place of the rim: one where the fill leaves as a rolling ball would, zero
+//! where it continues its neighbour's bend. Sections of one shape along an edge read alike,
+//! and stripes that cross the edge then turn alike. Read between the places a twentieth of
+//! the edge from a corner of the rim; a reading, not a limit.
+struct FairnessFullness
+{
+  size_t side;
+  double least = 0, most = 0;
+  int    turns = 0; //!< Turning points of the reading along the edge, each beyond a tenth.
+};
+
 struct FairnessSection
 {
   int    changes = 0, forced = 0;
@@ -52,11 +66,12 @@ struct FillFairness
   //! neighbouring face's tangent plane, in degrees, and the farthest that it lies beyond that
   //! face continued, in model units: the readings the fill itself is accepted on. Empty without
   //! such an edge, and for a rim that is not planar.
-  std::optional<double>     outwardDegrees, skinOverhang;
-  int                       symmetries    = 0;
-  double                    symmetryShare = 0;
-  std::vector<FairnessSeam> seams;
-  std::optional<double>     finerFitShare;
+  std::optional<double>         outwardDegrees, skinOverhang;
+  int                           symmetries    = 0;
+  double                        symmetryShare = 0;
+  std::vector<FairnessSeam>     seams;
+  std::vector<FairnessFullness> fullness;
+  std::optional<double>         finerFitShare;
 };
 
 //! Difference in unsigned clearance to the face along two translated section chords,

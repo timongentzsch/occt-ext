@@ -3199,6 +3199,45 @@ TEST(BRepPatchExt, RoundedGuidesOnTaperedSkinsReportBothEnds)
     }
 }
 
+// How full a cap's sections stand along the two forward edges of a tapered wing's rim: its
+// bend across either skin against the ball that fits the outline there.
+std::vector<BRepExt::FairnessFullness> forwardFullness(bool cambered, const TopoDS_Face& cap)
+{
+  const auto               rim = taperedRim(cambered, gp_Trsf());
+  BRepExt::FairnessRequest request;
+  for (size_t k = 0; k < rim.edges.size(); ++k)
+    request.sides.push_back({rim.edges[k], rim.faces[k], 1});
+  std::vector<BRepExt::FairnessFullness> forward;
+  for (const auto& bank : BRepExt::measureFillFairness(cap, request, 128).fullness)
+  {
+    const BRepAdaptor_Curve edge(rim.edges[bank.side]);
+    if (edge.Value((edge.FirstParameter() + edge.LastParameter()) / 2).X() < 30)
+      forward.push_back(bank);
+  }
+  return forward;
+}
+
+// The rounded reference caps have one section, scaled: the reading stays between the
+// cubic's 0.75 and the 0.9 that the taper adds towards the tail.
+TEST(BRepPatchExt, RoundedReferenceCapsStandAtOneFullness)
+{
+  for (bool cambered : {false, true})
+  {
+    const TopoDS_Face reference =
+      BRepBuilderAPI_MakeFace(RoundedSection{cambered}.surface(), Precision::Confusion());
+    const auto read = forwardFullness(cambered, reference);
+    ASSERT_EQ(read.size(), 2u);
+    for (const auto& bank : read)
+    {
+      SCOPED_TRACE(testing::Message() << cambered << " " << bank.side);
+      EXPECT_GT(bank.least, .7);
+      EXPECT_LT(bank.most, .92);
+      EXPECT_LT(bank.most, 1.3 * bank.least);
+      EXPECT_EQ(bank.turns, 0);
+    }
+  }
+}
+
 TEST(BRepPatchExt, UnguidedTaperedCapsMeetTheRimCurvatureLimit)
 {
   for (bool cambered : {false, true})
