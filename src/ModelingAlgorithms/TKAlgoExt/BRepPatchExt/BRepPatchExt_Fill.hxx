@@ -408,7 +408,11 @@ struct Skin
 //! leaves it outward, in degrees, and the farthest that it lies beyond the neighbouring face
 //! continued (see Skin). Read from 2 * `places` places of the edge, walking straight on over the
 //! face for a quarter of the way across the rim. None for a rim that is not planar within the
-//! positional limit.
+//! positional limit. A place has no reading where nothing says which way the face runs: within
+//! the positional limit of the edge's ends, where both neighbours have their say and a
+//! collapsed corner has no one direction, and where the face has no normal. The directions are
+//! the edge's own curve's and the face's normal's, so that the reading is the same however the
+//! face is parametrized.
 struct SkinReading
 {
   int    side    = 0;

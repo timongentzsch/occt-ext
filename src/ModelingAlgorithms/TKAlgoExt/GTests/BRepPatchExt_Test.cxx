@@ -3161,43 +3161,70 @@ TEST(BRepPatchExt, GuidedCapsMeetTaperedSkinsAcrossScalesAndPoses)
     }
 }
 
-TEST(BRepPatchExt, RoundedGuidesOnTaperedSkinsReportBothEnds)
+namespace
 {
-  for (bool cambered : {false, true})
-    for (double scale : {1., 2.})
+struct RoundedTip
+{
+  const char* name;
+  bool        cambered;
+  double      scale;
+  bool        turned;
+};
+
+class RoundedTipCap : public testing::TestWithParam<RoundedTip>
+{
+};
+} // namespace
+
+// The rounded tip of a tapered wing, thin and cambered, at its size and doubled, at rest and
+// turned, asked four ways: tangent all round, curvature at the nose with a tangent tail, and
+// each nose with a tail that is only to be met (which the operation meets by a tangent tail on
+// a second attempt). Every one of the thirty-two is delivered: a valid face that sews to its
+// four skins, passes through its crest, reports both free ends of the crest and has the one
+// collapsed edge at the tail's point. That point is where the reading of a positional tail
+// against its skin once refused two of them: the face's parameters stand still there.
+TEST_P(RoundedTipCap, IsDeliveredAtEveryContinuityAsked)
+{
+  const RoundedTip& tip = GetParam();
+  gp_Trsf           pose;
+  pose.SetScale(gp::Origin(), tip.scale);
+  if (tip.turned)
+    pose = turned(tip.scale);
+  for (const std::vector<int>& orders :
+       {std::vector<int>{1, 1, 1, 1}, {2, 1, 2, 1}, {1, 0, 1, 0}, {2, 0, 2, 0}})
+  {
+    SCOPED_TRACE(testing::Message() << "nose G" << orders[0] << ", tail G" << orders[1]);
+    TopoDS_Face cap;
+    try
     {
-      gp_Trsf scaled;
-      scaled.SetScale(gp::Origin(), scale);
-      for (const gp_Trsf& pose : {scaled, turned(scale)})
-      {
-        SCOPED_TRACE(testing::Message() << cambered << " " << scale << " " << pose.Form());
-        TopoDS_Face tangent;
-        wingCap(cambered, pose, true, true, &tangent, {1, 1, 1, 1});
-        ASSERT_FALSE(tangent.IsNull());
-        int collapsed = 0;
-        for (TopExp_Explorer it(tangent, TopAbs_EDGE); it.More(); it.Next())
-          collapsed += BRep_Tool::Degenerated(TopoDS::Edge(it.Current()));
-        EXPECT_EQ(collapsed, 1);
-        try
-        {
-          wingCap(cambered, pose, true, true);
-        }
-        catch (const BRepExt::Failure& failure)
-        {
-          EXPECT_NE(failure.message.find("first free end projects to rim edge"), std::string::npos)
-            << failure.message;
-          EXPECT_NE(failure.message.find("last free end projects to rim edge"), std::string::npos);
-          EXPECT_TRUE(
-            failure.message.find("boundary edge") != std::string::npos
-            || failure.message.find("supported positional edge") != std::string::npos
-            || failure.message.find("regular over the loop") != std::string::npos
-            || failure.message.find("times more tightly than its rim and local section width allow")
-                 != std::string::npos)
-            << failure.message;
-        }
-      }
+      wingCap(tip.cambered, pose, true, true, &cap, orders);
     }
+    catch (const BRepExt::Failure& failure)
+    {
+      ADD_FAILURE() << failure.message;
+      continue;
+    }
+    ASSERT_FALSE(cap.IsNull());
+    int collapsed = 0;
+    for (TopExp_Explorer it(cap, TopAbs_EDGE); it.More(); it.Next())
+      collapsed += BRep_Tool::Degenerated(TopoDS::Edge(it.Current()));
+    EXPECT_EQ(collapsed, 1);
+  }
 }
+
+INSTANTIATE_TEST_SUITE_P(BRepPatchExt,
+                         RoundedTipCap,
+                         testing::Values(RoundedTip{"ThinAtRest", false, 1, false},
+                                         RoundedTip{"ThinTurned", false, 1, true},
+                                         RoundedTip{"ThinDoubledAtRest", false, 2, false},
+                                         RoundedTip{"ThinDoubledTurned", false, 2, true},
+                                         RoundedTip{"CamberedAtRest", true, 1, false},
+                                         RoundedTip{"CamberedTurned", true, 1, true},
+                                         RoundedTip{"CamberedDoubledAtRest", true, 2, false},
+                                         RoundedTip{"CamberedDoubledTurned", true, 2, true}),
+                         [](const testing::TestParamInfo<RoundedTip>& info) {
+                           return std::string(info.param.name);
+                         });
 
 // How full a cap's sections stand along the two forward edges of a tapered wing's rim: its
 // bend across either skin against the ball that fits the outline there.

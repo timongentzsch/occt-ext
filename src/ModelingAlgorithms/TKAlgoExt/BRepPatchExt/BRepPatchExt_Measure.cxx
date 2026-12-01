@@ -776,8 +776,6 @@ std::vector<SkinReading> measureSkin(const TopoDS_Face&       delivered,
   std::vector<gp_XY> outline;
   for (const gp_Pnt& p : loop)
     outline.push_back(frame.project(p));
-  double u0, u1, v0, v1;
-  BRepTools::UVBounds(face, u0, u1, v0, v1);
   BRepTopAdaptor_FClass2d trim(face, Precision::PConfusion());
   for (BRepTools_WireExplorer it(wire, face); it.More(); it.Next())
   {
@@ -786,58 +784,66 @@ std::vector<SkinReading> measureSkin(const TopoDS_Face&       delivered,
       continue;
     double     first, last;
     const auto pc = trimOf(edge, first, last);
+    const auto on = [&](double f) {
+      const gp_Pnt2d uv = pc->Value(first + f * (last - first));
+      return surface->Value(uv.X(), uv.Y());
+    };
     for (const Side& side : sides)
     {
       if (!supported(side))
         continue;
       const double low = std::min(side.from, side.to), high = std::max(side.from, side.to);
+      const gp_Pnt ends[] = {side.curve->Value(low), side.curve->Value(high)};
       // The parameter of the side nearest a point of the trim.
       const auto foot = [&](const gp_Pnt& p) {
-        const bool nearLow =
-          p.SquareDistance(side.curve->Value(low)) < p.SquareDistance(side.curve->Value(high));
-        double                      t = nearLow ? low : high;
+        double t = p.SquareDistance(ends[0]) < p.SquareDistance(ends[1]) ? low : high;
         GeomAPI_ProjectPointOnCurve project(p, side.curve, low, high);
         if (project.NbPoints() && project.LowerDistance() < p.Distance(side.curve->Value(t)))
           t = project.LowerDistanceParameter();
         return t;
       };
       const auto onSide = [&](double f) {
-        const gp_Pnt2d uv = pc->Value(first + f * (last - first));
-        const gp_Pnt   p  = surface->Value(uv.X(), uv.Y());
+        const gp_Pnt p = on(f);
         return side.curve->Value(foot(p)).Distance(p)
                <= std::max(limits.g0, BRep_Tool::Tolerance(side.edge));
       };
       if (!onSide(.25) || !onSide(.5) || !onSide(.75))
         continue;
+      // Every direction read is of the request or of the face as a surface: the edge's from
+      // the side's own curve, the face's from its normal. How the face is parametrized is not
+      // one: at a collapsed corner its trim stands still over a stretch of its parameter and
+      // its derivatives there point nowhere.
+      const double      sense = foot(on(.75)) > foot(on(.25)) ? 1 : -1;
       const BoundaryJet boundary(op, side.edge, side.support);
       const auto        held = BRep_Tool::Surface(side.support);
       SkinReading       bank{side.input};
       for (int k = 0; k < 2 * places; ++k)
       {
-        const double f = .5 * (1 - std::cos(M_PI * (k + .5) / (2 * places)));
-        gp_Pnt2d     start;
-        gp_Vec2d     tangent;
-        pc->D1(first + f * (last - first), start, tangent);
-        if (last < first)
-          tangent.Reverse();
-        gp_Pnt p;
-        gp_Vec su, sv;
+        const double   f     = .5 * (1 - std::cos(M_PI * (k + .5) / (2 * places)));
+        const gp_Pnt2d start = pc->Value(first + f * (last - first));
+        gp_Pnt         p, onCurve;
+        gp_Vec         su, sv, along;
         surface->D1(start.X(), start.Y(), p, su, sv);
-        gp_Vec along = su * tangent.X() + sv * tangent.Y();
-        // Into the face: to the left of the trim, each parameter counted as a share of its range.
-        gp_XY ray(-tangent.Y() * (u1 - u0) / (v1 - v0), tangent.X() * (v1 - v0) / (u1 - u0));
-        if (along.Magnitude() <= Precision::Confusion() || ray.Modulus() <= 0)
+        // Within the tolerance of a corner the two neighbours are not told apart, and both
+        // have their say there.
+        if (std::min(p.Distance(ends[0]), p.Distance(ends[1])) <= limits.g0)
           continue;
-        along.Normalize();
-        const double t      = foot(p);
+        const double t = foot(p);
+        side.curve->D1(t, onCurve, along);
+        const gp_Vec normal = su.Crossed(sv);
+        if (along.SquareMagnitude() <= 0
+            || normal.SquareMagnitude()
+                 <= vanishing * vanishing * su.SquareMagnitude() * sv.SquareMagnitude())
+          continue;
+        along *= sense / along.Magnitude();
         const gp_Vec into   = frame.z.Crossed(along);
         gp_Vec       inward = boundary.at(t).n;
         if (inward.Dot(into) < 0)
           inward.Reverse();
-        Skin   skin(held, boundary.pc->Value(t).XY(), inward);
-        gp_Vec leave = su * ray.X() + sv * ray.Y();
-        leave -= along * leave.Dot(along);
-        if (leave.Magnitude() <= Precision::Confusion())
+        Skin skin(held, boundary.pc->Value(t).XY(), inward);
+        // Into the face: in its tangent plane, square to the edge, to the left of the trim.
+        gp_Vec leave = normal.Crossed(along);
+        if (leave.SquareMagnitude() <= vanishing * vanishing * normal.SquareMagnitude())
           continue;
         leave.Normalize();
         bank.degrees = std::max(bank.degrees, skin.outward(leave));
