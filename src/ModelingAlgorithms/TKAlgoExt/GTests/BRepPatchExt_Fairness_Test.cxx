@@ -110,8 +110,7 @@ void record(const std::string& label, const FillFairness& r)
   std::ostringstream out;
   out << std::setprecision(8) << r.size << " " << r.stripeIslands << " " << r.ripplePatches << " "
       << r.rippleRms << " " << changes(r) << " " << r.skinOverhang.value_or(0) << " "
-      << r.outwardDegrees.value_or(0)
-      << " " << r.symmetries << " " << r.symmetryShare;
+      << r.outwardDegrees.value_or(0) << " " << r.symmetries << " " << r.symmetryShare;
   testing::Test::RecordProperty(label, out.str());
 }
 

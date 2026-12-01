@@ -1034,7 +1034,7 @@ struct PatchControls
   PatchQuality quality = PatchQuality::Auto;
   bool         trim    = true;
   bool         open    = false; //!< Auto/Fitted may bridge free ends, with affine UV gap trims.
-  int fairnessGrid = 0; //!< Cells each way (16 to 2048) for PatchResult::fairness; 0 for none.
+  int fairnessGrid     = 0; //!< Cells each way (16 to 2048) for PatchResult::fairness; 0 for none.
 };
 
 //! One face inside the closed loop of `edges`. `supports[i]` is the face that edge i is to be

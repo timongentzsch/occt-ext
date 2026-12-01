@@ -52,9 +52,9 @@ struct FillFairness
   //! neighbouring face's tangent plane, in degrees, and the farthest that it lies beyond that
   //! face continued, in model units: the readings the fill itself is accepted on. Empty without
   //! such an edge, and for a rim that is not planar.
-  std::optional<double> outwardDegrees, skinOverhang;
-  int                   symmetries         = 0;
-  double                symmetryShare      = 0;
+  std::optional<double>     outwardDegrees, skinOverhang;
+  int                       symmetries    = 0;
+  double                    symmetryShare = 0;
   std::vector<FairnessSeam> seams;
   std::optional<double>     finerFitShare;
 };

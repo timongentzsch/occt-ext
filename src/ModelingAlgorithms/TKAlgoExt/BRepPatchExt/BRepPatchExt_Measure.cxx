@@ -842,13 +842,13 @@ std::vector<SkinReading> measureSkin(const TopoDS_Face&       delivered,
         leave.Normalize();
         bank.degrees = std::max(bank.degrees, skin.outward(leave));
         // The near quarter of the way across the rim's plane, as the fit reads it.
-        const gp_XY flat = frame.project(p), across(into.Dot(frame.x), into.Dot(frame.y));
+        const gp_XY flat  = frame.project(p), across(into.Dot(frame.x), into.Dot(frame.y));
         double      width = HUGE_VAL;
         for (size_t j = 0; j < outline.size(); ++j)
         {
-          const gp_XY  span   = outline[(j + 1) % outline.size()] - outline[j],
-                       offset = outline[j] - flat;
-          const double det    = across.Crossed(span);
+          const gp_XY span   = outline[(j + 1) % outline.size()] - outline[j],
+                      offset = outline[j] - flat;
+          const double det   = across.Crossed(span);
           if (det <= vanishing * span.Modulus())
             continue;
           const double part = offset.Crossed(across) / det, distance = offset.Crossed(span) / det;
@@ -859,8 +859,8 @@ std::vector<SkinReading> measureSkin(const TopoDS_Face&       delivered,
           continue;
         // Walked on the face itself, straight on from the edge, so that the places read are the
         // same however the face is parametrized.
-        gp_XY        uv     = start.XY();
-        gp_Vec       onward = leave;
+        gp_XY        uv        = start.XY();
+        gp_Vec       onward    = leave;
         const gp_Pnt edgePoint = p;
         for (int j = 1; j <= 32; ++j)
         {

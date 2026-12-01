@@ -2642,7 +2642,7 @@ void checkTubeCap(bool bent, const gp_Trsf& pose, bool guided)
                                      BRepExt::PatchMethod::Auto);
   // One edge has no corner, and nothing of its curvature is released.
   EXPECT_TRUE(result.releases.empty());
-  const auto&     shape   = BRepExt::get(session(), result.evolution.resultId);
+  const auto&     shape = BRepExt::get(session(), result.evolution.resultId);
   TopExp_Explorer faces(shape, TopAbs_FACE);
   ASSERT_TRUE(faces.More());
   const TopoDS_Face face = TopoDS::Face(faces.Current());
