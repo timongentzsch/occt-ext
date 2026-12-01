@@ -1041,9 +1041,10 @@ struct PatchControls
 //! smooth with to `orders[i]` (0, 1 or 2 for G0 to G2), or 0 for none; `guides` are edges and
 //! `points` coordinates in threes that the face is to pass through. Fails where what it built
 //! is measured to miss `tolerance`, `g1Degrees` or `g2Share`. On a planar rim a supported
-//! positional edge bounds the leaving angle by its face's tangent plane and the nearby fill by
-//! that face continued, within the angular and positional tolerances: a fill that leaves such
-//! an edge outward is refused, whatever constructed it. Between
+//! positional edge whose face stands across the rim's plane bounds the leaving angle by that
+//! face's tangent plane and the nearby fill by that face continued, within the angular and
+//! positional tolerances: a fill that leaves such an edge outward is refused, whatever
+//! constructed it. Between
 //! a free guide end and the rim corner it points toward, the sampled interior curvature may
 //! reach four times the larger of the usual reference and the input-derived guide section curvature.
 Standard_EXPORT PatchResult patch(OcctKernel&                  kernel,

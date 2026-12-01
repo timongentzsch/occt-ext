@@ -3342,6 +3342,55 @@ TEST(BRepPatchExt, GuidedCapStaysInsideThePositionalTubeWall)
   EXPECT_LE(over, .001);
 }
 
+// A square hole in a plate, filled through a point off the plate with the plate named as the
+// neighbour of its four edges, which are only to be met. A neighbour that lies in the rim's own
+// plane has no inner side for that plane to tell: the fill may stand off it either way, and is
+// delivered through a point above the plate and through one below.
+TEST(BRepPatchExt, AFillStandsOffEitherSideOfANeighbourInItsRimsPlane)
+{
+  BRepBuilderAPI_MakePolygon outer(gp_Pnt(-30, -30, 0),
+                                   gp_Pnt(30, -30, 0),
+                                   gp_Pnt(30, 30, 0),
+                                   gp_Pnt(-30, 30, 0),
+                                   true);
+  BRepBuilderAPI_MakePolygon hole(gp_Pnt(-10, -10, 0),
+                                  gp_Pnt(-10, 10, 0),
+                                  gp_Pnt(10, 10, 0),
+                                  gp_Pnt(10, -10, 0),
+                                  true);
+  BRepBuilderAPI_MakeFace    plate(outer.Wire());
+  plate.Add(hole.Wire());
+  ASSERT_TRUE(BRepCheck_Analyzer(plate.Face()).IsValid());
+  std::vector<uint32_t> edges, supports;
+  for (const TopoDS_Edge& edge : edgesWhere(plate.Face(), [](const double* b) {
+         return b[0] > -11 && b[1] > -11 && b[3] < 11 && b[4] < 11;
+       }))
+  {
+    edges.push_back(BRepExt::store(session(), edge));
+    supports.push_back(BRepExt::store(session(), plate.Face()));
+  }
+  ASSERT_EQ(edges.size(), 4u);
+  for (const double height : {3., -3.})
+  {
+    SCOPED_TRACE(height);
+    const auto        made = BRepExt::patch(session(),
+                                     edges,
+                                     supports,
+                                            {0, 0, 0, 0},
+                                            {},
+                                            {0, 0, height},
+                                     1e-3,
+                                     0.1,
+                                     0.05,
+                                     BRepExt::PatchMethod::Auto);
+    const TopoDS_Face fill = onlyFace(BRepExt::get(session(), made.evolution.resultId));
+    ASSERT_TRUE(BRepCheck_Analyzer(fill).IsValid());
+    EXPECT_LE(
+      BRepExtrema_DistShapeShape(BRepBuilderAPI_MakeVertex(gp_Pnt(0, 0, height)), fill).Value(),
+      1e-3);
+  }
+}
+
 TEST(BRepPatchExt, RoundedSectionHasACollapsedTailAndContainsItsCrest)
 {
   for (bool cambered : {false, true})

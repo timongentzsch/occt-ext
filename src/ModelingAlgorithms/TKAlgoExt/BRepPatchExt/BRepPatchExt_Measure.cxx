@@ -838,6 +838,10 @@ std::vector<SkinReading> measureSkin(const TopoDS_Face&       delivered,
         along *= sense / along.Magnitude();
         const gp_Vec into   = frame.z.Crossed(along);
         gp_Vec       inward = boundary.at(t).n;
+        // A neighbour that lies in the rim's plane, within the angle asked, has no inner side
+        // for that plane to tell: the fill may stand off it either way.
+        if (std::abs(inward.Dot(into)) <= std::sin(limits.g1 * M_PI / 180))
+          continue;
         if (inward.Dot(into) < 0)
           inward.Reverse();
         Skin skin(held, boundary.pc->Value(t).XY(), inward);
