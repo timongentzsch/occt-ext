@@ -216,7 +216,19 @@ TopoDS_Face surfacing::bridgeFace(const char* op,
     const auto normal = surfaceJet(op, surface, .5, 0).n.Dot(a.jet(op, .5).n);
     auto       made =
       surfacing::makeFace(op, surface, tolerance, normal < 0 ? TopAbs_REVERSED : TopAbs_FORWARD);
-    surfacing::measure(op, made, targets, tolerance);
+    // The rows only pass through the sections: between them, and in their second derivative
+    // at the two ends of the edge, they follow a boundary as closely as the sections are near.
+    // A continuity that is missed is therefore asked again of twice the sections.
+    try
+    {
+      surfacing::measure(op, made, targets, tolerance);
+    }
+    catch (const Failure&)
+    {
+      if (samples >= 257)
+        throw;
+      continue;
+    }
     return made;
   }
 }
