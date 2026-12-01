@@ -55,9 +55,6 @@ void  sections(const Grid&            grid,
                const Frame&           frame,
                const FairnessRequest& request,
                FillFairness&          out);
-void  boundaryReadings(const Grid&            grid,
-                       const Frame&           frame,
-                       const FairnessRequest& request,
-                       FillFairness&          out);
+void  boundaryReadings(const Grid& grid, const FairnessRequest& request, FillFairness& out);
 void  symmetry(const Grid& grid, const FairnessRequest& request, FillFairness& out);
 } // namespace BRepExt::fairness

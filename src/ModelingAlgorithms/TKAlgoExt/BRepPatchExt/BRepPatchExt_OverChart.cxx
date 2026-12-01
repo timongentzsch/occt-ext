@@ -778,12 +778,12 @@ std::vector<Target> DiscFill::outsideSkin(const occ::handle<Geom_BSplineSurface>
       gp_Pnt p;
       gp_Vec su, sv;
       surface->D1(start.X(), start.Y(), p, su, sv);
+      Skin   skin(side.held, side.onHeld->Value(side.parameter(f)).XY(), inward);
       gp_Vec leave = su * across.X() + sv * across.Y();
       leave -= along * leave.Dot(along);
       if (leave.Magnitude() > Precision::Confusion())
       {
-        const double angle =
-          std::asin(std::clamp(-inward.Dot(leave.Normalized()), -1., 1.)) * 180 / M_PI;
+        const double angle = skin.outward(leave);
         if (angle > asked.limits.g1)
         {
           record(side, angle, asked.limits.g1, " degrees");
@@ -809,37 +809,23 @@ std::vector<Target> DiscFill::outsideSkin(const occ::handle<Geom_BSplineSurface>
       }
       if (!std::isfinite(width))
         continue;
-      gp_XY  seed = side.onHeld->Value(side.parameter(f)).XY();
-      gp_Pnt seam;
-      side.held->D1(seed.X(), seed.Y(), seam, su, sv);
-      const double sense   = std::copysign(1., su.Crossed(sv).Dot(inward));
       double largest = asked.limits.g0;
-      Target       worst{};
+      Target worst{};
       for (int j = 1; j <= 32; ++j)
       {
         const double part   = j / 32.;
         const gp_XY  sample = flat + ray * (.25 * width * part * part);
         const gp_XY  uv     = cone ? cone->map(sample) : sample;
-        p                   = surface->Value(uv.X(), uv.Y());
-        seed                = nearest(side.held, seed, p, true);
-        gp_Pnt foot;
-        side.held->D1(seed.X(), seed.Y(), foot, su, sv);
-        gp_Vec normal = su.Crossed(sv);
-        if (normal.SquareMagnitude()
-            <= vanishing * vanishing * su.SquareMagnitude() * sv.SquareMagnitude())
+        const auto   beyond = skin.beyond(surface->Value(uv.X(), uv.Y()));
+        if (!beyond)
           break;
-        normal.Normalize();
-        normal *= sense;
-        if (inward.Dot(normal) <= 0)
-          break;
-        const double excess = -gp_Vec(foot, p).Dot(normal);
-        if (excess > largest
+        if (beyond->distance > largest
             && BRepClass_FaceClassifier(built.face, gp_Pnt2d(uv), Precision::PConfusion()).State()
                  == TopAbs_IN)
         {
-          largest              = excess;
-          worst                = {foot, uv, 0, {}, {}, 1. / (2 * places)};
-          worst.positionNormal = normal;
+          largest              = beyond->distance;
+          worst                = {beyond->foot, uv, 0, {}, {}, 1. / (2 * places)};
+          worst.positionNormal = beyond->normal;
         }
       }
       if (largest > asked.limits.g0)

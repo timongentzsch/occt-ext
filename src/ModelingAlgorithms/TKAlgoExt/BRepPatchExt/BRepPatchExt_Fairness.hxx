@@ -48,10 +48,11 @@ struct FillFairness
   int    stripeIslands = 0, ripplePatches = 0;
   double rippleRms = 0; //!< RMS high-pass mean curvature / RMS principal curvature.
   std::vector<FairnessSection> sections;
-  std::optional<double> inwardCosine; //!< Worst inward co-normal along any supported G0 edge.
-  bool                  planarFootprint = false; //!< Planar overhang distances apply here.
-  double                overhangShare   = 0; //!< Maximum projected overhang / sampled rim diameter.
-  double                overhangWidthShare = 0; //!< Maximum excess beyond tolerance / local width.
+  //! Along the supported G0 edges of a planar rim, the most that the face leaves outward of the
+  //! neighbouring face's tangent plane, in degrees, and the farthest that it lies beyond that
+  //! face continued, in model units: the readings the fill itself is accepted on. Empty without
+  //! such an edge, and for a rim that is not planar.
+  std::optional<double> outwardDegrees, skinOverhang;
   int                   symmetries         = 0;
   double                symmetryShare      = 0;
   std::vector<FairnessSeam> seams;

@@ -354,6 +354,21 @@ Built checkedFill(Built              built,
     fail(op, no_solution, "the surface that meets the edges is not one to keep: " + *fault);
   }
 
+  // Whatever made the face: it leaves no supported positional edge of a planar rim outward of
+  // the face next to it, read on the delivered trim as the fit reads it (see Skin).
+  for (const SkinReading& bank : measureSkin(built.face, input.sides, input.limits))
+  {
+    const bool   angle = bank.degrees / input.limits.g1 > bank.distance / input.limits.g0;
+    const double value = angle ? bank.degrees : bank.distance,
+                 limit = angle ? input.limits.g1 : input.limits.g0;
+    if (value > limit)
+      fail(op,
+           no_solution,
+           "the surface that meets the edges is not one to keep: the fill leaves supported "
+           "positional edge "
+             + std::to_string(bank.side + 1) + " outward by " + number(value)
+             + (angle ? " degrees" : " model units") + " (limit " + number(limit) + ")");
+  }
   if (method != PatchMethod::Plate)
     verifySewn(built, asked);
   if (!asked.controls.trim)

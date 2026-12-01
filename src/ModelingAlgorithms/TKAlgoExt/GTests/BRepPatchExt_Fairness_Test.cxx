@@ -92,6 +92,7 @@ TopoDS_Face bulge()
   return patch(new Geom_BezierSurface(p), 0, 1, 0, 1);
 }
 
+// The side at y = 1 stands on a wall: the plane y = 1 below it.
 FairnessRequest shoulder(const TopoDS_Face& face)
 {
   auto r = rim(face);
@@ -99,7 +100,7 @@ FairnessRequest shoulder(const TopoDS_Face& face)
   {
     BRepAdaptor_Curve e(s.edge);
     if (e.Value((e.FirstParameter() + e.LastParameter()) / 2).Y() > .99)
-      s.support = face;
+      s.support = patch(new Geom_Plane(gp_Ax3({0, 1, 0}, gp::DY(), gp::DX())), 0, 1, 0, 1);
   }
   return r;
 }
@@ -108,7 +109,8 @@ void record(const std::string& label, const FillFairness& r)
 {
   std::ostringstream out;
   out << std::setprecision(8) << r.size << " " << r.stripeIslands << " " << r.ripplePatches << " "
-      << r.rippleRms << " " << changes(r) << " " << r.overhangShare << " " << r.overhangWidthShare
+      << r.rippleRms << " " << changes(r) << " " << r.skinOverhang.value_or(0) << " "
+      << r.outwardDegrees.value_or(0)
       << " " << r.symmetries << " " << r.symmetryShare;
   testing::Test::RecordProperty(label, out.str());
 }
@@ -156,7 +158,7 @@ TEST(BRepPatchExtFairness, ElementaryNormalFields)
         EXPECT_GT(r.rippleRms, 0.01);
         EXPECT_EQ(r.ripplePatches, 11);
       }
-      EXPECT_EQ(r.overhangShare, 0);
+      EXPECT_FALSE(r.skinOverhang);
       EXPECT_FALSE(r.finerFitShare.has_value());
     }
   }
@@ -167,13 +169,13 @@ TEST(BRepPatchExtFairness, OverhangAndSymmetryInModelSpace)
   const auto f       = bulge();
   const auto request = shoulder(f);
   const auto base    = measureFillFairness(f, request, 128);
-  EXPECT_NEAR(base.overhangShare * base.size, .125, .0004);
-  EXPECT_NEAR(base.overhangWidthShare, .125, 0.001);
+  // The cap stands 1/8 beyond the wall and leaves it outward at a slope of 4.
+  ASSERT_TRUE(base.skinOverhang && base.outwardDegrees);
+  EXPECT_NEAR(*base.skinOverhang, .125, .0004);
+  EXPECT_NEAR(*base.outwardDegrees, std::atan(4.) * 180 / M_PI, .01);
   EXPECT_EQ(base.symmetries, 1);
   EXPECT_LT(base.symmetryShare, 1e-7);
   EXPECT_GT(base.stripeIslands, 0);
-  ASSERT_TRUE(base.inwardCosine && base.planarFootprint);
-  EXPECT_LT(*base.inwardCosine, -.9);
   gp_Trsf turn, scale, mirror, shift;
   turn.SetRotation(gp_Ax1(gp::Origin(), gp_Dir(1, 2, 3)), .73);
   scale.SetScale(gp::Origin(), 7);
@@ -189,7 +191,7 @@ TEST(BRepPatchExtFairness, OverhangAndSymmetryInModelSpace)
     {
       side.edge = TopoDS::Edge(move.ModifiedShape(side.edge));
       if (!side.support.IsNull())
-        side.support = moved;
+        side.support = TopoDS::Face(BRepBuilderAPI_Transform(side.support, t, true).Shape());
     }
     std::reverse(r.sides.begin(), r.sides.end());
     auto read = measureFillFairness(moved, r, 128);
@@ -199,10 +201,9 @@ TEST(BRepPatchExtFairness, OverhangAndSymmetryInModelSpace)
     EXPECT_EQ(changes(read), changes(base));
     EXPECT_EQ(read.symmetries, base.symmetries);
     EXPECT_NEAR(read.symmetryShare, base.symmetryShare, 1e-7);
-    ASSERT_TRUE(read.inwardCosine);
-    EXPECT_NEAR(*read.inwardCosine, *base.inwardCosine, 1e-7);
-    EXPECT_NEAR(read.overhangShare, base.overhangShare, 1e-7);
-    EXPECT_NEAR(read.overhangWidthShare, base.overhangWidthShare, 1e-7);
+    ASSERT_TRUE(read.outwardDegrees && read.skinOverhang);
+    EXPECT_NEAR(*read.outwardDegrees, *base.outwardDegrees, 1e-7);
+    EXPECT_NEAR(*read.skinOverhang, std::abs(t.ScaleFactor()) * *base.skinOverhang, 1e-7);
   }
 }
 
@@ -224,7 +225,7 @@ TEST(BRepPatchExtFairness, RationalReparametrizationAndRefinementDistance)
   EXPECT_EQ(changes(a), changes(b));
   EXPECT_NEAR(a.symmetryShare, b.symmetryShare, 1e-7);
   EXPECT_EQ(a.symmetries, b.symmetries);
-  EXPECT_NEAR(a.overhangShare, b.overhangShare, 1e-10);
+  EXPECT_EQ(a.skinOverhang, b.skinOverhang);
   ASSERT_TRUE(a.finerFitShare && b.finerFitShare);
   EXPECT_LT(*a.finerFitShare, 1e-7);
   EXPECT_LT(*b.finerFitShare, 1e-7);
@@ -368,7 +369,8 @@ TEST(BRepPatchExtFairness, NonlinearParametersPreserveInteriorDefects)
   EXPECT_NEAR(a.rippleRms, b.rippleRms, .001);
   EXPECT_EQ(changes(a), changes(b));
   EXPECT_EQ(a.symmetries, b.symmetries);
-  EXPECT_NEAR(a.overhangWidthShare, b.overhangWidthShare, 1e-4);
+  ASSERT_TRUE(a.skinOverhang && b.skinOverhang);
+  EXPECT_NEAR(*a.skinOverhang, *b.skinOverhang, .0004);
   EXPECT_NEAR(a.symmetryShare, b.symmetryShare, 1e-7);
 }
 

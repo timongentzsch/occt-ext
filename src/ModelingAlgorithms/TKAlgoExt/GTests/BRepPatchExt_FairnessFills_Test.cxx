@@ -491,14 +491,13 @@ TEST_P(FillExample, TrimmedFace)
     else
       row << fillStripeIslands(e.reference, face, grid);
     row << " " << r.ripplePatches << " " << r.rippleRms << " " << changes << " " << forced << " "
-        << r.overhangShare << " " << r.overhangWidthShare << " " << r.symmetries << " "
-        << r.symmetryShare << " ";
+        << r.skinOverhang.value_or(0) << " " << r.symmetries << " " << r.symmetryShare << " ";
     if (r.finerFitShare)
       row << *r.finerFitShare;
     else
       row << "NA";
-    if (r.inwardCosine)
-      row << " " << *r.inwardCosine;
+    if (r.outwardDegrees)
+      row << " " << *r.outwardDegrees;
     else
       row << " NA";
     for (auto s : r.seams)
@@ -526,21 +525,20 @@ TEST_P(FillExample, TrimmedFace)
       }
     }
 
-    const bool rawMiss = std::any_of(r.seams.begin(), r.seams.end(), [](const auto& seam) {
-      return seam.missedLengthShare - seam.missedInCornerShare > .05;
-    });
-    if (accepted)
-    {
-      EXPECT_LE(r.overhangWidthShare, .005);
-      EXPECT_FALSE(rawMiss);
-    }
+    // A face that is delivered is within the two limits it is accepted on: nothing of it
+    // leaves a supported positional edge outward, and its curvature is the supports' wherever
+    // the bend asked is not released towards a corner.
+    EXPECT_LE(r.outwardDegrees.value_or(0), e.request.g1Degrees);
+    EXPECT_LE(r.skinOverhang.value_or(0), e.request.tolerance);
+    for (const auto& seam : r.seams)
+      EXPECT_LE(seam.missedLengthShare - seam.missedInEaseShare, 1. / grid) << seam.side;
     EXPECT_LT(r.symmetryShare, .001);
     if (coarse)
     {
       EXPECT_LE(std::abs(coarse->stripeIslands - r.stripeIslands), 1);
       EXPECT_LE(std::abs(coarse->ripplePatches - r.ripplePatches), 2);
       EXPECT_NEAR(coarse->rippleRms, r.rippleRms, .004);
-      EXPECT_NEAR(coarse->overhangWidthShare, r.overhangWidthShare, .0002);
+      EXPECT_NEAR(coarse->skinOverhang.value_or(0), r.skinOverhang.value_or(0), .0002);
       EXPECT_NEAR(coarse->symmetryShare, r.symmetryShare, 2e-6);
     }
     coarse = r;

@@ -19,6 +19,7 @@
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepTools.hxx>
 #include <BRepTools_WireExplorer.hxx>
+#include <BRepTopAdaptor_FClass2d.hxx>
 #include <GeomAPI_ProjectPointOnCurve.hxx>
 #include <GeomAPI_IntCS.hxx>
 #include <Geom_Plane.hxx>
@@ -696,6 +697,199 @@ Measured measureAll(const occ::handle<Geom_Surface>& surface,
            + number(limits.g0) + ")");
   }
   return out;
+}
+
+Skin::Skin(const occ::handle<Geom_Surface>& face, const gp_XY& at, const gp_Vec& inner)
+    : held(face),
+      seed(at),
+      inward(inner)
+{
+  gp_Pnt seam;
+  gp_Vec su, sv;
+  held->D1(seed.X(), seed.Y(), seam, su, sv);
+  sense = std::copysign(1., su.Crossed(sv).Dot(inward));
+}
+
+double Skin::outward(const gp_Vec& leave) const
+{
+  return std::asin(std::clamp(-inward.Dot(leave.Normalized()), -1., 1.)) * 180 / M_PI;
+}
+
+std::optional<Skin::Beyond> Skin::beyond(const gp_Pnt& p)
+{
+  seed = nearest(held, seed, p, true);
+  gp_Pnt foot;
+  gp_Vec su, sv;
+  held->D1(seed.X(), seed.Y(), foot, su, sv);
+  gp_Vec normal = su.Crossed(sv);
+  if (normal.SquareMagnitude()
+      <= vanishing * vanishing * su.SquareMagnitude() * sv.SquareMagnitude())
+    return std::nullopt;
+  normal.Normalize();
+  normal *= sense;
+  if (inward.Dot(normal) <= 0)
+    return std::nullopt;
+  return Beyond{-gp_Vec(foot, p).Dot(normal), foot, normal};
+}
+
+std::vector<SkinReading> measureSkin(const TopoDS_Face&       delivered,
+                                     const std::vector<Side>& sides,
+                                     const Limits&            limits)
+{
+  std::vector<SkinReading> readings;
+  const auto               supported = [](const Side& side) {
+    return !side.free && (!side.order || side.positionalBank) && !side.support.IsNull();
+  };
+  if (std::none_of(sides.begin(), sides.end(), supported))
+    return readings;
+  // Forward, the inside of the face is to the left of its outer wire in the parameters.
+  const TopoDS_Face face    = TopoDS::Face(delivered.Oriented(TopAbs_FORWARD));
+  const auto        surface = BRep_Tool::Surface(face);
+  const TopoDS_Wire wire    = BRepTools::OuterWire(face);
+  const auto        trimOf  = [&](const TopoDS_Edge& edge, double& first, double& last) {
+    const auto pc = BRep_Tool::CurveOnSurface(edge, face, first, last);
+    if (edge.Orientation() == TopAbs_REVERSED)
+      std::swap(first, last);
+    return pc;
+  };
+  std::vector<gp_Pnt> loop;
+  for (BRepTools_WireExplorer it(wire, face); it.More(); it.Next())
+  {
+    double     first, last;
+    const auto pc = trimOf(it.Current(), first, last);
+    for (int i = 0; i < 64; ++i)
+    {
+      const gp_Pnt2d uv = pc->Value(first + (last - first) * i / 64.);
+      loop.push_back(surface->Value(uv.X(), uv.Y()));
+    }
+  }
+  double perimeter = 0;
+  for (size_t i = 0; i < loop.size(); ++i)
+    perimeter += loop[i].Distance(loop[(i + 1) % loop.size()]);
+  const Frame frame = meanPlane(loop, perimeter);
+  // The plane of the rim tells the inner side of a face that stands across it. A rim that is
+  // not planar has no such reading, here as in the fit.
+  if (std::any_of(loop.begin(), loop.end(), [&](const gp_Pnt& p) {
+        return std::abs(frame.height(p)) > limits.g0;
+      }))
+    return readings;
+  std::vector<gp_XY> outline;
+  for (const gp_Pnt& p : loop)
+    outline.push_back(frame.project(p));
+  double u0, u1, v0, v1;
+  BRepTools::UVBounds(face, u0, u1, v0, v1);
+  BRepTopAdaptor_FClass2d trim(face, Precision::PConfusion());
+  for (BRepTools_WireExplorer it(wire, face); it.More(); it.Next())
+  {
+    const TopoDS_Edge& edge = it.Current();
+    if (BRep_Tool::Degenerated(edge))
+      continue;
+    double     first, last;
+    const auto pc = trimOf(edge, first, last);
+    for (const Side& side : sides)
+    {
+      if (!supported(side))
+        continue;
+      const double low = std::min(side.from, side.to), high = std::max(side.from, side.to);
+      // The parameter of the side nearest a point of the trim.
+      const auto foot = [&](const gp_Pnt& p) {
+        const bool nearLow =
+          p.SquareDistance(side.curve->Value(low)) < p.SquareDistance(side.curve->Value(high));
+        double                      t = nearLow ? low : high;
+        GeomAPI_ProjectPointOnCurve project(p, side.curve, low, high);
+        if (project.NbPoints() && project.LowerDistance() < p.Distance(side.curve->Value(t)))
+          t = project.LowerDistanceParameter();
+        return t;
+      };
+      const auto onSide = [&](double f) {
+        const gp_Pnt2d uv = pc->Value(first + f * (last - first));
+        const gp_Pnt   p  = surface->Value(uv.X(), uv.Y());
+        return side.curve->Value(foot(p)).Distance(p)
+               <= std::max(limits.g0, BRep_Tool::Tolerance(side.edge));
+      };
+      if (!onSide(.25) || !onSide(.5) || !onSide(.75))
+        continue;
+      const BoundaryJet boundary(op, side.edge, side.support);
+      const auto        held = BRep_Tool::Surface(side.support);
+      SkinReading       bank{side.input};
+      for (int k = 0; k < 2 * places; ++k)
+      {
+        const double f = .5 * (1 - std::cos(M_PI * (k + .5) / (2 * places)));
+        gp_Pnt2d     start;
+        gp_Vec2d     tangent;
+        pc->D1(first + f * (last - first), start, tangent);
+        if (last < first)
+          tangent.Reverse();
+        gp_Pnt p;
+        gp_Vec su, sv;
+        surface->D1(start.X(), start.Y(), p, su, sv);
+        gp_Vec along = su * tangent.X() + sv * tangent.Y();
+        // Into the face: to the left of the trim, each parameter counted as a share of its range.
+        gp_XY ray(-tangent.Y() * (u1 - u0) / (v1 - v0), tangent.X() * (v1 - v0) / (u1 - u0));
+        if (along.Magnitude() <= Precision::Confusion() || ray.Modulus() <= 0)
+          continue;
+        along.Normalize();
+        const double t      = foot(p);
+        const gp_Vec into   = frame.z.Crossed(along);
+        gp_Vec       inward = boundary.at(t).n;
+        if (inward.Dot(into) < 0)
+          inward.Reverse();
+        Skin   skin(held, boundary.pc->Value(t).XY(), inward);
+        gp_Vec leave = su * ray.X() + sv * ray.Y();
+        leave -= along * leave.Dot(along);
+        if (leave.Magnitude() <= Precision::Confusion())
+          continue;
+        leave.Normalize();
+        bank.degrees = std::max(bank.degrees, skin.outward(leave));
+        // The near quarter of the way across the rim's plane, as the fit reads it.
+        const gp_XY flat = frame.project(p), across(into.Dot(frame.x), into.Dot(frame.y));
+        double      width = HUGE_VAL;
+        for (size_t j = 0; j < outline.size(); ++j)
+        {
+          const gp_XY  span   = outline[(j + 1) % outline.size()] - outline[j],
+                       offset = outline[j] - flat;
+          const double det    = across.Crossed(span);
+          if (det <= vanishing * span.Modulus())
+            continue;
+          const double part = offset.Crossed(across) / det, distance = offset.Crossed(span) / det;
+          if (part >= 0 && part <= 1 && distance > limits.g0)
+            width = std::min(width, distance);
+        }
+        if (!std::isfinite(width))
+          continue;
+        // Walked on the face itself, straight on from the edge, so that the places read are the
+        // same however the face is parametrized.
+        gp_XY        uv     = start.XY();
+        gp_Vec       onward = leave;
+        const gp_Pnt edgePoint = p;
+        for (int j = 1; j <= 32; ++j)
+        {
+          const double step = .25 * width * (2 * j - 1) / (32. * 32.);
+          const double E = su.Dot(su), F = su.Dot(sv), G = sv.Dot(sv), det = E * G - F * F;
+          if (det <= vanishing * vanishing * E * G)
+            break;
+          const double a = su.Dot(onward), b = sv.Dot(onward);
+          uv += gp_XY(G * a - F * b, E * b - F * a) * (step / det);
+          if (trim.Perform(gp_Pnt2d(uv), false) == TopAbs_OUT)
+            break;
+          surface->D1(uv.X(), uv.Y(), p, su, sv);
+          const gp_Vec normal = su.Crossed(sv);
+          onward -= normal * (onward.Dot(normal) / normal.SquareMagnitude());
+          if (onward.Magnitude() <= vanishing)
+            break;
+          onward.Normalize();
+          // No point of the face is farther from the neighbour than from the edge it shares
+          // with it: a foot farther off is not on the part of the neighbour that continues it.
+          const auto beyond = skin.beyond(p);
+          if (!beyond || std::abs(beyond->distance) > p.Distance(edgePoint) + limits.g0)
+            break;
+          bank.distance = std::max(bank.distance, beyond->distance);
+        }
+      }
+      readings.push_back(bank);
+    }
+  }
+  return readings;
 }
 
 void measureSpatialBoundary(Built& built, const Asked& input, bool originalDirection)

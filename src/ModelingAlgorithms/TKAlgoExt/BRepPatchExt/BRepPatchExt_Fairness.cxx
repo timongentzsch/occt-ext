@@ -184,7 +184,7 @@ BRepExt::FillFairness BRepExt::measureFillFairness(const TopoDS_Face&     face,
   Grid        grid(face, density);
   fields(grid, frame, out);
   sections(grid, frame, request, out);
-  boundaryReadings(grid, frame, request, out);
+  boundaryReadings(grid, request, out);
   symmetry(grid, request, out);
   if (!finerFit.IsNull())
   {

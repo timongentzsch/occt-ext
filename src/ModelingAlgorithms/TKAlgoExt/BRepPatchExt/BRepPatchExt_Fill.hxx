@@ -376,6 +376,49 @@ std::optional<std::string> guideEndHint(const Asked& asked, double size);
 //! that it is to run on from, and of a ball as large as the loop.
 double rimBend(const Asked& asked);
 
+//! The face next to a supported positional edge, at one place of that edge. The fill is to leave
+//! the edge on the inner side of the face's tangent plane and to stay within the tolerance of
+//! the face continued (not of the rim's outline: a skin that tapers has the two apart). `inward`
+//! is the face's normal at the place, turned to the fill's side.
+struct Skin
+{
+  occ::handle<Geom_Surface> held;
+  gp_XY                     seed; //!< On the face, the place nearest the last point read.
+  gp_Vec                    inward;
+  double                    sense; //!< Of the face's own normal against `inward`.
+
+  Skin(const occ::handle<Geom_Surface>& face, const gp_XY& at, const gp_Vec& inner);
+
+  //! Degrees by which a direction that leaves the edge points to the outer side of the plane.
+  double outward(const gp_Vec& leave) const;
+
+  struct Beyond
+  {
+    double distance;
+    gp_Pnt foot;
+    gp_Vec normal;
+  };
+
+  //! How far `p` lies on the outer side of the face continued, with the place nearest it and
+  //! the face's normal there; none where the face continued is not regular or has turned away.
+  std::optional<Beyond> beyond(const gp_Pnt& p);
+};
+
+//! Per supported positional edge on the planar rim of a delivered face: the most that the face
+//! leaves it outward, in degrees, and the farthest that it lies beyond the neighbouring face
+//! continued (see Skin). Read from 2 * `places` places of the edge, walking straight on over the
+//! face for a quarter of the way across the rim. None for a rim that is not planar within the
+//! positional limit.
+struct SkinReading
+{
+  int    side    = 0;
+  double degrees = 0, distance = 0;
+};
+
+std::vector<SkinReading> measureSkin(const TopoDS_Face&       delivered,
+                                     const std::vector<Side>& sides,
+                                     const Limits&            limits);
+
 //! The misses in the order of the input: per boundary edge four numbers, then per guide and
 //! per point the distance. `worst` says what the first miss beyond the limits is.
 struct Measured

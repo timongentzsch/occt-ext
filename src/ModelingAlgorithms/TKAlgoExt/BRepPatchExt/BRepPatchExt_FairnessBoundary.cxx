@@ -3,10 +3,6 @@
 
 #include <BRepPatchExt_FairnessData.hxx>
 #include <BRepAdaptor_Curve.hxx>
-#include <BRepTools.hxx>
-#include <TopoDS_Wire.hxx>
-#include <BRepTools_WireExplorer.hxx>
-#include <GeomAPI_ProjectPointOnCurve.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
 #include <TopoDS.hxx>
 
@@ -127,161 +123,22 @@ void seams(const Grid& g, const FairnessRequest& request, FillFairness& out)
   }
 }
 
-struct Segment
-{
-  gp_XY a, b;
-  bool  measured;
-};
-
-void overhang(const Grid&            grid,
-              const Frame&           frame,
-              const FairnessRequest& request,
-              FillFairness&          out)
-{
-  if (std::none_of(request.sides.begin(), request.sides.end(), [](const auto& side) {
-        return side.order == 0 && !side.support.IsNull();
-      }))
-    return;
-  bool                  planar = true;
-  std::vector<Segment>  outline;
-  std::vector<gp_Pnt2d> midpoints;
-  for (BRepTools_WireExplorer it(BRepTools::OuterWire(grid.face), grid.face); it.More(); it.Next())
-  {
-    const auto& edge = it.Current();
-    if (BRep_Tool::Degenerated(edge))
-      continue;
-    auto  samples = sample(edge, grid.n);
-    auto& pts     = samples.points;
-    for (const auto& p : pts)
-      planar &= std::abs(frame.height(p)) <= request.tolerance;
-    if (edge.Orientation() == TopAbs_REVERSED)
-      std::reverse(pts.begin(), pts.end());
-    bool measured = false;
-    for (const auto& side : request.sides)
-    {
-      if (side.order != 0 || side.support.IsNull())
-        continue;
-      double     a, b;
-      const auto curve   = BRep_Tool::Curve(side.edge, a, b);
-      auto       onInput = [&](const gp_Pnt& p) {
-        if (std::min(p.Distance(curve->Value(a)), p.Distance(curve->Value(b))) <= request.tolerance)
-          return true;
-        GeomAPI_ProjectPointOnCurve fit(p, curve, a, b);
-        return fit.NbPoints() && fit.LowerDistance() <= request.tolerance;
-      };
-      if (onInput(pts.front()) && onInput(pts[grid.n / 2]) && onInput(pts.back()))
-      {
-        measured = true;
-        break;
-      }
-    }
-    if (measured)
-    {
-      const BoundaryJet boundary("fairness", edge, grid.face);
-      BRepAdaptor_Curve edgeCurve(edge);
-      for (int j = 1; j < grid.n; ++j)
-      {
-        const double t = samples.parameters[j];
-        gp_Pnt       p;
-        gp_Vec       tangent;
-        edgeCurve.D1(t, p, tangent);
-        if (edge.Orientation() == TopAbs_REVERSED)
-          tangent.Reverse();
-        auto wanted = frame.z.Crossed(tangent), actual = boundary.at(t).n.Crossed(tangent);
-        if (wanted.Magnitude() <= 1e-10 * tangent.Magnitude())
-          continue;
-        const double cosine = actual.Normalized().Dot(wanted.Normalized());
-        out.inwardCosine    = std::min(out.inwardCosine.value_or(1.), cosine);
-      }
-    }
-    for (size_t i = 1; i < pts.size(); ++i)
-    {
-      auto a = frame.project(pts[i - 1]), b = frame.project(pts[i]);
-      if ((b - a).Modulus() < 1e-12 * out.size)
-        continue;
-      outline.push_back({a, b, measured});
-      midpoints.emplace_back((a + b) / 2);
-    }
-  }
-  out.planarFootprint = planar && out.inwardCosine.has_value();
-  if (!out.planarFootprint)
-    return;
-  if (std::none_of(outline.begin(), outline.end(), [](auto& s) { return s.measured; }))
-    return;
-  // In the oriented projected wire, the interior is left of the tangent.
-  NCollection_KDTree<gp_Pnt2d, 2> tree;
-  tree.Build(midpoints.data(), midpoints.size());
-  double maxHalf = 0;
-  for (const auto& s : outline)
-    maxHalf = std::max(maxHalf, (s.b - s.a).Modulus() / 2);
-  for (const Cell& cell : grid.cells)
-  {
-    if (!cell.area)
-      continue;
-    const auto p = frame.project(cell.p);
-    double     sq;
-    size_t     nearest  = tree.NearestPoint(p, sq) - 1;
-    double     distance = std::sqrt(sq);
-    gp_XY      foot     = midpoints[nearest].XY();
-    tree.ForEachInRange(p, distance + maxHalf, [&](size_t id) {
-      const auto&  s  = outline[id - 1];
-      const auto   ab = s.b - s.a;
-      const auto   q  = s.a + ab * std::clamp((p - s.a).Dot(ab) / ab.SquareModulus(), 0.0, 1.0);
-      const double d  = (p - q).Modulus();
-      if (d <= distance)
-      {
-        distance = d;
-        nearest  = id - 1;
-        foot     = q;
-      }
-    });
-    const auto& s = outline[nearest];
-    if (!s.measured || (s.b - s.a).Crossed(p - foot) >= 0)
-      continue;
-    // At a vertex either adjacent segment can be nearest. Resolve the side
-    // of a concave corner against the entire projected outer wire.
-    if ((foot - s.a).Modulus() <= 1e-10 * out.size || (foot - s.b).Modulus() <= 1e-10 * out.size)
-    {
-      bool inside = false;
-      for (const auto& line : outline)
-        if ((line.a.Y() > p.Y()) != (line.b.Y() > p.Y())
-            && p.X()
-                 < line.a.X()
-                     + (p.Y() - line.a.Y()) * (line.b.X() - line.a.X()) / (line.b.Y() - line.a.Y()))
-          inside = !inside;
-      if (inside)
-        continue;
-    }
-    out.overhangShare = std::max(out.overhangShare, distance / out.size);
-    if (distance <= request.tolerance)
-      continue;
-    const auto  t = (s.b - s.a).Normalized();
-    const gp_XY inward(-t.Y(), t.X());
-    double      width = HUGE_VAL;
-    for (const auto& other : outline)
-    {
-      const auto   ab      = other.b - other.a;
-      const double divisor = inward.Crossed(ab);
-      if (std::abs(divisor) < 1e-12 * ab.Modulus())
-        continue;
-      const auto   delta    = other.a - foot;
-      const double fraction = delta.Crossed(inward) / divisor, length = delta.Crossed(ab) / divisor;
-      if (fraction >= 0 && fraction <= 1 && length > 1e-8 * out.size)
-        width = std::min(width, length);
-    }
-    if (std::isfinite(width))
-      out.overhangWidthShare =
-        std::max(out.overhangWidthShare, (distance - request.tolerance) / width);
-  }
-}
 } // namespace
 
-void boundaryReadings(const Grid&            g,
-                      const Frame&           frame,
-                      const FairnessRequest& request,
-                      FillFairness&          out)
+void boundaryReadings(const Grid& g, const FairnessRequest& request, FillFairness& out)
 {
   seams(g, request, out);
-  overhang(g, frame, request, out);
+  std::vector<patch_side::Side> positional;
+  for (const auto& side : request.sides)
+    if (side.order == 0 && !side.support.IsNull())
+      positional.push_back(sideData(side));
+  for (const auto& bank :
+       patch_fill::measureSkin(g.face,
+                               positional,
+                               {request.tolerance, request.g1Degrees, request.g2Share}))
+  {
+    out.outwardDegrees = std::max(out.outwardDegrees.value_or(0), bank.degrees);
+    out.skinOverhang   = std::max(out.skinOverhang.value_or(0), bank.distance);
+  }
 }
 } // namespace BRepExt::fairness
