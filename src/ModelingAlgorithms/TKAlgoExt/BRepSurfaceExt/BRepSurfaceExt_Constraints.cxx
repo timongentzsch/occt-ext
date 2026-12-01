@@ -312,7 +312,7 @@ void measure(const char*                    op,
   const auto s = BRep_Tool::Surface(face);
   for (const auto& target : constraints)
   {
-    double gap = 0, angle = 0, bend = 0, relative = 0, skew = 0;
+    double gap = 0, angle = 0, bend = 0, relative = 0, skew = 0, worst = 0;
     for (int i = 0; i <= 512; ++i)
     {
       const double f  = double(i) / 512;
@@ -377,8 +377,12 @@ void measure(const char*                    op,
                                  tangent);
       const auto [absolute, share] =
         bendDifference(j, r, tangent.Normalized(), cosine < 0 ? -1 : 1);
-      bend     = std::max(bend, absolute);
-      relative = std::max(relative, share);
+      bend = std::max(bend, absolute);
+      if (share > relative)
+      {
+        relative = share;
+        worst    = f;
+      }
     }
     if ((normalFlow || target.skewed) && skew > .1)
     {
@@ -393,17 +397,63 @@ void measure(const char*                    op,
     if (gap > tolerance || (target.order > 0 && angle > 0.1)
         || (target.order > 1 && relative > 0.05 && bend > 1e-7))
     {
-      char message[256];
+      // Where the curvature misses most, and whether any surface could meet it there. One through
+      // the edge with the support's tangent plane bends along the edge as the edge's own curve
+      // does (Meusnier), whatever it does across. Where the support bends otherwise along its
+      // edge by `own`, the two forms differ by `own` at least, which is a share of
+      // own / (largest + own) at least, `largest` being the support's largest curvature.
+      char        place[320] = "";
+      const char* advice     = "the available poles cannot meet the requested continuity";
+      if (target.order > 1 && relative > 0.05 && bend > 1e-7)
+      {
+        gp_Pnt p;
+        gp_Vec d1, d2;
+        target.reference.curve->D2(target.reference.first
+                                     + worst * (target.reference.last - target.reference.first),
+                                   p,
+                                   d1,
+                                   d2);
+        const auto   r     = target.reference.jet(op, worst);
+        const gp_Vec along = d1.Normalized(), across = r.n.Crossed(along);
+        const double edge = d2.Dot(r.n) / d1.SquareMagnitude(), x = r.curvature(along, along),
+                     y = r.curvature(across, across), z = r.curvature(along, across),
+                     largest = std::abs(x / 2 + y / 2) + std::hypot(x / 2 - y / 2, z),
+                     own     = std::abs(x - edge);
+        const int    length =
+          std::snprintf(place,
+                        sizeof place,
+                        "; the curvature misses most at %.3g of the way along the edge, near "
+                        "(%.6g, %.6g, %.6g)",
+                        worst,
+                        p.X(),
+                        p.Y(),
+                        p.Z());
+        if (own > 0.05 * (largest + own))
+        {
+          advice = "fit the support closer to its edge, or ask for tangency only";
+          std::snprintf(place + length,
+                        sizeof place - length,
+                        ", where the support bends by %.6g along the edge and the edge's own "
+                        "curve by %.6g: no surface through this edge comes nearer the support's "
+                        "curvature than a share of %.3g",
+                        x,
+                        edge,
+                        own / (largest + own));
+        }
+      }
+      char message[640];
       std::snprintf(
         message,
         sizeof message,
         "boundary misses: gap %.9g (limit %.9g), angle %.9g degrees (0.1), curvature %.9g (share "
-        "%.9g, limit 0.05); the available poles cannot meet the requested continuity",
+        "%.9g, limit 0.05)%s; %s",
         gap,
         tolerance,
         angle,
         bend,
-        relative);
+        relative,
+        place,
+        advice);
       fail(op, no_solution, message);
     }
   }
