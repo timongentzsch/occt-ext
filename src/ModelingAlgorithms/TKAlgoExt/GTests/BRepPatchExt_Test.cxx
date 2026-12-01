@@ -3238,6 +3238,30 @@ TEST(BRepPatchExt, RoundedReferenceCapsStandAtOneFullness)
   }
 }
 
+// A cap that is tangent to both skins keeps the reference's fullness from the nose to where
+// the tail's edges begin. With one leaving speed for the whole rim it ran from 0.46 at the
+// nose to 1.3 behind it. The cambered cap keeps one rise of a tenth within a millimetre of
+// its nose.
+TEST(BRepPatchExt, RoundedCapsLeaveTheirSkinsAtOneFullness)
+{
+  for (bool cambered : {false, true})
+  {
+    TopoDS_Face fill;
+    wingCap(cambered, gp_Trsf(), true, true, &fill, {1, 1, 1, 1});
+    ASSERT_FALSE(fill.IsNull());
+    const auto read = forwardFullness(cambered, fill);
+    ASSERT_EQ(read.size(), 2u);
+    for (const auto& bank : read)
+    {
+      SCOPED_TRACE(testing::Message() << cambered << " " << bank.side);
+      EXPECT_GT(bank.least, .7);
+      EXPECT_LT(bank.most, .9);
+      EXPECT_LT(bank.most, 1.3 * bank.least);
+      EXPECT_LE(bank.turns, 1);
+    }
+  }
+}
+
 TEST(BRepPatchExt, UnguidedTaperedCapsMeetTheRimCurvatureLimit)
 {
   for (bool cambered : {false, true})

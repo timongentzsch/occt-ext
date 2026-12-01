@@ -519,6 +519,34 @@ The ordinary planar shoulder displacement therefore applies only on regular
 charts. A collapsed chart uses the physical contact conditions in the net
 solve and can be refused if they conflict with the seam or curvature checks.
 
+**Leaving speed on a walled planar rim.** Where a planar rim asks tangency of
+neighbours that stand on its plane as walls, the rim's plane is the chart and
+the fill is folded over the rim in it: across a tangent edge the surface moves
+along the wall to first order and inward only to second. Its normal curvature
+across the edge is then the rate at which that fold opens divided by the square
+of the speed at which the surface leaves the edge. The energy is of the chart's
+parameters and opens the fold at different rates along the rim, slowly round a
+blunt end where it can relax along the rim and quickly between two near sides.
+One leaving speed for the whole rim therefore gives sections of different
+fullness: on the rounded caps of a tapered wing the bend across the edge,
+taken against the bend of the largest ball that touches the wall there inside
+the rim, ran from 0.46 at the nose to 1.3 a tenth of the chord behind it, and
+stripes that crossed the edge near the nose were turned first too little and
+then too much. Tangency leaves that fullness open, so the fit sets it. Each net
+of the ladder that meets the rim at one speed is read for the factor on every
+tangent place's speed that brings its section to a fullness of 0.75, the
+section of a cubic's half circle. A net too coarse for the fold opens it
+differently, so the factors are used once two successive nets agree on them
+within a twentieth; that net is fitted again with them and the ladder goes on,
+and until then no net is taken for settled. Along an edge that runs into a
+collapsed end the factor is the one at the edge's other end. A speed that
+changes along such an edge was not regular in any trial; the cause is not
+known. The rule applies where every tangent neighbour stands within the
+steepness that sends a rim to its own chart and no edge asks curvature; an edge
+that asks curvature has its bend fixed by the neighbour and no fullness to set.
+0.75, the twentieth, the factor's bounds of one half and two and the 257 places
+per edge are judgements.
+
 #### Chart constants not derived (judgements)
 
 160 places round the loop, 33 pins per guide, two relays, the pin's

@@ -39,6 +39,18 @@ constexpr int placeRoundsEnvelope = 10;
 //! has about a tenth of the square of that many nodes.
 constexpr int chartPlaces = 160;
 
+//! How full a section stands on a tangent side of a planar rim that its neighbours stand on as
+//! walls: the bend of the fill across the side, as a share of the bend of the largest ball that
+//! touches the neighbour there and lies inside the rim. One is a half revolution's. Chosen:
+//! the section of the rounded reference caps, a cubic's half circle.
+constexpr double fullness = 0.75;
+
+//! The places along a side that its leaving speed is read at, the most that the speed is
+//! changed by either way, and how nearly two nets of the ladder must agree on it before it is
+//! used: a twentieth of the speed is a tenth of the bend.
+constexpr int    pacePlaces = 256;
+constexpr double mostPace = 2, pacedWithin = 0.05;
+
 //! Which way along N x T, N the face's normal and T the side's tangent, a fill leaves a side it
 //! is to be tangent to: away from the face, which lies to one side of the edge in the face's own
 //! parameters. Zero where nothing is asked or that side is not found.
@@ -434,21 +446,47 @@ private:
   //! Length of a rim-to-guide-to-rim section relative to its projected width.
   double sectionStretch(const Side& guide, double f) const;
 
-  const Asked&                              asked;
-  const Frame&                              frame;
-  const ConformalChart&                     chart;
-  const size_t                              count;
-  const std::vector<double>&                sign;
-  const int                                 degree;
-  const bool                                planar;
-  std::vector<std::function<gp_XY(double)>> layout;
+  //! Over a planar rim whose tangent neighbours all stand on it as walls, the fill is folded
+  //! over the rim in the chart, and its bend across a side is the rate at which the fold opens
+  //! over the square of the speed it leaves at. The energy opens the fold slowly round a blunt
+  //! end and quickly between two near sides, so one speed for the whole rim gives sections of
+  //! a different fullness along it. Reads on `surface`, a net fitted at one speed that meets
+  //! the rim, the factor on each tangent place's speed that brings its section to `fullness`.
+  //! Along a side that runs into a collapsed end the factor is the one at the side's other
+  //! end: there the sections are similar by the chart itself, and a speed that changes along
+  //! such a side was not regular in any trial. Empty where a side cannot be read.
+  std::vector<std::vector<double>> pace(const occ::handle<Geom_BSplineSurface>& surface) const;
+
+  //! Whether the rim is of that kind: planar, nothing asked beyond tangency, and every
+  //! tangent neighbour standing on it as steeply as a trimmed surface may not.
+  bool walled() const;
+
+  //! The factor at a share `f` of side `s`; one where none was read.
+  double paceAt(size_t s, double f) const
+  {
+    if (paces.empty() || paces[s].empty())
+      return 1;
+    const double at = std::clamp(f, 0., 1.) * pacePlaces;
+    const int    k  = std::min(static_cast<int>(at), pacePlaces - 1);
+    return paces[s][k] + (paces[s][k + 1] - paces[s][k]) * (at - k);
+  }
+
+  const Asked&                                  asked;
+  const Frame&                                  frame;
+  const ConformalChart&                         chart;
+  const size_t                                  count;
+  const std::vector<double>&                    sign;
+  const int                                     degree;
+  const bool                                    planar;
+  std::vector<std::function<gp_XY(double)>>     layout;
   std::vector<occ::handle<Geom2d_BSplineCurve>> endTraces;
-  std::vector<gp_XY>                        loop;
-  const std::optional<ConeEnd>              cone;
-  const Inside                              within;
-  std::vector<std::function<gp_XY(double)>> guideLayout;
-  std::vector<gp_XY>                        pointPlaces;
-  gp_XY                                     low, high;
+  std::vector<gp_XY>                            loop;
+  const std::optional<ConeEnd>                  cone;
+  const Inside                                  within;
+  std::vector<std::function<gp_XY(double)>>     guideLayout;
+  std::vector<gp_XY>                            pointPlaces;
+  gp_XY                                         low, high;
+  std::vector<std::vector<double>>              paces;
 };
 
 std::optional<Built> DiscFill::run()
@@ -471,6 +509,11 @@ std::optional<Built> DiscFill::run()
   int       nu = static_cast<int>(u.size()) - 1, nv = static_cast<int>(v.size()) - 1;
   const int finest = std::end(ladder)[-1];
   bool      relaid = false;
+  // The speeds that even the sections are read on every net fitted at one speed, and used
+  // once two nets of the ladder agree on them: a net too coarse for the fold opens it
+  // differently. Until then no net is taken for settled.
+  std::vector<std::vector<double>> read;
+  bool                             pacing = walled();
   for (double before = HUGE_VAL;;)
   {
     auto knotsU = clampedKnots(u.front(), u.back(), nu, degree);
@@ -565,15 +608,17 @@ std::optional<Built> DiscFill::run()
       refused                  = built;
       refused->measured.unkept = true;
     }
+    const auto met = [&] {
+      return std::all_of(asked.sides.begin(), asked.sides.end(), [&](const Side& side) {
+        if (side.free)
+          return true;
+        const double* m = built.measured.values.data() + 4 * side.input;
+        return Miss{m[0], m[1], m[3], m[2]}.within(asked.limits, side.order, asked.size);
+      });
+    };
     // The first net that meets the curves provides a branch-local projection for
     // each guide. The next fit still checks the original spatial curve.
-    if (!relaid && !asked.guides.empty()
-        && std::all_of(asked.sides.begin(), asked.sides.end(), [&](const Side& side) {
-             if (side.free)
-               return true;
-             const double* m = built.measured.values.data() + 4 * side.input;
-             return Miss{m[0], m[1], m[3], m[2]}.within(asked.limits, side.order, asked.size);
-           }))
+    if (!relaid && !asked.guides.empty() && met())
     {
       for (size_t i = 0; i < asked.guides.size(); ++i)
       {
@@ -592,13 +637,30 @@ std::optional<Built> DiscFill::run()
       previous.Nullify();
       continue;
     }
+    if (pacing && paces.empty() && met())
+    {
+      auto   now    = pace(surface);
+      double change = now.empty() || read.empty() ? HUGE_VAL : 0;
+      for (size_t i = 0; change < HUGE_VAL && i < count; ++i)
+        for (size_t k = 0; k < now[i].size(); ++k)
+          change = std::max(change, std::abs(now[i][k] / read[i][k] - 1));
+      pacing = !now.empty();
+      read   = std::move(now);
+      if (change <= pacedWithin)
+      {
+        paces = std::move(read);
+        if (!best && built.measured.within)
+          best = std::move(built);
+        continue;
+      }
+    }
     const double change =
       previous.IsNull() ? HUGE_VAL : apart(previous, surface, 2 * nu, 2 * nv, low, high, within);
     previous = surface;
     // As over the mean plane: a net that meets every limit is kept once the next finer one lies
     // within `settled` of it, and until then the finest that meets them.
     const bool split = built.measured.within || best.has_value();
-    if (split && change <= settled * asked.size)
+    if (split && change <= settled * asked.size && !(pacing && paces.empty()))
     {
       if (!best)
         best = std::move(built);
@@ -839,6 +901,110 @@ std::vector<Target> DiscFill::outsideSkin(const occ::handle<Geom_BSplineSurface>
   return contacts;
 }
 
+bool DiscFill::walled() const
+{
+  bool tangent = false;
+  for (const Side& side : asked.sides)
+  {
+    if (side.free || side.order == 0)
+      continue;
+    if (!planar || side.order > 1)
+      return false;
+    tangent = true;
+    for (int k = 0; k <= pacePlaces; ++k)
+    {
+      const double f =
+        std::clamp(static_cast<double>(k) / pacePlaces, cornerInset, 1 - cornerInset);
+      if (std::abs(side.faceJet(f).n.Dot(frame.z)) > steepest)
+        return false;
+    }
+  }
+  return tangent;
+}
+
+std::vector<std::vector<double>> DiscFill::pace(
+  const occ::handle<Geom_BSplineSurface>& surface) const
+{
+  std::vector<gp_XY> outline;
+  for (const Side& side : asked.sides)
+    if (!side.free)
+      for (int k = 0; k < pacePlaces; ++k)
+        outline.push_back(frame.project(side.at(static_cast<double>(k) / pacePlaces)));
+  std::vector<std::vector<double>> factors(count);
+  for (size_t s = 0; s < count; ++s)
+  {
+    const Side& side = asked.sides[s];
+    if (side.free || side.order != 1)
+      continue;
+    auto& row = factors[s];
+    row.assign(pacePlaces + 1, 0);
+    for (int k = 0; k <= pacePlaces; ++k)
+    {
+      const double f =
+        std::clamp(static_cast<double>(k) / pacePlaces, cornerInset, 1 - cornerInset);
+      const gp_Vec forward = side.tangent(f).Normalized();
+      const gp_XY  place   = frame.project(side.at(f));
+      gp_XY        inward(-forward.Dot(frame.y), forward.Dot(frame.x));
+      if (inward.Modulus() <= vanishing)
+        continue;
+      inward.Normalize();
+      if (!inside(outline, place + inward * (sideProbe * asked.size), 0))
+        inward.Reverse();
+      // The largest circle inside the rim that touches it here.
+      double radius = HUGE_VAL;
+      for (const gp_XY& other : outline)
+      {
+        const gp_XY  to  = other - place;
+        const double far = to.Dot(inward);
+        if (far > sideProbe * to.Modulus() && to.Modulus() > sideProbe * asked.size)
+          radius = std::min(radius, to.SquareModulus() / (2 * far));
+      }
+      const gp_XY uv = layout[s](side.parameter(f));
+      // At a collapsed end the side has no direction across it.
+      if (cone && std::abs(uv.X() - cone->apex.X()) <= sideProbe * asked.size)
+        continue;
+      gp_Pnt at;
+      gp_Vec su, sv, suu, svv, suv;
+      surface->D2(uv.X(), uv.Y(), at, su, sv, suu, svv, suv);
+      gp_Vec normal = su.Crossed(sv);
+      if (!std::isfinite(radius)
+          || normal.Magnitude() <= vanishing * su.Magnitude() * su.Magnitude())
+        continue;
+      normal.Normalize();
+      if (normal.Dot(frame.x * inward.X() + frame.y * inward.Y()) < 0)
+        normal.Reverse();
+      // The surface's bend along its own direction square to the side.
+      const gp_Vec across = normal.Crossed(forward);
+      const double e = su.Dot(su), g = sv.Dot(sv), m = su.Dot(sv), det = e * g - m * m;
+      const double a    = (g * across.Dot(su) - m * across.Dot(sv)) / det,
+                   b    = (e * across.Dot(sv) - m * across.Dot(su)) / det;
+      const double bend = normal.Dot(suu * (a * a) + suv * (2 * a * b) + svv * (b * b))
+                          / (e * a * a + 2 * m * a * b + g * b * b);
+      row[k] = std::sqrt(
+        std::clamp(bend * radius / fullness, 1 / (mostPace * mostPace), mostPace * mostPace));
+    }
+    // A place that could not be read, as at a collapsed end, takes its neighbour's factor.
+    const auto read = [](double v) { return v > 0; };
+    if (std::none_of(row.begin(), row.end(), read))
+      return {};
+    for (int k = 1; k <= pacePlaces; ++k)
+      if (!read(row[k]))
+        row[k] = row[k - 1];
+    for (int k = pacePlaces; k-- > 0;)
+      if (!read(row[k]))
+        row[k] = row[k + 1];
+    for (int pass = 0; pass < 2; ++pass)
+    {
+      const auto before = row;
+      for (int k = 1; k < pacePlaces; ++k)
+        row[k] = (before[k - 1] + 2 * before[k] + before[k + 1]) / 4;
+    }
+    if (cone && (s == cone->side || (s + 1) % count == cone->side))
+      std::fill(row.begin(), row.end(), s == cone->side ? row.back() : row.front());
+  }
+  return factors;
+}
+
 double DiscFill::sectionStretch(const Side& guide, double fraction) const
 {
   const gp_Pnt point   = guide.at(fraction);
@@ -913,6 +1079,7 @@ std::vector<Target> DiscFill::placeTargets(double smallest) const
         target.leave  = target.jet->n.Crossed(side.tangent(f)).Normalized() * sign[s];
         if (planar)
         {
+          *target.leave *= paceAt(s, f);
           const gp_Vec forward = side.tangent(f).Normalized();
           const gp_Vec inward  = frame.z.Crossed(forward);
           target.along         = forward;
