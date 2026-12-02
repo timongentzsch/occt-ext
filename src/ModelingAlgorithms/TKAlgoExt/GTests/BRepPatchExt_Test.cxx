@@ -2654,8 +2654,10 @@ void checkTubeCap(bool bent, const gp_Trsf& pose, bool guided)
   };
   EXPECT_LE(gap(top), tolerance);
   if (guided)
+  {
     for (int i = 0; i <= 40; ++i)
       EXPECT_LE(gap(guideAt(-1 + i / 20.0)), tolerance);
+  }
   const auto surface = BRep_Tool::Surface(face);
   for (int i = 0; i < 64; ++i)
   {
