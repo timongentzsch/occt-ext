@@ -343,9 +343,8 @@ occ::handle<Geom_BSplineSurface> fit(SplineNet&                                 
     // rounds differently (a few ulps) then rounds to the same point, except within that much of
     // the grid's halfway points. The grid is of the size, never of the model's units, and finer
     // than a tenth of the relative tolerance.
-    const double quantum    = std::min(1 / frameSteps, 0.1 * limits.g0 / size);
-    const auto   coordinate = [&](double v) { return std::round(v / (size * quantum)) * quantum; };
-    const auto   scaled     = [&](const gp_Vec& v) {
+    const auto coordinate = [&](double v) { return fitCoordinate(v, size, limits.g0); };
+    const auto scaled     = [&](const gp_Vec& v) {
       const gp_Vec q = vector(v);
       return gp_Vec(coordinate(q.X()), coordinate(q.Y()), coordinate(q.Z()));
     };

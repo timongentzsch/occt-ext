@@ -46,6 +46,13 @@ constexpr double outsideWeight = 1e-3;
 //! double (2.2e-16), far above what a rotation rounds differently and far below any tolerance.
 constexpr double frameSteps = 1e8;
 
+//! A coordinate on the fit's grid, in units of the loop's size.
+inline double fitCoordinate(double value, double size, double tolerance)
+{
+  const double quantum = std::min(1 / frameSteps, 0.1 * tolerance / size);
+  return std::round(value / (size * quantum)) * quantum;
+}
+
 //! Where a surface goes over into planes and other faces at once (or into a cone alone), it is
 //! moved onto its curves, and its edges' curves in its parameters are made, to a tenth of
 //! OpenCascade's least distance, Precision::Confusion(), when the tolerance asks less: its
@@ -345,6 +352,7 @@ struct Asked
   double              size;
   double              flatness = -1;
   PatchControls       controls;
+  bool*               deferredContacts = nullptr; //!< Set if the chart defers to a tangent trial.
 
   // Guides and boundaries occupy separate arrays. Pointer subtraction between
   // them is undefined, even when its result is only used to test membership.

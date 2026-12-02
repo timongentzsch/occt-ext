@@ -598,6 +598,19 @@ std::optional<Built> DiscFill::run()
       built = certify(surface, correction > 0 && !cone, outside);
       if (outside.empty())
         break;
+      // At the collapsed row all poles are fixed to one point, so S_v is zero.
+      // Finer nets use the same coordinate grid. If every angular correction lands
+      // on that row, try the tangent continuation before spending more fits here.
+      if (asked.deferredContacts && cone && !best
+          && std::all_of(outside.begin(), outside.end(), [&](const Target& t) {
+               return t.perpendicular
+                      && fitCoordinate(t.uv.X(), asked.size, asked.limits.g0)
+                           == fitCoordinate(cone->apex.X(), asked.size, asked.limits.g0);
+             }))
+      {
+        *asked.deferredContacts = true;
+        return built;
+      }
       if (!refused || built.measured.excess < refused->measured.excess)
         refused = built;
       active.insert(active.end(), outside.begin(), outside.end());

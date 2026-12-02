@@ -501,7 +501,8 @@ PatchResult patchAsAsked(OcctKernel&                  kernel,
                          double                       g2Share,
                          PatchMethod                  method,
                          double                       flatness,
-                         const PatchControls&         controls)
+                         const PatchControls&         controls,
+                         bool*                        deferredContacts)
 {
   PatchPhase phase("total");
   if (edges.empty() || edges.size() > 64 || supports.size() != edges.size()
@@ -535,6 +536,8 @@ PatchResult patchAsAsked(OcctKernel&                  kernel,
   {
     asked.sides.push_back(sideOf(kernel, edges[i], supports[i], orders[i], static_cast<int>(i)));
     asked.sides.back().positionalBank = requested[i] == 0 && supports[i];
+    if (asked.sides.back().positionalBank)
+      asked.deferredContacts = deferredContacts;
   }
   for (size_t i = 0; i < guides.size(); ++i)
     asked.guides.push_back(sideOf(kernel, guides[i], 0, 0, static_cast<int>(i)));
@@ -604,7 +607,7 @@ PatchResult patch(OcctKernel&                  kernel,
                   double                       flatness,
                   const PatchControls&         controls)
 {
-  const auto attempt = [&](const std::vector<int>& contact) {
+  const auto attempt = [&](const std::vector<int>& contact, bool* deferredContacts = nullptr) {
     return patchAsAsked(kernel,
                         edges,
                         supports,
@@ -617,11 +620,13 @@ PatchResult patch(OcctKernel&                  kernel,
                         g2Share,
                         method,
                         flatness,
-                        controls);
+                        controls,
+                        deferredContacts);
   };
+  bool deferred = false;
   try
   {
-    return attempt(orders);
+    return attempt(orders, &deferred);
   }
   catch (const Failure& failure)
   {
@@ -643,6 +648,10 @@ PatchResult patch(OcctKernel&                  kernel,
       if (retry.reason == "cancelled")
         throw;
     }
+    // A finer positional fit can still pass on its own even if its correction rows
+    // could not be placed. Exhaust that search when tangency did not deliver.
+    if (deferred)
+      return attempt(orders);
     throw;
   }
 }
