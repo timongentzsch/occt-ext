@@ -3289,6 +3289,32 @@ TEST(BRepPatchExt, RoundedCapsLeaveTheirSkinsAtOneFullness)
   }
 }
 
+TEST(BRepPatchExt, TangentCapKeepsTheLongitudinalBendOfItsConvexBank)
+{
+  const RoundedSection section{true};
+  const auto           reference = section.surface();
+  TopoDS_Face          face;
+  wingCap(true, gp_Trsf(), true, true, &face, {1, 1, 1, 1});
+  ASSERT_FALSE(face.IsNull());
+  const auto            fill = BRep_Tool::Surface(face);
+  ShapeAnalysis_Surface project(fill);
+  // Trace three longitudinal sections between the upper skin and the crest.
+  // Both bounding curves turn to the same side over the length of the guide.
+  for (int i = 0; i <= 96; ++i)
+  {
+    const double t = std::sqrt(.1 + .8 * i / 96);
+    for (const double v : {.125, .25, .375})
+    {
+      const auto   ref   = BRepExt::surfaceJet("reference", reference, t, v);
+      const auto   at    = project.ValueOfUV(ref.p, Precision::Confusion());
+      const auto   jet   = BRepExt::surfaceJet("fill", fill, at.X(), at.Y());
+      const auto   along = ref.u.Normalized();
+      const double bend  = jet.curvature(along, along) * (jet.n.Dot(ref.n) < 0 ? -1 : 1);
+      EXPECT_GT(bend * ref.curvature(along, along), 0) << t << ", " << v;
+    }
+  }
+}
+
 TEST(BRepPatchExt, UnguidedTaperedCapsMeetTheRimCurvatureLimit)
 {
   for (bool cambered : {false, true})

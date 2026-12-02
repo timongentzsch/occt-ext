@@ -461,6 +461,10 @@ private:
   //! tangent neighbour standing on it as steeply as a trimmed surface may not.
   bool walled() const;
 
+  //! A pair of longitudinal inflections inside a guided section beyond those on its
+  //! banks. No reading where the guide or the banks do not span the section.
+  std::optional<bool> extraTurns(const occ::handle<Geom_BSplineSurface>& surface) const;
+
   //! The factor at a share `f` of side `s`; one where none was read.
   double paceAt(size_t s, double f) const
   {
@@ -576,26 +580,60 @@ std::optional<Built> DiscFill::run()
                     (xy + yy * xu) * yv + y * (wp / stretch),
                     yy * (yv * yv)};
       }
-      surface = fit(
-        net,
-        fixed,
-        std::move(targets),
-        asked.size,
-        asked.limits,
-        {},
-        [&](double u, double v) { return within(gp_XY(u, v / stretch)) ? 1 : outsideWeight; },
-        nullptr,
-        {},
-        &frame);
-      if (stretch != 1)
-      {
-        auto knots = surface->VKnots();
-        for (double& k : knots)
-          k /= stretch;
-        surface->SetVKnots(knots);
-      }
+      const auto solve = [&](double flatness) {
+        auto fitted = fit(
+          net,
+          fixed,
+          targets,
+          asked.size,
+          asked.limits,
+          {},
+          [&](double u, double v) { return within(gp_XY(u, v / stretch)) ? 1 : outsideWeight; },
+          nullptr,
+          {},
+          &frame,
+          flatness);
+        if (stretch != 1)
+        {
+          auto knots = fitted->VKnots();
+          for (double& k : knots)
+            k /= stretch;
+          fitted->SetVKnots(knots);
+        }
+        return fitted;
+      };
+      surface = solve(-1);
       std::vector<Target> outside;
       built = certify(surface, correction > 0 && !cone, outside);
+      // Pacing prescribes a fold through its boundary speed. If the ordinary tangent
+      // energy leaves a pair of extra bends between guide and bank, minimize the
+      // variation of curvature on the same net with the same speeds and constraints.
+      if (built.measured.within && !paces.empty() && extraTurns(surface) == true)
+      {
+        try
+        {
+          const auto fair = solve(1);
+          if (extraTurns(fair) == false)
+          {
+            std::vector<Target> contacts;
+            Built               candidate = certify(fair, correction > 0 && !cone, contacts);
+            if (candidate.measured.within && contacts.empty())
+            {
+              surface = fair;
+              built   = std::move(candidate);
+            }
+          }
+        }
+        catch (const Failure& failure)
+        {
+          if (failure.reason == "cancelled" || failure.reason == invalid_input)
+            throw;
+        }
+        catch (const Standard_Failure&)
+        {
+          // The original certified fit is still available.
+        }
+      }
       if (outside.empty())
         break;
       // At the collapsed row all poles are fixed to one point, so S_v is zero.
@@ -1016,6 +1054,92 @@ std::vector<std::vector<double>> DiscFill::pace(
       std::fill(row.begin(), row.end(), s == cone->side ? row.back() : row.front());
   }
   return factors;
+}
+
+std::optional<bool> DiscFill::extraTurns(const occ::handle<Geom_BSplineSurface>& surface) const
+{
+  if (!cone || guideLayout.size() != 1
+      || std::any_of(paces.begin(), paces.end(), [](const auto& row) { return row.empty(); }))
+    return {};
+
+  // From one bank to the other: bank, halfway to the guide, guide, halfway, bank.
+  struct Track
+  {
+    gp_Pnt point;
+    gp_Vec normal;
+    double run  = 0;
+    int    sign = 0, changes = 0;
+  };
+
+  std::array<Track, 5> tracks;
+  const double         angle  = std::sin(asked.limits.g1 * M_PI / 180);
+  const auto           finish = [&](Track& t) {
+    if (std::abs(t.run) > angle)
+    {
+      const int sign = t.run > 0 ? 1 : -1;
+      t.changes += t.sign != 0 && sign != t.sign;
+      t.sign = sign;
+    }
+    t.run = 0;
+  };
+  const auto&  guide     = guideLayout.front();
+  const double direction = guide(1).X() - guide(0).X();
+  if (std::abs(direction) <= asked.limits.g0)
+    return {};
+  double before = guide(0).X();
+  for (int i = 0; i < places; ++i)
+  {
+    const gp_XY uv = guide(static_cast<double>(i) / (places - 1));
+    if (i && (uv.X() - before) * direction <= 0)
+      return {};
+    before    = uv.X();
+    double lo = HUGE_VAL, hi = -HUGE_VAL;
+    int    hits = 0;
+    for (size_t j = 0, k = loop.size() - 1; j < loop.size(); k = j++)
+    {
+      const gp_XY& a = loop[k];
+      const gp_XY& b = loop[j];
+      if (const auto v = crossing({a.Y(), a.X()}, {b.Y(), b.X()}, uv.X()))
+      {
+        lo = std::min(lo, *v);
+        hi = std::max(hi, *v);
+        ++hits;
+      }
+    }
+    if (hits != 2 || uv.Y() <= lo || uv.Y() >= hi)
+      return {};
+    const std::array<double, 5> v{lo, (lo + uv.Y()) / 2, uv.Y(), (hi + uv.Y()) / 2, hi};
+    for (size_t j = 0; j < tracks.size(); ++j)
+    {
+      Track& t = tracks[j];
+      gp_Pnt p;
+      gp_Vec su, sv;
+      surface->D1(uv.X(), v[j], p, su, sv);
+      gp_Vec n = su.Crossed(sv);
+      if (n.Magnitude() <= vanishing * su.Magnitude() * sv.Magnitude())
+        return {};
+      n.Normalize();
+      if (i)
+      {
+        const gp_Vec along(t.point, p);
+        if (along.Magnitude() <= vanishing * asked.size)
+          return {};
+        // -dN dot T is the signed normal curvature integrated along the track.
+        const double turn = (t.normal - n).Dot(along.Normalized());
+        if (turn * t.run < 0)
+          finish(t);
+        t.run += turn;
+      }
+      t.point  = p;
+      t.normal = n;
+    }
+  }
+  for (auto& t : tracks)
+    finish(t);
+  const auto extra = [&](int mid) {
+    return tracks[mid].changes >= 2 + std::max(tracks[mid - 1].changes, tracks[mid + 1].changes);
+  };
+  return extra(1) || extra(3);
 }
 
 double DiscFill::sectionStretch(const Side& guide, double fraction) const

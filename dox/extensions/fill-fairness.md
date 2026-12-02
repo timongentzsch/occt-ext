@@ -72,6 +72,15 @@ Supply the next finer trimmed fit in the same coordinate system to obtain `finer
 
 For a straight arm, `fillSectionChange(face, first, last, translation, stations)` compares nine interior stations by default. Each station on the first chord has a corresponding translated station on the second. The result is the maximum difference in unsigned distance to the face divided by the chord length. A translated constant section gives zero for a circular, quartic or other fixed profile.
 
+On a paced, fully tangent pointed cap, a single longitudinal guide bounds a strip on each side.
+The fit follows the two banks, the guide and the line halfway across each strip in the fitting
+chart. Between consecutive stations it projects the change in unit normal onto the chord direction
+to integrate signed normal curvature. A turn counts when its accumulated angle exceeds the
+requested tangent tolerance. A midpoint with two more sign changes than either bounding curve
+has a pair of extra inflections. In that case the solver also minimizes curvature variation with
+the same knots, boundary speeds and constraints. It prefers this fit only when the pair is gone
+on both strips and the face passes the ordinary delivery checks.
+
 ## Resolution and decisions
 
 Evaluate at 256² and 512² before using a reading near a decision boundary. Rigid motions, mirrors, uniform scaling and changes of surface parameters preserve the geometric quantities. Tolerances, the area floor, finite grid coverage and the approximation of connected components determine their measured agreement. A very small trim, near-tangent section, nearly degenerate rim frame or strongly distorted chart may need another refinement. Global extrema between stations can exceed the reported values.
