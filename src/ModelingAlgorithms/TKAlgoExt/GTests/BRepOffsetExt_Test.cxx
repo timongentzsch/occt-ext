@@ -57,6 +57,11 @@
 #include <Geom_ConicalSurface.hxx>
 #include <Geom_ToroidalSurface.hxx>
 #include <BRepBuilderAPI_Sewing.hxx>
+#include <BRepBuilderAPI_MakeSolid.hxx>
+#include <BRepLib.hxx>
+#include <BRepSurfaceExt_Tools.hxx>
+#include <Geom2d_Circle.hxx>
+#include <Geom_Ellipse.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakeCone.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
@@ -2162,6 +2167,134 @@ TEST(BRepOffsetExt, KeptOffsetCarriesExactHistoryInEveryDimension)
           EXPECT_EQ(images.Extent(), after.Extent());
         }
       }
+}
+
+namespace
+{
+// A domed housing: a raked Bezier crown trimmed to an oval, a larger oval sole below it, four
+// walls bridged from the crown's rim (tangent to it) to the sole's, sewn, and the sole's edges
+// rounded by 2.5. Its walls and rounds are fitted surfaces, which meet their neighbours along
+// the edges to a small distance only, not exactly.
+TopoDS_Shape roundedDome()
+{
+  const double               tolerance = 1e-3, bump[4] = {0, 1, 1, 0};
+  NCollection_Array2<gp_Pnt> poles(1, 4, 1, 4);
+  for (int i = 0; i < 4; ++i)
+    for (int j = 0; j < 4; ++j)
+      poles.SetValue(i + 1,
+                     j + 1,
+                     gp_Pnt(20 * i - 30, 12 * j - 18, 5 + 2 * i + 12 * bump[i] * bump[j]));
+  const Handle(Geom_Surface)  top = new Geom_BezierSurface(poles);
+  const Handle(Geom2d_Circle) rim = new Geom2d_Circle(gp_Ax2d(gp_Pnt2d(0.5, 0.5), gp::DX2d()), 0.4);
+  const Handle(Geom_Ellipse)  foot = new Geom_Ellipse(gp::XOY(), 28, 18);
+  TopoDS_Vertex               onRim[4], onFoot[4];
+  for (int k = 0; k < 4; ++k)
+  {
+    const gp_Pnt2d uv = rim->Value(k * M_PI / 2);
+    onRim[k]          = BRepBuilderAPI_MakeVertex(top->Value(uv.X(), uv.Y()));
+    onFoot[k]         = BRepBuilderAPI_MakeVertex(foot->Value(k * M_PI / 2));
+  }
+  BRepBuilderAPI_MakeWire  rimWire, footWire;
+  std::vector<TopoDS_Edge> footEdges;
+  for (int k = 0; k < 4; ++k)
+  {
+    const double from = k * M_PI / 2, to = (k + 1) * M_PI / 2;
+    rimWire.Add(BRepBuilderAPI_MakeEdge(rim, top, onRim[k], onRim[(k + 1) % 4], from, to));
+    footEdges.push_back(BRepBuilderAPI_MakeEdge(foot, onFoot[k], onFoot[(k + 1) % 4], from, to));
+    footWire.Add(footEdges.back());
+  }
+  const TopoDS_Face crown = BRepBuilderAPI_MakeFace(top, rimWire.Wire());
+  BRepLib::BuildCurves3d(crown);
+  const TopoDS_Face     sole = BRepBuilderAPI_MakeFace(footWire.Wire());
+  BRepBuilderAPI_Sewing sewing(tolerance);
+  sewing.Add(crown);
+  sewing.Add(sole);
+  const uint32_t  crownId = keep(crown), soleId = keep(sole);
+  TopExp_Explorer rimEdge(crown, TopAbs_EDGE);
+  for (int k = 0; k < 4; ++k, rimEdge.Next())
+    sewing.Add(BRepExt::get(session(),
+                            BRepExt::bridgeSurface(session(),
+                                                   keep(rimEdge.Current()),
+                                                   crownId,
+                                                   keep(footEdges[k]),
+                                                   soleId,
+                                                   1,
+                                                   0,
+                                                   1.0,
+                                                   1.0,
+                                                   tolerance)
+                              .resultId));
+  sewing.Perform();
+  if (sewing.SewedShape().ShapeType() != TopAbs_SHELL || sewing.NbFreeEdges() != 0)
+    return {};
+  TopoDS_Solid body = BRepBuilderAPI_MakeSolid(TopoDS::Shell(sewing.SewedShape()));
+  if (volume(body) < 0)
+    body.Reverse();
+  BRepFilletAPI_MakeFillet round(body);
+  for (TopExp_Explorer f(body, TopAbs_FACE); f.More(); f.Next())
+    if (BRepAdaptor_Surface(TopoDS::Face(f.Current())).GetType() == GeomAbs_Plane)
+      for (TopExp_Explorer e(f.Current(), TopAbs_EDGE); e.More(); e.Next())
+        round.Add(2.5, TopoDS::Edge(e.Current()));
+  round.Build();
+  return round.IsDone() ? TopExp_Explorer(round.Shape(), TopAbs_SOLID).Current() : TopoDS_Shape();
+}
+} // namespace
+
+// A body is the same body wherever it lies: the rounded dome moved inwards by 1.5 at rest, turned
+// and moved, and that at 1.6 times the size with the distance and the tolerance, gives a valid
+// solid of the same volume each time. A result edge lies apart from its curves on the fitted
+// faces by a measured distance, which its tolerance has to cover with something to spare: the
+// validity check reads the distance again at 23 stations of its own, and a tolerance equal to it
+// made the result valid or not by the last bit of its coordinates, that is by its pose.
+TEST(BRepOffsetExt, KeptOffsetOfARoundedDomeIsTheSameInThreePoses)
+{
+  const TopoDS_Shape dome = roundedDome();
+  ASSERT_FALSE(dome.IsNull());
+  ASSERT_TRUE(BRepCheck_Analyzer(dome).IsValid());
+  double atRest = 0;
+  for (int pose = 0; pose < 3; ++pose)
+  {
+    const double s = pose == 2 ? 1.6 : 1.0;
+    gp_Trsf      turn, shift, scale;
+    if (pose > 0)
+    {
+      turn.SetRotation(gp_Ax1(gp::Origin(), gp_Dir(1, -2, 0.5)), 0.9);
+      shift.SetTranslation(gp_Vec(30 * s, -12 * s, 7 * s));
+    }
+    scale.SetScale(gp::Origin(), s);
+    const TopoDS_Shape posed = BRepBuilderAPI_Transform(dome, shift * turn * scale, true).Shape();
+    const TopoDS_Shape made  = kept(posed, -1.5 * s, 1e-3 * s);
+    ASSERT_FALSE(made.IsNull()) << "pose " << pose;
+    EXPECT_TRUE(BRepExt::invalidity(made).empty()) << "pose " << pose;
+    EXPECT_EQ(faceCount(made), faceCount(posed)) << "pose " << pose;
+    // The fixed rule, at the same parameters of each face in every pose.
+    GProp_GProps inside;
+    BRepGProp::VolumeProperties(made, inside);
+    if (pose == 0)
+      atRest = inside.Mass();
+    EXPECT_NEAR(inside.Mass() / (s * s * s), atRest, 1e-7 * atRest) << "pose " << pose;
+    double least = 1;
+    for (TopExp_Explorer f(made, TopAbs_FACE); f.More(); f.Next())
+      for (TopExp_Explorer e(f.Current(), TopAbs_EDGE); e.More(); e.Next())
+      {
+        const TopoDS_Edge edge = TopoDS::Edge(e.Current());
+        if (BRep_Tool::Degenerated(edge))
+          continue;
+        double                     first, last, c0, c1;
+        const Handle(Geom_Curve)   curve   = BRep_Tool::Curve(edge, first, last);
+        const Handle(Geom_Surface) surface = BRep_Tool::Surface(TopoDS::Face(f.Current()));
+        const Handle(Geom2d_Curve) onFace =
+          BRep_Tool::CurveOnSurface(edge, TopoDS::Face(f.Current()), c0, c1);
+        for (int k = 0; k <= 22; ++k)
+        {
+          const double   t     = ((22 - k) * first + k * last) / 22;
+          const gp_Pnt2d uv    = onFace->Value(t);
+          const double   apart = curve->Value(t).Distance(surface->Value(uv.X(), uv.Y()));
+          least                = std::min(least, BRep_Tool::Tolerance(edge) / apart - 1);
+        }
+      }
+    EXPECT_GT(least, 5e-4) << "pose " << pose;
+  }
 }
 
 // A top-face move changes only z=c to z=c+d. Compose its offset images with a deep copy:

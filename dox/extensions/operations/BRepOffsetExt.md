@@ -224,12 +224,15 @@ validity check (`BRepCheck_Edge` compares `|C(t) - S(c(t))|` with the edge's tol
 inside the bound.
 
 So once the faces are rebuilt, each edge's distance `max_t |C(t) - S(c(t))|` on each of its faces (both curves of a
-seam) is found over the whole edge (`largestApart`), and the edge's and its vertices' tolerances are raised to it
-where it is within the operation's tolerance. It is found as `theta_max` is: 8 samples in each piece where the
-curve, the curve on the face and the surface along it are polynomial, each local maximum refined by golden-section
-search. Between two fitted sections the distance is one hump, nought at both ends. Found, not bounded (judgement),
-for the reason given for `theta_max`. A larger distance keeps the fitted tolerance for the checks below to judge,
-and the certificate keeps the fitted tolerances as a kept edge's allowance, so no bound is widened.
+seam) is found over the whole edge (`largestApart`), and the edge's and its vertices' tolerances are raised to a
+thousandth more than it where that is within the operation's tolerance. The check reads the distance at 23 stations
+of its own and asks for less than the tolerance: a tolerance equal to the distance is valid or not by the last bit
+of the coordinates, which changes when the body is turned or moved. The distance is found as `theta_max` is: 8
+samples in each piece where the curve, the curve on the face and the surface along it are polynomial, each local
+maximum refined by golden-section search. Between two fitted sections the distance is one hump, nought at both
+ends. Found, not bounded (judgement), for the reason given for `theta_max`. A larger distance keeps the fitted
+tolerance for the checks below to judge, and the certificate keeps the fitted tolerances as a kept edge's
+allowance, so no bound is widened.
 
 Every edge is measured. Edges in closed form (a line or circle moved with its curves on the faces kept, or the
 crossing of two elementary surfaces) are not exempt: leaving them out lost 14 of the 458 offsets below.

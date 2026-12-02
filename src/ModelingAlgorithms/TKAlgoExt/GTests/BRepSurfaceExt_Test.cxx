@@ -41,6 +41,11 @@
 #include <gp_Circ.hxx>
 #include <BRepSurfaceExt_Polyspline.hxx>
 #include <BRepBuilderAPI_Sewing.hxx>
+#include <Geom2d_Circle.hxx>
+#include <GeomAPI_Interpolate.hxx>
+#include <Geom_BezierSurface.hxx>
+#include <Geom_Ellipse.hxx>
+#include <NCollection_HArray1.hxx>
 #include <BRepSurfaceExt_DeformUvn.hxx>
 #include <gp_Cylinder.hxx>
 #include <BRepPrimAPI_MakeCone.hxx>
@@ -462,6 +467,193 @@ TEST(BRepSurfaceExt, ChamferBridgeIsTheRuledStripBetweenTheEdges)
                                              BRepExt::BridgeShape::Chamfer);
   const TopoDS_Shape& made   = BRepExt::get(session(), result.resultId);
   EXPECT_NEAR(area(made), 6 * std::sqrt(45.0), 1e-6 * 6 * std::sqrt(45.0));
+}
+
+namespace
+{
+// A raked Bezier dome whose rim is a circle in its parameters, so that the rim crosses the
+// parameter lines and the dome's curvature along it changes all the way, and below it a flat
+// sole. `ripple` lifts the rim's curve off the dome by that much, twenty-four waves along the
+// quarter from parameter 0, as the edge of a fitted face lies off its surface within the
+// tolerance.
+struct DomeAndSole
+{
+  TopoDS_Face dome, sole;
+  TopoDS_Edge rim, foot;
+};
+
+DomeAndSole domeAndSole(double ripple)
+{
+  const double               bump[4] = {0, 1, 1, 0};
+  NCollection_Array2<gp_Pnt> poles(1, 4, 1, 4);
+  for (int i = 0; i < 4; ++i)
+    for (int j = 0; j < 4; ++j)
+      poles.SetValue(i + 1,
+                     j + 1,
+                     gp_Pnt(20 * i - 30, 12 * j - 18, 5 + 2 * i + 12 * bump[i] * bump[j]));
+  const Handle(Geom_Surface)  top = new Geom_BezierSurface(poles);
+  const Handle(Geom2d_Circle) circle =
+    new Geom2d_Circle(gp_Ax2d(gp_Pnt2d(0.5, 0.5), gp::DX2d()), 0.4);
+  const Handle(Geom_Ellipse) ellipse = new Geom_Ellipse(gp::XOY(), 28, 18);
+  BRepBuilderAPI_MakeWire    rimWire;
+  for (int k = 0; k < 4; ++k)
+    rimWire.Add(BRepBuilderAPI_MakeEdge(circle, top, k * M_PI / 2, (k + 1) * M_PI / 2));
+  DomeAndSole made;
+  made.dome = BRepBuilderAPI_MakeFace(top, rimWire.Wire());
+  BRepLib::BuildCurves3d(made.dome);
+  made.rim  = TopoDS::Edge(TopExp_Explorer(made.dome, TopAbs_EDGE).Current());
+  made.foot = BRepBuilderAPI_MakeEdge(ellipse, 0, M_PI / 2);
+  made.sole = BRepBuilderAPI_MakeFace(
+    BRepBuilderAPI_MakeWire(made.foot,
+                            BRepBuilderAPI_MakeEdge(ellipse->Value(M_PI / 2), gp::Origin()),
+                            BRepBuilderAPI_MakeEdge(gp::Origin(), ellipse->Value(0)))
+      .Wire());
+  if (ripple > 0)
+  {
+    const int                           sites      = 385;
+    Handle(NCollection_HArray1<gp_Pnt>) points     = new NCollection_HArray1<gp_Pnt>(1, sites);
+    Handle(NCollection_HArray1<double>) parameters = new NCollection_HArray1<double>(1, sites);
+    for (int i = 1; i <= sites; ++i)
+    {
+      const double   t  = M_PI / 2 * (i - 1) / (sites - 1);
+      const gp_Pnt2d uv = circle->Value(t);
+      gp_Pnt         p;
+      gp_Vec         du, dv;
+      top->D1(uv.X(), uv.Y(), p, du, dv);
+      points->SetValue(i, p.Translated(du.Crossed(dv).Normalized() * (ripple * std::sin(96 * t))));
+      parameters->SetValue(i, t);
+    }
+    GeomAPI_Interpolate curve(points, parameters, false, 1e-10);
+    curve.Perform();
+    BRep_Builder().UpdateEdge(made.rim, curve.Curve(), 2 * ripple);
+  }
+  return made;
+}
+
+uint32_t bridgeToSole(const DomeAndSole& on)
+{
+  return BRepExt::bridgeSurface(session(),
+                                BRepExt::store(session(), on.rim),
+                                BRepExt::store(session(), on.dome),
+                                BRepExt::store(session(), on.foot),
+                                BRepExt::store(session(), on.sole),
+                                2,
+                                0,
+                                1.0,
+                                1.0,
+                                1e-3)
+    .resultId;
+}
+
+// How a surface bends at (u, v), from its derivatives there: its point and normal, the normal
+// curvature II(d, d) / I(d, d) along a direction of space, and the larger principal curvature
+// |H| + sqrt(H^2 - K).
+struct Bend
+{
+  gp_Pnt p;
+  gp_Vec su, sv, suu, svv, suv, n;
+
+  Bend(const Handle(Geom_Surface)& surface, double u, double v)
+  {
+    surface->D2(u, v, p, su, sv, suu, svv, suv);
+    n = su.Crossed(sv).Normalized();
+  }
+
+  double along(const gp_Vec& d) const
+  {
+    const double E = su.Dot(su), F = su.Dot(sv), G = sv.Dot(sv), det = E * G - F * F,
+                 a = (G * d.Dot(su) - F * d.Dot(sv)) / det,
+                 b = (E * d.Dot(sv) - F * d.Dot(su)) / det;
+    return n.Dot(suu * (a * a) + suv * (2 * a * b) + svv * (b * b))
+           / (a * a * E + 2 * a * b * F + b * b * G);
+  }
+
+  double largest() const
+  {
+    const double E = su.Dot(su), F = su.Dot(sv), G = sv.Dot(sv), det = E * G - F * F,
+                 L = n.Dot(suu), M = n.Dot(suv), N = n.Dot(svv),
+                 H = (E * N - 2 * F * M + G * L) / (2 * det), K = (L * N - M * M) / det;
+    return std::abs(H) + std::sqrt(std::max(0.0, H * H - K));
+  }
+};
+} // namespace
+
+// A G2 bridge from a quarter of the dome's rim down to the sole bends as the dome does all along
+// the rim, its two ends included: along the rim, across it and between the two, within the
+// twentieth of the larger principal curvature that the operation holds itself to. The rows of the
+// bridge are interpolated through sections along the rim, and with the sections that sufficed for
+// the position the rim's own curvature at its ends came out a seventeenth short, which was
+// refused where sections twice as dense deliver.
+TEST(BRepSurfaceExt, G2BridgeBendsAsACurvedDomeDoesToTheEndsOfItsRim)
+{
+  const DomeAndSole on = domeAndSole(0);
+  const TopoDS_Face bridge =
+    TopoDS::Face(TopExp_Explorer(BRepExt::get(session(), bridgeToSole(on)), TopAbs_FACE).Current());
+  const Handle(Geom_Surface) made = BRep_Tool::Surface(bridge), dome = BRep_Tool::Surface(on.dome);
+  double                     first, last, u0, u1, v0, v1;
+  const Handle(Geom2d_Curve) onDome = BRep_Tool::CurveOnSurface(on.rim, on.dome, first, last);
+  made->Bounds(u0, u1, v0, v1);
+  // The bridge starts on the rim along one of its four parameter lines.
+  const gp_Pnt2d start = onDome->Value(first), end = onDome->Value(last);
+  const gp_Pnt   from = dome->Value(start.X(), start.Y()), to = dome->Value(end.X(), end.Y());
+  gp_Pnt2d       a, b;
+  bool           found = false;
+  for (const auto& [p, q] : {std::pair(gp_Pnt2d(u0, v0), gp_Pnt2d(u1, v0)),
+                             std::pair(gp_Pnt2d(u0, v1), gp_Pnt2d(u1, v1)),
+                             std::pair(gp_Pnt2d(u0, v0), gp_Pnt2d(u0, v1)),
+                             std::pair(gp_Pnt2d(u1, v0), gp_Pnt2d(u1, v1))})
+    for (const auto& [x, y] : {std::pair(p, q), std::pair(q, p)})
+      if (made->Value(x.X(), x.Y()).Distance(from) < 1e-3
+          && made->Value(y.X(), y.Y()).Distance(to) < 1e-3)
+      {
+        a     = x;
+        b     = y;
+        found = true;
+      }
+  ASSERT_TRUE(found);
+  for (int i = 0; i <= 16; ++i)
+  {
+    const double   f  = i / 16.0;
+    const gp_Pnt2d uv = onDome->Value(first + f * (last - first)),
+                   st(a.X() + f * (b.X() - a.X()), a.Y() + f * (b.Y() - a.Y()));
+    const Bend     theirs(dome, uv.X(), uv.Y()), mine(made, st.X(), st.Y());
+    EXPECT_LT(mine.p.Distance(theirs.p), 1e-3) << f;
+    const double same = mine.n.Dot(theirs.n);
+    EXPECT_GT(std::abs(same), std::cos(0.1 * M_PI / 180)) << f;
+    gp_Pnt2d on2d;
+    gp_Vec2d d;
+    onDome->D1(first + f * (last - first), on2d, d);
+    const gp_Vec along  = (theirs.su * d.X() + theirs.sv * d.Y()).Normalized(),
+                 across = theirs.n.Crossed(along);
+    for (const gp_Vec& direction : {along, across, along + across})
+      EXPECT_NEAR(std::copysign(1.0, same) * mine.along(direction),
+                  theirs.along(direction),
+                  0.05 * std::max(theirs.largest(), mine.largest()))
+        << f;
+  }
+}
+
+// The same rim with its curve rippling 0.0001 off the dome, within the tolerance of 0.001: the
+// ripple bends by up to 0.0001 * 96^2 / (length per parameter)^2, a few thousandths, where the
+// dome along its rim does not. A surface through that curve with the dome's tangent plane bends
+// along it as the curve does, so none has the dome's curvature there. The refusal is right, and
+// says where it is worst and that the support and its own edge disagree.
+TEST(BRepSurfaceExt, G2BridgeOntoARimThatRipplesOffItsSupportIsRefusedNamingThePlace)
+{
+  try
+  {
+    bridgeToSole(domeAndSole(1e-4));
+    FAIL() << "delivered";
+  }
+  catch (const BRepExt::Failure& refused)
+  {
+    EXPECT_STREQ(refused.reason.c_str(), BRepExt::no_solution);
+    for (const char* part : {"the curvature misses most at",
+                             "where the support bends by",
+                             "no surface through this edge",
+                             "fit the support closer to its edge"})
+      EXPECT_NE(refused.message.find(part), std::string::npos) << refused.what();
+  }
 }
 
 // Aligning a tilted patch to the floor along their shared edge makes the patch tangent to the

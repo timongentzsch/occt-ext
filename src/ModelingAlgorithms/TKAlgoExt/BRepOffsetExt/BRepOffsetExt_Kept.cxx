@@ -2380,10 +2380,14 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape&           body,
 
   // The fits above meet their bound at the stations they were checked at; between them the
   // representations may part a little further. That distance is found over the whole edge
-  // (`largestApart`), and the tolerance raised to it where it is still within the operation's
-  // bound. A larger distance
+  // (`largestApart`), and the tolerance raised to cover it where that is still within the
+  // operation's bound. A larger distance
   // leaves the tolerance as fitted, for the checks below to judge. The fitted tolerances stay
   // the allowance of the certificate, which this measurement does not widen.
+  // Covering is a thousandth more than the distance, as for a vertex over the ends of its edges:
+  // BRepCheck reads the same distance at stations of its own and asks for less than the
+  // tolerance, so that a tolerance equal to the distance is valid or not by the last bit of the
+  // coordinates, which changes with the pose of the body.
   NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher> fittedTolerance;
   {
     Adjacency facesOfMadeEdge;
@@ -2399,11 +2403,12 @@ static TopoDS_Shape offsetWithContacts(const TopoDS_Shape&           body,
       double apart = 0.0;
       for (const TopoDS_Shape& face : facesOfMadeEdge(i))
         apart = std::max(apart, largestApart(edge, TopoDS::Face(face)));
-      if (apart <= fitted || apart > tolerance)
+      const double covering = 1.001 * apart;
+      if (covering <= fitted || covering > tolerance)
         continue;
-      raise.UpdateEdge(edge, apart);
+      raise.UpdateEdge(edge, covering);
       for (TopExp_Explorer v(edge, TopAbs_VERTEX); v.More(); v.Next())
-        raise.UpdateVertex(TopoDS::Vertex(v.Current()), apart);
+        raise.UpdateVertex(TopoDS::Vertex(v.Current()), covering);
     }
   }
 

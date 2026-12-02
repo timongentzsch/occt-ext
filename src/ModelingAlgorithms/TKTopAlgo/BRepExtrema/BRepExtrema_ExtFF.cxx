@@ -95,7 +95,7 @@ void BRepExtrema_ExtFF::Perform(const TopoDS_Face& F1, const TopoDS_Face& F2)
     BRepClass_FaceClassifier classifier;
     const double             Tol2 = BRep_Tool::Tolerance(F2);
     Extrema_POnSurf          P1, P2;
-    double                   U1, U2, V1, V2;
+    double                   U1, U2;
 
     int i;
     for (i = 1; i <= myExtSS.NbExt(); i++)
