@@ -46,6 +46,13 @@ constexpr double outsideWeight = 1e-3;
 //! double (2.2e-16), far above what a rotation rounds differently and far below any tolerance.
 constexpr double frameSteps = 1e8;
 
+//! A coordinate on the fit's grid, in units of the loop's size.
+inline double fitCoordinate(double value, double size, double tolerance)
+{
+  const double quantum = std::min(1 / frameSteps, 0.1 * tolerance / size);
+  return std::round(value / (size * quantum)) * quantum;
+}
+
 //! Where a surface goes over into planes and other faces at once (or into a cone alone), it is
 //! moved onto its curves, and its edges' curves in its parameters are made, to a tenth of
 //! OpenCascade's least distance, Precision::Confusion(), when the tolerance asks less: its
@@ -97,6 +104,9 @@ struct Miss
   //! The same two against the face itself, where the side eases near a corner (see
   //! Side::Ease): what is reported, while the side is held to what it asks.
   double faceG2 = 0, faceG2Relative = 0;
+  //! Against the face itself again, apart: where the side asks its face's own bend (`held`),
+  //! and within the ease at its start and at its end (`released`).
+  double heldG2 = 0, heldG2Relative = 0, releasedG2Relative[2] = {0, 0};
 
   bool within(const Limits& limits, int order, double size) const
   {
@@ -224,11 +234,14 @@ struct Target
   bool soft = false;
   //! Near a corner, the least bend a miss of the bend asked is a share of (see Side::easing).
   double easing = 0;
-  //! Over a chart whose lengths along the rim are the rim's own: the way the surface leaves the
-  //! curve in space, a unit vector, along which its derivative `across` is to be within a band
-  //! about one (see overChart). Read and not asked until it is missed: a band and no wish.
-  std::optional<gp_Vec> leave      = {};
-  bool                  leaveAsked = false;
+  //! Spatial derivative along the inward chart normal, where the support fixes its sense.
+  std::optional<gp_Vec> leave = {};
+  //! Along a plane chart, the complete Cartesian first and second derivatives.
+  std::optional<gp_Vec> along  = {};
+  std::array<gp_Vec, 3> second = {};
+  //! On a blown-up chart the requested second derivative is its normal component.
+  bool                  normalBend     = false;
+  std::optional<gp_Vec> positionNormal = {};
 };
 
 //! What tangency and bend count for against position, in the units of the loop's size. Where
@@ -328,7 +341,8 @@ double sharpest(const SurfaceJet& jet);
 std::string agreeAtCorners(std::vector<Side>& sides,
                            const Limits&      limits,
                            double             size,
-                           double             shortest);
+                           double             shortest,
+                           int                smoothCorner = -1);
 
 struct Asked
 {
@@ -338,6 +352,7 @@ struct Asked
   double              size;
   double              flatness = -1;
   PatchControls       controls;
+  bool*               deferredContacts = nullptr; //!< Set if the chart defers to a tangent trial.
 
   // Guides and boundaries occupy separate arrays. Pointer subtraction between
   // them is undefined, even when its result is only used to test membership.
@@ -361,11 +376,61 @@ std::optional<gp_Trsf> localSplineRim(Asked& asked, bool* copyBudgetMiss = nullp
 std::optional<gp_Trsf> rebasedSplineRim(Asked& asked, gp_Trsf& anchor);
 
 //! Endpoint jet information for an already rejected fit; never a feasibility veto.
+std::vector<std::string> freeGuideEnds(const Asked& asked, std::string& forcedTurn);
+
 std::optional<std::string> guideEndHint(const Asked& asked, double size);
 
 //! The tightest bend on the rim of what is asked: of its curves and guides, of the faces
 //! that it is to run on from, and of a ball as large as the loop.
 double rimBend(const Asked& asked);
+
+//! The face next to a supported positional edge, at one place of that edge. The fill is to leave
+//! the edge on the inner side of the face's tangent plane and to stay within the tolerance of
+//! the face continued (not of the rim's outline: a skin that tapers has the two apart). `inward`
+//! is the face's normal at the place, turned to the fill's side.
+struct Skin
+{
+  occ::handle<Geom_Surface> held;
+  gp_XY                     seed; //!< On the face, the place nearest the last point read.
+  gp_Vec                    inward;
+  double                    sense; //!< Of the face's own normal against `inward`.
+
+  Skin(const occ::handle<Geom_Surface>& face, const gp_XY& at, const gp_Vec& inner);
+
+  //! Degrees by which a direction that leaves the edge points to the outer side of the plane.
+  double outward(const gp_Vec& leave) const;
+
+  struct Beyond
+  {
+    double distance;
+    gp_Pnt foot;
+    gp_Vec normal;
+  };
+
+  //! How far `p` lies on the outer side of the face continued, with the place nearest it and
+  //! the face's normal there; none where the face continued is not regular or has turned away.
+  std::optional<Beyond> beyond(const gp_Pnt& p);
+};
+
+//! Per supported positional edge on the planar rim of a delivered face: the most that the face
+//! leaves it outward, in degrees, and the farthest that it lies beyond the neighbouring face
+//! continued (see Skin). Read from 2 * `places` places of the edge, walking straight on over the
+//! face for a quarter of the way across the rim. None for a rim that is not planar within the
+//! positional limit. A place has no reading where nothing says which side is the inner one or
+//! which way the face runs: within the positional limit of the edge's ends, where both
+//! neighbours have their say and a collapsed corner has no one direction; where the neighbour
+//! lies in the rim's plane within the angle asked; and where the face has no normal. The
+//! directions are the edge's own curve's and the face's normal's, so that the reading is the
+//! same however the face is parametrized.
+struct SkinReading
+{
+  int    side    = 0;
+  double degrees = 0, distance = 0;
+};
+
+std::vector<SkinReading> measureSkin(const TopoDS_Face&       delivered,
+                                     const std::vector<Side>& sides,
+                                     const Limits&            limits);
 
 //! The misses in the order of the input: per boundary edge four numbers, then per guide and
 //! per point the distance. `worst` says what the first miss beyond the limits is.
@@ -378,6 +443,8 @@ struct Measured
   double excess = 0;
   //! Within the limits along the edges, and not a surface to keep: `worst` says why.
   bool unkept = false;
+  //! Per side that eases near a corner, where and by how much (see PatchRelease).
+  std::vector<PatchRelease> releases;
 };
 
 //! With rims supplied, measure each boundary on its trim curve and use `known` only for guides.
@@ -415,6 +482,9 @@ struct Built
   std::vector<occ::handle<Geom2d_Curve>> gaps = {};
   //! For a quad of two rims across two gaps, how it crosses from rim to rim (see insideFault).
   std::optional<Crossing> crossing = {};
+  //! How far the next net of the ladder lay from this one, as a share of the loop's size, where
+  //! the two agreed within `settled`; none for a surface that no second net confirmed.
+  std::optional<double> finerFit = {};
 };
 
 // The local construction keeps fraction direction; canonical restoration may reverse it.
@@ -599,7 +669,8 @@ TopoDS_Face trimmed(const occ::handle<Geom_BSplineSurface>& surface,
                     const Asked&                            asked,
                     const std::vector<Rim>&                 rims,
                     bool                                    clockwise,
-                    const Measured*                         measured = nullptr);
+                    const Measured*                         measured = nullptr,
+                    int                                     apexSide = -1);
 
 //! Check the p-curves that sewing actually delivers, including its same-parameter repair.
 void verifySewn(Built& built, const Asked& asked);
@@ -680,12 +751,12 @@ constexpr int mostRimSpans = 192, rimFiner = 2, rimFinerMet = 4;
 //! fewest poles and rippled; two is what was kept.
 constexpr int placesPerSpan = 2;
 
-//! The most poles of a net that is free in space. A net that is to go over smoothly into a
-//! face does better so than as a height over the mean plane: its parameters can then run with
-//! the surface where it is steep, and the energy, which is of the parameters, is nearer to
-//! one of the shape (a ball's cap cut at 6 of 10 comes out 0.13 off the ball, as a height 1.3).
-//! It has three times the unknowns and takes 27 times the work: 25 x 25 poles free are about
-//! what a height of 57 x 57 takes.
+//! The most poles of a spatial net whose conditions couple its coordinates. A net that is to go
+//! over smoothly into a face does better so than as a height over the mean plane: its parameters
+//! can then run with the surface where it is steep, and the energy, which is of the parameters, is
+//! nearer to one of the shape (a ball's cap cut at 6 of 10 comes out 0.13 off the ball, as a
+//! height 1.3). It has three times the unknowns and takes 27 times the work: 25 x 25 poles free are
+//! about what a height of 57 x 57 takes.
 constexpr int freePoles = 640;
 
 //! What a surface that meets its edges and is not one to keep counts as missing by, in units
@@ -716,7 +787,8 @@ constexpr int gaussPlaces = 64;
 //! conditions on the derivatives in space and none on how the chart lies. It is trimmed by the
 //! sides' curves in its parameters and kept only where S_u x S_v is shown to keep away from zero
 //! inside the loop (regularMargin). Nothing where no net over the chart meets what is asked.
-std::optional<Built> overChart(const Asked& asked, const Frame& frame);
+int pointedSmoothCorner(const Asked& asked, const Frame& frame, const std::vector<gp_Pnt>& outline);
+std::optional<Built> overChart(const Asked& asked, const Frame& frame, int smoothCorner = -1);
 
 Built overPlane(const Asked& asked, const Frame& flat, int direction = 0);
 

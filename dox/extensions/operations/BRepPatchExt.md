@@ -59,6 +59,48 @@ guaranteed [Karni, Gotsman and Gortler; Weber and Zorin], so the result is looke
 is returned. Corner compatibility at a vertex where several patches meet follows the vertex-enclosure condition
 [HermannPetersStrotman09].
 
+#### Steep supported rims
+
+A smooth support can turn through a right angle or more along a rim, leaving
+the requested fill without a regular height representation over any plane.
+Examples include a wing tip, a dome closing a tube and a cap around a nose.
+Steepness alone does not make the boundary data incompatible.
+
+A delivered fill must form one valid face that sews to its supports. Each rim
+edge must meet its requested positional, tangent-plane and curvature limits
+through the requested order. Every guide and point must lie on the trimmed
+face within positional tolerance. Incompatible boundary data, an unresolved
+or folded chart, and any candidate missing the rim, interior or sewing checks
+remain grounds for refusal.
+
+Use a two-dimensional chart of the disk with all three spatial coordinates
+free. Orthogonal projection of a tangent plane with normal N onto a plane
+with normal Z has area factor |N·Z|. The tangent projection loses rank at
+zero. A spatial fit imposes the support derivatives directly. The
+existing proxy uses boundary-first flattening of a triangulated disk.
+[Sawhney and Crane, *Boundary First Flattening*](https://doi.org/10.1145/3132705)
+
+The spatial fit first uses the rim plane when the sampled rim lies in that plane
+within the model-relative exact-length tolerance and contains both a positional
+edge and a smooth supported edge. The projected boundary must enclose a simple
+disc. Other rims use the support-drawn chart, including wrapped cylindrical
+windows. If the plane chart fails to deliver, the support-drawn chart is still
+available. On the plane chart the boundary derivatives follow directly. Let C(s) be the rim by arc length, T its tangent, U its inward unit
+normal in the chart plane and k its signed curvature. Let L be the unit co-normal in the
+support tangent plane pointing away from the support face, N its normal and II its
+second fundamental form. In coordinates X(s,r) = C(s) + r U(s), prescribe
+F(X(s,r)) = C(s) + r L(s) + ½ r² II(L,L) N to second order at r = 0.
+Differentiation gives F_T = T, F_U = L, F_TT = C″ − k L,
+F_TU = L′ + k T and F_UU = II(L,L) N. These equations prescribe a regular
+boundary two-jet wherever the support and rim are regular. They leave the
+interior shape and the fit to guides to the disk solver.
+
+The three spatial coordinates are fitted independently of the rim plane.
+With model size D, the position tolerance in the fit is ε₀/D and support
+curvature is D times its spatial value. First and second derivative rows are
+weighted relative to position by the squared ratios of these normalized
+tolerances. The Cartesian two-jet fixes all derivative rows in one linear fit.
+
 ### Measures and regularity
 
 #### Complete curvature normalization (derived)
@@ -241,7 +283,7 @@ G2 is asked.
 It is built from the rims' places, tangent planes and bends only, so it is pose- and scale-covariant, and a
 bulge, ripple or spike that leaves the rims unchanged leaves it unchanged. The fill may bend four times as
 tightly as the rim or the bridge within a tenth of the crossing's length of the same place (both factors
-judgements). With no gap, or non-opposite gaps, the reference is the rim alone.
+judgements). Without an opposite pair of gaps there is no bridge contribution.
 
 #### A section as reference
 
@@ -311,6 +353,22 @@ and their planes round a spherical cut), the refusal names the corner and says G
 the vertex-enclosure condition is stated open in [HermannPetersStrotman09]; this is the elementary part of it
 that a fill can be held to.
 
+*What is reported.* `PatchResult::releases` names every edge that eases and gives, for each of its ends, the
+length of the ease (the stretch from that corner in which the face's own bend is not what is asked), the curvature
+by which the bend a surface can have at the corner differs from the face's own across the edge, and the largest
+share by which the delivered face misses the face's own bend in that stretch. For the rest of the edge it gives
+the largest share against the face itself. Outside the eases the bend asked is the face's own, so that share is
+within the limit on every fill delivered: the edge is G2 there, and is not claimed to be anywhere else.
+
+*Lengths the tolerances give (bounds, tried).* Within `sqrt(2 g0 / D)` of the corner, D the disagreement, the two
+bends are not told apart in position: 0.32 for D = 0.02 at g0 = 0.001. An ease that short is a layer the net has
+to resolve (the three-arm loop of radius 50 then took 125 x 124 poles and lay 0.046 from its own symmetry). A
+release of length l moves the surface off the face's G2 continuation by about `D l^2 / 2`; holding that to what a
+face within the G2 share along its whole edge L may itself stand off, `g0 + g2 k L^2 / 2` with k the faces'
+curvature, gives `l = sqrt((2 g0 + g2 k L^2) / D)`: 17.6 on that loop, against the span's 23.6. Asked so, that
+loop lay 0.053 from its symmetry against 0.021, its ripple rose by an eighth, and three other eased loops changed
+outcome (a corner of three rounds was made at one size and refused at a thousand times it). Neither is used.
+
 G2 is then met on the middle of each side only; coarse nets that meet an eased loop can be lopsided; and the
 ease of one coarse span is a judgement bounded by measurement, not an optimum. A flat strip meeting a bending
 one is held beyond its ease to the flat G2 limit, which no eased fill meets, and is refused naming the corner.
@@ -357,20 +415,23 @@ energy of the parameters is near the surface's bending energy, which it is not o
 stands steep. The flattening has no injectivity guarantee for a non-convex boundary [Floater03 Thm 4.1;
 SawhneyCrane17 §7]; a triangle laid flat folded over refuses the chart.
 
-A net free in space is then fitted over the chart as over the plane, each side at its places in the chart, its
-tangent plane asked as `N.S_u = N.S_v = 0` and its bend as `n.S_nn = II(S_n, S_n)` about the surface of the pass
-before (both conditions on derivatives in space, none on how the chart lies), and trimmed by the sides' curves
-in its parameters. Such a net can meet every tangent plane by not leaving the rim at all (`S_n` running to
-nothing), which is no parametrisation.
+The three spatial coordinates are free. Write `n` for the inward unit normal to the rim
+in the chart, `L` for the unit conormal in the support pointing into the fill and `N` for the
+support normal. At a G1 or G2 edge the first fit asks for the vector `S_n = L`. The unit speed
+comes from the boundary scale of the proxy chart. At a G2 edge the second fit asks for
 
-In a chart that keeps the rim's lengths, a surface to which the chart is conformal leaves the rim as fast as it
-runs along it, `|S_n| = |S_t| = 1`; along each side asked G1 or G2 the speed along the way the fill leaves is
-held within 0.5 of that, asked only where it leaves that band (an inequality, not a wish; the band is a
-judgement, since the chart is the disc's, not the fill's).
+    S_nn = II(L,L) N + A − (A · N) N
 
-The net starts as the coarsest of the ladder and spans are halved where a place is missed, as for the Adjacent
-fit, up to the poles a net free in space is let have (`freePoles`, 640); once a net meets the limits, the next
-finer is fitted and the coarser kept where they lie within `settled` of each other (the stop below).
+where `A` is the transverse second derivative of the first fit at the same chart point. This
+retains the tangential acceleration of that fit. All rows, including position on the rim and
+guide, act on one spatial coordinate. The energy and constraints therefore factor into three
+scalar blocks. The delivered trim is measured against the support's complete curvature form.
+
+Both span counts double from the initial aspect-ratio grid, up to 54 spans in each direction
+(59 × 59 poles at degree five). A fixed refinement schedule avoids changing knot counts when
+roundoff moves a watched sample across a refinement threshold. After a first fit meets the rim
+limits, each guide is projected locally from its chart trace and fitted again. The checks on
+the trimmed face and the comparison with the next finer net determine delivery.
 
 The surface is kept only where `S_u x S_v` is shown away from zero on every cell used: per cell it is a
 polynomial of degrees (2p-1, 2q-1) whose Bernstein coefficients come from those of `S_u` and `S_v` [Farin02
@@ -383,17 +444,17 @@ Jacobian-sign test [Gravesen14]).
 `netSpacing` predicts a chart's cost by replacing higher derivatives by those of the osculating circle: a circle
 of curvature k has arc-length derivative magnitude `k^p` at order p+1. This is exact for the circle.
 
-Curvature at a point of a general curve or surface bounds neither its higher derivatives nor those of its chart,
-so the forecast and its 640-pole cutoff are computation policy: no approximation-error theorem, no necessary
-pole count, no proof that a refused fill does not exist. [SandeManniSpeleers20 §1.2, (2)-(3), §6-7] give upper
+Curvature alone cannot bound the higher derivatives of a general curve, surface or chart.
+The product of the forecast pole counts is compared with the capacity of the ladder.
+It estimates computational cost. [SandeManniSpeleers20 §1.2, (2)-(3), §6-7] give upper
 error estimates in the actual Sobolev seminorm and, for mapped geometry, derivatives of the map; those are
 L2/Ritz estimates, not pointwise curvature bounds, and cannot be inverted into a lower bound on a feasible pole
 count. Replacing the surrogate requires measured constructions and the same final geometry checks.
 
 #### Spatial curvature condition (open)
 
-An unconstrained spatial fit enforces one transverse curvature equation, with five outer linearizations. G0 and
-G1 tolerance do not bound the omitted tangent and mixed second fundamental-form components. A complete
+The transverse jet alone leaves the tangent and mixed curvature components dependent on how closely the
+collocation follows the rim between its samples. Positional and angular tolerances do not bound these errors. A complete
 correction must check the actual nonlinear form and the delivered parameter curves, including places between
 fitting samples, and establish regularity and interior acceptance. Support-derived second-order ribbons give
 local jets [SalviVarady14 §3.3.2], not a convergence theorem for one fitted spline.
@@ -403,15 +464,93 @@ hypotheses and convergence must be verified for the assembled problem, and merel
 rows establishes neither. Open: a constrained feasibility solve with complete curvature conditions and measured
 convergence, then refinement where the verified geometric residual requires it.
 
-The cap of a cone standing 80 degrees or more against its circle asks for 529 to 576 poles at tolerance 1e-4,
-within the 640; its coarse nets are not shown regular, and it is refused. The chart's own map is regular (a
-folded triangle refuses it); what is not shown regular is `S_u x S_v` of the net fitted over it, which the chart
-does not decide.
+#### A guide ending inside a supported cap
+
+On the plane chart a guide initially uses its orthogonal projection. For a
+single guide, sample 32 sections across it. Stretch the short chart axis
+uniformly by their mean ratio of rim-to-guide-to-rim length to projected
+width. The guide constrains position and leaves transverse speed free.
+On a supported positional edge, a sampled collar is checked for outward
+projection past the rim. The check also clusters stations beside order changes
+and extends its rays from the neighbouring side at an endpoint. Violating
+stations supply inward position corrections. On a regular planar chart a
+scalar displacement of the net can move the shoulder while fixing every basis
+support that touches a smooth pcurve. Knot insertion separates those supports
+where needed. Positional edges, interior points and guides retain position
+constraints. The adjusted face passes through the same seam, validity and
+interior checks as the original fit. A shoulder that required active
+correction receives four-by-four curvature samples on each knot span inside
+the actual trim. A violation returns the measured bend, its position and the
+rim ceiling. The projection test samples the collar,
+so its reported maximum depends on the stations used.
+Stations along the curve carry their share
+of its length. Each endpoint also has a point constraint of unit weight, so
+refining the line quadrature preserves the positional condition at the end.
+The fit checks the original spatial guide after laying it out again on the
+first surface that meets the rim.
+
+The result reports where each free end's outgoing tangent projects onto a
+planar boundary, its intercept above the rim, and its angle to the requested
+plane. In the arrival section let α and β be the rim and guide tangents,
+and δ the perpendicular separation of the rim from the end tangent. A
+one-way turn through these tangents needs curvature at least
+(1 − cos(α − β))/|δ|, by integrating the sine of the remaining turn along
+arc length. For a single guide in a symmetry section of the supports and rim the solver reports a refusal
+if the lower bound, allowing two positional tolerances in δ, exceeds the
+rim curvature ceiling. A spatial guide receives the section comparison.
+
+**Pointed positional corners.** A sharp corner of two positional edges can carry a
+cone point when the supplied interior data leave their plane. For a planar loop
+with an acute corner at a longitudinal extreme, the transverse chart coordinate
+is divided by distance to the apex. Farther into the face, the slope returns to
+zero over the incident sides, with continuous derivatives through order three.
+The terminal row of poles coincides at the apex. A degenerated edge connects
+the separate limiting parameters of the two rim edges on the same face.
+
+The regularity check removes the known linear factor of the Jacobian only at
+this declared end. It checks the remaining Bernstein polynomial on cells that
+can meet the trim, including the limit at the apex. Along the two incident
+edges the physical distance between banks is the section width. The interior
+curvature check uses twice its reciprocal alongside the rim curvature. This
+allows circumferential curvature proportional to inverse width at a cone.
+The rim fixes the normal component of the three second partials through its
+second fundamental form. The transverse chart metric vanishes at the apex.
+The ordinary planar shoulder displacement therefore applies only on regular
+charts. A collapsed chart uses the physical contact conditions in the net
+solve and can be refused if they conflict with the seam or curvature checks.
+
+**Leaving speed on a walled planar rim.** Where a planar rim asks tangency of
+neighbours that stand on its plane as walls, the rim's plane is the chart and
+the fill is folded over the rim in it: across a tangent edge the surface moves
+along the wall to first order and inward only to second. Its normal curvature
+across the edge is then the rate at which that fold opens divided by the square
+of the speed at which the surface leaves the edge. The energy is of the chart's
+parameters and opens the fold at different rates along the rim, slowly round a
+blunt end where it can relax along the rim and quickly between two near sides.
+One leaving speed for the whole rim therefore gives sections of different
+fullness: on the rounded caps of a tapered wing the bend across the edge,
+taken against the bend of the largest ball that touches the wall there inside
+the rim, ran from 0.46 at the nose to 1.3 a tenth of the chord behind it, and
+stripes that crossed the edge near the nose were turned first too little and
+then too much. Tangency leaves that fullness open, so the fit sets it. Each net
+of the ladder that meets the rim at one speed is read for the factor on every
+tangent place's speed that brings its section to a fullness of 0.75, the
+section of a cubic's half circle. A net too coarse for the fold opens it
+differently, so the factors are used once two successive nets agree on them
+within a twentieth; that net is fitted again with them and the ladder goes on,
+and until then no net is taken for settled. Along an edge that runs into a
+collapsed end the factor is the one at the edge's other end. A speed that
+changes along such an edge was not regular in any trial; the cause is not
+known. The rule applies where every tangent neighbour stands within the
+steepness that sends a rim to its own chart and no edge asks curvature; an edge
+that asks curvature has its bend fixed by the neighbour and no fullness to set.
+0.75, the twentieth, the factor's bounds of one half and two and the 257 places
+per edge are judgements.
 
 #### Chart constants not derived (judgements)
 
 160 places round the loop, 33 pins per guide, two relays, the pin's
-100, the band's 0.5, four cuts of a cell, the 4096 directions (they only seed the exact step), and the 256 bins over
+100, four cuts of a cell, the 4096 directions (they only seed the exact step), and the 256 bins over
 which the spans asked are read across the chart; the Favard constant is taken at its upper end, so that the spans
 are, as far as the bound goes, enough.
 
@@ -425,6 +564,11 @@ loop's size of each other, read from twice as many places as the finer net has s
 the nearest place of the other surface; the coarser of the two that meets the limits is kept, and where the
 ladder or the allowed nets end first, the finest that meets them.
 
+`PatchResult::finerFit` says which it was. It holds the distance between the two nets that agreed, as a share of
+the loop's size, and is empty where no second net confirmed the one delivered, as it is for a surface that is
+constructed and not fitted. An unconfirmed fill meets every limit; it is not shown to be near the fairest
+surface that does.
+
 For a tangent height fit with knot-jump penalties and only equality targets, the finer net can confirm the
 first accepted net with fewer multiplier iterations. The comparison fit scales its equality rows by 32. Their
 quadratic penalty vanishes at exact feasibility, so the constrained bending objective is the same. The
@@ -435,11 +579,27 @@ This is a Cauchy test: where the nets converge at least twice as fast as the lad
 1/2`), the kept net is within `d / (1 - rho) <= 2 d` of their limit, d the distance between the two. A share of
 the size makes the stop the same at every size and pose.
 
-A net free in space and a height over the plane minimise different energies and approach different surfaces;
-they are not one sequence, and once nets free in space meet the limits no height is tried after them. `settled`
-is a judgement (about the height by which a tilt of 0.1 degree moves a surface over half the loop's size). The
-cost is at least one net beyond the one kept; nets that a coarse net met only roughly come out finer. Where nets
-keep differing by more than `settled` the whole ladder is run.
+A net free in space and a height over the mean plane minimise different energies. The ladder ends
+at the spatial pole budget once a spatial fit meets its constraints, with one exception for eased
+G2 corners. There the first feasible net can already exhaust the budget while its interior still
+depends strongly on the directions of the tensor grid. The remaining rungs fit heights on the same
+projected rim. They use the linear graph curvature condition wherever the sampled support normals
+meet the existing slope limit. Feasible heights are compared within this second sequence. The
+spatial face remains available if every height misses a constraint.
+
+For a graph height composed with an in-plane rotation Q, the chain rule applies Q to each index
+of the second and third derivative tensors. In the sum of squared entries each pair contracts to
+QᵀQ = I. The continuous energy therefore respects the rotation. The rectangular spline space
+at a finite rung need not admit it. Fixing the two projected coordinates allows the scalar height to be refined beyond the
+coupled spatial budget. On three cyclic rims of convex and concave circular strips, an independent
+test rotates interior points through 120 degrees and measures their distances to the trimmed face,
+including after a similarity transform. This checks the sampled shape at the specified tolerance.
+[Refinement and graph constraints](../../../src/ModelingAlgorithms/TKAlgoExt/BRepPatchExt/BRepPatchExt_OverPlane.cxx)
+and [rotation test](../../../src/ModelingAlgorithms/TKAlgoExt/GTests/BRepPatchExt_Test.cxx).
+
+The `settled` share is a judgement, about the height by which a tilt of 0.1 degree moves a surface
+over half the loop's size. Where nets keep differing by more than this share, the ladder runs to
+its last allowed net.
 
 Open: the Cauchy bound needs the distances to fall, and they need not: on some loops (an eight-edge G0 opening
 with nets 2.38e-3, 7.0e-4 and 7.5e-4 of the size apart) the ratio is above 1/2, the nets stand on a plateau
@@ -556,8 +716,7 @@ triangle inequality (derived), with no derivative or regularity bound.
 ### Unproven
 
 The interior acceptance gate (a fault when the interior bends more than 4 times the rim's bend, with a floor of
-2/size) has no derivation; a bound of the form `K sqrt(2D)` in the energy gap D was tried and rejected. The bridge only
-replaces the reference that the 4 multiplies; the 4 and the tenth are judgements. Against the bridge, defects that
+2/size) has no derivation; a bound of the form `K sqrt(2D)` in the energy gap D was tried and rejected. The bridge and the free-guide section supply local references. The factor of four and the tenth are judgements. Against the bridge, defects that
 leave the rims unchanged are caught less often where an elbow turns than against the rims alone (gentler bulges and
 spikes pass more often). The flat G2 limit, the rules by which a ladder that has met nothing yet gives up
 (`stillFalling`, `same`, `unruly`, which compare misses of unconverged nets and so depend on rounding and

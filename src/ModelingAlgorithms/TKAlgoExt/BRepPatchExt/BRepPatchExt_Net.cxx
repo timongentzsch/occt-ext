@@ -54,13 +54,6 @@ constexpr int wishedPasses = 3;
 //! How often the places that a fit misses between those it was asked are added to them.
 constexpr int placeRounds = 3;
 
-//! The speed a surface over a chart is to leave its rim at, across it, and the band about it
-//! that is met: over a chart that keeps the rim's lengths (proxyChart), a surface that the chart
-//! is conformal to leaves the rim as fast as it runs along it, at one; the band keeps it from
-//! running off to nothing or far off, which meet every tangent plane and are no parametrisation.
-//! The band is a judgement, not derived: the chart is the proxy's, not the fill's.
-constexpr double leaveSpeed = 1, leaveBand = 0.5;
-
 //! The conditions that say so. For a height graph in the normalized mean-plane frame,
 //! tangency determines its spatial derivatives exactly, making G2 linear as well. Otherwise
 //! G2 is taken about `current`, and left out while there is none.
@@ -86,11 +79,15 @@ std::vector<FitCondition> conditions(const std::vector<Target>&              tar
     } own{owner, out, static_cast<int>(&target - targets.data())};
 
     const double share = target.watch ? watchShare : fitShare;
+    const double angle = std::sin(std::min(90., limits.g1) * M_PI / 180);
     const double near = share * limits.g0, flat = share * std::sin(limits.g1 * M_PI / 180);
-    for (int c = 1; c <= 3; ++c)
+    for (int c = 1; c <= (target.positionNormal ? 1 : 3); ++c)
     {
       gp_XYZ axis(0, 0, 0);
-      axis.SetCoord(c, 1);
+      if (target.positionNormal)
+        axis = target.positionNormal->XYZ();
+      else
+        axis.SetCoord(c, 1);
       out.push_back({target.uv.X(),
                      target.uv.Y(),
                      {{0, 0, axis}},
@@ -113,24 +110,122 @@ std::vector<FitCondition> conditions(const std::vector<Target>&              tar
                      false,
                      flowWithin});
     }
-    if (target.leave)
-    {
-      const gp_XYZ direction = target.leave->XYZ();
-      out.push_back({target.uv.X(),
-                     target.uv.Y(),
-                     {{1, 0, direction * target.across.X()}, {0, 1, direction * target.across.Y()}},
-                     2,
-                     leaveSpeed,
-                     target.share * tangentWeight,
-                     false,
-                     leaveBand,
-                     !target.leaveAsked});
-    }
     if (target.order < 1)
       continue;
     const SurfaceJet& jet = *target.jet;
     const gp_XYZ      n   = jet.n.XYZ();
     const double      du = target.across.X(), dv = target.across.Y();
+    if (target.along)
+    {
+      const gp_Vec& t  = *target.along;
+      const gp_Vec& l  = *target.leave;
+      const double  tx = dv, ty = -du;
+      const double  first  = std::pow(limits.g0 / (size * angle), 2);
+      const gp_Vec  su = t * tx + l * du, sv = t * ty + l * dv;
+      // Normalise the two tangent errors by the physical distance swept across
+      // the other tangent. At a conical end the transverse column tends to zero.
+      const double area = su.Crossed(sv).Magnitude();
+      const double hu   = target.normalBend && area > 0 ? area / sv.Magnitude() : 1.;
+      const double hv   = target.normalBend && area > 0 ? area / su.Magnitude() : 1.;
+      for (int c = 1; c <= 3; ++c)
+      {
+        gp_XYZ axis(0, 0, 0);
+        axis.SetCoord(c, 1);
+        const auto add = [&](int a, int b, const gp_Vec& value, double weight, double tol) {
+          out.push_back({target.uv.X(),
+                         target.uv.Y(),
+                         {{a, b, axis}},
+                         1,
+                         value.Coord(c),
+                         target.share * weight,
+                         false,
+                         tol,
+                         target.watch});
+        };
+        add(1, 0, su, first / (hu * hu), flat * hu);
+        add(0, 1, sv, first / (hv * hv), flat * hv);
+        if (target.order == 2 && !target.normalBend)
+        {
+          const double k           = std::max({sharpest(jet), target.easing, flatShare / size});
+          const double second      = std::pow(limits.g0 / (size * k * limits.g2), 2);
+          const auto& [tt, tn, nn] = target.second;
+          const double tol         = share * limits.g2 * k;
+          add(2, 0, tt * (tx * tx) + tn * (2 * tx * du) + nn * (du * du), second, tol);
+          add(1, 1, tt * (tx * ty) + tn * (tx * dv + ty * du) + nn * (du * dv), second, tol);
+          add(0, 2, tt * (ty * ty) + tn * (2 * ty * dv) + nn * (dv * dv), second, tol);
+        }
+      }
+      if (target.order == 2 && target.normalBend)
+      {
+        const auto& [tt, tn, nn] = target.second;
+        const auto curvature     = [&](int a, int b, const gp_Vec& rhs, double metric) {
+          const double bending = rhs.Dot(jet.n);
+          const double k =
+            std::max(std::abs(bending), std::max(flatShare / size, target.easing) * metric);
+          const double weight = std::pow(limits.g0 / (size * k * limits.g2), 2);
+          out.push_back({target.uv.X(),
+                         target.uv.Y(),
+                         {{a, b, n}},
+                         1,
+                         bending,
+                         target.share * weight,
+                         false,
+                         share * limits.g2 * k,
+                         target.watch});
+        };
+        curvature(2, 0, tt * (tx * tx) + tn * (2 * tx * du) + nn * (du * du), su.SquareMagnitude());
+        curvature(1,
+                  1,
+                  tt * (tx * ty) + tn * (tx * dv + ty * du) + nn * (du * dv),
+                  su.Magnitude() * sv.Magnitude());
+        curvature(0, 2, tt * (ty * ty) + tn * (2 * ty * dv) + nn * (dv * dv), sv.SquareMagnitude());
+      }
+      continue;
+    }
+    if (target.leave)
+    {
+      // The chart fixes the transverse derivative. Only its normal acceleration is
+      // prescribed by G2. Keep the tangential acceleration of the first (G1) fit.
+      const gp_Vec& leave  = *target.leave;
+      double        bend   = 0;
+      const bool    second = target.order == 2 && !current.IsNull();
+      gp_Vec        acceleration;
+      if (second)
+      {
+        bend = jet.curvature(leave, leave);
+        gp_Pnt at;
+        gp_Vec u, v, uu, vv, uv;
+        current->D2(target.uv.X(), target.uv.Y(), at, u, v, uu, vv, uv);
+        acceleration = uu * (du * du) + uv * (2 * du * dv) + vv * (dv * dv);
+        acceleration += jet.n * (bend - acceleration.Dot(jet.n));
+      }
+      for (int c = 1; c <= 3; ++c)
+      {
+        gp_XYZ axis(0, 0, 0);
+        axis.SetCoord(c, 1);
+        out.push_back({target.uv.X(),
+                       target.uv.Y(),
+                       {{1, 0, axis * du}, {0, 1, axis * dv}},
+                       2,
+                       leave.Coord(c),
+                       target.share * tangentWeight,
+                       false,
+                       flat,
+                       target.watch});
+        if (second)
+          out.push_back(
+            {target.uv.X(),
+             target.uv.Y(),
+             {{2, 0, axis * (du * du)}, {1, 1, axis * (2 * du * dv)}, {0, 2, axis * (dv * dv)}},
+             3,
+             acceleration.Coord(c),
+             target.share * size * size * bendWeight,
+             false,
+             share * limits.g2 * std::max({std::abs(bend), target.easing, flatShare / size}),
+             target.watch});
+      }
+      continue;
+    }
     // One tangent plane with the neighbour: both directions of the surface in it. Along
     // the edge that follows from holding the edge, and is asked all the same: measured on
     // a hole across a round, the direction across alone left the fit short of a millionth
@@ -248,9 +343,8 @@ occ::handle<Geom_BSplineSurface> fit(SplineNet&                                 
     // rounds differently (a few ulps) then rounds to the same point, except within that much of
     // the grid's halfway points. The grid is of the size, never of the model's units, and finer
     // than a tenth of the relative tolerance.
-    const double quantum    = std::min(1 / frameSteps, 0.1 * limits.g0 / size);
-    const auto   coordinate = [&](double v) { return std::round(v / (size * quantum)) * quantum; };
-    const auto   scaled     = [&](const gp_Vec& v) {
+    const auto coordinate = [&](double v) { return fitCoordinate(v, size, limits.g0); };
+    const auto scaled     = [&](const gp_Vec& v) {
       const gp_Vec q = vector(v);
       return gp_Vec(coordinate(q.X()), coordinate(q.Y()), coordinate(q.Z()));
     };
@@ -279,8 +373,16 @@ occ::handle<Geom_BSplineSurface> fit(SplineNet&                                 
       if (spatialBend)
         for (int c = 1; c <= 2; ++c)
           target.across.SetCoord(c, std::round(target.across.Coord(c) * frameSteps) / frameSteps);
+      if (target.positionNormal)
+        target.positionNormal = vector(*target.positionNormal);
       if (target.perpendicular)
         target.perpendicular = vector(*target.perpendicular);
+      if (target.along)
+      {
+        target.along = vector(*target.along);
+        for (gp_Vec& derivative : target.second)
+          derivative = vector(derivative) * size;
+      }
       if (target.leave)
         target.leave = vector(*target.leave);
       target.point = gp_Pnt(scaled(gp_Vec(frame->origin, target.point)).XYZ());
@@ -346,10 +448,17 @@ occ::handle<Geom_BSplineSurface> fit(SplineNet&                                 
                            * bendingWeight * size * size};
   // Only free spatial fits need to iterate their nonlinear bend conditions. A graph's
   // tangents are fixed by the support normal, so its first solve already asks for G2.
-  for (int pass = 0; pass < (graph != GraphFit::none ? 1
-                             : asked                 ? askedPasses
-                             : bends                 ? wishedPasses
-                                                     : 1);
+  const bool prescribed = std::all_of(targets.begin(), targets.end(), [](const Target& target) {
+    return target.order < 1 || target.leave.has_value();
+  });
+  const bool complete   = std::any_of(targets.begin(), targets.end(), [](const Target& t) {
+    return t.along.has_value();
+  });
+  for (int pass = 0; pass < (graph != GraphFit::none || complete ? 1
+                             : asked && prescribed               ? 2
+                             : asked                             ? askedPasses
+                             : bends                             ? wishedPasses
+                                                                 : 1);
        ++pass)
   {
     // A place between those asked that the surface misses on its own is asked as well,
@@ -375,10 +484,7 @@ occ::handle<Geom_BSplineSurface> fit(SplineNet&                                 
       if (missed.empty() || round == placeRounds)
         break;
       for (int condition : missed)
-      {
-        targets[owner[condition]].watch      = false;
-        targets[owner[condition]].leaveAsked = true;
-      }
+        targets[owner[condition]].watch = false;
       net.poles = start;
     }
     surface = surfaceOf(net);

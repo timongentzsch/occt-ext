@@ -13,6 +13,7 @@
 
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepLib.hxx>
+#include <GC_MakeSegment2d.hxx>
 #include <BRep_Builder.hxx>
 #include <BSplCLib.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
@@ -626,8 +627,10 @@ TopoDS_Face trimmed(const occ::handle<Geom_BSplineSurface>& surface,
                     const Asked&                            asked,
                     const std::vector<Rim>&                 rims,
                     bool                                    clockwise,
-                    const Measured*                         measured)
+                    const Measured*                         measured,
+                    int                                     apexSide)
 {
+  TopoDS_Edge              degenerate;
   BRep_Builder             builder;
   const size_t             count = asked.sides.size();
   std::vector<TopoDS_Edge> edges(count);
@@ -664,6 +667,25 @@ TopoDS_Face trimmed(const occ::handle<Geom_BSplineSurface>& surface,
     builder.MakeVertex(vertex,
                        side.at(0),
                        side.at(0).Distance(last.at(1)) + std::max(gaps[i], gaps[before]));
+    if (int(i) == apexSide)
+    {
+      const gp_Pnt2d from = rims[before].onSurface->Value(last.to);
+      const gp_Pnt2d to   = rims[i].onSurface->Value(side.from);
+      builder.MakeEdge(degenerate);
+      GC_MakeSegment2d segment(from, to);
+      if (!segment.IsDone())
+        fail(op, no_solution, "the apex has no distinct limiting rim parameters");
+      const auto line = segment.Value();
+      builder.UpdateEdge(degenerate,
+                         line,
+                         surface,
+                         TopLoc_Location(),
+                         std::max(gaps[i], gaps[before]));
+      builder.Range(degenerate, line->FirstParameter(), line->LastParameter());
+      builder.Degenerated(degenerate, true);
+      builder.Add(degenerate, vertex.Oriented(TopAbs_FORWARD));
+      builder.Add(degenerate, vertex.Oriented(TopAbs_REVERSED));
+    }
     // A side that runs against its curve starts at the curve's end.
     builder.Add(edges[i], vertex.Oriented(side.from < side.to ? TopAbs_FORWARD : TopAbs_REVERSED));
     builder.Add(edges[before],
@@ -676,6 +698,8 @@ TopoDS_Face trimmed(const occ::handle<Geom_BSplineSurface>& surface,
                 edges[i].Oriented((asked.sides[i].from < asked.sides[i].to) != clockwise
                                     ? TopAbs_FORWARD
                                     : TopAbs_REVERSED));
+  if (!degenerate.IsNull())
+    builder.Add(wire, degenerate.Oriented(clockwise ? TopAbs_REVERSED : TopAbs_FORWARD));
   wire.Closed(true);
   TopoDS_Face face;
   builder.MakeFace(face, surface, Precision::Confusion());

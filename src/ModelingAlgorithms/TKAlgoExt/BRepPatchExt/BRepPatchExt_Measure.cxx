@@ -19,7 +19,10 @@
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepTools.hxx>
 #include <BRepTools_WireExplorer.hxx>
+#include <BRepTopAdaptor_FClass2d.hxx>
 #include <GeomAPI_ProjectPointOnCurve.hxx>
+#include <GeomAPI_IntCS.hxx>
+#include <Geom_Plane.hxx>
 #include <GeomAdaptor_Curve.hxx>
 #include <GeomConvert.hxx>
 #include <GeomConvert_ApproxCurve.hxx>
@@ -303,6 +306,14 @@ Miss measure(const occ::handle<Geom_Surface>& surface, const Side& side, const K
                  : std::pair<double, double>(bend, relative);
     miss.faceG2         = std::max(miss.faceG2, faceBend);
     miss.faceG2Relative = std::max(miss.faceG2Relative, faceRelative);
+    if (easing == 0)
+    {
+      miss.heldG2         = std::max(miss.heldG2, faceBend);
+      miss.heldG2Relative = std::max(miss.heldG2Relative, faceRelative);
+    }
+    for (int k = 0; k < 2; ++k)
+      if (side.eases[k].length > 0 && side.at(fraction).Distance(side.at(k)) < side.eases[k].length)
+        miss.releasedG2Relative[k] = std::max(miss.releasedG2Relative[k], faceRelative);
   }
   return miss;
 }
@@ -317,13 +328,14 @@ double sharpest(const SurfaceJet& jet)
 std::string agreeAtCorners(std::vector<Side>& sides,
                            const Limits&      limits,
                            double             size,
-                           double             shortest)
+                           double             shortest,
+                           int                smoothCorner)
 {
   std::string eased;
   for (size_t i = 0; i < sides.size(); ++i)
   {
     Side &a = sides[i], &b = sides[(i + 1) % sides.size()];
-    if (a.free || b.free)
+    if (a.free || b.free || static_cast<int>((i + 1) % sides.size()) == smoothCorner)
       continue;
     // A side that is only to be met leaves the corner in a direction of its own, and the
     // surface with it: where that is not in the plane of the face next to it, the surface
@@ -422,6 +434,158 @@ std::optional<std::string> guideEndHint(const Asked& asked, double size)
   return std::nullopt;
 }
 
+std::vector<std::string> freeGuideEnds(const Asked& asked, std::string& forcedTurn)
+{
+  std::vector<std::string> readings;
+  if (asked.guides.empty())
+    return readings;
+  double perimeter = 0;
+  for (const Side& side : asked.sides)
+    perimeter += side.length;
+  const auto  outline = polygon(asked.sides);
+  const Frame plane   = meanPlane(outline, perimeter);
+  if (std::any_of(outline.begin(), outline.end(), [&](const gp_Pnt& p) {
+        return std::abs(plane.height(p)) > tolerance::exactLength * perimeter;
+      }))
+    return readings;
+  for (const Side& guide : asked.guides)
+    for (int end : {0, 1})
+    {
+      const gp_Pnt q       = guide.at(end);
+      const gp_Vec tangent = guide.tangent(end) * (end ? 1. : -1.);
+      gp_Vec       ray     = tangent - plane.z * tangent.Dot(plane.z);
+      if (ray.Magnitude() <= Precision::Angular() * tangent.Magnitude())
+        continue;
+      ray.Normalize();
+      const gp_Vec                  sectionNormal = ray.Crossed(plane.z);
+      const occ::handle<Geom_Plane> section       = new Geom_Plane(q, sectionNormal);
+      const Side*                   bank          = nullptr;
+      double                        parameter = 0, nearest = HUGE_VAL;
+      for (const Side& side : asked.sides)
+      {
+        if (side.free)
+          continue;
+        const auto take = [&](double t) {
+          const gp_Vec delta(q, side.curve->Value(t));
+          const double distance = delta.Dot(ray);
+          if (std::abs(delta.Dot(sectionNormal)) <= tolerance::exactLength * perimeter
+              && distance >= -asked.limits.g0 && distance < nearest)
+          {
+            bank      = &side;
+            parameter = t;
+            nearest   = distance;
+          }
+        };
+        take(side.from);
+        take(side.to);
+        const occ::handle<Geom_Curve> edge = new Geom_TrimmedCurve(side.curve,
+                                                                   std::min(side.from, side.to),
+                                                                   std::max(side.from, side.to),
+                                                                   true,
+                                                                   false);
+        GeomAPI_IntCS                 hits(edge, section);
+        for (int i = 1; hits.IsDone() && i <= hits.NbPoints(); ++i)
+        {
+          double u, v, t;
+          hits.Parameters(i, u, v, t);
+          take(t);
+        }
+      }
+      if (!bank || q.Distance(bank->curve->Value(parameter)) <= asked.limits.g0)
+        continue;
+      const gp_Vec direction = tangent.Normalized();
+      const double intercept =
+        plane.height(q) + nearest * direction.Dot(plane.z) / direction.Dot(ray);
+      gp_Vec normal = plane.z;
+      if (bank->order > 0)
+        normal = bank
+                   ->faceJet(std::clamp((parameter - bank->from) / (bank->to - bank->from),
+                                        cornerInset,
+                                        1 - cornerInset))
+                   .n;
+      const double angle   = std::asin(std::min(1., std::abs(normal.Dot(direction)))) * 180 / M_PI;
+      std::string  message = "guide " + std::to_string(guide.input + 1) + (end ? " last" : " first")
+                             + " free end projects to rim edge " + std::to_string(bank->input + 1)
+                             + " at height " + number(std::abs(intercept)) + " model units, "
+                             + number(angle) + " degrees to the "
+                             + (bank->order > 0 ? "support tangent plane" : "positional rim plane");
+      gp_Vec       start   = sectionNormal.Crossed(normal);
+      if (bank->order > 0 && start.Magnitude() > Precision::Angular()
+          && std::abs(intercept) > asked.limits.g0)
+      {
+        start.Normalize();
+        if (start.Dot(gp_Vec(bank->curve->Value(parameter), q)) < 0)
+          start.Reverse();
+        // Integral of sin(turn) ds from the rim to the guide end. For a
+        // monotone turn with |k| <= K it is at least (1-cos(turn))/K.
+        const double offset = std::abs(intercept * direction.Dot(ray));
+        const double bend   = (1 + start.Dot(direction)) / offset;
+        message += ", one-way section bend at least " + number(bend) + " per model unit";
+        // A planar guide defines this section. For a spatial guide it is
+        // an arrival-section comparison, not a bound on its spatial crest.
+        bool inSection = true;
+        for (int i = 1; i <= 16; ++i)
+          inSection &= std::abs(gp_Vec(q, guide.at(i / 16.)).Dot(sectionNormal)) <= asked.limits.g0;
+        Asked sized = asked;
+        for (const gp_Pnt& p : outline)
+          sized.size = std::max(sized.size, 2 * plane.origin.Distance(p));
+        const double ceiling = interiorBendFactor * rimBend(sized);
+        if (inSection && std::abs(plane.height(q)) > asked.limits.g0
+            && (1 + start.Dot(direction)) / (offset + 2 * asked.limits.g0) > ceiling)
+        {
+          // A planar guide alone does not prescribe a normal section of
+          // the surface. Use the one-way bound only for a symmetry plane
+          // of the complete request. An offset guide on a tube is free to
+          // turn out of this plane while approaching the support.
+          const auto reflect = [&](gp_Vec v) {
+            return v - sectionNormal * (2 * v.Dot(sectionNormal));
+          };
+          const auto partner = [&](const Side& side, const Side& other) {
+            if (side.order != other.order || side.free != other.free)
+              return false;
+            for (int k = 0; k <= 8; ++k)
+            {
+              const double f = k / 8.;
+              if (q.Translated(reflect(gp_Vec(q, side.at(f)))).Distance(other.at(1 - f))
+                  > asked.limits.g0)
+                return false;
+              if (side.order && k && k < 8
+                  && reflect(side.faceJet(f).n).Crossed(other.faceJet(1 - f).n).Magnitude()
+                       > std::sin(asked.limits.g1 * M_PI / 180))
+                return false;
+            }
+            return true;
+          };
+          const bool symmetric =
+            asked.guides.size() == 1 && asked.points.empty()
+            && std::all_of(asked.sides.begin(), asked.sides.end(), [&](const Side& side) {
+                 return std::any_of(asked.sides.begin(), asked.sides.end(), [&](const Side& other) {
+                   return partner(side, other);
+                 });
+               });
+          const gp_Pnt hit = bank->curve->Value(parameter);
+          const bool   splitPlane =
+            std::any_of(asked.sides.begin(), asked.sides.end(), [&](const Side& other) {
+              if (&other == bank || other.order < 1 || other.free)
+                return false;
+              for (int end : {0, 1})
+                if (other.at(end).Distance(hit) <= asked.limits.g0
+                    && other.faceJet(end ? 1 - cornerInset : cornerInset)
+                           .n.Crossed(normal)
+                           .Magnitude()
+                         > std::sin(asked.limits.g1 * M_PI / 180))
+                  return true;
+              return false;
+            });
+          if (symmetric && !splitPlane)
+            forcedTurn = message + " against the rim ceiling " + number(ceiling);
+        }
+      }
+      readings.push_back(message);
+    }
+  return readings;
+}
+
 double rimBend(const Asked& asked)
 {
   double bend  = 2 / asked.size;
@@ -493,7 +657,23 @@ Measured measureAll(const occ::handle<Geom_Surface>& surface,
     note(miss.within(limits, side.order, asked.size),
          miss.excess(limits, side.order, asked.size),
          said);
+    if (side.order < 2 || (side.eases[0].length <= 0 && side.eases[1].length <= 0))
+      continue;
+    PatchRelease release;
+    release.edge = side.input;
+    release.held = std::min(miss.heldG2Relative, miss.heldG2 * asked.size / flatShare);
+    for (int k = 0; k < 2; ++k)
+    {
+      const int end             = side.to < side.from ? 1 - k : k;
+      release.length[end]       = side.eases[k].length;
+      release.disagreement[end] = std::abs(side.eases[k].bend);
+      release.missed[end]       = miss.releasedG2Relative[k];
+    }
+    out.releases.push_back(release);
   }
+  std::sort(out.releases.begin(), out.releases.end(), [](const auto& a, const auto& b) {
+    return a.edge < b.edge;
+  });
   size_t at = asked.sides.size() * 4;
   for (const Side& guide : asked.guides)
   {
@@ -517,6 +697,209 @@ Measured measureAll(const occ::handle<Geom_Surface>& surface,
            + number(limits.g0) + ")");
   }
   return out;
+}
+
+Skin::Skin(const occ::handle<Geom_Surface>& face, const gp_XY& at, const gp_Vec& inner)
+    : held(face),
+      seed(at),
+      inward(inner)
+{
+  gp_Pnt seam;
+  gp_Vec su, sv;
+  held->D1(seed.X(), seed.Y(), seam, su, sv);
+  sense = std::copysign(1., su.Crossed(sv).Dot(inward));
+}
+
+double Skin::outward(const gp_Vec& leave) const
+{
+  return std::asin(std::clamp(-inward.Dot(leave.Normalized()), -1., 1.)) * 180 / M_PI;
+}
+
+std::optional<Skin::Beyond> Skin::beyond(const gp_Pnt& p)
+{
+  seed = nearest(held, seed, p, true);
+  gp_Pnt foot;
+  gp_Vec su, sv;
+  held->D1(seed.X(), seed.Y(), foot, su, sv);
+  gp_Vec normal = su.Crossed(sv);
+  if (normal.SquareMagnitude()
+      <= vanishing * vanishing * su.SquareMagnitude() * sv.SquareMagnitude())
+    return std::nullopt;
+  normal.Normalize();
+  normal *= sense;
+  if (inward.Dot(normal) <= 0)
+    return std::nullopt;
+  return Beyond{-gp_Vec(foot, p).Dot(normal), foot, normal};
+}
+
+std::vector<SkinReading> measureSkin(const TopoDS_Face&       delivered,
+                                     const std::vector<Side>& sides,
+                                     const Limits&            limits)
+{
+  std::vector<SkinReading> readings;
+  const auto               supported = [](const Side& side) {
+    return !side.free && (!side.order || side.positionalBank) && !side.support.IsNull();
+  };
+  if (std::none_of(sides.begin(), sides.end(), supported))
+    return readings;
+  // Forward, the inside of the face is to the left of its outer wire in the parameters.
+  const TopoDS_Face face    = TopoDS::Face(delivered.Oriented(TopAbs_FORWARD));
+  const auto        surface = BRep_Tool::Surface(face);
+  const TopoDS_Wire wire    = BRepTools::OuterWire(face);
+  const auto        trimOf  = [&](const TopoDS_Edge& edge, double& first, double& last) {
+    const auto pc = BRep_Tool::CurveOnSurface(edge, face, first, last);
+    if (edge.Orientation() == TopAbs_REVERSED)
+      std::swap(first, last);
+    return pc;
+  };
+  std::vector<gp_Pnt> loop;
+  for (BRepTools_WireExplorer it(wire, face); it.More(); it.Next())
+  {
+    double     first, last;
+    const auto pc = trimOf(it.Current(), first, last);
+    for (int i = 0; i < 64; ++i)
+    {
+      const gp_Pnt2d uv = pc->Value(first + (last - first) * i / 64.);
+      loop.push_back(surface->Value(uv.X(), uv.Y()));
+    }
+  }
+  double perimeter = 0;
+  for (size_t i = 0; i < loop.size(); ++i)
+    perimeter += loop[i].Distance(loop[(i + 1) % loop.size()]);
+  const Frame frame = meanPlane(loop, perimeter);
+  // The plane of the rim tells the inner side of a face that stands across it. A rim that is
+  // not planar has no such reading, here as in the fit.
+  if (std::any_of(loop.begin(), loop.end(), [&](const gp_Pnt& p) {
+        return std::abs(frame.height(p)) > limits.g0;
+      }))
+    return readings;
+  std::vector<gp_XY> outline;
+  for (const gp_Pnt& p : loop)
+    outline.push_back(frame.project(p));
+  BRepTopAdaptor_FClass2d trim(face, Precision::PConfusion());
+  for (BRepTools_WireExplorer it(wire, face); it.More(); it.Next())
+  {
+    const TopoDS_Edge& edge = it.Current();
+    if (BRep_Tool::Degenerated(edge))
+      continue;
+    double     first, last;
+    const auto pc = trimOf(edge, first, last);
+    const auto on = [&](double f) {
+      const gp_Pnt2d uv = pc->Value(first + f * (last - first));
+      return surface->Value(uv.X(), uv.Y());
+    };
+    for (const Side& side : sides)
+    {
+      if (!supported(side))
+        continue;
+      const double low = std::min(side.from, side.to), high = std::max(side.from, side.to);
+      const gp_Pnt ends[] = {side.curve->Value(low), side.curve->Value(high)};
+      // The parameter of the side nearest a point of the trim.
+      const auto foot = [&](const gp_Pnt& p) {
+        double t = p.SquareDistance(ends[0]) < p.SquareDistance(ends[1]) ? low : high;
+        GeomAPI_ProjectPointOnCurve project(p, side.curve, low, high);
+        if (project.NbPoints() && project.LowerDistance() < p.Distance(side.curve->Value(t)))
+          t = project.LowerDistanceParameter();
+        return t;
+      };
+      const auto onSide = [&](double f) {
+        const gp_Pnt p = on(f);
+        return side.curve->Value(foot(p)).Distance(p)
+               <= std::max(limits.g0, BRep_Tool::Tolerance(side.edge));
+      };
+      if (!onSide(.25) || !onSide(.5) || !onSide(.75))
+        continue;
+      // Every direction read is of the request or of the face as a surface: the edge's from
+      // the side's own curve, the face's from its normal. How the face is parametrized is not
+      // one: at a collapsed corner its trim stands still over a stretch of its parameter and
+      // its derivatives there point nowhere.
+      const double      sense = foot(on(.75)) > foot(on(.25)) ? 1 : -1;
+      const BoundaryJet boundary(op, side.edge, side.support);
+      const auto        held = BRep_Tool::Surface(side.support);
+      SkinReading       bank{side.input};
+      for (int k = 0; k < 2 * places; ++k)
+      {
+        const double   f     = .5 * (1 - std::cos(M_PI * (k + .5) / (2 * places)));
+        const gp_Pnt2d start = pc->Value(first + f * (last - first));
+        gp_Pnt         p, onCurve;
+        gp_Vec         su, sv, along;
+        surface->D1(start.X(), start.Y(), p, su, sv);
+        // Within the tolerance of a corner the two neighbours are not told apart, and both
+        // have their say there.
+        if (std::min(p.Distance(ends[0]), p.Distance(ends[1])) <= limits.g0)
+          continue;
+        const double t = foot(p);
+        side.curve->D1(t, onCurve, along);
+        const gp_Vec normal = su.Crossed(sv);
+        if (along.SquareMagnitude() <= 0
+            || normal.SquareMagnitude()
+                 <= vanishing * vanishing * su.SquareMagnitude() * sv.SquareMagnitude())
+          continue;
+        along *= sense / along.Magnitude();
+        const gp_Vec into   = frame.z.Crossed(along);
+        gp_Vec       inward = boundary.at(t).n;
+        // A neighbour that lies in the rim's plane, within the angle asked, has no inner side
+        // for that plane to tell: the fill may stand off it either way.
+        if (std::abs(inward.Dot(into)) <= std::sin(limits.g1 * M_PI / 180))
+          continue;
+        if (inward.Dot(into) < 0)
+          inward.Reverse();
+        Skin skin(held, boundary.pc->Value(t).XY(), inward);
+        // Into the face: in its tangent plane, square to the edge, to the left of the trim.
+        gp_Vec leave = normal.Crossed(along);
+        if (leave.SquareMagnitude() <= vanishing * vanishing * normal.SquareMagnitude())
+          continue;
+        leave.Normalize();
+        bank.degrees = std::max(bank.degrees, skin.outward(leave));
+        // The near quarter of the way across the rim's plane, as the fit reads it.
+        const gp_XY flat  = frame.project(p), across(into.Dot(frame.x), into.Dot(frame.y));
+        double      width = HUGE_VAL;
+        for (size_t j = 0; j < outline.size(); ++j)
+        {
+          const gp_XY span   = outline[(j + 1) % outline.size()] - outline[j],
+                      offset = outline[j] - flat;
+          const double det   = across.Crossed(span);
+          if (det <= vanishing * span.Modulus())
+            continue;
+          const double part = offset.Crossed(across) / det, distance = offset.Crossed(span) / det;
+          if (part >= 0 && part <= 1 && distance > limits.g0)
+            width = std::min(width, distance);
+        }
+        if (!std::isfinite(width))
+          continue;
+        // Walked on the face itself, straight on from the edge, so that the places read are the
+        // same however the face is parametrized.
+        gp_XY        uv        = start.XY();
+        gp_Vec       onward    = leave;
+        const gp_Pnt edgePoint = p;
+        for (int j = 1; j <= 32; ++j)
+        {
+          const double step = .25 * width * (2 * j - 1) / (32. * 32.);
+          const double E = su.Dot(su), F = su.Dot(sv), G = sv.Dot(sv), det = E * G - F * F;
+          if (det <= vanishing * vanishing * E * G)
+            break;
+          const double a = su.Dot(onward), b = sv.Dot(onward);
+          uv += gp_XY(G * a - F * b, E * b - F * a) * (step / det);
+          if (trim.Perform(gp_Pnt2d(uv), false) == TopAbs_OUT)
+            break;
+          surface->D1(uv.X(), uv.Y(), p, su, sv);
+          const gp_Vec normal = su.Crossed(sv);
+          onward -= normal * (onward.Dot(normal) / normal.SquareMagnitude());
+          if (onward.Magnitude() <= vanishing)
+            break;
+          onward.Normalize();
+          // No point of the face is farther from the neighbour than from the edge it shares
+          // with it: a foot farther off is not on the part of the neighbour that continues it.
+          const auto beyond = skin.beyond(p);
+          if (!beyond || std::abs(beyond->distance) > p.Distance(edgePoint) + limits.g0)
+            break;
+          bank.distance = std::max(bank.distance, beyond->distance);
+        }
+      }
+      readings.push_back(bank);
+    }
+  }
+  return readings;
 }
 
 void measureSpatialBoundary(Built& built, const Asked& input, bool originalDirection)

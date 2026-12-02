@@ -35,11 +35,16 @@ struct RimPlace
   bool   bend = false;
 };
 
-//! The parameters of the point of a surface nearest to `point`, looked for from `uv`: steps of
-//! Gauss and Newton, which for a point that is nearly on the surface are as good as exact.
+//! The surface parameters nearest to a point, starting at uv.
 Standard_EXPORT gp_XY nearest(const occ::handle<Geom_Surface>& surface,
                               gp_XY                            uv,
                               const gp_Pnt&                    point);
+
+//! Permit projection beyond the terminal surface spans to read a neighbouring face's continuation.
+Standard_EXPORT gp_XY nearest(const occ::handle<Geom_Surface>& surface,
+                              gp_XY                            uv,
+                              const gp_Pnt&                    point,
+                              bool                             continuation);
 
 //! The net of a surface: the reverse of `surfaceOf`.
 Standard_EXPORT SplineNet netOf(const occ::handle<Geom_BSplineSurface>& surface);

@@ -4,6 +4,7 @@
 #pragma once
 #include <Standard_Macro.hxx>
 #include <BRepAlgoExt_Cells.hxx>
+#include <BRepPatchExt_Fairness.hxx>
 #include <BRepBlendExt_Request.hxx>
 #include <BRepToolsExt_Session.hxx>
 
@@ -950,6 +951,23 @@ Standard_EXPORT EvolutionData constrainedSurface(OcctKernel&              kernel
                                                  double                   margin    = 0.05,
                                                  Vec3                     direction = {});
 
+//! A boundary edge asked for G2 that gives up its face's bend towards a corner where the face
+//! next to it bends differently (see "G2 at a corner" in BRepPatchExt.md). Index 0 is the end at
+//! the edge's lower curve parameter, 1 the other. Within `length` of the corner the bend asked is
+//! released: it runs from the one bend a surface can have at the corner to the face's own.
+//! `disagreement` is the curvature by which the two differ at the corner, and `missed` the
+//! largest share of the curvature by which the patch misses the face's own bend in that stretch.
+//! `held` is that share on the rest of the edge, where the face's bend is asked and met. An end
+//! whose corner asks for no release has zeros.
+struct PatchRelease
+{
+  int    edge            = 0; //!< Index of the boundary edge in the input.
+  double length[2]       = {0, 0};
+  double disagreement[2] = {0, 0};
+  double missed[2]       = {0, 0};
+  double held            = 0;
+};
+
 //! What `patch` built and how it measures: the construction (0 a plane, 1 the Coons patch of
 //! four sides, 2 four sides fitted, 3 a trimmed fitted surface, 4 OpenCascade's plate), the
 //! degrees and the pole counts in u and v; then per boundary edge the largest gap, angle in
@@ -958,6 +976,20 @@ struct PatchResult
 {
   EvolutionData       evolution;
   std::vector<double> values;
+  //! The edges whose curvature is released near a corner, in input order; none where every
+  //! corner's faces bend alike.
+  std::vector<PatchRelease> releases;
+  //! How far the next finer net lay from the one delivered, as a share of the loop's size,
+  //! where the two agreed (within a thousandth of the size). Empty for a surface that is
+  //! constructed and not fitted, and for a fitted one that no finer net confirmed: that one
+  //! meets the limits and is not shown to be near the fairest surface that does.
+  std::optional<double> finerFit;
+  //! The readings of BRepPatchExt_Fairness.hxx on the face, where `PatchControls::fairnessGrid`
+  //! asks for them: diagnostics, which no fill is refused on.
+  std::optional<FillFairness> fairness;
+  //! Free ends whose outward tangent projects onto a planar rim, in input order.
+  //! Each reading names the end and edge and gives the arrival height and angle.
+  std::vector<std::string> guideEnds;
 };
 
 //! How `patch` constructs the face.
@@ -1002,12 +1034,19 @@ struct PatchControls
   PatchQuality quality = PatchQuality::Auto;
   bool         trim    = true;
   bool         open    = false; //!< Auto/Fitted may bridge free ends, with affine UV gap trims.
+  int fairnessGrid     = 0; //!< Cells each way (16 to 2048) for PatchResult::fairness; 0 for none.
 };
 
 //! One face inside the closed loop of `edges`. `supports[i]` is the face that edge i is to be
 //! smooth with to `orders[i]` (0, 1 or 2 for G0 to G2), or 0 for none; `guides` are edges and
 //! `points` coordinates in threes that the face is to pass through. Fails where what it built
-//! is measured to miss `tolerance`, `g1Degrees` or `g2Share`.
+//! is measured to miss `tolerance`, `g1Degrees` or `g2Share`. On a planar rim a supported
+//! positional edge whose face stands across the rim's plane bounds the leaving angle by that
+//! face's tangent plane and the nearby fill by that face continued, within the angular and
+//! positional tolerances: a fill that leaves such an edge outward is refused, whatever
+//! constructed it. Between
+//! a free guide end and the rim corner it points toward, the sampled interior curvature may
+//! reach four times the larger of the usual reference and the input-derived guide section curvature.
 Standard_EXPORT PatchResult patch(OcctKernel&                  kernel,
                                   const std::vector<uint32_t>& edges,
                                   const std::vector<uint32_t>& supports,

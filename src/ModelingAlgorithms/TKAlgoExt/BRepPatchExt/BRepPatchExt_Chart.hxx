@@ -67,8 +67,11 @@ Standard_EXPORT double graphMargin(const std::vector<gp_Vec>& normals, const gp_
 //! form, whose coefficients all lie on one side of a plane through the origin where it does,
 //! split in four where they do not, a few times. Returns the least cosine, over the cells, of
 //! the coefficients against the cell's mean direction; nothing where a cell is not shown regular.
+//! For a declared clamped U boundary at a point, pass -1 at the first knot or +1 at the last.
+//! Its known linear factor is removed before checking the polynomial at that end.
 Standard_EXPORT std::optional<double> regularMargin(
   const occ::handle<Geom_BSplineSurface>&                    surface,
-  const std::function<bool(double, double, double, double)>& used);
+  const std::function<bool(double, double, double, double)>& used,
+  int                                                        collapsedU = 0);
 
 } // namespace BRepExt

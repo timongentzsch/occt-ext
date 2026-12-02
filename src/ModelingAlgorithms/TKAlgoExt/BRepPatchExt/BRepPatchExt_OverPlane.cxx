@@ -686,6 +686,7 @@ Built PlaneFill::ladderFit(bool wish, int nets)
 {
   rungs = Rungs{};
   rungs.forced.assign(asked.sides.size(), 0);
+  bool fixedChart = false;
   for (int rung : ladder)
   {
     const int spans = std::max(rung,
@@ -710,18 +711,29 @@ Built PlaneFill::ladderFit(bool wish, int nets)
     // Fair inside the loop. Outside it the surface is only kept from running wild: counted
     // in full there, it would be held to the loop from both sides, like a plate clamped
     // along a line, and kink across it.
-    const bool heightGraph =
-      order > 0 && graphSupports
-      && std::all_of(targets.begin(), targets.end(), [&](const Target& target) {
-           return target.order == 0 || std::abs(target.jet->n.Dot(frame.z)) >= graphNormal;
-         });
+    const auto supportsHeight = [&](double margin) {
+      return std::all_of(targets.begin(), targets.end(), [&](const Target& target) {
+        return target.order == 0 || std::abs(target.jet->n.Dot(frame.z)) >= margin;
+      });
+    };
+    bool heightGraph = order > 0 && graphSupports && supportsHeight(graphNormal);
     const bool spatial = !heightGraph && order > 0 && asked.guides.empty() && nu * nv <= freePoles;
-    // A net free in space and a height over the plane are fair by different measures and
-    // come nearer different surfaces: the one is not a finer net of the other, and where
-    // nets free in space have met the limits, a height is not tried after them.
+    // A feasible spatial net can exhaust its pole budget before a finer net
+    // confirms the interior. For eased G2 data, refine the height family
+    // independently and retain the spatial face if no height meets the limits.
     if (!rungs.previous.IsNull() && spatial != rungs.previousSpatial && rungs.best
         && rungs.best->measured.within)
-      break;
+    {
+      if (nu * nv <= freePoles
+          || std::none_of(asked.sides.begin(), asked.sides.end(), [](const Side& side) {
+               return side.eases[0].length > 0 || side.eases[1].length > 0;
+             }))
+        break;
+      fixedChart = true;
+      rungs.meeting.clear();
+    }
+    if (fixedChart)
+      heightGraph = supportsHeight(steepest);
     const auto evaluate =
       [&](SplineNet& initial, const std::vector<Target>& conditions, std::vector<char>& forced) {
         return fitRung(initial,
@@ -753,7 +765,10 @@ Built PlaneFill::ladderFit(bool wish, int nets)
       {
         const Rung finer = evaluate(trial, weighted, forced);
         if (finer.built.measured.within && finer.change <= settled * asked.size)
+        {
+          rungs.best->finerFit = finer.change / asked.size;
           return *rungs.best;
+        }
       }
       catch (const Failure& failure)
       {
@@ -1190,7 +1205,7 @@ Built PlaneFill::trimmedFill(const occ::handle<Geom_BSplineSurface>& surface,
   // A finer net can repair a fold or a curvature spike between otherwise acceptable edges.
   if (built.measured.within)
     if (const auto fault = BRepCheck_Analyzer(built.face).IsValid()
-                             ? insideFault(built.face, asked.points.empty() ? bend : 0)
+                             ? insideFault(built.face, asked.points.empty() ? bend : 0, {})
                              : std::optional<std::string>("it is not a valid face"))
     {
       built.measured.within = false;
@@ -1219,7 +1234,8 @@ bool PlaneFill::settles(const Built& built, double change, bool wasWithin, bool 
     {
       if (built.measured.within && !wasWithin)
         rungs.best = built;
-      rungs.settledOn = true;
+      rungs.best->finerFit = change / asked.size;
+      rungs.settledOn      = true;
       return true;
     }
     if (built.measured.within)

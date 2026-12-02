@@ -6,12 +6,17 @@
 // surface can meet every edge and still stand up as a spike between them, or fold over.
 #include <Standard_Macro.hxx>
 #include <TopoDS_Face.hxx>
+#include <gp_Pnt.hxx>
+#include <utility>
 #include <optional>
 #include <functional>
 #include <string>
 
 namespace BRepExt
 {
+//! Maximum interior curvature relative to its local reference.
+constexpr double interiorBendFactor = 4;
+
 //! A four-sided face of which two opposite sides are rims and the other two gaps of an open
 //! boundary: it crosses from the rim at its lowest V (U, if not `acrossV`) to the rim at its
 //! highest, asked to meet their faces to the orders `first` and `last` (0 to 2).
@@ -36,6 +41,10 @@ Standard_EXPORT std::optional<std::string> insideFault(
 Standard_EXPORT std::function<bool(double, double, double, double)> trimmedInteriorCells(
   const TopoDS_Face& face);
 
+//! A cell that can intersect the trimmed face, including its boundary.
+Standard_EXPORT std::function<bool(double, double, double, double)> possibleTrimCells(
+  const TopoDS_Face& face);
+
 struct InsideCurvature
 {
   double low = 0, high = 0;
@@ -45,6 +54,10 @@ struct InsideCurvature
 
 //! The least and greatest principal curvature over the inside of `face`, sampled on a grid.
 Standard_EXPORT InsideCurvature insideCurvature(const TopoDS_Face& face);
+//! The tightest bend above a physical limit in the knot spans of a locally refined face.
+Standard_EXPORT std::optional<std::pair<double, gp_Pnt>> refinedBend(const TopoDS_Face& face,
+                                                                     double             limit);
+
 //! Largest normal-curvature step across a knot below C2, away from the rim.
 Standard_EXPORT double insideStep(const TopoDS_Face& face);
 

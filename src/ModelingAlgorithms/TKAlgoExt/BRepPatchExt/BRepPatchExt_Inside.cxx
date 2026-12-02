@@ -11,6 +11,7 @@
 #include <BRepTools.hxx>
 #include <BRepTools_WireExplorer.hxx>
 #include <TopoDS.hxx>
+#include <TopoDS_Wire.hxx>
 #include <TopExp_Explorer.hxx>
 #include <Geom2d_Curve.hxx>
 #include <Geom2dAdaptor_Curve.hxx>
@@ -40,8 +41,6 @@ namespace
 {
 //! The places a face is looked at, each way across its parameters.
 constexpr int grid = 40;
-//! Maximum interior curvature relative to the reference curvature.
-constexpr double tightest = 4;
 
 // A chord-speed Hermite bridge meets a smooth rim squarely in its tangent plane
 // and matches its transverse bend at G2. Its degree is the sum of the end orders plus one.
@@ -527,6 +526,15 @@ std::function<bool(double, double, double, double)> trimmedInteriorCells(const T
   };
 }
 
+std::function<bool(double, double, double, double)> possibleTrimCells(const TopoDS_Face& face)
+{
+  auto trim = std::make_shared<FinalTrim>(face);
+  return [trim](double u0, double u1, double v0, double v1) {
+    return trim->boundaryMayIntersect(u0, u1, v0, v1)
+           || trim->pointMembership((u0 + u1) / 2, (v0 + v1) / 2).value_or(true);
+  };
+}
+
 double InsideCurvature::wrongSign() const
 {
   return std::min(std::max(0.0, high), std::max(0.0, -low));
@@ -646,6 +654,43 @@ double bendingInside(const TopoDS_Face& face)
   return bending;
 }
 
+std::optional<std::pair<double, gp_Pnt>> refinedBend(const TopoDS_Face& face, double limit)
+{
+  const auto surface = occ::down_cast<Geom_BSplineSurface>(BRep_Tool::Surface(face));
+  if (surface.IsNull())
+    return {};
+  double u0, u1, v0, v1;
+  BRepTools::UVBounds(face, u0, u1, v0, v1);
+  FinalTrim                                inside(face);
+  GeomLProp_SLProps                        jet(surface, 2, Precision::Confusion());
+  std::optional<std::pair<double, gp_Pnt>> worst;
+  // A whole-face lattice can miss every small span next to the order change.
+  constexpr int samples = 4;
+  for (int i = 1; i < surface->NbUKnots(); ++i)
+    for (int j = 1; j < surface->NbVKnots(); ++j)
+    {
+      const double a = std::max(u0, surface->UKnot(i)), b = std::min(u1, surface->UKnot(i + 1)),
+                   c = std::max(v0, surface->VKnot(j)), d = std::min(v1, surface->VKnot(j + 1));
+      if (b <= a || d <= c)
+        continue;
+      for (int x = 0; x < samples; ++x)
+        for (int y = 0; y < samples; ++y)
+        {
+          const double u = a + (b - a) * (x + .5) / samples, v = c + (d - c) * (y + .5) / samples;
+          jet.SetParameters(u, v);
+          if (!jet.IsCurvatureDefined())
+            continue;
+          const double bend = std::max(std::abs(jet.MinCurvature()), std::abs(jet.MaxCurvature()));
+          if (bend > limit && inside.contains(u, v))
+          {
+            limit = bend;
+            worst = std::make_pair(bend, jet.Value());
+          }
+        }
+    }
+  return worst;
+}
+
 std::optional<std::string> insideFault(const TopoDS_Face&             face,
                                        double                         rimBend,
                                        const std::optional<Crossing>& crossing,
@@ -660,6 +705,57 @@ std::optional<std::string> insideFault(const TopoDS_Face&             face,
   std::vector<char>   seen(grid * grid, 0);
   // Across a crossing, the bend the bridge has near the same share of the crossing at each place
   // looked at, crossing by crossing (see bridgeBends).
+  // On a collapsed U end the circumferential curvature grows as the
+  // inverse section width. Read both incident p-curves at the sample's U.
+  std::vector<double>      coneBend(grid, 0);
+  std::vector<TopoDS_Edge> edges;
+  for (BRepTools_WireExplorer it(BRepTools::OuterWire(face), face); it.More(); it.Next())
+    edges.push_back(it.Current());
+  for (size_t e = 0; e < edges.size(); ++e)
+  {
+    if (!BRep_Tool::Degenerated(edges[e]))
+      continue;
+    double a, b;
+    auto   apex = BRep_Tool::CurveOnSurface(edges[e], face, a, b);
+    if (apex.IsNull()
+        || std::abs(apex->Value(a).X() - apex->Value(b).X()) > Precision::PConfusion())
+      continue;
+    for (int i = 0; i < grid; ++i)
+    {
+      const double u = u0 + (u1 - u0) * (i + .5) / grid;
+      gp_Pnt       bank[2];
+      bool         in = true;
+      for (int k = 0; k < 2; ++k)
+      {
+        auto pc = BRep_Tool::CurveOnSurface(edges[(e + (k ? 1 : edges.size() - 1)) % edges.size()],
+                                            face,
+                                            a,
+                                            b);
+        if (pc.IsNull())
+        {
+          in = false;
+          break;
+        }
+        double fa = pc->Value(a).X() - u, fb = pc->Value(b).X() - u;
+        if (fa * fb > 0)
+        {
+          in = false;
+          break;
+        }
+        for (int j = 0; j < 40; ++j)
+        {
+          double mid = (a + b) / 2;
+          if ((pc->Value(mid).X() - u) * fa > 0)
+            a = mid;
+          else
+            b = mid;
+        }
+        bank[k] = surface->Value(u, pc->Value((a + b) / 2).Y());
+      }
+      if (in && bank[0].Distance(bank[1]) > Precision::Confusion())
+        coneBend[i] = 2 / bank[0].Distance(bank[1]);
+    }
+  }
   std::vector<double> bridged(grid * grid, 0);
   for (int c = 0; crossing && rimBend > 0 && c < grid; ++c)
   {
@@ -705,7 +801,9 @@ std::optional<std::string> insideFault(const TopoDS_Face&             face,
       if (at.IsCurvatureDefined())
       {
         const double here = std::max(std::abs(at.MaxCurvature()), std::abs(at.MinCurvature()));
-        tighter           = std::max(tighter, here / std::max(rimBend, bridged[i * grid + j]));
+        const double reference = std::max({rimBend, coneBend[i], bridged[i * grid + j]});
+        if (reference > 0)
+          tighter = std::max(tighter, here / reference);
       }
     }
   // Opposite normals at separated places do not establish a fold. Subdivide
@@ -758,12 +856,14 @@ std::optional<std::string> insideFault(const TopoDS_Face&             face,
           return "its differential regularity is unresolved inside the loop";
       }
     }
-  if (rimBend > 0 && tighter > tightest)
+  if (rimBend > 0 && tighter > interiorBendFactor)
   {
     char text[160];
     std::snprintf(text,
                   sizeof text,
-                  crossing
+                  std::any_of(coneBend.begin(), coneBend.end(), [](double k) { return k > 0; })
+                    ? "it bends %.0f times more tightly than its rim and local section width allow"
+                  : crossing
                     ? "it bends %.0f times more tightly inside the loop than its rims and the "
                       "bridge between them do"
                     : "it bends %.0f times more tightly inside the loop than anything on its "

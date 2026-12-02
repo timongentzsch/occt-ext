@@ -450,9 +450,10 @@ ChartFill::Checked ChartFill::certify(const occ::handle<Geom_BSplineSurface>& su
                         most};
   }
   if (built.measured.within)
-    if (const auto fault = BRepCheck_Analyzer(built.face).IsValid()
-                             ? insideFault(built.face, asked.points.empty() ? rimBend(asked) : 0)
-                             : std::optional<std::string>("it is not a valid face"))
+    if (const auto fault =
+          BRepCheck_Analyzer(built.face).IsValid()
+            ? insideFault(built.face, asked.points.empty() ? rimBend(asked) : 0, {})
+            : std::optional<std::string>("it is not a valid face"))
     {
       built.measured.within = false;
       built.measured.unkept = true;

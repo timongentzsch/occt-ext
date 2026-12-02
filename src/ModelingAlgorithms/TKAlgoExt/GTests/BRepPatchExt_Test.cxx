@@ -12,17 +12,24 @@
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepPatchExt_Chart.hxx>
 #include <BRepPatchExt_Inside.hxx>
+#include <BRepPatchExt_Fill.hxx>
 #include <BRepPatchExt_Side.hxx>
 #include <GeomAlgoExt_Failure.hxx>
 #include <GeomAlgoExt_Progress.hxx>
 #include <Message_ProgressIndicator.hxx>
 
 #include <BRepAdaptor_Curve.hxx>
+#include <GCPnts_AbscissaPoint.hxx>
 #include <GCE2d_MakeSegment.hxx>
+#include <GC_MakeCircle.hxx>
+#include <Geom_BezierSurface.hxx>
 #include <Geom2dConvert.hxx>
 #include <BRepClass_FaceClassifier.hxx>
 #include <BRepTools.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
+#include <BRepBuilderAPI_Sewing.hxx>
+#include <BRepExtrema_DistShapeShape.hxx>
+#include <Geom_ToroidalSurface.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
@@ -50,6 +57,13 @@
 #include <NCollection_HArray1.hxx>
 
 #include <gtest/gtest.h>
+#include <Geom_Ellipse.hxx>
+#include <Geom_SurfaceOfRevolution.hxx>
+#include <GeomAlgoExt_Bernstein.hxx>
+#include <math_Gauss.hxx>
+#include <math_Matrix.hxx>
+#include <math_Vector.hxx>
+#include <Geom_SurfaceOfLinearExtrusion.hxx>
 
 #include <functional>
 #include <regex>
@@ -1011,7 +1025,9 @@ gp_Trsf turned(double scale)
 // fill is delivered and not refused: it meets every edge and both tangent planes along it, and the
 // bend of each face on the middle of each edge, away from the corners (expectMet). What it misses
 // near the corners is reported in the per-edge numbers, a share of the curvature above the 5 %
-// asked.
+// asked, and per edge as a release at both ends: no longer than half the edge, missed within by
+// more than is asked and met on the rest. With arms and strips of radius 50 the bend a surface
+// can have at a corner differs from each face's own by 1/50, the curvature of the other's edge.
 TEST(BRepPatchExt, ThreeArmCornersThatBendDifferentlyAreEasedAndTheFacesMetBetween)
 {
   for (const auto& [q, pose] : {std::pair<double, gp_Trsf>(50, turned(1)), {30, gp_Trsf()}})
@@ -1024,7 +1040,109 @@ TEST(BRepPatchExt, ThreeArmCornersThatBendDifferentlyAreEasedAndTheFacesMetBetwe
     loop.expectMet(fill);
     for (size_t i = 0; i < loop.edges.size(); ++i)
       EXPECT_GT(built.values[5 + 4 * i + 2], 0.05) << "edge " << i;
+    EXPECT_FALSE(built.fairness);
+    ASSERT_EQ(built.releases.size(), loop.edges.size());
+    for (size_t i = 0; i < loop.edges.size(); ++i)
+    {
+      const BRepExt::PatchRelease& release = built.releases[i];
+      EXPECT_EQ(release.edge, static_cast<int>(i));
+      EXPECT_LE(release.held, 0.05) << "edge " << i;
+      const double length = GCPnts_AbscissaPoint::Length(BRepAdaptor_Curve(loop.edges[i]));
+      for (int end = 0; end < 2; ++end)
+      {
+        EXPECT_GT(release.length[end], 0) << "edge " << i;
+        EXPECT_LE(release.length[end], length / 2) << "edge " << i;
+        EXPECT_GT(release.missed[end], 0.05) << "edge " << i;
+        if (q == 50)
+          EXPECT_NEAR(release.disagreement[end], 1. / 50, 0.01 / 50) << "edge " << i;
+        else
+          EXPECT_GT(release.disagreement[end], 0.05 / 50) << "edge " << i;
+      }
+    }
   }
+}
+
+// On request a fill comes with the readings of its fairness, which no fill is refused on. On
+// the three-arm loop of equal radii no reflection band closes on itself and no patch of the
+// face ripples, the face is the same after a third of a turn within a thousandth of its size,
+// and each edge misses its face's curvature only where the bend asked is released. The net
+// delivered is one that the next finer net confirmed.
+TEST(BRepPatchExt, FillsReturnTheirFairnessReadingsOnRequest)
+{
+  const Rounds          loop = threeArms(50, 50, gp_Trsf());
+  std::vector<uint32_t> ids, supports;
+  for (size_t i = 0; i < loop.edges.size(); ++i)
+  {
+    ids.push_back(BRepExt::store(session(), loop.edges[i]));
+    supports.push_back(BRepExt::store(session(), loop.faces[i]));
+  }
+  const auto fill = [&](int grid) {
+    BRepExt::PatchControls controls;
+    controls.fairnessGrid = grid;
+    return BRepExt::patch(session(),
+                          ids,
+                          supports,
+                          std::vector<int>(ids.size(), 2),
+                          {},
+                          {},
+                          1e-3,
+                          0.1,
+                          0.05,
+                          BRepExt::PatchMethod::Auto,
+                          -1,
+                          controls);
+  };
+  const auto built = fill(128);
+  ASSERT_TRUE(built.finerFit);
+  EXPECT_LE(*built.finerFit, 1e-3);
+  ASSERT_TRUE(built.fairness);
+  const BRepExt::FillFairness& read = *built.fairness;
+  EXPECT_EQ(read.stripeIslands, 0);
+  EXPECT_EQ(read.ripplePatches, 0);
+  EXPECT_GT(read.symmetries, 0);
+  EXPECT_LT(read.symmetryShare, 1e-3);
+  EXPECT_FALSE(read.skinOverhang);
+  ASSERT_EQ(read.seams.size(), loop.edges.size());
+  for (const auto& seam : read.seams)
+  {
+    EXPECT_GT(seam.missedLengthShare, 0.05) << seam.side;
+    EXPECT_LE(seam.missedLengthShare - seam.missedInEaseShare, 1. / 128) << seam.side;
+  }
+  EXPECT_THROW(fill(8), BRepExt::Failure);
+}
+
+// The cyclic coordinate permutation is a third of a turn about the common diagonal.
+TEST(BRepPatchExt, EasedJunctionsPreserveTheRotationOfTheirSupportedRims)
+{
+  for (const auto& [radius, strip] :
+       {std::pair<double, double>{50, 50}, {39, 28}, {32, 47}})
+    for (const gp_Trsf& pose : {gp_Trsf(), turned(1.7)})
+    {
+      SCOPED_TRACE(::testing::Message() << radius << ", " << strip << ", " << pose.ScaleFactor());
+      const auto loop = threeArms(radius, strip, pose);
+      const auto built = loop.fill();
+      const auto face = onlyFace(BRepExt::get(session(), built.evolution.resultId));
+      const auto surface = BRep_Tool::Surface(face);
+      double u0, u1, v0, v1;
+      BRepTools::UVBounds(face, u0, u1, v0, v1);
+      double worst = 0;
+      int samples = 0;
+      for (int i = 0; i < 17; ++i)
+        for (int j = 0; j < 17; ++j)
+        {
+          const gp_Pnt2d uv(u0 + (u1 - u0) * (i + .5) / 17, v0 + (v1 - v0) * (j + .5) / 17);
+          if (BRepClass_FaceClassifier(face, uv, 1e-7).State() != TopAbs_IN)
+            continue;
+          const gp_Pnt p = surface->Value(uv.X(), uv.Y()).Transformed(pose.Inverted());
+          const gp_Pnt rotated = gp_Pnt(p.Y(), p.Z(), p.X()).Transformed(pose);
+          BRepExtrema_DistShapeShape distance(BRepBuilderAPI_MakeVertex(rotated), face);
+          ASSERT_TRUE(distance.IsDone());
+          worst = std::max(worst, distance.Value());
+          ++samples;
+        }
+      EXPECT_GT(samples, 50);
+      EXPECT_LE(worst, .01 * radius * pose.ScaleFactor());
+    }
 }
 
 // Straight-sided loops of three to six sides on rounds tangent to their plane, of one radius or
@@ -1883,13 +2001,14 @@ TEST(BRepPatchExt, WindowsRoundMoreThanHalfACylinderAreFilledOverAChartOfTheirOw
   struct Case
   {
     double r, from, to, wrap;
+    int    polesU, polesV;
   };
 
-  const Case cases[] = {{15, 8, 20, 200},
-                        {15, 8, 20, 180},
-                        {15, 8, 20, 240},
-                        {15, 8, 20, 300},
-                        {20, 10, 34, 270}};
+  const Case cases[] = {{15, 8, 20, 200, 29, 17},
+                        {15, 8, 20, 180, 29, 17},
+                        {15, 8, 20, 240, 29, 17},
+                        {15, 8, 20, 300, 53, 29},
+                        {20, 10, 34, 270, 53, 29}};
   gp_Trsf    mirrored;
   mirrored.SetMirror(gp_Ax2(gp_Pnt(1, 2, 3), gp_Dir(1, 1, 0)));
   const gp_Trsf poses[] = {turned(1), mirrored, turned(1e-3), turned(1e3)};
@@ -1900,6 +2019,8 @@ TEST(BRepPatchExt, WindowsRoundMoreThanHalfACylinderAreFilledOverAChartOfTheirOw
     const Outcome base = placed(asking(loop), gp_Trsf());
     ASSERT_TRUE(base.made) << base.why;
     EXPECT_EQ(base.built[0], 3);
+    EXPECT_EQ(base.built[3], c.polesU);
+    EXPECT_EQ(base.built[4], c.polesV);
     for (const gp_Trsf& pose : poses)
     {
       SCOPED_TRACE(pose.ScaleFactor());
@@ -2032,10 +2153,53 @@ TEST(BRepPatchExt, RegularityIsShownForASmoothSheetAndNotWhereItsNormalVanishes)
   for (int j = 1; j <= 6; ++j)
     poles(1, j) = gp_Pnt(1, 3.5, 0);
   EXPECT_FALSE(BRepExt::regularMargin(bowl(), all).has_value());
+  EXPECT_TRUE(BRepExt::regularMargin(bowl(), all, -1).has_value());
+  EXPECT_FALSE(BRepExt::regularMargin(bowl(), all, 1).has_value());
+  // A declared apex cannot conceal a fold in the interior. Reflect the
+  // remaining U rows back through the middle of the patch.
+  for (int i = 4; i <= 6; ++i)
+    for (int j = 1; j <= 6; ++j)
+      poles(i, j) = poles(7 - i, j);
+  EXPECT_FALSE(BRepExt::regularMargin(bowl(), all, -1).has_value());
 }
 
 #include <Geom_SurfaceOfLinearExtrusion.hxx>
 #include <Geom_BSplineCurve.hxx>
+
+TEST(BRepPatchExt, ShoulderCurvatureIsReadOnItsRefinedKnotSpans)
+{
+  NCollection_Array1<double> u(1, 8), v(1, 2);
+  NCollection_Array1<int>    mu(1, 8), mv(1, 2);
+  u(1) = 0;
+  u(8) = 1;
+  mu.Init(1);
+  mu(1) = mu(8) = 4;
+  for (int i = 2; i < 8; ++i)
+    u(i) = .48 + .001 * i;
+  v(1) = 0;
+  v(2) = 1;
+  mv.Init(2);
+  std::vector<double> flat;
+  for (int i = 1; i <= 8; ++i)
+    flat.insert(flat.end(), mu(i), u(i));
+  const int                  n = static_cast<int>(flat.size()) - 4;
+  NCollection_Array2<gp_Pnt> poles(1, n, 1, 2);
+  for (int i = 0; i < n; ++i)
+    for (int j = 1; j <= 2; ++j)
+      poles(i + 1, j) = gp_Pnt((flat[i + 1] + flat[i + 2] + flat[i + 3]) / 3., j - 1., 0.);
+  const auto read = [&]() {
+    occ::handle<Geom_BSplineSurface> sheet = new Geom_BSplineSurface(poles, u, v, mu, mv, 3, 1);
+    return BRepExt::refinedBend(BRepBuilderAPI_MakeFace(sheet, Precision::Confusion()).Face(), 1.);
+  };
+  EXPECT_FALSE(read());
+  for (int j = 1; j <= 2; ++j)
+    poles(5, j).SetZ(1.e-4);
+  const auto peak = read();
+  ASSERT_TRUE(peak);
+  EXPECT_GT(peak->first, 1.);
+  EXPECT_GT(peak->second.X(), .48);
+  EXPECT_LT(peak->second.X(), .49);
+}
 
 // Exact positive-weight rational representation of the stereographic circle,
 // split at t=0. S(u,v)=((1-t*t)/(1+t*t),2*t/(1+t*t),v), t=2*a*(u-.5).
@@ -2421,5 +2585,913 @@ TEST(BRepPatchExt, ConformalTrimsMeetClosedAndGappedSplineBoundaries)
       }
     }
     EXPECT_EQ(edgeCount, count);
+  }
+}
+
+namespace
+{
+void checkTubeCap(bool bent, const gp_Trsf& pose, bool guided)
+{
+  constexpr double radius = 4, major = 16, tolerance = 1e-3;
+  SCOPED_TRACE(testing::Message() << (bent ? "torus" : "cylinder") << ", scale "
+                                  << pose.ScaleFactor());
+  occ::handle<Geom_Surface> support;
+  if (bent)
+    support = new Geom_ToroidalSurface(gp_Ax3(), major, radius);
+  else
+    support = new Geom_CylindricalSurface(gp_Ax3(), radius);
+  const TopoDS_Face localWall =
+    bent ? BRepBuilderAPI_MakeFace(support, 0, M_PI / 2, 0, 2 * M_PI, 1e-7).Face()
+         : BRepBuilderAPI_MakeFace(support, 0, 2 * M_PI, -8, 0, 1e-7).Face();
+  const TopoDS_Face wall   = TopoDS::Face(BRepBuilderAPI_Transform(localWall, pose, true).Shape());
+  const gp_Pnt      centre = bent ? gp_Pnt(0, major, 0) : gp::Origin();
+  const gp_Vec      axis   = bent ? gp_Vec(-1, 0, 0) : gp_Vec(0, 0, 1);
+  const gp_Pnt      crown  = centre.Translated(axis * 3);
+  Rounds            rim;
+  const gp_Pnt      middle = bent ? gp_Pnt(0, major - radius, 0) : gp_Pnt(-radius, 0, 0);
+  rim.hold(wall, middle.Transformed(pose));
+  const gp_Vec across  = bent ? gp_Vec(0, 0, 1) : gp_Vec(1, 0, 0);
+  const auto   guideAt = [&](double t) {
+    return crown.Translated(across * t - axis * (t * t / 8)).Transformed(pose);
+  };
+  const gp_Pnt          top = guideAt(0);
+  std::vector<uint32_t> guides;
+  std::vector<double>   points;
+  if (guided)
+  {
+    // The middle control point follows from the quadratic's value at t = 0.
+    NCollection_Array1<gp_Pnt> poles(1, 3);
+    poles(1)         = guideAt(-1);
+    poles(3)         = guideAt(1);
+    poles(2)         = top.XYZ() * 2 - (poles(1).XYZ() + poles(3).XYZ()) / 2;
+    const auto guide = BRepBuilderAPI_MakeEdge(new Geom_BezierCurve(poles)).Edge();
+    guides.push_back(BRepExt::store(session(), guide));
+  }
+  else
+    points = {top.X(), top.Y(), top.Z()};
+  const auto      request = asking(rim);
+  const auto      result  = BRepExt::patch(session(),
+                                     request.edges,
+                                     request.supports,
+                                           {2},
+                                     guides,
+                                     points,
+                                     tolerance,
+                                     0.1,
+                                     0.05,
+                                     BRepExt::PatchMethod::Auto);
+  // One edge has no corner, and nothing of its curvature is released.
+  EXPECT_TRUE(result.releases.empty());
+  const auto&     shape = BRepExt::get(session(), result.evolution.resultId);
+  TopExp_Explorer faces(shape, TopAbs_FACE);
+  ASSERT_TRUE(faces.More());
+  const TopoDS_Face face = TopoDS::Face(faces.Current());
+  faces.Next();
+  ASSERT_FALSE(faces.More());
+  ASSERT_TRUE(BRepCheck_Analyzer(face).IsValid());
+  const auto gap = [&](const gp_Pnt& p) {
+    return BRepExtrema_DistShapeShape(BRepBuilderAPI_MakeVertex(p).Vertex(), face).Value();
+  };
+  EXPECT_LE(gap(top), tolerance);
+  if (guided)
+    for (int i = 0; i <= 40; ++i)
+      EXPECT_LE(gap(guideAt(-1 + i / 20.0)), tolerance);
+  const auto surface = BRep_Tool::Surface(face);
+  for (int i = 0; i < 64; ++i)
+  {
+    const double a = (i + 0.5) * 2 * M_PI / 64, c = std::cos(a), s = std::sin(a);
+    const gp_Vec radial = bent ? gp_Vec(0, c, s) : gp_Vec(c, s, 0);
+    const gp_Pnt point  = centre.Translated(radial * radius).Transformed(pose);
+    EXPECT_LE(gap(point), tolerance);
+    const GeomAPI_ProjectPointOnSurf project(point, surface);
+    ASSERT_GT(project.NbPoints(), 0);
+    double u, v;
+    project.LowerDistanceParameters(u, v);
+    GeomLProp_SLProps props(surface, u, v, 2, 1e-9);
+    ASSERT_TRUE(props.IsCurvatureDefined());
+    const double cosAngle = props.Normal().Dot(gp_Dir(radial).Transformed(pose));
+    EXPECT_GE(std::abs(cosAngle), std::cos(0.1 * M_PI / 180));
+    // Euler's formula in the physical tangent plane. The end circle bends by -1/r.
+    // The tube axis bends by zero or by -cos(a)/(R+r cos(a)) along the torus.
+    gp_Dir maximum, minimum;
+    props.CurvatureDirections(maximum, minimum);
+    const double axialCurvature = bent ? -c / (major + radius * c) : 0;
+    for (int j = 0; j < 16; ++j)
+    {
+      const double angle = M_PI * j / 16, h = std::cos(angle), k = std::sin(angle);
+      const gp_Vec direction = (axis * h + radial.Crossed(axis) * k).Transformed(pose).Normalized();
+      const double x = direction.Dot(gp_Vec(maximum)), y = direction.Dot(gp_Vec(minimum));
+      const double bend =
+        (props.MaxCurvature() * x * x + props.MinCurvature() * y * y) / (x * x + y * y);
+      EXPECT_NEAR((cosAngle < 0 ? -bend : bend),
+                  (h * h * axialCurvature - k * k / radius) / pose.ScaleFactor(),
+                  0.05 / (radius * pose.ScaleFactor()));
+    }
+  }
+  BRepBuilderAPI_Sewing sewing(tolerance);
+  sewing.Add(wall);
+  sewing.Add(face);
+  sewing.Perform();
+  EXPECT_EQ(sewing.NbContigousEdges(), 1);
+  ASSERT_EQ(sewing.SewedShape().ShapeType(), TopAbs_SHELL);
+  EXPECT_TRUE(BRepCheck_Analyzer(sewing.SewedShape()).IsValid());
+}
+} // namespace
+
+TEST(BRepPatchExt, CapsSewToStraightAndCurvedTubeEndsAtTheRequestedCurvature)
+{
+  for (bool bent : {false, true})
+    checkTubeCap(bent, gp_Trsf(), false);
+}
+
+TEST(BRepPatchExt, GuidedCapsMeetStraightAndCurvedTubeEndsAtEveryPose)
+{
+  for (double scale : {1.0, 2.0})
+  {
+    gp_Trsf scaled;
+    scaled.SetScale(gp::Origin(), scale);
+    for (const gp_Trsf& pose : {scaled, turned(scale)})
+      for (bool bent : {false, true})
+        checkTubeCap(bent, pose, true);
+  }
+}
+
+// At distance d from the apex the two straight sides are at +/- m*d.
+// A guide on the bisector stands a*d*d above them. Reconstruct two
+// sections from those three positions independently of the fill.
+TEST(BRepPatchExt, QuadraticAndCircularSectionsThroughAGuidedTriangle)
+{
+  const double m = std::tan(8.3 * M_PI / 180), a = 0.0386, length = 80;
+  const gp_Pnt apex(0, 0, 0), left(length, 0, -m * length), right(length, 0, m * length);
+  BRepBuilderAPI_MakePolygon triangle(apex, left, right, true);
+  const auto                 face    = BRepBuilderAPI_MakeFace(triangle.Wire()).Face();
+  const auto                 section = [&](double d) { return gp_Pnt(d, a * d * d, 0); };
+  NCollection_Array1<gp_Pnt> poles(1, 3);
+  poles(1)                      = section(1);
+  poles(3)                      = section(4);
+  poles(2)                      = section(2.5).XYZ() * 2 - (poles(1).XYZ() + poles(3).XYZ()) / 2;
+  const auto              guide = BRepBuilderAPI_MakeEdge(new Geom_BezierCurve(poles)).Edge();
+  const BRepAdaptor_Curve crest(guide);
+  for (double f : {0., .5, 1.})
+  {
+    const gp_Pnt        q = crest.Value(f);
+    std::vector<gp_Pnt> ends;
+    for (TopExp_Explorer it(face, TopAbs_EDGE); it.More(); it.Next())
+    {
+      const BRepAdaptor_Curve edge(TopoDS::Edge(it.Current()));
+      const gp_Pnt p = edge.Value(edge.FirstParameter()), r = edge.Value(edge.LastParameter());
+      if (p.X() != r.X())
+        ends.emplace_back(p.XYZ() + (r.XYZ() - p.XYZ()) * ((q.X() - p.X()) / (r.X() - p.X())));
+    }
+    ASSERT_EQ(ends.size(), 2u);
+    poles(1) = ends.front();
+    poles(3) = ends.back();
+    poles(2) = q.XYZ() * 2 - (poles(1).XYZ() + poles(3).XYZ()) / 2;
+    const Geom_BezierCurve arch(poles);
+    gp_Pnt                 p;
+    gp_Vec                 first, second;
+    arch.D2(.5, p, first, second);
+    EXPECT_NEAR(p.Distance(q), 0, 1e-12);
+    const double quadratic = 2 * a / (m * m);
+    EXPECT_NEAR(first.Crossed(second).Magnitude() / std::pow(first.Magnitude(), 3),
+                quadratic,
+                1e-10);
+    // The same three points admit a circular section with lower peak curvature.
+    const GC_MakeCircle circle(ends.front(), q, ends.back());
+    ASSERT_TRUE(circle.IsDone());
+    EXPECT_LT(1 / circle.Value()->Radius(), quadratic);
+  }
+
+  // The rectangle 1 <= d <= 4, |z| <= m lies inside the triangle and
+  // contains the guide. Form its exact quadratic graph in Bernstein form.
+  // A square on [l,r] has coefficients l*l, l*r and r*r.
+  NCollection_Array2<gp_Pnt> net(1, 3, 1, 3);
+  const double               d[] = {1, 2.5, 4}, squared[] = {1, 4, 16};
+  for (int i = 0; i < 3; ++i)
+    for (int j = 0; j < 3; ++j)
+      net(i + 1, j + 1) = gp_Pnt(d[i], a * (squared[i] - (j == 1 ? -1 : 1)), (j - 1) * m);
+  const occ::handle<Geom_Surface> surface = new Geom_BezierSurface(net);
+  const auto                      window  = BRepBuilderAPI_MakeFace(surface, 1e-9).Face();
+  // The straight rim has zero curvature and the guide bends by at most 2a.
+  const auto fault = BRepExt::insideFault(window, 2 * a);
+  ASSERT_TRUE(fault.has_value());
+  EXPECT_NE(fault->find("bends"), std::string::npos);
+  EXPECT_FALSE(BRepExt::insideFault(window, 2 * a / (m * m)).has_value());
+}
+
+namespace
+{
+void checkSteepCap(const Rounds&           rim,
+                   const std::vector<int>& orders,
+                   const TopoDS_Edge&      guide,
+                   double                  tol,
+                   TopoDS_Face*            output = nullptr)
+{
+  const auto             request = asking(rim);
+  BRepExt::PatchControls controls;
+  controls.open = true;
+  std::vector<uint32_t> guides;
+  if (!guide.IsNull())
+    guides.push_back(BRepExt::store(session(), guide));
+  const auto      made  = BRepExt::patch(session(),
+                                   request.edges,
+                                   request.supports,
+                                   orders,
+                                   guides,
+                                         {},
+                                   tol,
+                                   0.1,
+                                   0.05,
+                                   BRepExt::PatchMethod::Auto,
+                                   -1,
+                                   controls);
+  if (!guide.IsNull())
+  {
+    EXPECT_EQ(made.guideEnds.size(), 2u);
+  }
+  const auto&     shape = BRepExt::get(session(), made.evolution.resultId);
+  TopExp_Explorer faces(shape, TopAbs_FACE);
+  ASSERT_TRUE(faces.More());
+  const TopoDS_Face face = TopoDS::Face(faces.Current());
+  if (output)
+    *output = face;
+  faces.Next();
+  ASSERT_FALSE(faces.More());
+  ASSERT_TRUE(BRepCheck_Analyzer(face).IsValid());
+  const auto distance = [&](const gp_Pnt& p) {
+    return BRepExtrema_DistShapeShape(BRepBuilderAPI_MakeVertex(p).Vertex(), face).Value();
+  };
+  BRepBuilderAPI_Sewing sewing(tol);
+  sewing.Add(face);
+  Rounds smooth;
+  for (size_t i = 0; i < orders.size(); ++i)
+  {
+    sewing.Add(rim.faces[i]);
+    const BRepAdaptor_Curve edge(rim.edges[i]);
+    for (int j = 0; j <= 32; ++j)
+      EXPECT_LE(distance(edge.Value(edge.FirstParameter()
+                                    + (edge.LastParameter() - edge.FirstParameter()) * j / 32)),
+                tol);
+    if (orders[i] == 2)
+    {
+      smooth.faces.push_back(rim.faces[i]);
+      smooth.edges.push_back(rim.edges[i]);
+      smooth.middles.push_back(0.5);
+    }
+  }
+  smooth.expectMet(face, tol);
+  sewing.Perform();
+  ASSERT_EQ(sewing.SewedShape().ShapeType(), TopAbs_SHELL);
+  ASSERT_TRUE(BRepCheck_Analyzer(sewing.SewedShape()).IsValid());
+  EXPECT_GE(sewing.NbContigousEdges(), static_cast<int>(orders.size()));
+  if (!guide.IsNull())
+  {
+    const BRepAdaptor_Curve curve(guide);
+    for (int j = 0; j <= 40; ++j)
+      EXPECT_LE(distance(curve.Value(curve.FirstParameter()
+                                     + (curve.LastParameter() - curve.FirstParameter()) * j / 40)),
+                tol);
+  }
+  // Read the reference on the input geometry. Removing the guide restores the rim-only check.
+  if (!guide.IsNull())
+    return;
+  double rimBend = 0;
+  for (size_t i = 0; i < orders.size(); ++i)
+  {
+    BRepAdaptor_Curve curve(rim.edges[i]);
+    for (int k = 0; k < 32; ++k)
+    {
+      const double t =
+        curve.FirstParameter() + (curve.LastParameter() - curve.FirstParameter()) * (k + .5) / 32;
+      gp_Pnt p;
+      gp_Vec first, second;
+      curve.D2(t, p, first, second);
+      rimBend =
+        std::max(rimBend, first.Crossed(second).Magnitude() / std::pow(first.Magnitude(), 3));
+      if (orders[i] > 0)
+      {
+        double            start, end;
+        const auto        pc = BRep_Tool::CurveOnSurface(rim.edges[i], rim.faces[i], start, end);
+        const gp_Pnt2d    uv = pc->Value(t);
+        GeomLProp_SLProps support(BRep_Tool::Surface(rim.faces[i]), uv.X(), uv.Y(), 2, 1e-12);
+        ASSERT_TRUE(support.IsCurvatureDefined());
+        rimBend =
+          std::max({rimBend, std::abs(support.MaxCurvature()), std::abs(support.MinCurvature())});
+      }
+    }
+  }
+  EXPECT_FALSE(BRepExt::insideFault(face, rimBend).has_value());
+}
+
+// Collocate a polynomial of known degree in the Bernstein basis. The airfoil
+// thickness is degree eight in sqrt(x/chord), including its round nose.
+std::vector<gp_Pnt> polynomialPoles(int degree, const std::function<gp_Pnt(double)>& value)
+{
+  math_Matrix         matrix(1, degree + 1, 1, degree + 1);
+  std::vector<gp_Pnt> points;
+  for (int i = 0; i <= degree; ++i)
+  {
+    const double t = (1 - std::cos(M_PI * i / degree)) / 2;
+    points.push_back(value(t));
+    for (int j = 0; j <= degree; ++j)
+      matrix(i + 1, j + 1) =
+        GeomAlgoExt::choose(degree, j) * std::pow(t, j) * std::pow(1 - t, degree - j);
+  }
+  math_Gauss          solve(matrix);
+  std::vector<gp_Pnt> poles(degree + 1);
+  for (int axis = 1; axis <= 3; ++axis)
+  {
+    math_Vector values(1, degree + 1);
+    for (int i = 0; i <= degree; ++i)
+      values(i + 1) = points[i].Coord(axis);
+    solve.Solve(values);
+    for (int i = 0; i <= degree; ++i)
+      poles[i].SetCoord(axis, values(i + 1));
+  }
+  return poles;
+}
+
+struct RoundedSection
+{
+  bool cambered;
+
+  double chord() const { return cambered ? 70 : 80; }
+
+  double thickness(double t) const
+  {
+    const double x = t * t;
+    return (cambered ? .75 : .6) * chord()
+           * (.2969 * t + x * (-.126 + x * (-.3516 + x * (.2843 - .1036 * x))));
+  }
+
+  double bow(double t) const { return cambered ? .16 * chord() * t * t * (1 - t * t) : 0; }
+
+  gp_Pnt crest(double t) const { return {chord() * t * t, thickness(t), bow(t)}; }
+
+  occ::handle<Geom_BezierCurve> crestCurve() const
+  {
+    const auto                 points = polynomialPoles(8, [&](double t) { return crest(t); });
+    NCollection_Array1<gp_Pnt> poles(1, 9);
+    for (int i = 0; i <= 8; ++i)
+      poles(i + 1) = points[i];
+    return new Geom_BezierCurve(poles);
+  }
+
+  // A polynomial arc at fixed x. Its endpoint slope dz/dy is that of the
+  // actual tapered skin in this section, (z - x dz/dx) / (4 span).
+  gp_Pnt taperedArc(double t, double v) const
+  {
+    const double x = t * t, h = thickness(t), b = bow(t), w = 1 - 2 * v;
+    const double y     = 4 * h * v * (1 - v);
+    const double taper = .25 / (cambered ? 60 : 90);
+    const double mean  = cambered ? taper * .16 * chord() * x * x : 0;
+    const double delta = taper * (cambered ? .75 : .6) * chord()
+                         * (.14845 * t + x * x * (.3516 + x * (-.5686 + .3108 * x)));
+    return {chord() * x, y, b + h * (1 - 2 * v * v * (3 - 2 * v)) + y * w * w * (mean + w * delta)};
+  }
+
+  occ::handle<Geom_BSplineSurface> surface(bool followTaper = true) const
+  {
+    if (!followTaper && !cambered)
+    {
+      auto profile = crestCurve();
+      profile->Rotate(gp::OX(), M_PI / 2);
+      const occ::handle<Geom_Surface> rev =
+        new Geom_SurfaceOfRevolution(profile, gp_Ax1(gp::Origin(), -gp::DX()));
+      const occ::handle<Geom_Surface> half =
+        new Geom_RectangularTrimmedSurface(rev, 0., M_PI, 0., 1.);
+      auto surface = GeomConvert::SurfaceToBSplineSurface(half);
+      surface->ExchangeUV();
+      return surface;
+    }
+    // The product of the thickness and the taper slope has degree sixteen
+    // along the chord. The cross-section has degree five.
+    NCollection_Array2<gp_Pnt> poles(1, 17, 1, 6);
+    for (int j = 0; j <= 5; ++j)
+    {
+      const auto column = polynomialPoles(16, [&](double t) {
+        return polynomialPoles(5, [&](double v) { return taperedArc(t, v); })[j];
+      });
+      for (int i = 0; i <= 16; ++i)
+        poles(i + 1, j + 1) = column[i];
+    }
+    return GeomConvert::SurfaceToBSplineSurface(new Geom_BezierSurface(poles));
+  }
+};
+
+Rounds taperedRim(bool cambered, const gp_Trsf& pose)
+{
+  const double chord = cambered ? 70 : 80, thick = cambered ? 0.15 : 0.12;
+  const double span = cambered ? 60 : 90;
+  const double cut  = std::acos(1 - 2 * (cambered ? 0.7 : 0.72));
+  const auto   bow  = [&](double c) { return (cambered ? 0.04 : 0.0) * chord * 4 * c * (1 - c); };
+  Rounds       rim;
+  for (int sign : {1, -1})
+    for (bool tail : {false, true})
+    {
+      const auto point = [&](double s, double t) {
+        const double a = tail ? cut + (M_PI - cut) * s : cut * s;
+        const double c = 0.5 * (1 - std::cos(a));
+        const double h = 5 * thick * chord
+                         * (0.2969 * std::sqrt(c) - 0.126 * c - 0.3516 * c * c + 0.2843 * c * c * c
+                            - 0.1036 * c * c * c * c);
+        return gp_Pnt(chord * c * (1 - 0.25 * t), -span * t, (bow(c) + sign * h) * (1 - 0.25 * t))
+          .Transformed(pose);
+      };
+      std::vector<double> grid;
+      for (int i = 0; i < 25; ++i)
+        for (int j = 0; j < 5; ++j)
+        {
+          const gp_Pnt p = point(i / 24., j / 4.);
+          grid.insert(grid.end(), {p.X(), p.Y(), p.Z()});
+        }
+      const auto made =
+        BRepExt::surfaceThroughGrid(session(), grid, 25, 5, 1e-7 * pose.ScaleFactor());
+      rim.hold(onlyFace(BRepExt::get(session(), made.resultId)), point(0.5, 0));
+    }
+  return rim;
+}
+
+void wingCap(bool                    cambered,
+             const gp_Trsf&          pose,
+             bool                    guided,
+             bool                    rounded = false,
+             TopoDS_Face*            output  = nullptr,
+             const std::vector<int>& orders  = {2, 0, 2, 0})
+{
+  const auto   rim   = taperedRim(cambered, pose);
+  const double chord = cambered ? 70 : 80, reach = cambered ? 10 : 8;
+  const auto   bow = [&](double c) { return (cambered ? .04 : 0.) * chord * 4 * c * (1 - c); };
+  TopoDS_Edge  guide;
+  if (rounded)
+  {
+    auto curve = RoundedSection{cambered}.crestCurve();
+    curve->Transform(pose);
+    guide = BRepBuilderAPI_MakeEdge(curve, std::sqrt(.1), std::sqrt(.9));
+  }
+  else if (guided)
+  {
+    occ::handle<NCollection_HArray1<gp_Pnt>> pts = new NCollection_HArray1<gp_Pnt>(1, 9);
+    for (int i = 0; i < 9; ++i)
+    {
+      const double t = (i + 1) / 10.;
+      pts->SetValue(i + 1, gp_Pnt(chord * t, reach * std::sin(M_PI * t), bow(t)).Transformed(pose));
+    }
+    GeomAPI_Interpolate interp(pts, false, 1e-6);
+    interp.Perform();
+    guide = BRepBuilderAPI_MakeEdge(interp.Curve());
+  }
+  checkSteepCap(rim, orders, guide, 1e-3, output);
+}
+
+// Read the continued ruled skin across the actual trim. At span y its
+// chord and height scale by the same factor as the supplied skin grid.
+void checkWingShoulders(const Rounds& rim, const TopoDS_Face& face, double span)
+{
+  std::vector<std::pair<gp_XY, gp_XY>> outline;
+  for (TopExp_Explorer it(face, TopAbs_EDGE); it.More(); it.Next())
+  {
+    double     first, last;
+    const auto pc       = BRep_Tool::CurveOnSurface(TopoDS::Edge(it.Current()), face, first, last);
+    gp_XY      previous = pc->Value(first).XY();
+    for (int i = 1; i <= 256; ++i)
+    {
+      const gp_XY next = pc->Value(first + (last - first) * i / 256.).XY();
+      outline.emplace_back(previous, next);
+      previous = next;
+    }
+  }
+  const auto surface = BRep_Tool::Surface(face);
+  double     u0, u1, v0, v1;
+  BRepTools::UVBounds(face, u0, u1, v0, v1);
+  for (size_t edge : {1u, 3u})
+  {
+    const BRepAdaptor_Curve                curve(rim.edges[edge]);
+    std::vector<std::pair<double, double>> bank;
+    for (int i = 0; i <= 1024; ++i)
+    {
+      const gp_Pnt p = curve.Value(curve.FirstParameter()
+                                   + (curve.LastParameter() - curve.FirstParameter()) * i / 1024.);
+      bank.emplace_back(p.X(), p.Z());
+    }
+    std::sort(bank.begin(), bank.end());
+    double largest = 0, angle = 0;
+    int    readings = 0;
+    for (int i = 0; i < 1601; ++i)
+    {
+      const double        u = u0 + (u1 - u0) * (i + .5) / 1601;
+      std::vector<double> cuts;
+      for (const auto& [a, b] : outline)
+        if ((a.X() > u) != (b.X() > u))
+          cuts.push_back(a.Y() + (b.Y() - a.Y()) * (u - a.X()) / (b.X() - a.X()));
+      std::sort(cuts.begin(), cuts.end());
+      for (size_t k = 1; k < cuts.size(); k += 2)
+        for (int j = -1; j <= 129; ++j)
+        {
+          const double fraction = std::clamp((j + .5) / 129, 0., 1.);
+          const double v        = cuts[k - 1] + (cuts[k] - cuts[k - 1]) * fraction;
+          const gp_Pnt p        = surface->Value(u, v);
+          const double factor   = 1 + .25 * p.Y() / span;
+          const double x        = p.X() / factor;
+          const auto   high =
+            std::lower_bound(bank.begin(), bank.end(), x, [](const auto& a, double x) {
+              return a.first < x;
+            });
+          if (high == bank.end() || high == bank.begin())
+            continue;
+          const auto   low = high - 1;
+          const double z =
+            low->second
+            + (high->second - low->second) * (x - low->first) / (high->first - low->first);
+          const int    sign = edge == 1 ? 1 : -1;
+          const double gap  = p.Z() - factor * z;
+          largest           = std::max(largest, sign * gap);
+          if ((j < 0 || j == 129) && std::abs(gap) < .001)
+          {
+            const double slope = (high->second - low->second) / (high->first - low->first);
+            const gp_Vec outward =
+              gp_Vec(-slope, -.25 / span * (z - x * slope), 1).Normalized() * sign;
+            const gp_Vec along = gp_Vec(1, 0, slope).Normalized();
+            gp_Pnt       at;
+            gp_Vec       du, dv;
+            surface->D1(u, v, at, du, dv);
+            gp_Vec leave = dv - along * dv.Dot(along);
+            if (j == 129)
+              leave.Reverse();
+            angle = std::max(angle,
+                             std::asin(std::clamp(leave.Normalized().Dot(outward), -1., 1.)) * 180
+                               / M_PI);
+            ++readings;
+          }
+        }
+    }
+    EXPECT_GT(readings, 100);
+    EXPECT_LE(angle, .1) << "positional bank " << edge;
+    EXPECT_LE(largest, .001) << "positional bank " << edge;
+  }
+}
+} // namespace
+
+TEST(BRepPatchExt, GuidedCapsMeetTaperedSkinsAcrossScalesAndPoses)
+{
+  for (bool cambered : {false, true})
+    for (double scale : {1., 2.})
+    {
+      gp_Trsf scaled;
+      scaled.SetScale(gp::Origin(), scale);
+      for (const gp_Trsf& pose : {scaled, turned(scale)})
+      {
+        SCOPED_TRACE(testing::Message()
+                     << "camber " << cambered << " scale " << scale << " form " << pose.Form());
+        try
+        {
+          wingCap(cambered, pose, true);
+        }
+        catch (const BRepExt::Failure& failure)
+        {
+          EXPECT_NE(failure.message.find("free end projects to rim edge"), std::string::npos)
+            << failure.message;
+          EXPECT_NE(failure.message.find("degrees"), std::string::npos);
+          if (!cambered)
+          {
+            EXPECT_NE(failure.message.find("against the rim ceiling"), std::string::npos);
+          }
+        }
+      }
+    }
+}
+
+namespace
+{
+struct RoundedTip
+{
+  const char* name;
+  bool        cambered;
+  double      scale;
+  bool        turned;
+};
+
+class RoundedTipCap : public testing::TestWithParam<RoundedTip>
+{
+};
+} // namespace
+
+// The rounded tip of a tapered wing, thin and cambered, at its size and doubled, at rest and
+// turned, asked four ways: tangent all round, curvature at the nose with a tangent tail, and
+// each nose with a tail that is only to be met (which the operation meets by a tangent tail on
+// a second attempt). Every one of the thirty-two is delivered: a valid face that sews to its
+// four skins, passes through its crest, reports both free ends of the crest and has the one
+// collapsed edge at the tail's point. That point is where the reading of a positional tail
+// against its skin once refused two of them: the face's parameters stand still there.
+TEST_P(RoundedTipCap, IsDeliveredAtEveryContinuityAsked)
+{
+  const RoundedTip& tip = GetParam();
+  gp_Trsf           pose;
+  pose.SetScale(gp::Origin(), tip.scale);
+  if (tip.turned)
+    pose = turned(tip.scale);
+  for (const std::vector<int>& orders :
+       {std::vector<int>{1, 1, 1, 1}, {2, 1, 2, 1}, {1, 0, 1, 0}, {2, 0, 2, 0}})
+  {
+    SCOPED_TRACE(testing::Message() << "nose G" << orders[0] << ", tail G" << orders[1]);
+    TopoDS_Face cap;
+    try
+    {
+      wingCap(tip.cambered, pose, true, true, &cap, orders);
+    }
+    catch (const BRepExt::Failure& failure)
+    {
+      ADD_FAILURE() << failure.message;
+      continue;
+    }
+    ASSERT_FALSE(cap.IsNull());
+    int collapsed = 0;
+    for (TopExp_Explorer it(cap, TopAbs_EDGE); it.More(); it.Next())
+      collapsed += BRep_Tool::Degenerated(TopoDS::Edge(it.Current()));
+    EXPECT_EQ(collapsed, 1);
+  }
+}
+
+INSTANTIATE_TEST_SUITE_P(BRepPatchExt,
+                         RoundedTipCap,
+                         testing::Values(RoundedTip{"ThinAtRest", false, 1, false},
+                                         RoundedTip{"ThinTurned", false, 1, true},
+                                         RoundedTip{"ThinDoubledAtRest", false, 2, false},
+                                         RoundedTip{"ThinDoubledTurned", false, 2, true},
+                                         RoundedTip{"CamberedAtRest", true, 1, false},
+                                         RoundedTip{"CamberedTurned", true, 1, true},
+                                         RoundedTip{"CamberedDoubledAtRest", true, 2, false},
+                                         RoundedTip{"CamberedDoubledTurned", true, 2, true}),
+                         [](const testing::TestParamInfo<RoundedTip>& info) {
+                           return std::string(info.param.name);
+                         });
+
+// How full a cap's sections stand along the two forward edges of a tapered wing's rim: its
+// bend across either skin against the ball that fits the outline there.
+std::vector<BRepExt::FairnessFullness> forwardFullness(bool cambered, const TopoDS_Face& cap)
+{
+  const auto               rim = taperedRim(cambered, gp_Trsf());
+  BRepExt::FairnessRequest request;
+  for (size_t k = 0; k < rim.edges.size(); ++k)
+    request.sides.push_back({rim.edges[k], rim.faces[k], 1});
+  std::vector<BRepExt::FairnessFullness> forward;
+  for (const auto& bank : BRepExt::measureFillFairness(cap, request, 128).fullness)
+  {
+    const BRepAdaptor_Curve edge(rim.edges[bank.side]);
+    if (edge.Value((edge.FirstParameter() + edge.LastParameter()) / 2).X() < 30)
+      forward.push_back(bank);
+  }
+  return forward;
+}
+
+// The rounded reference caps have one section, scaled: the reading stays between the
+// cubic's 0.75 and the 0.9 that the taper adds towards the tail.
+TEST(BRepPatchExt, RoundedReferenceCapsStandAtOneFullness)
+{
+  for (bool cambered : {false, true})
+  {
+    const TopoDS_Face reference =
+      BRepBuilderAPI_MakeFace(RoundedSection{cambered}.surface(), Precision::Confusion());
+    const auto read = forwardFullness(cambered, reference);
+    ASSERT_EQ(read.size(), 2u);
+    for (const auto& bank : read)
+    {
+      SCOPED_TRACE(testing::Message() << cambered << " " << bank.side);
+      EXPECT_GT(bank.least, .7);
+      EXPECT_LT(bank.most, .92);
+      EXPECT_LT(bank.most, 1.3 * bank.least);
+      EXPECT_EQ(bank.turns, 0);
+    }
+  }
+}
+
+// A cap that is tangent to both skins keeps the reference's fullness from the nose to where
+// the tail's edges begin. With one leaving speed for the whole rim it ran from 0.46 at the
+// nose to 1.3 behind it. The cambered cap keeps one rise of a tenth within a millimetre of
+// its nose.
+TEST(BRepPatchExt, RoundedCapsLeaveTheirSkinsAtOneFullness)
+{
+  for (bool cambered : {false, true})
+  {
+    TopoDS_Face fill;
+    wingCap(cambered, gp_Trsf(), true, true, &fill, {1, 1, 1, 1});
+    ASSERT_FALSE(fill.IsNull());
+    const auto read = forwardFullness(cambered, fill);
+    ASSERT_EQ(read.size(), 2u);
+    for (const auto& bank : read)
+    {
+      SCOPED_TRACE(testing::Message() << cambered << " " << bank.side);
+      EXPECT_GT(bank.least, .7);
+      EXPECT_LT(bank.most, .9);
+      EXPECT_LT(bank.most, 1.3 * bank.least);
+      EXPECT_LE(bank.turns, 1);
+    }
+  }
+}
+
+TEST(BRepPatchExt, TangentCapKeepsTheLongitudinalBendOfItsConvexBank)
+{
+  const RoundedSection section{true};
+  const auto           reference = section.surface();
+  TopoDS_Face          face;
+  wingCap(true, gp_Trsf(), true, true, &face, {1, 1, 1, 1});
+  ASSERT_FALSE(face.IsNull());
+  const auto            fill = BRep_Tool::Surface(face);
+  ShapeAnalysis_Surface project(fill);
+  // Trace three longitudinal sections between the upper skin and the crest.
+  // Both bounding curves turn to the same side over the length of the guide.
+  for (int i = 0; i <= 96; ++i)
+  {
+    const double t = std::sqrt(.1 + .8 * i / 96);
+    for (const double v : {.125, .25, .375})
+    {
+      const auto   ref   = BRepExt::surfaceJet("reference", reference, t, v);
+      const auto   at    = project.ValueOfUV(ref.p, Precision::Confusion());
+      const auto   jet   = BRepExt::surfaceJet("fill", fill, at.X(), at.Y());
+      const auto   along = ref.u.Normalized();
+      const double bend  = jet.curvature(along, along) * (jet.n.Dot(ref.n) < 0 ? -1 : 1);
+      EXPECT_GT(bend * ref.curvature(along, along), 0) << t << ", " << v;
+    }
+  }
+}
+
+TEST(BRepPatchExt, UnguidedTaperedCapsMeetTheRimCurvatureLimit)
+{
+  for (bool cambered : {false, true})
+  {
+    TopoDS_Face face;
+    wingCap(cambered, gp_Trsf(), false, false, &face);
+    ASSERT_FALSE(face.IsNull());
+    checkWingShoulders(taperedRim(cambered, gp_Trsf()), face, cambered ? 60 : 90);
+  }
+}
+
+TEST(BRepPatchExt, GuidedCapStaysInsideThePositionalTubeWall)
+{
+  auto curve = occ::handle<Geom_Ellipse>(new Geom_Ellipse(gp_Ax2(gp::Origin(), gp::DZ()), 18, 12));
+  auto shell =
+    occ::handle<Geom_SurfaceOfLinearExtrusion>(new Geom_SurfaceOfLinearExtrusion(curve, gp::DZ()));
+  Rounds rim;
+  for (int i = 0; i < 4; ++i)
+  {
+    double a = i * M_PI / 2, b = (i + 1) * M_PI / 2;
+    auto   f = BRepBuilderAPI_MakeFace(shell, a, b, -9, 0, 1e-8).Face();
+    rim.hold(f, curve->Value((a + b) * .5));
+  }
+  NCollection_Array1<gp_Pnt> poles(1, 3);
+  poles(1) = {-10, 2, 5.5};
+  poles(2) = {0, 2, 12};
+  poles(3) = {10, 2, 5.5};
+  TopoDS_Face result;
+  checkSteepCap(rim,
+                {2, 2, 2, 0},
+                BRepBuilderAPI_MakeEdge(new Geom_BezierCurve(poles)).Edge(),
+                .001,
+                &result);
+  ASSERT_FALSE(result.IsNull());
+  // Radial distance to the exact ellipse bounds the nearest-outline distance.
+  double u0, u1, v0, v1;
+  BRepTools::UVBounds(result, u0, u1, v0, v1);
+  const auto surface = BRep_Tool::Surface(result);
+  double     over    = 0;
+  for (int i = 0; i <= 256; ++i)
+    for (int j = 0; j <= 256; ++j)
+    {
+      const gp_Pnt2d uv(u0 + (u1 - u0) * i / 256., v0 + (v1 - v0) * j / 256.);
+      const gp_Pnt   p = surface->Value(uv.X(), uv.Y());
+      const double   r = std::hypot(p.X() / 18, p.Y() / 12);
+      if (p.X() <= 0 || p.Y() >= 0 || r <= 1)
+        continue;
+      if (BRepClass_FaceClassifier(result, uv, Precision::PConfusion()).State() == TopAbs_IN)
+        over = std::max(over, std::hypot(p.X(), p.Y()) * (1 - 1 / r));
+    }
+  EXPECT_LE(over, .001);
+}
+
+// A square hole in a plate, filled through a point off the plate with the plate named as the
+// neighbour of its four edges, which are only to be met. A neighbour that lies in the rim's own
+// plane has no inner side for that plane to tell: the fill may stand off it either way, and is
+// delivered through a point above the plate and through one below.
+TEST(BRepPatchExt, AFillStandsOffEitherSideOfANeighbourInItsRimsPlane)
+{
+  BRepBuilderAPI_MakePolygon outer(gp_Pnt(-30, -30, 0),
+                                   gp_Pnt(30, -30, 0),
+                                   gp_Pnt(30, 30, 0),
+                                   gp_Pnt(-30, 30, 0),
+                                   true);
+  BRepBuilderAPI_MakePolygon hole(gp_Pnt(-10, -10, 0),
+                                  gp_Pnt(-10, 10, 0),
+                                  gp_Pnt(10, 10, 0),
+                                  gp_Pnt(10, -10, 0),
+                                  true);
+  BRepBuilderAPI_MakeFace    plate(outer.Wire());
+  plate.Add(hole.Wire());
+  ASSERT_TRUE(BRepCheck_Analyzer(plate.Face()).IsValid());
+  std::vector<uint32_t> edges, supports;
+  for (const TopoDS_Edge& edge : edgesWhere(plate.Face(), [](const double* b) {
+         return b[0] > -11 && b[1] > -11 && b[3] < 11 && b[4] < 11;
+       }))
+  {
+    edges.push_back(BRepExt::store(session(), edge));
+    supports.push_back(BRepExt::store(session(), plate.Face()));
+  }
+  ASSERT_EQ(edges.size(), 4u);
+  for (const double height : {3., -3.})
+  {
+    SCOPED_TRACE(height);
+    const auto        made = BRepExt::patch(session(),
+                                     edges,
+                                     supports,
+                                            {0, 0, 0, 0},
+                                            {},
+                                            {0, 0, height},
+                                     1e-3,
+                                     0.1,
+                                     0.05,
+                                     BRepExt::PatchMethod::Auto);
+    const TopoDS_Face fill = onlyFace(BRepExt::get(session(), made.evolution.resultId));
+    ASSERT_TRUE(BRepCheck_Analyzer(fill).IsValid());
+    EXPECT_LE(
+      BRepExtrema_DistShapeShape(BRepBuilderAPI_MakeVertex(gp_Pnt(0, 0, height)), fill).Value(),
+      1e-3);
+  }
+}
+
+TEST(BRepPatchExt, RoundedSectionHasACollapsedTailAndContainsItsCrest)
+{
+  for (bool cambered : {false, true})
+  {
+    const RoundedSection section{cambered};
+    const auto           surface = section.surface();
+    double               u0, u1, v0, v1;
+    surface->Bounds(u0, u1, v0, v1);
+    const double split = cambered ? .7 : .72;
+    const auto   tail =
+      BRepBuilderAPI_MakeFace(surface, std::sqrt(split), 1, v0, v1, Precision::Confusion()).Face();
+    ASSERT_TRUE(BRepCheck_Analyzer(tail).IsValid());
+    int collapsed = 0;
+    for (TopExp_Explorer it(tail, TopAbs_EDGE); it.More(); it.Next())
+      collapsed += BRep_Tool::Degenerated(TopoDS::Edge(it.Current()));
+    EXPECT_EQ(collapsed, 1);
+    for (int i = 0; i <= 100; ++i)
+    {
+      const double t = i / 100.;
+      EXPECT_LT(surface->Value(t, (v0 + v1) / 2).Distance(section.crest(t)), 1.e-8);
+      const double h = section.thickness(t), b = section.bow(t), x = section.chord() * t * t;
+      EXPECT_LT(surface->Value(t, v0).Distance({x, 0, b + h}), 1.e-8);
+      EXPECT_LT(surface->Value(t, v1).Distance({x, 0, b - h}), 1.e-8);
+    }
+    const auto rim   = taperedRim(cambered, gp_Trsf());
+    double     angle = 0, revolutionAngle = 0;
+    const auto revolution = cambered ? surface : section.surface(false);
+    for (size_t k = 0; k < rim.edges.size(); ++k)
+    {
+      const BRepAdaptor_Curve edge(rim.edges[k]);
+      for (int i = 0; i < 128; ++i)
+      {
+        const double t =
+          edge.FirstParameter() + (edge.LastParameter() - edge.FirstParameter()) * (i + .5) / 128;
+        const gp_Pnt p = edge.Value(t);
+        const auto jet = BRepExt::surfaceJet("control",
+                                             surface,
+                                             std::sqrt(std::clamp(p.X() / section.chord(), 0., 1.)),
+                                             k < 2 ? v0 : v1);
+        EXPECT_LT(jet.p.Distance(p), 1.e-3);
+        {
+          const auto skin = BRepExt::surfaceJet("control", rim.edges[k], rim.faces[k], t);
+          if (!cambered && k % 2 == 0)
+          {
+            const auto round =
+              BRepExt::surfaceJet("control",
+                                  revolution,
+                                  std::sqrt(std::clamp(p.X() / section.chord(), 0., 1.)),
+                                  k < 2 ? 0. : M_PI);
+            revolutionAngle =
+              std::max(revolutionAngle,
+                       std::acos(std::min(1., std::abs(skin.n.Dot(round.n)))) * 180 / M_PI);
+          }
+          angle =
+            std::max(angle, std::acos(std::min(1., std::abs(skin.n.Dot(jet.n)))) * 180 / M_PI);
+        }
+      }
+    }
+    EXPECT_LT(angle, .1);
+    if (!cambered)
+    {
+      EXPECT_GT(revolutionAngle, 1.);
+      EXPECT_LT(revolutionAngle, 1.5);
+    }
+    // Circumferential curvature diverges at a cone point, but the local
+    // radius times the principal curvature has a nonzero, finite limit.
+    for (double d : {1., .1, .01, .001})
+    {
+      double            t = std::sqrt(1 - d / section.chord());
+      GeomLProp_SLProps jet(surface, t, (v0 + v1) / 2, 2, 1.e-12);
+      ASSERT_TRUE(jet.IsCurvatureDefined());
+      double scaled =
+        section.thickness(t) * std::max(std::abs(jet.MaxCurvature()), std::abs(jet.MinCurvature()));
+      EXPECT_GT(scaled, .1);
+      EXPECT_LT(scaled, 2.);
+    }
   }
 }

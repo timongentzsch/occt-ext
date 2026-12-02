@@ -354,6 +354,21 @@ Built checkedFill(Built              built,
     fail(op, no_solution, "the surface that meets the edges is not one to keep: " + *fault);
   }
 
+  // Whatever made the face: it leaves no supported positional edge of a planar rim outward of
+  // the face next to it, read on the delivered trim as the fit reads it (see Skin).
+  for (const SkinReading& bank : measureSkin(built.face, input.sides, input.limits))
+  {
+    const bool   angle = bank.degrees / input.limits.g1 > bank.distance / input.limits.g0;
+    const double value = angle ? bank.degrees : bank.distance,
+                 limit = angle ? input.limits.g1 : input.limits.g0;
+    if (value > limit)
+      fail(op,
+           no_solution,
+           "the surface that meets the edges is not one to keep: the fill leaves supported "
+           "positional edge "
+             + std::to_string(bank.side + 1) + " outward by " + number(value)
+             + (angle ? " degrees" : " model units") + " (limit " + number(limit) + ")");
+  }
   if (method != PatchMethod::Plate)
     verifySewn(built, asked);
   if (!asked.controls.trim)
@@ -397,12 +412,26 @@ Built fillFace(Asked asked, PatchMethod method)
   const Frame               frame   = meanPlane(outline, perimeter);
   for (const gp_Pnt& point : outline)
     asked.size = std::max(asked.size, frame.origin.Distance(point) * 2);
+  const int         smoothCorner = (method == PatchMethod::Auto || method == PatchMethod::Fitted)
+                                     ? pointedSmoothCorner(asked, frame, outline)
+                                     : -1;
   const std::string eased =
-    agreeAtCorners(asked.sides, asked.limits, asked.size, asked.size / ladder[0]);
+    agreeAtCorners(asked.sides, asked.limits, asked.size, asked.size / ladder[0], smoothCorner);
   // The delivered face is held to what the sides ask near their corners as well.
   for (size_t i = 0; i < input.sides.size(); ++i)
     std::copy_n(asked.sides[i].eases, 2, input.sides[i].eases);
-  Built built = constructFill(asked, frame, method);
+  Built built;
+  if (smoothCorner >= 0)
+  {
+    auto chart = overChart(asked, frame, smoothCorner);
+    if (!chart)
+      fail(op,
+           no_solution,
+           "the distinct limiting planes at the pointed corner require a collapsed end");
+    built = std::move(*chart);
+  }
+  else
+    built = constructFill(asked, frame, method);
   if (placement && built.measured.within && !built.measured.unkept)
   {
     built.face = TopoDS::Face(BRepBuilderAPI_Transform(built.face, *placement, true).Shape());
@@ -417,12 +446,19 @@ Built fillFace(Asked asked, PatchMethod method)
   return checkedFill(std::move(built), asked, input, eased, method);
 }
 
-Built patchFace(Asked asked, PatchMethod method)
+Built patchFace(Asked asked, PatchMethod method, std::vector<std::string>* ends = nullptr)
 {
   PatchControls& controls = asked.controls;
   orderBoundary(asked.sides, asked.limits.g0, controls.open && method != PatchMethod::Plate);
   controls.open =
     std::any_of(asked.sides.begin(), asked.sides.end(), [](const Side& side) { return side.free; });
+  std::string forcedTurn;
+  const auto  arrivals =
+    method == PatchMethod::Plate ? std::vector<std::string>{} : freeGuideEnds(asked, forcedTurn);
+  if (ends)
+    *ends = arrivals;
+  if (!forcedTurn.empty())
+    fail(op, no_solution, forcedTurn);
   // A gapped quad leaves its gap-side poles free. If it fails, the open chart can
   // still satisfy the same boundary.
   if (controls.open && controls.quad == PatchQuad::On && quadRuns(asked.sides, asked.limits.g1))
@@ -437,13 +473,27 @@ Built patchFace(Asked asked, PatchMethod method)
     }
   if (controls.open)
     controls.quad = PatchQuad::Off;
-  return fillFace(std::move(asked), method);
+  try
+  {
+    return fillFace(std::move(asked), method);
+  }
+  catch (const Failure& failure)
+  {
+    if (arrivals.empty()
+        || (failure.reason != no_solution && failure.reason != unsupported_geometry))
+      throw;
+    std::string why = failure.message;
+    for (const auto& arrival : arrivals)
+      why += ". " + arrival;
+    fail(op, failure.reason.c_str(), why, failure.shapes, failure.code.c_str(), failure.kind);
+  }
 }
 
 PatchResult patchAsAsked(OcctKernel&                  kernel,
                          const std::vector<uint32_t>& edges,
                          const std::vector<uint32_t>& supports,
                          const std::vector<int>&      orders,
+                         const std::vector<int>&      requested,
                          const std::vector<uint32_t>& guides,
                          const std::vector<double>&   points,
                          double                       tolerance,
@@ -451,7 +501,8 @@ PatchResult patchAsAsked(OcctKernel&                  kernel,
                          double                       g2Share,
                          PatchMethod                  method,
                          double                       flatness,
-                         const PatchControls&         controls)
+                         const PatchControls&         controls,
+                         bool*                        deferredContacts)
 {
   PatchPhase phase("total");
   if (edges.empty() || edges.size() > 64 || supports.size() != edges.size()
@@ -470,6 +521,8 @@ PatchResult patchAsAsked(OcctKernel&                  kernel,
       || controls.flow < PatchFlow::Natural || controls.flow > PatchFlow::Adjacent
       || controls.quality < PatchQuality::Auto || controls.quality > PatchQuality::Max)
     fail(op, invalid_input, "invalid parameterization, flow or quality control");
+  if (controls.fairnessGrid != 0 && (controls.fairnessGrid < 16 || controls.fairnessGrid > 2048))
+    fail(op, invalid_input, "the fairness grid is 0 for none, or 16 to 2048 cells each way");
   if (method == PatchMethod::Planar
       && (flatness != -1 || controls.quad != PatchQuad::Auto || controls.flow != PatchFlow::Natural
           || controls.quality != PatchQuality::Auto || !controls.trim || controls.open))
@@ -480,7 +533,12 @@ PatchResult patchAsAsked(OcctKernel&                  kernel,
     fail(op, invalid_input, "parameterization, flow, quality and untrim controls use this solver");
   Asked asked{{}, {}, {}, {tolerance, g1Degrees, g2Share}, 0, flatness, controls};
   for (size_t i = 0; i < edges.size(); ++i)
+  {
     asked.sides.push_back(sideOf(kernel, edges[i], supports[i], orders[i], static_cast<int>(i)));
+    asked.sides.back().positionalBank = requested[i] == 0 && supports[i];
+    if (asked.sides.back().positionalBank)
+      asked.deferredContacts = deferredContacts;
+  }
   for (size_t i = 0; i < guides.size(); ++i)
     asked.guides.push_back(sideOf(kernel, guides[i], 0, 0, static_cast<int>(i)));
   for (size_t i = 0; i < points.size(); i += 3)
@@ -489,9 +547,25 @@ PatchResult patchAsAsked(OcctKernel&                  kernel,
       fail(op, invalid_input, "points must be finite");
     asked.points.emplace_back(points[i], points[i + 1], points[i + 2]);
   }
-  Built       built = patchFace(std::move(asked), method);
+  FairnessRequest survey;
+  if (controls.fairnessGrid != 0)
+  {
+    survey.tolerance = tolerance;
+    survey.g1Degrees = g1Degrees;
+    survey.g2Share   = g2Share;
+    for (size_t i = 0; i < asked.sides.size(); ++i)
+      survey.sides.push_back({asked.sides[i].edge, asked.sides[i].support, requested[i]});
+    for (const Side& guide : asked.guides)
+      survey.guides.push_back(guide.edge);
+    survey.points = asked.points;
+  }
   PatchResult result;
+  Built       built         = patchFace(std::move(asked), method, &result.guideEnds);
   result.evolution.resultId = store(kernel, built.face);
+  result.releases           = built.measured.releases;
+  result.finerFit           = built.finerFit;
+  if (controls.fairnessGrid != 0)
+    result.fairness = measureFillFairness(built.face, survey, controls.fairnessGrid);
   int degreeU = 0, degreeV = 0, polesU = 0, polesV = 0;
   if (const auto spline = occ::down_cast<Geom_BSplineSurface>(BRep_Tool::Surface(built.face));
       !spline.IsNull())
@@ -533,11 +607,12 @@ PatchResult patch(OcctKernel&                  kernel,
                   double                       flatness,
                   const PatchControls&         controls)
 {
-  const auto attempt = [&](const std::vector<int>& contact) {
+  const auto attempt = [&](const std::vector<int>& contact, bool* deferredContacts = nullptr) {
     return patchAsAsked(kernel,
                         edges,
                         supports,
                         contact,
+                        orders,
                         guides,
                         points,
                         tolerance,
@@ -545,11 +620,13 @@ PatchResult patch(OcctKernel&                  kernel,
                         g2Share,
                         method,
                         flatness,
-                        controls);
+                        controls,
+                        deferredContacts);
   };
+  bool deferred = false;
   try
   {
-    return attempt(orders);
+    return attempt(orders, &deferred);
   }
   catch (const Failure& failure)
   {
@@ -571,6 +648,10 @@ PatchResult patch(OcctKernel&                  kernel,
       if (retry.reason == "cancelled")
         throw;
     }
+    // A finer positional fit can still pass on its own even if its correction rows
+    // could not be placed. Exhaust that search when tangency did not deliver.
+    if (deferred)
+      return attempt(orders);
     throw;
   }
 }
