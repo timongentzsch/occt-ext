@@ -7,6 +7,7 @@
 ## Contents
 
 - [Problem](#problem)
+- [Delivery checks and readings](#delivery-checks-and-readings)
 - [Measures and regularity](#measures-and-regularity)
 - [Guides, witnesses and trim checks](#guides-witnesses-and-trim-checks)
 - [Energy assembly](#energy-assembly)
@@ -68,7 +69,8 @@ Steepness alone does not make the boundary data incompatible.
 
 A delivered fill must form one valid face that sews to its supports. Each rim
 edge must meet its requested positional, tangent-plane and curvature limits
-through the requested order. Every guide and point must lie on the trimmed
+through the requested order, with the reported G2 releases at incompatible
+corners. Every guide and point must lie on the trimmed
 face within positional tolerance. Incompatible boundary data, an unresolved
 or folded chart, and any candidate missing the rim, interior or sewing checks
 remain grounds for refusal.
@@ -100,6 +102,26 @@ With model size D, the position tolerance in the fit is ε₀/D and support
 curvature is D times its spatial value. First and second derivative rows are
 weighted relative to position by the squared ratios of these normalized
 tolerances. The Cartesian two-jet fixes all derivative rows in one linear fit.
+
+### Delivery checks and readings
+
+On a planar rim, a positional edge with a support that stands across the rim plane
+has an inner and an outer side. The delivered trim is checked for the outward angle
+at that edge and the outward distance from the continued support nearby. Either
+reading above its limit (`g1Degrees` or `tolerance`) refuses the fill. Where the
+support lies in the rim plane within the angular tolerance, it defines no outer side.
+
+Where two G2 supports ask for different curvatures at a corner, `PatchResult::releases`
+identifies each affected input edge. It gives the length, curvature disagreement and
+largest measured miss at each released end, and the largest miss on the remaining edge.
+The fill must meet the eased target inside the release and the original support outside
+it. [G2 at a corner](#g2-at-a-corner)
+
+`PatchResult::finerFit` records the relative distance to a confirming finer net when
+one is available. Set `PatchControls::fairnessGrid` to 16–2048 to return the optional
+survey of the trimmed face, including stripe islands, ripple, section inflections,
+overhang, symmetry, seam curvature and section fullness. The default is zero. The
+delivery checks run at every setting. [Fairness readings and sampling limits](../fill-fairness.md)
 
 ### Measures and regularity
 

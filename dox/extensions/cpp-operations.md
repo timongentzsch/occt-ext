@@ -127,7 +127,10 @@ See the [operation guides](operations.md) for constructions, option semantics an
 | Call | Result |
 | --- | --- |
 | `fillBoundary(kernel, wire, tolerance)` | Fill a closed wire and verify its distance to the boundary. |
-| `patch(kernel, edges, supports, orders, guides, points, tolerance, g1Degrees, g2Share, method, flatness = -1, controls = {})` | Fit a face to boundary edges, support continuity orders, guides and interior points. Return measured residuals with the face. |
+| `patch(kernel, edges, supports, orders, guides, points, tolerance, g1Degrees, g2Share, method, flatness = -1, controls = {})` | Fit a face to the boundary, supports, guides and points. Return residuals, G2 corner releases, available finer-net confirmation and the requested fairness readings. [Fill checks and results](operations/BRepPatchExt.md#delivery-checks-and-readings) |
+| `measureFillFairness(face, request, grid = 256, finerFit = {})` | Measure the trimmed face against its original constraints and an optional finer fit. [Fairness readings](fill-fairness.md) |
+| `fillStripeIslands(reference, delivered, grid = 256)` | Count stripe islands on the reference with the lights used for the delivered face. [Stripe islands](fill-fairness.md#stripe-islands-f1) |
+| `fillSectionChange(face, first, last, translation, stations = 9)` | Compare the clearance to the face at corresponding points on two translated chords. [Arm sections](fill-fairness.md#curvature-joins-finer-fits-and-arm-sections) |
 | `constrainedSurface(kernel, points, tolerance, angleDegrees, optimize, margin = 0.05, direction = {})` | Fit a rectangular face through XYZ points. The angular tolerance is in degrees and the margin applies to each side. |
 | `patchSheetHoles(kernel, sheets, tolerance)` | Fill free inner trims on their original supports and cap remaining closed rims to make one valid solid. |
 | `patchTrimToHole(kernel, base, rimEdges, target, tolerance)` | Close a free rim with the unique piece it bounds on a target sheet. |
