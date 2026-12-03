@@ -7,7 +7,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-- Merge OCCT 8.0.2 and reconcile the existing kernel corrections. [v0.2.1 draft](dox/extensions/releases/v0.2.1.md)
+## [0.2.1](dox/extensions/releases/v0.2.1.md)
+
+- Merge OCCT 8.0.2 and reconcile the existing kernel corrections.
+- Fills: guided caps at a pointed tip, curvature releases at incompatible corners reported per
+  edge, delivery checks on planar rims and optional fairness readings.
+- Hollow keeps a fitted offset stable when the body is moved or rotated. Surface bridges refine
+  from 17 to at most 257 stations.
 
 ## [0.2.0](dox/extensions/releases/v0.2.0.md)
 
